@@ -10,6 +10,7 @@ from __future__ import annotations
 import ipaddress
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Final
 from urllib.parse import urlsplit
 
@@ -32,10 +33,23 @@ _POLICY: Final = (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class Visitor:
+    """Who is at the other end of a connection."""
+
+    address: str
+    may_trade: bool
+
+
 class Access:
     def __init__(self, config: ServerConfig) -> None:
         self._trading = tuple(ipaddress.ip_network(client) for client in config.trading_clients)
         self._hosts = frozenset(host.lower() for host in config.allowed_hosts)
+
+    def visitor(self, peer: str | None) -> Visitor:
+        """`peer` is the address of the socket."""
+        address = parse_address(peer or "")
+        return Visitor("unknown" if address is None else str(address), self.may_trade(address))
 
     def may_trade(self, address: Address | None) -> bool:
         return address is not None and any(address in network for network in self._trading)

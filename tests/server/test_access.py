@@ -7,7 +7,7 @@ import ipaddress
 import pytest
 
 from pachart.config import ServerConfig
-from pachart.server.access import Access, is_same_origin, parse_address, security_headers
+from pachart.server.access import Access, Visitor, is_same_origin, parse_address, security_headers
 
 # --- addresses ------------------------------------------------------------------------------------------
 
@@ -53,6 +53,14 @@ def test_addresses_and_networks_can_be_allowed_to_trade():
 
     assert all(access.may_trade(item) for item in allowed)
     assert not any(access.may_trade(item) for item in refused)
+
+
+def test_a_visitor_is_known_by_the_address_of_the_socket():
+    access = Access(ServerConfig())
+
+    assert access.visitor("::ffff:127.0.0.1") == Visitor("127.0.0.1", may_trade=True)
+    assert access.visitor("192.168.1.9") == Visitor("192.168.1.9", may_trade=False)
+    assert access.visitor(None) == Visitor("unknown", may_trade=False)
 
 
 # --- host names -----------------------------------------------------------------------------------------
