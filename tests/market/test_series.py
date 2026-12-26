@@ -84,6 +84,70 @@ def test_the_first_trade_of_an_empty_series_starts_it():
     assert update.changed == (Bar.first(T0, 100),)
 
 
+# --- prints of two streams --------------------------------------------------------------------------------
+
+
+def test_a_print_that_moves_the_close_works_like_a_trade(series):
+    update = series.with_print(T1 + 30, 108, moves_close=True)
+
+    assert update.series.current == Bar(T1, 105, 108, 104, 108)
+    assert update.changed == (update.series.current,)
+
+
+def test_a_print_behind_the_newest_price_only_widens_the_range(series):
+    update = series.with_print(T1 + 30, 109, moves_close=False)
+
+    assert update.series.current == Bar(T1, 105, 109, 104, 106)
+    assert update.changed == (update.series.current,)
+
+
+def test_the_first_exact_print_sets_the_open_of_a_bar_that_a_sample_opened(series):
+    sampled = series.with_print(T2, 109, moves_close=True).series
+
+    update = sampled.with_print(T2, 107, moves_close=False, is_first=True)
+
+    assert update.series.current == Bar(T2, 107, 109, 107, 109)
+    assert update.changed == (update.series.current,)
+
+
+def test_a_print_of_a_later_bar_opens_it_whoever_reported_it(series):
+    update = series.with_print(T2, 109, moves_close=False)
+
+    assert update.completed == series.current
+    assert update.series.current == Bar.first(T2, 109)
+    assert update.changed == (Bar.first(T2, 109),)
+
+
+def test_a_print_can_set_the_close_of_the_bar_that_has_just_ended(series):
+    ended = series.with_print(T2, 109, moves_close=True).series
+
+    update = ended.with_print(T2 - 1, 103, moves_close=True)
+
+    assert update.series.closed[-1] == Bar(T1, 105, 107, 103, 103)
+    assert update.series.current == Bar.first(T2, 109)
+    assert update.changed == (update.series.closed[-1],)
+
+
+def test_a_print_can_widen_the_bar_that_has_just_ended_and_leave_its_close(series):
+    ended = series.with_time(T2).series
+
+    update = ended.with_print(T2 - 1, 120, moves_close=False)
+
+    assert update.series.closed[-1] == Bar(T1, 105, 120, 104, 106)
+
+
+def test_a_print_does_not_touch_a_bar_confirmed_by_history(series):
+    assert series.with_print(T0 + 100, 500, moves_close=True).series is series
+
+
+@pytest.mark.parametrize("moves_close", [True, False])
+def test_a_print_that_says_nothing_new_changes_nothing(series, moves_close):
+    update = series.with_print(T1 + 30, 106, moves_close=moves_close)
+
+    assert update.series is series
+    assert update.changed == ()
+
+
 # --- the clock ------------------------------------------------------------------------------------------
 
 
@@ -227,6 +291,40 @@ def test_older_history_is_put_in_front(series):
 
 def test_an_empty_answer_changes_nothing(series):
     assert series.with_history([], now=T2).series is series
+
+
+def test_a_bar_that_ended_after_the_question_is_joined_with_ours(series):
+    """The question left just before the bar ended, so its last trades are missing in the answer."""
+    ended = series.with_trade(T2, 109).series
+
+    update = ended.with_history([bar(T0, 100, 110, 90, 105), bar(T1, 104, 112, 104, 111)], now=T2 - 1)
+
+    assert update.series.closed[-1] == Bar(T1, 104, 112, 104, 106)
+    assert update.series.current == Bar.first(T2, 109)
+    assert update.changed == (update.series.closed[-1],)
+    assert update.series.confirmed_until == T1
+
+
+def test_an_answer_can_end_with_two_unfinished_bars(series):
+    """Asked a moment after the boundary: the old bar may still miss trades, the new one has just begun."""
+    told = [bar(T0, 100, 110, 90, 105), bar(T1, 105, 112, 104, 107), bar(T2, 107, 108, 106, 108)]
+
+    update = series.with_history(told, now=T2 - 1)
+
+    assert update.series.closed[-1] == Bar(T1, 105, 112, 104, 106)
+    assert update.series.current == Bar(T2, 107, 108, 106, 108)
+    assert update.completed == update.series.closed[-1]
+    assert update.changed == (update.series.closed[-1], update.series.current)
+    assert update.series.confirmed_until == T1
+
+
+def test_an_unfinished_bar_we_have_already_left_behind_is_not_put_in_place(series):
+    """Between two bars that exist nothing is inserted from half an answer; the next one brings it."""
+    ahead = series.with_trade(T2 + 300, 109).series
+
+    update = ahead.with_history([bar(T0, 100, 110, 90, 105), bar(T2, 1, 2, 1, 2)], now=T2 + 200)
+
+    assert [item.time for item in update.series.bars] == [T0, T1, T2 + 300]
 
 
 # --- views ----------------------------------------------------------------------------------------------

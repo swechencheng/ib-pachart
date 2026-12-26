@@ -67,6 +67,21 @@ class Series:
             return self._with_new_bar(Bar.first(start, ticks))
         return self._with_last_closed(start, lambda bar: bar.with_trade(ticks))
 
+    def with_print(self, moment: float, ticks: int, *, moves_close: bool, is_first: bool = False) -> Update:
+        """One price of two competing streams (`StreamRace` knows which). It always widens the range of its
+        bar. `moves_close`: nothing newer is known of this bar. `is_first`: no trade of the bar came before
+        it, so it is the open, whatever opened the bar here. Late ones count for the last completed bar."""
+        start = bar_start(moment)
+        if start > self._newest_time():
+            return self._with_new_bar(Bar.first(start, ticks))
+
+        def change(bar: Bar) -> Bar:
+            return _printed(bar, ticks, moves_close=moves_close, is_first=is_first)
+
+        if self.current is not None and start == self.current.time:
+            return self._with_current(change(self.current))
+        return self._with_last_closed(start, change)
+
     def with_piece(self, piece: Bar) -> Update:
         """A five-second bar. It widens the range of its bar; the close is left to the trades."""
         if piece.volume <= 0:
@@ -89,20 +104,28 @@ class Series:
     # --- history ----------------------------------------------------------------------------------------
 
     def with_history(self, bars: Iterable[Bar], *, now: float) -> Update:
-        """IBKR's bars, oldest first. They replace ours in the span they cover."""
-        traded = [bar for bar in bars if bar.volume > 0]
+        """IBKR's bars, oldest first. Those that had ended by `now` replace ours in the span they cover. Later
+        ones may still miss trades, so they are only joined with ours; `now` is therefore the moment of the
+        question, not of the answer."""
+        traded = tuple(bar for bar in bars if bar.volume > 0)
         if not traded:
             return Update(self)
-        told_closed = tuple(bar for bar in traded if bar.end <= now)
-        told_current = next((bar for bar in traded if bar.end > now), None)
+        told = tuple(bar for bar in traded if bar.end <= now)
         base = self.with_time(now)
-        merged, changed, lost = _merge(base.series.closed, told_closed)
-        current = _joined(told_current, base.series.current)
-        if current is not None and current != base.series.current:
-            changed = (*changed, current)
-        confirmed = max(self.confirmed_until, told_closed[-1].end if told_closed else 0)
-        series = Series(closed=merged, current=current, confirmed_until=confirmed)
-        return Update(series, changed=changed, completed=base.completed, reset=lost)
+        merged, changed, lost = _merge(base.series.closed, told)
+        confirmed = max(self.confirmed_until, told[-1].end if told else 0)
+        update = Update(Series(merged, base.series.current, confirmed), changed, base.completed, lost)
+        for unfinished in traded[len(told) :]:
+            update = _followed(update, update.series._with_unfinished(unfinished))
+        return update
+
+    def _with_unfinished(self, told: Bar) -> Update:
+        """A bar of which history may not know the last trades."""
+        if told.time > self._newest_time():
+            return self._with_new_bar(replace(told, volume=0))
+        if self.current is not None and told.time == self.current.time:
+            return self._with_current(_joined(told, self.current))
+        return self._with_last_closed(told.time, lambda ours: _joined(told, ours))
 
     # --- building blocks --------------------------------------------------------------------------------
 
@@ -149,14 +172,27 @@ def _merge(ours: tuple[Bar, ...], told: tuple[Bar, ...]) -> tuple[tuple[Bar, ...
     return (*ours[:left], *told, *ours[right:]), changed, lost
 
 
-def _joined(told: Bar | None, live: Bar | None) -> Bar | None:
-    """The bar in progress: history knows its beginning, the stream its newest price."""
-    if told is None:
-        return live
-    if live is None or live.time < told.time:
-        return replace(told, volume=0)
-    if live.time > told.time:
-        return live
+def _joined(told: Bar, live: Bar) -> Bar:
+    """An unfinished bar: history knows its beginning, the stream its newest price."""
     high, low = max(told.high, live.high), min(told.low, live.low)
     joined = Bar(live.time, told.open, high, low, live.close)
     return live if joined == live else joined
+
+
+def _printed(bar: Bar, ticks: int, *, moves_close: bool, is_first: bool) -> Bar:
+    """The bar after a print; the same object when it says nothing new."""
+    opened = ticks if is_first else bar.open
+    close = ticks if moves_close else bar.close
+    if bar.low <= ticks <= bar.high and opened == bar.open and close == bar.close:
+        return bar
+    return Bar(bar.time, opened, max(bar.high, ticks), min(bar.low, ticks), close, bar.volume)
+
+
+def _followed(first: Update, then: Update) -> Update:
+    """Two changes in a row as one."""
+    return Update(
+        then.series,
+        changed=(*first.changed, *then.changed),
+        completed=then.completed or first.completed,
+        reset=first.reset or then.reset,
+    )
