@@ -134,6 +134,70 @@ test("the selection stays through a drag and is cleared by a click beside the dr
   expect(layer.selection.value).toEqual([]);
 });
 
+test("a line that is not selected lets the chart scroll and keeps its place", () => {
+  book.open([line("one")]);
+
+  press(chart, x(6), y(27_650));
+  expect(chart.isFree()).toBe(true);
+  drag(chart, x(9), y(27_660));
+  lift(chart, x(9), y(27_660));
+
+  expect(layer.selection.value).toEqual([]);
+  expect(drawings()).toEqual([line("one")]);
+});
+
+test("a click selects a line, and then it follows the pointer", () => {
+  book.open([line("one"), line("two", 27_600)]);
+  layer.select(["two"]);
+
+  click(chart, x(6), y(27_650));
+  expect(layer.selection.value).toEqual(["one"]);
+
+  press(chart, x(6), y(27_650));
+  drag(chart, x(7), y(27_660));
+  lift(chart, x(7), y(27_660));
+  expect(drawings()[0]?.points[0]).toEqual(at(1, 27_650));
+});
+
+test("the end of a line follows the pointer at once", () => {
+  book.open([line("one")]);
+
+  press(chart, x(12), y(27_660));
+  drag(chart, x(14), y(27_680));
+  lift(chart, x(14), y(27_680));
+
+  expect(drawings()[0]?.points).toEqual([at(0, 27_640), at(14, 27_680)]);
+  expect(layer.selection.value).toEqual(["one"]);
+});
+
+test.each<readonly [string, (type: "down" | "move" | "up", at: number) => void]>([
+  ["the mouse", (type, at) => void { down: press, move: drag, up: lift }[type](chart, x(at), y(27_650))],
+  ["a finger", (type, at) => void touch(chart, type, x(at), y(27_650))],
+])("a locked line lets the chart scroll also when it is selected, with %s", (_what, pointer) => {
+  const locked = { ...line("one"), isLocked: true };
+  book.open([locked]);
+  layer.select(["one"]);
+
+  pointer("down", 6);
+  expect(chart.isFree()).toBe(true);
+  pointer("move", 9);
+  pointer("up", 9);
+
+  expect(layer.selection.value).toEqual(["one"]);
+  expect(drawings()).toEqual([locked]);
+});
+
+test("command and a click add a line to the selection, and take it out again, also a locked one", () => {
+  book.open([line("one"), { ...line("two", 27_600), isLocked: true }]);
+  layer.select(["one"]);
+
+  click(chart, x(6), y(27_610), { metaKey: true });
+  expect(layer.selection.value).toEqual(["one", "two"]);
+
+  click(chart, x(6), y(27_610), { metaKey: true });
+  expect(layer.selection.value).toEqual(["one"]);
+});
+
 const PLAN = drawingOf("long-position", [at(5, 27_640), at(20, 27_640)], { id: "plan", exits: { stop: 16, target: 32 } });
 
 test("a click into the area of a drawing selects it, not only one on its lines", () => {
@@ -270,6 +334,19 @@ test.each(INTERRUPTIONS)("a drag ends without a trace when %s", (_when, interrup
   expect([chart.isFree(), chart.isScaleHeld(), layer.isMoving.value]).toEqual([true, false, false]);
   expect(drawings()).toEqual([line("one")]);
   expect(book.undo()).toBe(false);
+});
+
+test("a field that loses the focus through the press does not end the drag", () => {
+  const field = document.body.appendChild(document.createElement("input"));
+  field.focus();
+  startDrag();
+
+  field.blur();
+  drag(chart, x(8), y(27_670));
+  lift(chart, x(8), y(27_670));
+
+  expect(drawings()[0]?.points[0]).toEqual(at(2, 27_660));
+  field.remove();
 });
 
 test("what comes from outside ends a drag and is shown", () => {

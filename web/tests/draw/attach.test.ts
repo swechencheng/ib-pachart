@@ -144,6 +144,7 @@ test("an answer that comes after the trader has gone on is not shown", async () 
 test("a switch in the middle of a drag leaves the chart free and the line where it was", async () => {
   save("ES", line("one"));
   await start();
+  react(() => click(chart, x(6), y(27_650)));
   press(chart, x(6), y(27_650));
   drag(chart, x(7), y(27_680));
   expect(chart.isFree()).toBe(false);

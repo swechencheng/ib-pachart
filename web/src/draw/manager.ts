@@ -8,7 +8,9 @@ import type { UTCTimestamp } from "lightweight-charts";
 import {
   type Coords,
   type DataPoint,
+  type Drawing as LibraryDrawing,
   DrawingManager,
+  type HitResult,
   hitTestKind,
   type Pt,
   pickTopmostHit,
@@ -52,6 +54,9 @@ interface Internals {
   releaseChart: (isForced?: boolean) => void;
   aimAt(place: Pt): Pt;
   previewScene(width: number, height: number): Scene | null;
+  hitTopmost(place: Pt, isTouch: boolean, isFinger: boolean): { readonly drawing: LibraryDrawing; readonly mode: HitResult } | null;
+  /** A press without a tool in the hand. */
+  selectionDown: (event: PointerEvent, place: Pt) => void;
   endGesture(): void;
 }
 
@@ -73,6 +78,8 @@ export const PRIVATE_MEMBERS = [
   "releaseChart",
   "aimAt",
   "previewScene",
+  "hitTopmost",
+  "selectionDown",
   "endGesture",
 ] as const satisfies readonly (keyof Internals)[];
 
@@ -125,6 +132,7 @@ export function createSurface(chart: PriceChart, { hours, grid, report }: Surfac
   useCalendar(inner, axis, grid);
   countBarsInChannels(manager, inner, axis);
   usePageKeys(inner);
+  leaveOtherPresses(manager, inner);
   usePagePainter(manager, inner, grid, report);
   const heldBy = watchHold(chart, inner);
   setDefaultStyleOverride((kind) => {
@@ -209,6 +217,26 @@ function usePageKeys(inner: Internals): void {
   inner.pointerMods = ({ shiftKey, altKey }) => {
     inner.ptrCtrl = shiftKey;
     inner.ptrShift = altKey;
+  };
+}
+
+/**
+ * Only a handle and what is selected follow the pointer. The library keeps every press on a drawing, also one that
+ * merely selects it or meets a locked one, and the chart would not scroll from there. Here the chart gets such a
+ * press, and clicks.ts selects the drawing when it was a click.
+ */
+function leaveOtherPresses(manager: DrawingManager, inner: Internals): void {
+  const selectionDown = inner.selectionDown.bind(inner);
+  inner.selectionDown = (event, place) => {
+    const isMouse = event.pointerType === "mouse";
+    const hit = inner.hitTopmost(place, event.pointerType === "touch", !isMouse);
+    const isSelected = hit !== null && manager.selection().includes(hit.drawing.id);
+    const isLocked = hit?.drawing.locked === true;
+    if (isSelected && isLocked) return;
+    // For a finger the library does as we want: a swipe scrolls, a tap selects.
+    const isPassed = isMouse && hit !== null && !isSelected && (isLocked || hit.mode.hit === "body");
+    if (!isPassed) selectionDown(event, place);
+    else if (!event.metaKey && !event.ctrlKey) manager.select([]);
   };
 }
 

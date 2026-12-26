@@ -51,7 +51,8 @@ export function watchInterruptions(root: HTMLElement, gestures: Gestures): () =>
   window.addEventListener("pointermove", onPointerMove, options);
   window.addEventListener("pointercancel", onPointerCancel, options);
   window.addEventListener("mousedown", onMouseDown, options);
-  window.addEventListener("blur", cancelHeld, options);
+  // Not in the capture phase: a field that loses the focus through this very press would count as well.
+  window.addEventListener("blur", cancelHeld, { signal: watching.signal });
   root.addEventListener("contextmenu", onContextMenu, options);
   document.addEventListener("visibilitychange", onVisibility, options);
   const stopWatchingDialogs = effect(() => {

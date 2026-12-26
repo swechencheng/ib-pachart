@@ -1,4 +1,4 @@
-/** A click into the area of a drawing selects it. The library does that for a finger only: a mouse has to meet a line. */
+/** A mouse click on a drawing selects it, on a line or in its area. A press that the library keeps is none of ours. */
 
 import type { PriceChart } from "../chart/api.ts";
 import type { Surface } from "./manager.ts";
@@ -7,16 +7,16 @@ const MAIN_BUTTON = 0;
 /** A press that moves farther scrolls the chart and is no click, in pixels. */
 const MAX_TREMBLE = 4;
 
-export function selectByArea(chart: PriceChart, { manager, heldBy, drawingAt }: Surface): () => void {
+export function selectByClick(chart: PriceChart, { manager, heldBy, drawingAt }: Surface): () => void {
   const element = chart.chart.chartElement();
   let press = new AbortController();
 
-  const select = ({ clientX, clientY }: PointerEvent): void => {
+  const select = ({ clientX, clientY, metaKey, ctrlKey }: PointerEvent): void => {
     const { left, top } = element.getBoundingClientRect();
     const id = drawingAt({ x: clientX - left, y: clientY - top });
-    if (id !== null) manager.select([...manager.selection(), id]);
+    if (id !== null) manager.select(metaKey || ctrlKey ? toggled(manager.selection(), id) : [id]);
   };
-  // It runs after the library, which has listened to the same element for longer and takes what is for a line.
+  // It runs after the library, which has listened to the same element for longer.
   const onPress = ({ pointerType, button, clientX, clientY }: PointerEvent): void => {
     press.abort();
     if (pointerType !== "mouse" || button !== MAIN_BUTTON || heldBy() !== null) return;
@@ -34,3 +34,6 @@ export function selectByArea(chart: PriceChart, { manager, heldBy, drawingAt }: 
     element.removeEventListener("pointerdown", onPress, { capture: true });
   };
 }
+
+const toggled = (ids: readonly string[], id: string): readonly string[] =>
+  ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id];
