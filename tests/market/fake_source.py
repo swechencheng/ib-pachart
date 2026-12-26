@@ -42,6 +42,12 @@ def at(text: str) -> int:
     return int(dt.datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=NEW_YORK).timestamp())
 
 
+def clock_time(moment: float) -> str:
+    """New York wall-clock time: "12:05", and "12:05:06.5" between the minutes."""
+    text = f"{dt.datetime.fromtimestamp(moment, NEW_YORK):%H:%M:%S.%f}"
+    return text.rstrip("0").rstrip(".").removesuffix(":00")
+
+
 LAST_TRADE_DATES: Final[Mapping[str, str]] = {
     "U6": "2026-09-18",
     "Z6": "2026-12-18",
@@ -258,16 +264,15 @@ class FakeMarket:
             opening = self.calendar.next_open(moment)
             await self.clock.sleep((moment if opening is None else opening) - self.clock.now() - 1)
             return
-        found = [(item, self._price(item, moment)) for item in self._open.values()]
-        trades = [(item, ticks) for item, ticks in found if ticks is not None]
         await self.clock.sleep(moment + SAMPLE_LAG - self.clock.now())
+        trades = [(item, self._price(item, moment)) for item in self._open.values()]
         for contract, ticks in trades:
-            if self._is_heard(contract):
+            if ticks is not None and self._is_heard(contract):
                 self.quote(contract, ticks)
                 self.print(contract, Stream.FAST, ticks, moment)
         await self.clock.sleep(moment + EXACT_LAG - self.clock.now())
         for contract, ticks in trades:
-            if self._is_heard(contract):
+            if ticks is not None and self._is_heard(contract):
                 self.print(contract, Stream.EXACT, ticks, moment)
 
     def _price(self, contract: FuturesContract, moment: int) -> int | None:
