@@ -12,7 +12,8 @@ import logging
 from collections.abc import Callable
 
 from pachart.market.calendar import SessionCalendar
-from pachart.market.hours import UPKEEP_DELAY, phase_at
+from pachart.market.contracts import FuturesContract
+from pachart.market.hours import UPKEEP_DELAY, phase_at, upcoming_trade_date
 from pachart.market.rolls import RollBook, RollPlan
 
 _log = logging.getLogger("pachart.market")
@@ -30,6 +31,18 @@ class Handover:
         self._deadline = deadline
         self._is_released = False
         self._said = ""
+
+    def first_contract(self, book: RollBook, calendar: SessionCalendar, now: float) -> FuturesContract | None:
+        """What a new chart begins with: the contract that is traded by the calendar, or the one before it
+        when a trade is still open in that. None when there is neither."""
+        today = upcoming_trade_date(calendar, now)
+        front = book.front(today, calendar)
+        for contract in book.contracts:
+            if contract == front:
+                break
+            if contract.last_trade_date >= today and self._is_held(contract.con_id):
+                return contract
+        return front
 
     def is_reduce_only(self, book: RollBook, calendar: SessionCalendar, now: float) -> bool:
         return book.is_reduce_only(calendar, now, business_days=self._deadline)

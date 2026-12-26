@@ -246,9 +246,11 @@ class Keeper:
             yield BarsWish(Topic.NEXT_CONTRACT if piece.contract == plan.new else Topic.PAST, piece)
 
     def _wishes_for_the_newest(self, live: LiveBars, now: float) -> Iterator[Wish]:
-        """While the market is closed no prices can be missed, only the end of the last bar is asked for."""
-        missing_until = live.missing_until if self._phase_at(now).is_open else 0.0
-        if not self._refresh.is_due(now, missing_until=missing_until):
+        """After every bar, and when prices of this stretch of trading were missed. The end of an earlier one
+        is asked for like the end of any other bar."""
+        phase = self._phase_at(now)
+        has_gap = phase.is_open and live.missing_until > phase.since
+        if not self._refresh.is_due(now, missing_until=live.missing_until if has_gap else 0.0):
             return
         piece = self._chart.newest_piece(self.calendar, now)
         if piece is not None:
@@ -327,15 +329,15 @@ class Keeper:
         return RESET
 
     def _choose_contract(self, now: float) -> News:
-        """Begin with the contract of the calendar when there is none yet, or when ours is long outdated."""
+        """Begin a new chart when there is no contract yet, or when ours is long outdated."""
         book = self._chart.book
         if book.active is not None and not book.is_outdated(self.calendar, now):
             return NOTHING
-        front = book.front(upcoming_trade_date(self.calendar, now), self.calendar)
-        if front is None:
+        first = self._handover.first_contract(book, self.calendar, now)
+        if first is None:
             return NOTHING
-        _log.info("%s: the chart begins with %s", self.symbol, front.local_symbol)
-        news = self._chart.begin_with(front)
+        _log.info("%s: the chart begins with %s", self.symbol, first.local_symbol)
+        news = self._chart.begin_with(first)
         self._begin(now)
         was_shown, self._is_shown = self._is_shown, self._has_past()
         return news if was_shown or self._is_shown else NOTHING

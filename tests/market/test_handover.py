@@ -37,6 +37,27 @@ def desk() -> Desk:
 
 
 @pytest.mark.parametrize(
+    ("moment", "has_position", "expected"),
+    [
+        ("2026-12-11 12:00", False, Z6),
+        (MONDAY, False, H7),
+        (MONDAY, True, Z6),
+        ("2026-12-18 17:05", True, H7),  # it has expired
+    ],
+)
+def test_a_new_chart_begins_with_the_contract_of_the_calendar_unless_a_trade_is_open_in_the_old_one(
+    desk, moment, has_position, expected
+):
+    desk.has_position = has_position
+
+    assert desk.handover.first_contract(BOOK, CALENDAR, at(moment)) == expected
+
+
+def test_there_may_be_no_contract_to_begin_with(desk):
+    assert desk.handover.first_contract(RollBook(), CALENDAR, at(MONDAY)) is None
+
+
+@pytest.mark.parametrize(
     ("moment", "expected"),
     [
         ("2026-12-11 16:59", "nothing"),
