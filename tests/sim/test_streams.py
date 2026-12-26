@@ -216,6 +216,19 @@ def test_missed_pieces_can_come_in_a_burst(tape, heard):
     assert burst == list(range(known[-1] + 5, TIME + 35, 5))
 
 
+def test_streams_that_are_opened_again_begin_with_the_last_trade_and_have_kept_nothing(tape, heard):
+    streams = ContractStreams(tape, TIME)
+    play(streams, heard, TIME, TIME + 10)
+    heard.clear()
+
+    play(streams.reopened(TIME + 40), heard, TIME + 40, TIME + 60)
+
+    before = tape.last(TIME + 40)
+    first = heard.of(Stream.EXACT)[0]
+    assert (first.ticks, first.second) == (before.ticks, int(before.moment))
+    assert min(piece.time for _, piece in heard.pieces) == TIME + 40
+
+
 def test_an_expired_contract_repeats_its_last_trade_and_falls_silent(heard):
     expired = tape_of("ES", 0, since=dt.date(2026, 12, 1))
 

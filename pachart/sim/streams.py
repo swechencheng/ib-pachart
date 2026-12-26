@@ -75,6 +75,10 @@ class ContractStreams:
         self._next_trade = now
         self._next_piece = _piece_start(now)
 
+    def reopened(self, now: float) -> ContractStreams:
+        """The same streams, asked for again on a new connection."""
+        return ContractStreams(self._tape, now)
+
     def advance(self, now: float, listener: MarketListener) -> None:
         """Report everything that arrives until `now`. It is called four times per second."""
         self._sample(now, listener)
