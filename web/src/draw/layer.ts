@@ -8,6 +8,7 @@ import { activeTool } from "../state.ts";
 import { selectByArea } from "./areas.ts";
 import type { Book } from "./book.ts";
 import type { Drawing } from "./drawing.ts";
+import { inSight } from "./first_size.ts";
 import { watchInterruptions } from "./interruptions.ts";
 import type { Grid } from "./labels.ts";
 import { createSurface } from "./manager.ts";
@@ -55,7 +56,9 @@ export function createLayer(chart: PriceChart, book: Book, { hours, grid, report
 
   const commit = (): void => {
     isMoving.value = false;
-    if (open.peek() === null) sync.record();
+    if (open.peek() !== null) return;
+    const isPlaced = manager.tool() !== null; // else a copy, which has its size already
+    sync.record(isPlaced ? (drawing) => inSight(drawing, chart) : undefined);
   };
   const cancel = (): boolean => {
     if (surface.heldBy() === null && !surface.isPlacing()) return false;

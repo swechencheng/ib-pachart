@@ -45,7 +45,7 @@ export function paintDrawings(state: PaintState, size: PaneSize, tools: PaintToo
 
 function paintOne(drawing: LibraryDrawing, state: PaintState, size: PaneSize, { coords, grid }: PaintTools): Scene {
   const points = project(drawing, coords);
-  if (points === null) return [];
+  if (points === null || isBeingWritten(drawing)) return [];
   const isSelected = state.selection.includes(drawing.id);
   const hovered = state.hovered?.id === drawing.id && drawing.locked !== true && !state.isArmed ? state.hovered : null;
   const scene = sceneOf(drawing, points, {
@@ -62,6 +62,9 @@ function paintOne(drawing: LibraryDrawing, state: PaintState, size: PaneSize, { 
     ...(isSelected && drawing.locked === true ? points.map(dot) : []),
   ];
 }
+
+/** Its words stand in a field above the chart meanwhile, see writing.ts. */
+const isBeingWritten = ({ kind, text = "" }: LibraryDrawing): boolean => kind === "text" && text === "";
 
 /** Null when a point has no place on the chart. */
 export function project(drawing: LibraryDrawing, coords: Coords): Pt[] | null {

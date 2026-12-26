@@ -14,8 +14,8 @@ export interface Sync {
   readonly selection: ReadonlySignal<readonly string[]>;
   /** Show the drawings of the book. */
   show(): void;
-  /** What the trader made of the drawings on the chart, as a step of the book. */
-  record(): void;
+  /** What the trader made of the drawings on the chart, as a step of the book. `finish` is for those that are new. */
+  record(finish?: (drawing: Drawing) => Drawing): void;
   /** A step of the book that was not made on the chart. */
   write(drawings: readonly Drawing[]): void;
   /** Runs `action` now and whenever somebody else changes the book. */
@@ -50,7 +50,11 @@ export function createSync(
     selection,
     show,
     write,
-    record: () => write(manager.drawings().map((drawing) => fromLibrary(drawing, tickSize))),
+    record(finish = (drawing) => drawing) {
+      const known = new Set(book.drawings.peek().map(({ id }) => id));
+      const drawings = manager.drawings().map((item) => fromLibrary(item, tickSize));
+      write(drawings.map((drawing) => (known.has(drawing.id) ? drawing : finish(drawing))));
+    },
     onChange: (action) =>
       effect(() => {
         void book.drawings.value;

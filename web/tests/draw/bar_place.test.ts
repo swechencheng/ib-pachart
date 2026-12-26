@@ -11,7 +11,7 @@ const stroke = (ax: number, ay: number, bx: number, by: number): SceneItem => ({
   b: { x: bx, y: by },
 });
 const box = (x: number, y: number, w: number, h: number): SceneItem => ({ t: "rect", x, y, w, h });
-const place = (scene: Scene, pressX = 500) => barPlace(scene, { bar: BAR, pane: PANE, pressX });
+const place = (scene: Scene, pressX = 500, right = 4) => barPlace(scene, { bar: BAR, pane: PANE, pressX, right });
 
 test("a small drawing has the bar centred above it", () => {
   expect(place([box(400, 300, 100, 50)])).toEqual({ x: 300, y: 300 - 14 - 32 });
@@ -38,6 +38,11 @@ test("it keeps clear of the tool bar and of the price axis", () => {
   expect(place([level], 0)?.x).toBe(52);
   expect(place([level], 1000)?.x).toBe(696);
   expect(place([box(20, 300, 10, 10)])?.x).toBe(52);
+});
+
+test("it leaves the room that others need at the right edge", () => {
+  expect(place([box(900, 300, 50, 50)], 500, 160)?.x).toBe(540);
+  expect(place([stroke(0, 400, 1000, 400)], 1000, 160)?.x).toBe(540);
 });
 
 test("at a steep line it is near the place of the press, not above the far end", () => {

@@ -8,6 +8,8 @@ export interface BarPlaceOptions {
   readonly pane: PaneSize;
   /** Where the trader pressed last. */
   readonly pressX: number;
+  /** So much stays free at the right edge. */
+  readonly right: number;
 }
 
 interface Box {
@@ -19,19 +21,19 @@ interface Box {
 
 /** Between a drawing and the bar there is room for the pointer. */
 const GAP = 14;
-const MARGIN = 4;
+const BOTTOM = 4;
 /** The prices of the bar under the crosshair stand above of this, the drawing tools to the left. */
 const TOP = 30;
 const LEFT = 52;
 
 /** The top left corner of the bar; null when nothing of the drawings can be seen. */
-export function barPlace(scene: Scene, { bar, pane, pressX }: BarPlaceOptions): Pt | null {
+export function barPlace(scene: Scene, { bar, pane, pressX, right }: BarPlaceOptions): Pt | null {
   const all = extentOf(scene, { left: 0, top: 0, right: pane.width, bottom: pane.height });
   if (all === null) return null;
   const half = bar.width / 2;
   const isWide = all.right - all.left > bar.width;
   const middle = isWide ? within(pressX, all.left + half, all.right - half) : (all.left + all.right) / 2;
-  const x = within(middle - half, LEFT, pane.width - bar.width - MARGIN);
+  const x = within(middle - half, LEFT, pane.width - bar.width - right);
   const near = extentOf(scene, { left: x, top: 0, right: x + bar.width, bottom: pane.height }) ?? all;
   return { x, y: beside(near, bar.height, pane.height) };
 }
@@ -39,7 +41,7 @@ export function barPlace(scene: Scene, { bar, pane, pressX }: BarPlaceOptions): 
 function beside({ top, bottom }: Box, height: number, paneHeight: number): number {
   const [above, below] = [top - GAP - height, bottom + GAP];
   if (above >= TOP) return above;
-  return below + height <= paneHeight - MARGIN ? below : TOP;
+  return below + height <= paneHeight - BOTTOM ? below : TOP;
 }
 
 const within = (value: number, low: number, high: number): number => Math.max(low, Math.min(value, high));

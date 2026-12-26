@@ -36,6 +36,12 @@ test("every kind of drawing leaves something on the chart", () => {
   for (const drawing of ALL_KINDS) expect(paint([drawing]).items.length, drawing.kind).toBeGreaterThan(0);
 });
 
+test("a text whose words stand in the field above the chart leaves nothing, not even its frame", () => {
+  const open = drawingOf("text", [at(5, 27_655)], { text: "" });
+
+  expect(paint([open], { selection: [open.id] }).scene).toEqual([]);
+});
+
 test("a drawing without a place on the chart is not painted", () => {
   expect(paint([line("one")], {}, createFakeChart([])).scene).toEqual([]);
 });

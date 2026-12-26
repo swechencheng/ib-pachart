@@ -117,6 +117,12 @@ function useLastPress(chart: PriceChart): Signal<number> {
   return pressX;
 }
 
+const MARGIN = 4;
+/** The orders have their chips at the right edge. Nothing of ours may cover them. */
+const CHIPS_WIDTH = 160;
+
+const roomAtRight = ({ root }: PriceChart): number => (root.querySelector(".order-chip") === null ? MARGIN : CHIPS_WIDTH);
+
 interface PlaceOptions {
   readonly chart: PriceChart;
   readonly pressX: number;
@@ -132,7 +138,7 @@ function usePlace(bar: RefObject<HTMLElement | null>, { chart, pressX, painted }
     const size = { width: element.offsetWidth, height: element.offsetHeight };
     const place = (): void => {
       if (isPointed.current) return;
-      const spot = barPlace(painted(), { bar: size, pane: chart.chart.paneSize(), pressX });
+      const spot = barPlace(painted(), { bar: size, pane: chart.chart.paneSize(), pressX, right: roomAtRight(chart) });
       element.style.setProperty("--x", `${Math.round(spot?.x ?? 0)}px`);
       element.style.setProperty("--y", spot === null ? "-100px" : `${Math.round(spot.y)}px`);
     };

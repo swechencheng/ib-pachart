@@ -4,6 +4,7 @@ import { LookBar } from "../../src/draw/look_bar.tsx";
 import { lookFor } from "../../src/draw/looks.ts";
 import { react, show, type Shown } from "../ui/render.ts";
 import { type Desk, openDesk } from "./bars.ts";
+import { PANE } from "./fake_chart.ts";
 import { drag, hover, lift, press } from "./pointer.ts";
 import { at, drawingOf, line, PLAIN } from "./samples.ts";
 
@@ -152,6 +153,25 @@ test("it does not run away from the pointer that is on it", () => {
 
   point("pointerleave");
   expect(placeOf("--y")).toBe(y + 20);
+});
+
+test("it never covers the chips of the orders at the right edge", () => {
+  const level = drawingOf("horizontal-line", [at(3, 27_640)], { id: "level" });
+  const pressAtEdge = (): void =>
+    react(() => {
+      press(desk.chart, PANE.width - 10, desk.y(27_640));
+      lift(desk.chart, PANE.width - 10, desk.y(27_640));
+    });
+  const chip = document.createElement("div");
+  chip.className = "order-chip";
+  react(() => desk.book.open([level]));
+  pressAtEdge();
+  expect(placeOf("--x") + SIZE.width).toBe(PANE.width - 4);
+
+  desk.chart.root.append(chip);
+  desk.chart.repaint();
+
+  expect(placeOf("--x") + SIZE.width).toBe(PANE.width - 160);
 });
 
 test("at a line across the chart it stands where the trader has pressed", () => {

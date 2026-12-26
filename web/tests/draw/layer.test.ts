@@ -59,6 +59,34 @@ test("what the trader draws comes into the book in one step", () => {
   expect(drawings()).toEqual([]);
 });
 
+test.each([
+  ["in the middle a fifth of what can be seen", 200, 40],
+  ["near the lower edge only as far as there is room", 320, 28],
+  ["near the upper edge too", 110, 31],
+  ["and at the very edge still large enough to be taken", 390, 12],
+])("a new position reaches to both sides: %s", (_where, height, ticks) => {
+  layer.arm("long-position");
+
+  click(chart, x(20), height);
+
+  expect(drawings()).toMatchObject([{ kind: "long-position", exits: { stop: ticks, target: ticks } }]);
+  expect(layer.selection.value).toHaveLength(1);
+  book.undo();
+  expect(drawings()).toEqual([]);
+});
+
+test("the copy of a position keeps its size, also when it leaves the pane", () => {
+  const large = drawingOf("long-position", [at(5, 27_640), at(20, 27_640)], { id: "large", exits: { stop: 300, target: 300 } });
+  book.open([large]);
+  layer.select(["large"]);
+
+  press(chart, x(12), y(27_640), { metaKey: true });
+  drag(chart, x(15), y(27_640), { metaKey: true });
+  lift(chart, x(15), y(27_640), { metaKey: true });
+
+  expect(drawings().map(({ exits }) => exits)).toEqual([large.exits, large.exits]);
+});
+
 test("the book is shown, and what is taken back disappears from the chart", () => {
   expect(paintOf(chart)).toEqual([]);
 
