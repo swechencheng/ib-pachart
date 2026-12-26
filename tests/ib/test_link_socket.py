@@ -12,7 +12,7 @@ from pachart.config import GatewayConfig
 from pachart.errors import FeedError
 from pachart.ib.link import Link, no_demo_account
 from pachart.market.ports import LinkState
-from tests.ib.fake_gateway import FakeGateway, FakeLine
+from tests.ib.fake_gateway import FakeGateway, FakeLine, hang
 
 
 class ServerLine(FakeLine, asyncio.Protocol):
@@ -31,8 +31,8 @@ class ServerLine(FakeLine, asyncio.Protocol):
     def connection_lost(self, _error: Exception | None) -> None:
         self.closed_by = self.closed_by or "client"
 
-    def deliver(self, body: bytes) -> None:
-        self.transport.write(struct.pack(">I", len(body)) + body)
+    def deliver(self, *bodies: bytes) -> None:
+        self.transport.write(b"".join(struct.pack(">I", len(body)) + body for body in bodies))
 
     def hang_up(self, error: Exception | None = None) -> None:
         self.closed_by = "gateway"
@@ -99,6 +99,24 @@ async def test_a_connection_that_is_reset_is_a_loss_like_any_other(start, link, 
 
     await until(lambda: link.state is LinkState.DOWN)
     assert owner.states[-1] == "down: the gateway closed the connection"
+
+
+async def test_an_outage_while_loading_cuts_the_socket_that_tells_it(start, link, owner, gateway, clock):
+    owner.work = hang
+    await start()
+    await until(lambda: "restore" in owner.heard)
+
+    for _ in range(3):
+        gateway.line.error(1100)
+    await until(lambda: gateway.line.closed_by == "client")
+    owner.work = None
+    await clock.advance(5)
+    await until(lambda: link.state is LinkState.READY)
+
+    assert owner.states == [
+        *("connecting", "down: the gateway lost the connection to IBKR while loading"),
+        *("connecting", "ready"),
+    ]
 
 
 async def test_a_silent_gateway_is_cut_off(start, link, gateway, clock):

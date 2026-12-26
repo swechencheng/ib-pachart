@@ -38,8 +38,8 @@ async def refuse() -> None:
     raise ConnectionRefusedError(61, "Connect call failed ('127.0.0.1', 4001)")
 
 
-async def hang() -> None:
-    """The connection is neither made nor refused."""
+async def hang(*_: object) -> None:
+    """Neither an answer nor a failure, whatever it is that waits."""
     await asyncio.get_running_loop().create_future()
 
 

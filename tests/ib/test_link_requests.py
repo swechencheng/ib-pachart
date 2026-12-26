@@ -18,6 +18,7 @@ from tests.ib.fake_gateway import (
     REQ_CONTRACT_DATA,
     REQ_OPEN_ORDERS,
     START_API,
+    hang,
 )
 
 CONTRACT_DATA_END, OPEN_ORDERS_END = 52, 53
@@ -28,10 +29,6 @@ def ask(link, limit: float = 10, *, vital: bool = False) -> asyncio.Task:
     """Ask for contract details, which the library sends with the request id 1."""
     call = link.bounded(lambda ib: ib.reqContractDetailsAsync(MES), limit, "contracts of MES", vital=vital)
     return asyncio.ensure_future(call)
-
-
-async def forever(_ib) -> None:
-    await asyncio.get_running_loop().create_future()
 
 
 async def open_orders(link, *, vital: bool = True) -> list:
@@ -168,7 +165,7 @@ async def test_a_request_that_outlives_its_connection_leaves_the_next_one_alone(
     start, link, owner, gateway, clock, end
 ):
     task = await start()
-    asked = asyncio.ensure_future(link.bounded(forever, 4, "something slow", vital=True))
+    asked = asyncio.ensure_future(link.bounded(hang, 4, "something slow", vital=True))
     await clock.settle()
     if end == "loss":
         gateway.line.hang_up()
@@ -186,7 +183,7 @@ async def test_a_request_that_outlives_its_connection_leaves_the_next_one_alone(
 
 async def test_a_request_that_outlives_the_link_says_nothing_after_the_end(start, link, owner, clock, caplog):
     task = await start()
-    asked = asyncio.ensure_future(link.bounded(forever, 4, "something slow", vital=True))
+    asked = asyncio.ensure_future(link.bounded(hang, 4, "something slow", vital=True))
     await clock.settle()
     task.cancel()
     await clock.advance(4)

@@ -8,7 +8,7 @@ import logging
 import pytest
 
 from pachart.market.ports import LinkState
-from tests.ib.fake_gateway import REQ_CURRENT_TIME, START_API, refuse
+from tests.ib.fake_gateway import REQ_CURRENT_TIME, START_API, hang, refuse
 
 LOST = "Connectivity between IBKR and Trader Workstation has been lost."
 BACK = "Connectivity between IBKR and Trader Workstation has been restored"
@@ -236,10 +236,7 @@ async def test_any_byte_counts_as_an_answer(start, owner, gateway, clock):
 
 
 async def test_a_gateway_that_falls_silent_while_loading_is_left_as_well(start, owner, gateway, clock):
-    async def work(_ib):
-        await asyncio.get_running_loop().create_future()
-
-    owner.work = work
+    owner.work = hang
     gateway.is_silent = True
     await start()
 

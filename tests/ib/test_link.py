@@ -22,10 +22,6 @@ async def reset() -> None:
     raise ConnectionResetError(54, "Connection reset by peer")
 
 
-async def forever(_ib) -> None:
-    await asyncio.get_running_loop().create_future()
-
-
 # --- the way to a connection -----------------------------------------------------------------------------
 
 
@@ -322,7 +318,7 @@ async def test_no_reason_names_an_account(start, owner, failure):
 
 
 async def test_a_restore_that_never_ends_is_given_up_after_a_minute(start, owner, clock):
-    owner.work = forever
+    owner.work = hang
     await start()
 
     await clock.advance(59.9)
@@ -405,7 +401,7 @@ async def test_a_loss_during_restore_ends_the_attempt(start, link, owner, gatewa
 
     async def work(ib):
         try:
-            await forever(ib)
+            await hang(ib)
         finally:
             ended.append(link.ib)
 
@@ -447,7 +443,7 @@ async def test_a_loss_during_restore_is_told_once_and_without_a_trace(
 async def test_a_mistake_of_restore_on_its_way_out_gets_into_the_log(start, owner, gateway, clock, caplog):
     async def work(ib):
         try:
-            await forever(ib)
+            await hang(ib)
         finally:
             raise KeyError("a bug")
 
@@ -464,9 +460,9 @@ async def test_a_mistake_of_restore_on_its_way_out_gets_into_the_log(start, owne
 async def test_a_dead_connection_is_cut_even_when_restore_does_not_stop(start, owner, gateway, clock):
     async def stubborn(ib):
         try:
-            await forever(ib)
+            await hang(ib)
         finally:
-            await forever(ib)
+            await hang(ib)
 
     owner.work = stubborn
     gateway.is_silent = True
@@ -483,7 +479,7 @@ async def test_the_next_connection_waits_until_the_old_restore_has_ended(start, 
 
     async def slow_to_leave(ib):
         try:
-            await forever(ib)
+            await hang(ib)
         finally:
             await has_cleared_up.wait()
 
@@ -552,7 +548,7 @@ async def test_the_owner_hears_the_message_that_ends_a_connection_before_the_end
         ib.errorEvent += lambda _request, code, *_: owner.heard.append(f"message {code}")
 
     owner.attach = attach_and_listen
-    owner.work = forever
+    owner.work = hang
     await start()
 
     gateway.line.error(1100)
@@ -587,7 +583,7 @@ async def waiting_run(request, start, gateway, owner, clock):
     if place == "ibkr":
         gateway.greeting = [(2110, "Connectivity between TWS and server is broken.")]
     if place == "restore":
-        owner.work = forever
+        owner.work = hang
     if place == "pause":
         gateway.openings.append(refuse)
     task = await start()
