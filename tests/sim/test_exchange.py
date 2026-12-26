@@ -87,6 +87,18 @@ def test_large_orders_are_filled_in_parts():
     assert all(exec_id.endswith(".01") for exec_id in ids)
 
 
+def test_an_execution_id_is_not_given_twice_when_the_clock_is_set_back():
+    pit = Pit((3, 141))
+    pit.place(pit.order(LIMIT, SELL, 140, quantity=5))
+    before = [event for event in pit.events(3.2) if isinstance(event, Filled)]
+
+    pit.start_again(at=1)
+    after = [event for event in pit.events(9) if isinstance(event, Filled)]
+
+    assert [(fill.quantity, fill.moment) for fill in (*before, *after)] == [(3, START + 3), (2, START + 3)]
+    assert before[0].exec_id != after[0].exec_id
+
+
 def test_a_marketable_limit_gets_the_better_quote_at_once():
     pit = Pit()
     pit.place(pit.order(LIMIT, BUY, 104))

@@ -27,7 +27,7 @@ from pachart.orders.broker import (
     Request,
     Restored,
 )
-from pachart.orders.model import OrderType, Tif
+from pachart.orders.model import Tif
 from pachart.sim import refusals
 from pachart.sim.books import REQUESTS, Books, Step, What
 from pachart.sim.contracts import commission
@@ -61,6 +61,7 @@ class Exchange:
         self._tapes = tapes
         self._books = Books() if books is None else books
         self._calendar = SessionCalendar(kind="always")
+        self._last_sent = max(self._books.orders, default=0)  # the highest order id
         self._to_refuse: Counter[Request] = Counter()
         self._news: list[News] = []
         self._told_until = 0.0
@@ -74,13 +75,9 @@ class Exchange:
         return tuple(range(first, first + count))
 
     def place(self, specs: Sequence[OrderSpec], now: float) -> None:
-        """Send orders that arrive together. BrokerError for what no sane program sends."""
-        ids = {spec.order_id for spec in specs}
-        if len(ids) < len(specs) or ids & self._books.orders.keys():
-            raise BrokerError(f"an order id is used twice: {sorted(ids)}")
-        for spec in specs:
-            if spec.quantity < 1 or (spec.price is None) is not (spec.type is OrderType.MARKET):
-                raise BrokerError(f"an impossible order: {spec}")
+        """Send an order, or a parent with its children, which arrive together. BrokerError for others."""
+        refusals.check(specs, self._last_sent)
+        self._last_sent = specs[-1].order_id
         due = self.arrival(now)
         for spec in specs:
             tape = self._tapes(spec.contract.con_id)
@@ -286,7 +283,8 @@ class Exchange:
         position = books.positions.get(order.con_id, 0) + order.side * count
         books.positions[order.con_id] = position
         fill = Filled(
-            exec_id=f"{int(moment * 1000):x}.{order.order_id:x}.01",  # a correction would end with .02
+            # A clock that was set back can bring the same trade twice. A correction would end with .02.
+            exec_id=f"{int(moment * 1000):x}.{order.order_id:x}.{order.filled:02d}.01",
             order_id=order.order_id,
             ref=order.ref,
             con_id=order.con_id,
@@ -378,9 +376,9 @@ class Exchange:
             order, parent=parent, group=group, tape=tape, moment=step.due
         )
         if refusal is not None:
-            ended = replace(order, state=OrderState.REJECTED, ended=step.due, text=refusal.text)
-            books.orders[order.order_id] = ended
             self._refuse(step, Request.PLACE, refusal)
+            ended = replace(order, state=OrderState.REJECTED, ended=step.due, text=refusal.text)
+            self._show(ended, step.due)
             return
         if parent is None:
             order = replace(order, state=OrderState.WORKING)

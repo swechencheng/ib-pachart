@@ -89,17 +89,17 @@ def test_an_order_for_a_contract_that_has_expired_is_refused():
     assert refusals(pit.events(1)) == [(spec.order_id, Request.PLACE, 392)]
 
 
-def test_an_exit_needs_a_parent_that_still_waits():
+def test_a_refused_order_is_reported_as_rejected():
     pit = Pit()
-    entry = pit.order(MARKET, BUY)
-    orphan, late = (pit.order(STOP, SELL, 90, parent_id=parent) for parent in (9, entry.order_id))
-    pit.place(entry)
-    pit.place(orphan)
-    before = refusals(pit.events(1))
-    pit.place(late, at=1)
+    spec = pit.order(MARKET, BUY, contract=EXPIRED)
+    pit.place(spec)
 
-    assert before == [(orphan.order_id, Request.PLACE, 10006)]
-    assert refusals(pit.events(2)) == [(late.order_id, Request.PLACE, 201)]
+    ((_, refusal), (moment, report)) = pit.until(1)
+
+    assert isinstance(refusal, Refused)
+    assert (moment, report.order_id, report.state) == (0.1, spec.order_id, OrderState.REJECTED)
+    assert report.text == refusal.text
+    assert reading(pit, 2).finished == (replace(report, order_id=0),)
 
 
 def test_the_children_of_a_refused_parent_are_refused_too():
@@ -131,15 +131,46 @@ def test_what_the_engine_must_never_do_raises_at_once():
     for wrong in (
         spec,
         pit.order(LIMIT, BUY, None),
+        pit.order(LIMIT, BUY, 0),
         pit.order(STOP, BUY, None),
         pit.order(MARKET, BUY, 90),
         pit.order(LIMIT, BUY, 90, quantity=0),
     ):
         with pytest.raises(BrokerError):
             pit.place(wrong)
-    twice = pit.order(LIMIT, BUY, 90)
     with pytest.raises(BrokerError):
-        pit.place(twice, twice)
+        pit.place()
+
+    assert len(pit.events(1)) == 1, "the first order lives, and nothing else was sent"
+
+
+def test_only_a_parent_and_its_children_can_be_sent_together():
+    pit = Pit()
+    entry, target, stop = pit.bracket(pit.order(LIMIT, BUY, 95), stop=90, target=140)
+    first, second = pit.order(LIMIT, BUY, 90), pit.order(LIMIT, BUY, 91)
+
+    for wrong in ((target,), (target, stop), (first, second), (entry, target, first)):
+        with pytest.raises(BrokerError, match="parent"):
+            pit.place(*wrong)
+
+    assert pit.events(1) == []
+
+
+def test_order_ids_have_to_rise():
+    """IBKR drops an order without a word when its id is below that of an earlier one."""
+    pit = Pit()
+    early = pit.order(LIMIT, BUY, 90)
+    entry, target, stop = pit.bracket(pit.order(LIMIT, BUY, 95), stop=90, target=140)
+
+    with pytest.raises(BrokerError, match="rise"):
+        pit.place(entry, stop, target)
+    pit.place(entry, target, stop)
+    for order_id in (early.order_id, stop.order_id):
+        with pytest.raises(BrokerError, match="rise"):
+            pit.place(replace(early, order_id=order_id))
+    pit.start_again(at=0)
+    with pytest.raises(BrokerError, match="rise"):
+        pit.place(early)
 
 
 def test_requests_arrive_in_the_order_they_were_sent():

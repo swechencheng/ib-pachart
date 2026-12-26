@@ -139,14 +139,13 @@ class Storm:
         exits = replace(first, side=side.opposite, type=OrderType.LIMIT, tif=Tif.GTC, parent_id=entry)
         if self.rng.random() < 0.3:
             exits = replace(exits, parent_id=0, oca=f"exits {entry}")
-        specs = [
+        pair = (
             replace(exits, order_id=target, price=price + side * self.rng.randint(3, 20)),
             replace(exits, order_id=stop, type=OrderType.STOP, price=price - side * self.rng.randint(3, 20)),
-        ]
-        if exits.parent_id:
-            specs.insert(0, first)
-        self.broker.place(specs)
-        self.sent.update({spec.order_id: spec for spec in specs})
+        )
+        for specs in ((first, *pair),) if exits.parent_id else ((spec,) for spec in pair):
+            self.broker.place(specs)
+            self.sent.update({spec.order_id: spec for spec in specs})
 
     def _modify(self) -> None:
         known = [self.sent[order_id] for order_id in self.believer.open]

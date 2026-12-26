@@ -13,6 +13,7 @@ from pachart.market.bars import BAR_SECONDS, Bar, bar_start
 from pachart.market.instruments import CATALOGUE
 from pachart.orders.broker import BrokerEvent, OrderSpec
 from pachart.orders.model import OrderType, Side, Tif
+from pachart.sim.books import Books
 from pachart.sim.contracts import ContractBook
 from pachart.sim.exchange import Exchange
 from pachart.sim.path import Trade
@@ -108,6 +109,12 @@ class Pit:
     def cancel(self, order_id: int, *, at: float) -> None:
         self.exchange.advance(START + at)
         self.exchange.cancel(order_id, START + at)
+
+    def start_again(self, *, at: float) -> None:
+        """A new program goes on with the same books, and with a clock that may be behind."""
+        books = Books.from_data(self.exchange.as_data())
+        books.rewind(START + at)
+        self.exchange = Exchange(self.tape, self.exchange.latency, books)
 
     def until(self, second: float) -> list[tuple[float, BrokerEvent]]:
         """What is told by then: pairs of seconds after `START` and event."""

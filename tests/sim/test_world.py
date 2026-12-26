@@ -247,9 +247,10 @@ async def test_the_brokers_can_be_made_slow(visitor):
 
 
 @pytest.mark.parametrize(
-    ("name", "more"), [("hold", {}), ("silent", {}), ("degrade", {}), ("outage", {"what": "both"})]
+    ("name", "more", "readings"),
+    [("hold", {}, 1), ("silent", {}, 1), ("degrade", {}, 2), ("outage", {"what": "both"}, 2)],
 )
-async def test_a_trouble_ends_when_it_is_ordered_for_no_time_at_all(visitor, name, more):
+async def test_a_trouble_ends_when_it_is_ordered_for_no_time_at_all(visitor, name, more, readings):
     async with visitor.present():
         visitor.world.command(name, {"seconds": 600, **more})
         await visitor.clock.advance(10)
@@ -260,7 +261,7 @@ async def test_a_trouble_ends_when_it_is_ordered_for_no_time_at_all(visitor, nam
         await visitor.clock.advance(60)
 
     assert len({item.ticks for item in visitor.prices.prints}) > 1
-    assert len(visitor.heard(Restored)) == (2 if name == "outage" else 1)
+    assert len(visitor.heard(Restored)) == readings
 
 
 @pytest.mark.parametrize(

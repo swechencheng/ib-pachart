@@ -1,13 +1,16 @@
-"""What IBKR refuses, with its codes and about its words."""
+"""What cannot be sent at all, and what IBKR refuses, with its codes and about its words."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from types import MappingProxyType
 from typing import Final
 
+from pachart.errors import BrokerError
 from pachart.orders.broker import OrderSpec, OrderState, Request
+from pachart.orders.model import OrderType
 from pachart.sim.orders import SimOrder
 from pachart.sim.streams import ContractTape
 
@@ -28,6 +31,22 @@ ORDERED: Final[Mapping[Request, Refusal]] = MappingProxyType(
 )
 
 
+def check(specs: Sequence[OrderSpec], last_sent: int) -> None:
+    """BrokerError for what no sane program sends. IBKR would misunderstand it, or drop it without a word."""
+    if not specs:
+        raise BrokerError("no order to send")
+    parent, *children = specs
+    if parent.parent_id or any(child.parent_id != parent.order_id for child in children):
+        raise BrokerError("only a parent and its children can be sent together, the parent first")
+    ids = [last_sent, *(spec.order_id for spec in specs)]
+    if any(later <= earlier for earlier, later in pairwise(ids)):
+        raise BrokerError(f"order ids have to rise, but these come one after the other: {ids}")
+    for spec in specs:
+        has_right_price = spec.price is None if spec.type is OrderType.MARKET else (spec.price or 0) > 0
+        if spec.quantity < 1 or not has_right_price:
+            raise BrokerError(f"an impossible order: {spec}")
+
+
 def of_order(
     order: SimOrder,
     *,
@@ -41,8 +60,6 @@ def of_order(
         return Refusal(200, "No security definition has been found for the request")
     if moment >= tape.contract.ends:
         return Refusal(392, "Invalid order: contract expired")
-    if order.parent_id and parent is None:
-        return Refusal(10006, f"Missing parent order {order.parent_id}")
     if parent is not None and parent.is_over:
         return Refusal(201, "Order rejected - reason: Parent order is being cancelled")
     if any(other.filled for other in group):

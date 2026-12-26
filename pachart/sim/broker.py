@@ -1,7 +1,7 @@
 """A simulated account behind the port `Broker`, with the delays and the troubles of the real one.
 
 What happens to the orders is the business of `Exchange`. This module decides when we hear of it: never
-without a connection, and after every new one by reading everything first.
+without a connection, and after every interruption by reading everything first.
 """
 
 from __future__ import annotations
@@ -51,8 +51,7 @@ class SimBroker:
         self._alarm = Alarm(clock)
         self._link = SimLink()
         self._told = self._link.at(clock.now())  # what the listener knows about it
-        self._has_read = False  # whether this connection has begun with its reading
-        self._reading_due: float | None = None
+        self._readings: list[float] = []  # when the readings are due that were asked for
         self._news: deque[News] = deque()
         self._listener: BrokerListener  # there is none before `listen`
 
@@ -98,11 +97,9 @@ class SimBroker:
         self._send(lambda now: self._exchange.cancel(order_id, now))
 
     def refresh(self) -> None:
-        """A reading that is still to come answers this request too."""
-        now = self._connected_now()
-        if self._reading_due is None:
-            self._reading_due = self._exchange.arrival(now)
-            self._alarm.ring()
+        """The answer shows all that was sent before. Without a connection it is the reading of the next."""
+        self._readings.append(self._exchange.arrival(self._clock.now()))
+        self._alarm.ring()
 
     def _connected_now(self) -> float:
         """The time. NotConnected when nothing can be sent."""
@@ -126,36 +123,34 @@ class SimBroker:
         link = self._link.at(now)
         if link == self._told:
             return
-        state, _ = link
-        if state is LinkState.READY and not self._has_read:
+        if link[0] is LinkState.READY:
             self._begin(now)
-        elif state in (LinkState.DOWN, LinkState.CONNECTING):
-            self._has_read = False
         self._told = link
         self._tell(LinkChanged(*link))
 
     def _begin(self, now: float) -> None:
-        """The first thing on a new connection is a reading; it includes the news that nobody could hear. What
-        a program that was killed has sent must have arrived by then, because an order that is missing in the
-        reading is taken for one that never arrived."""
+        """Every interruption ends with a reading; it includes the news that nobody could hear. What a program
+        that was killed has sent must have arrived by then, because an order that is missing in the reading is
+        taken for one that never arrived."""
         self._exchange.hurry_requests(now)
         self._advance(now)
         self._news.clear()
+        self._readings.clear()
         self._read(now)
-        self._has_read = True
 
     def _deliver(self, now: float) -> None:
-        """Tell what has reached us until `now`. A gateway that has lost the exchange tells it later."""
+        """Tell what has reached us until `now`, or nothing without a connection."""
         if self.state is not LinkState.READY:
             return
-        if self._reading_due is not None and self._reading_due <= now:
+        later = [due for due in self._readings if due > now]
+        if len(later) < len(self._readings):
+            self._readings = later
             self._read(now)
         while self._news and self._news[0].due <= now:
             self._tell(self._news.popleft().event)
 
     def _read(self, now: float) -> None:
         """Tell everything there is. That includes all news that have not been told yet but refusals."""
-        self._reading_due = None
         self._news = deque(news for news in self._news if isinstance(news.event, Refused))
         self._tell(self._exchange.reading(now))
 
@@ -171,7 +166,7 @@ class SimBroker:
         """When there will be something to do, None when only a request can bring it."""
         moments = [self._exchange.next_due, self._link.next_change(now)]
         if self.state is LinkState.READY:
-            moments += [self._reading_due, self._news[0].due if self._news else None]
+            moments += [*self._readings, self._news[0].due if self._news else None]
             if self._exchange.awaits_trades:
                 moments.append(now + FRAME_SECONDS - now % FRAME_SECONDS)
         return min((moment for moment in moments if moment is not None), default=None)
@@ -186,7 +181,7 @@ class SimBroker:
         self._interrupt(self._link.outage, seconds)
 
     def degrade(self, seconds: float) -> None:
-        """The gateway loses the exchange for so long. It keeps the news of the time in between."""
+        """The gateway loses the exchange for so long."""
         self._interrupt(self._link.degrade, seconds)
 
     def refuse(self, request: Request, count: int) -> None:

@@ -41,6 +41,7 @@ BUY, SELL = Side.BUY, Side.SELL
 STOP, LIMIT, MARKET = OrderType.STOP, OrderType.LIMIT, OrderType.MARKET
 WORKING, FILLED = OrderState.WORKING, OrderState.FILLED
 CANCELLING, CANCELLED = OrderState.CANCELLING, OrderState.CANCELLED
+REJECTED = OrderState.REJECTED
 LATENCY = 0.1
 DAY = 86_400
 INSTRUMENTS = {"MES": CATALOGUE["MES"]}
@@ -171,7 +172,6 @@ async def test_nothing_can_be_sent_without_a_connection(account):
             lambda: account.broker.place([replace(spec, order_id=1)]),
             lambda: account.broker.modify(replace(spec, quantity=2)),
             lambda: account.broker.cancel(spec.order_id),
-            account.broker.refresh,
         ):
             with pytest.raises(NotConnected):
                 request()
@@ -312,6 +312,20 @@ async def test_a_refresh_brings_one_reading(account):
     assert states(reading.open) == [(spec.order_id, WORKING)]
 
 
+@pytest.mark.parametrize("trouble", [SimBroker.outage, SimBroker.degrade])
+async def test_without_a_connection_the_reading_comes_with_the_next_one(account, trouble):
+    account.broker.refresh()
+    async with account.running():
+        first = kinds(event for _, event in account.heard)
+        trouble(account.broker, 5)
+        account.broker.refresh()
+
+        events = await account.events(20)
+
+    assert first == ["connecting", "Restored", "ready"]
+    assert len(only(Restored, events)) == 1
+
+
 async def test_a_reading_makes_older_news_superfluous_but_not_a_refusal(account):
     async with account.running():
         account.send(MARKET, BUY)
@@ -325,6 +339,32 @@ async def test_a_reading_makes_older_news_superfluous_but_not_a_refusal(account)
     assert kinds(events) == ["working", "BrokerPosition", "Restored", "Refused"]
     assert [fill.quantity for fill in events[2].fills] == [1]
     assert events[3].order_id == refused.order_id
+
+
+async def test_a_reading_that_is_on_its_way_does_not_answer_a_later_request(account):
+    async with account.running():
+        account.broker.refresh()
+        await account.clock.advance(0.04)
+        spec = account.send(LIMIT, BUY, account.price - 50)
+        account.broker.refresh()
+
+        ((_, first), (moment, second)) = await account.after(5)
+
+    assert first == NOTHING
+    assert moment == LATENCY
+    assert states(second.open) == [(spec.order_id, WORKING)]
+
+
+async def test_a_reading_that_was_asked_for_later_can_come_earlier(account):
+    async with account.running():
+        account.broker.slow(3)
+        account.broker.refresh()
+        account.broker.slow(0.05)
+        account.broker.refresh()
+
+        told = await account.after(5)
+
+    assert [moment for moment, _ in told] == [0.05, 3]
 
 
 async def test_a_reading_does_not_overtake_an_order_that_was_sent_before(account):
@@ -410,57 +450,32 @@ async def test_a_refresh_before_an_outage_needs_no_answer_of_its_own(account):
     assert len(only(Restored, events)) == 1
 
 
-async def test_news_wait_until_the_gateway_has_the_exchange_again(account):
-    async with account.running():
-        account.send(STOP, BUY, account.price + 4)
-        await account.clock.advance(1)
-        account.broker.degrade(10)
-        account.market.jump("MES", 10)
-
-        told = await account.after(20)
-
-    assert [(moment, *kinds([event])) for moment, event in told] == [
-        (10, "ready"),  # without a reading, because the connection has lived on
-        (10, "BrokerPosition"),
-        (10, "Filled"),
-        (10, "filled"),
-        (10, "Commission"),
-    ]
-
-
-async def test_news_that_were_on_their_way_wait_too(account):
+async def test_when_the_gateway_has_the_exchange_again_everything_is_read_before_it_is_ready(account):
     async with account.running():
         entry = account.order(MARKET, BUY)
         target = account.order(LIMIT, SELL, account.price + 90, parent_id=entry.order_id)
         account.broker.place([entry, target])
         before = await account.events(0.12)
         account.broker.degrade(10)
+        state = account.broker.state
 
         told = await account.after(20)
 
-    assert kinds(before) == ["working", "held"]
-    assert kinds(event for _, event in told) == [
-        "ready",
-        "BrokerPosition",
-        "Filled",
-        "filled",
-        "Commission",
-        "working",
-    ]
-    assert {moment for moment, _ in told} == {10}
+    assert (kinds(before), state) == (["working", "held"], LinkState.DEGRADED)
+    assert [(moment, *kinds([event])) for moment, event in told] == [(10, "Restored"), (10, "ready")]
+    reading = told[0][1]
+    assert [fill.order_id for fill in reading.fills] == [entry.order_id]
+    assert states(reading.open) == [(target.order_id, WORKING)]
 
 
-async def test_an_order_that_the_gateway_could_not_pass_on_is_only_missed_by_a_reading(account):
+async def test_an_order_that_the_gateway_could_not_pass_on_never_arrives(account):
     async with account.running():
         account.send(LIMIT, BUY, account.price - 50)
         account.broker.degrade(5)
-        without_a_word = await account.events(10)
-        account.broker.refresh()
 
-        events = await account.events(1)
+        events = await account.events(10)
 
-    assert kinds(without_a_word) == ["ready"]
-    assert events == [NOTHING]
+    assert events[0] == NOTHING
 
 
 async def test_a_gateway_that_has_no_exchange_at_first_is_read_when_it_has_it(account):
@@ -559,7 +574,7 @@ async def test_an_answer_to_a_program_that_was_killed_is_not_told_to_the_next_on
         await clock.advance(60)
 
     assert kinds(event for _, event in second.heard) == ["connecting", "Restored", "ready", "down"]
-    assert [it.state for it in second.heard[1][1].finished] == [OrderState.REJECTED]
+    assert [it.state for it in second.heard[1][1].finished] == [REJECTED]
 
 
 async def test_a_request_that_was_lost_stays_lost_when_the_program_is_killed(clock, path):
@@ -627,7 +642,7 @@ async def test_the_next_requests_can_be_refused(account):
         events = await account.events(1)
 
     assert [it.order_id for it in only(Refused, events)] == [refused.order_id]
-    assert states(only(OrderReport, events)) == [(taken.order_id, WORKING)]
+    assert states(only(OrderReport, events)) == [(refused.order_id, REJECTED), (taken.order_id, WORKING)]
 
 
 async def test_the_answers_can_be_made_slow(account):
