@@ -2,7 +2,8 @@
 
 IBKR gives three streams per contract: its prices a few times per second, every single trade, and a bar every
 five seconds. Each of them can be refused, end or fall silent while the others go on, because they come from
-different servers. So each has its own `_Line` here and is judged by its own signs of life.
+different servers. So each has its own `_Line` here and is judged by its own signs of life. Only a trade says
+that there should be one: a stream that does not tell what another one has told is dead.
 
 `pachart.ib.data` tells what it hears from IBKR. Nothing in here looks at a price.
 """
@@ -29,7 +30,9 @@ logger = logging.getLogger("pachart.ib")
 
 MAX_EXACT: Final = 5  # contracts with single trades, for a login with the usual 100 market data lines
 _SAME_REQUEST: Final = 15.0  # IBKR does not take the same request again earlier; prices are the exception
-_AFTER_REFUSAL: Final = 60.0
+_NEXT_TRY: Final = 60.0  # between two requests for a stream that gives nothing
+_SAME_TRADE: Final = 10.0  # so much later than one stream another can tell a trade; bars wait for their end
+_OVERDUE: Final = 20.0  # and after so much more time without a word it is dead
 _RT_VOLUME: Final = "233"  # the generic tick that tells a trade a bit before the sample of the last price
 
 _AT_ONCE, _NEVER = -math.inf, math.inf
@@ -76,6 +79,7 @@ class Streams:
         self._wishes: dict[int, Wish] = {}
         self._lines: dict[tuple[int, Kind], _Line] = {}
         self._asked_at: dict[tuple[int, Kind], float] = {}  # stays when a stream ends: IBKR remembers it too
+        self._felt_at: dict[tuple[int, Kind], float] = {}
 
     # --- wishes ------------------------------------------------------------------------------------------
 
@@ -113,8 +117,8 @@ class Streams:
         line = self._lines[key]
         if kind is not Kind.FAST and now < self._asked_at.get(key, _AT_ONCE) + _SAME_REQUEST:
             return
-        if line.cancel is not None and not line.trouble:
-            logger.info("%s, %s: silent after an outage, asked for again", wish.contract.local_symbol, kind)
+        if line.cancel is not None and not line.has_gap:
+            logger.info("%s, %s: silent, asked for again", wish.contract.local_symbol, kind)
         self._cancel(wish, kind, line)
         self._asked_at[key] = now
         has_gap = line.has_gap or line.cancel is not None
@@ -122,7 +126,7 @@ class Streams:
             cancel = _request(ib, wish, kind)
         except Exception:
             self._failures.log(f"ask {key}", "%s: cannot ask for %s", wish.contract.local_symbol, kind)
-            self._lines[key] = replace(line, cancel=None, due=now + _AFTER_REFUSAL, has_gap=True)
+            self._lines[key] = replace(line, cancel=None, due=now + _NEXT_TRY, has_gap=True)
             return
         self._lines[key] = replace(line, cancel=cancel, due=_NEVER, has_gap=has_gap)
         if kind is Kind.FAST:
@@ -153,7 +157,7 @@ class Streams:
             logger.warning("%s, %s: %s", self._wishes[con_id].contract.local_symbol, kind, why)
         self._lines[con_id, kind] = _Line(
             cancel=None if has_ended else line.cancel,
-            due=min(line.due, self._clock.monotonic() + _AFTER_REFUSAL),
+            due=min(line.due, self._clock.monotonic() + _NEXT_TRY),
             trouble=why,
             has_gap=True,
         )
@@ -161,12 +165,26 @@ class Streams:
     def felt(self, con_id: int, kind: Kind) -> bool:
         """A sign of life. True when trades may have been missed before it."""
         line = self._lines.get((con_id, kind))
-        if line is None or line.cancel is None or (line.due == _NEVER and not line.has_gap):
+        if line is None or line.cancel is None:
             return False
-        if line.trouble:
+        self._felt_at[con_id, kind] = self._clock.monotonic()
+        if line.due == _NEVER and not line.has_gap:
+            return False
+        if line.has_gap:
             logger.info("%s, %s: back again", self._wishes[con_id].contract.local_symbol, kind)
         self._lines[con_id, kind] = _Line(cancel=line.cancel, due=_NEVER)
         return line.has_gap
+
+    def traded(self, con_id: int) -> None:
+        """One of the streams has told a trade, just after its sign of life. The others tell it soon, or have
+        done so a moment ago. One that does neither can be dead, although IBKR says nothing about it."""
+        now = self._clock.monotonic()
+        for kind in Kind:
+            key = con_id, kind
+            line = self._lines.get(key)
+            if line is None or line.due != _NEVER or now - self._felt_at.get(key, _AT_ONCE) <= _SAME_TRADE:
+                continue
+            self._lines[key] = replace(line, due=max(now + _OVERDUE, self._asked_at[key] + _NEXT_TRY))
 
     def expect_life(self, within: float) -> None:
         """IBKR is back after an outage and says that the streams go on. Those that do not within so many

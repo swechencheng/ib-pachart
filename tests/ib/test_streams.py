@@ -88,6 +88,27 @@ def after(streams, ib, wire, clock):
     return look
 
 
+@pytest.fixture
+def trading(streams, after):
+    """A market with a trade every second, that only some of the streams tell. Returns what the gateway has
+    heard in so many seconds."""
+
+    async def go_on(seconds: int, *tellers: Kind) -> list[str]:
+        heard = []
+        for _ in range(seconds):
+            for kind in tellers:
+                streams.felt(MESH7.con_id, kind)
+                streams.traded(MESH7.con_id)
+            heard += await after(1)
+        return heard
+
+    return go_on
+
+
+def told(caplog) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.name == "pachart.ib"]
+
+
 # --- wishes ----------------------------------------------------------------------------------------------
 
 
@@ -214,7 +235,7 @@ async def test_a_new_refusal_is_told_once(want, after, refuse, caplog):
         await after(60)
         refuse(FAST, code)
 
-    assert [record.getMessage() for record in caplog.records if record.name == "pachart.ib"] == [
+    assert told(caplog) == [
         "MESH7, prices: no data: a second login, or connection trouble",
         "MESH7, prices: no permission for live data",
     ]
@@ -250,7 +271,8 @@ async def test_a_request_that_cannot_be_made_does_not_stop_the_others(
     assert first == ["exact MESH7", "pieces MESH7", *asking("ESH7")]
     assert "MESH7: cannot ask for prices" in caplog.text
     assert "out of order" in caplog.text
-    assert await after(60) == ["fast MESH7"]
+    assert await after(59) == []
+    assert await after(1) == ["fast MESH7"]
     assert streams.felt(MESH7.con_id, FAST)
 
 
@@ -352,6 +374,106 @@ async def test_the_other_streams_have_stand_ins_so_their_trouble_stays_in_the_lo
     assert "MESH7, five-second bars: too many data streams at once" in caplog.text
 
 
+# --- silence ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("silent", list(Kind))
+async def test_a_stream_that_dies_without_a_word_is_asked_for_again_after_half_a_minute(
+    want, after, trading, silent
+):
+    want(MESH7)
+    await after()
+    others = [kind for kind in Kind if kind is not silent]
+
+    healthy = await trading(100, *Kind)
+    early = await trading(29, *others)
+    then = await trading(1, *others)
+
+    name = f"{silent.name.lower()} MESH7"
+    assert healthy == []
+    assert early == []
+    assert then == [f"cancel {name}", name]
+
+
+async def test_a_stream_that_never_gives_anything_is_asked_for_once_a_minute(want, after, trading):
+    want(MESH7)
+    await after()
+
+    asked = await trading(600, FAST)
+
+    assert asked == ["cancel exact MESH7", "exact MESH7", "cancel pieces MESH7", "pieces MESH7"] * 10
+
+
+async def test_in_a_quiet_market_no_stream_is_taken_for_dead(streams, want, after):
+    """They tell the same trade one after the other. A five-second bar comes last, after its end."""
+    want(MESH7)
+    asked = []
+    await after()
+
+    for first, second in [(EXACT, FAST), (FAST, EXACT)] * 10:
+        for kind, pause in ((first, 1), (second, 5), (PIECES, 120)):
+            streams.felt(MESH7.con_id, kind)
+            streams.traded(MESH7.con_id)
+            asked += await after(pause)
+
+    assert asked == []
+
+
+async def test_a_refused_stream_waits_for_its_minute_while_the_others_trade(want, after, trading, refuse):
+    want(MESH7)
+    await after()
+    await trading(100, *Kind)
+
+    refuse(EXACT, TOO_MANY)
+
+    assert await trading(59, FAST, PIECES) == []
+    assert await trading(1, FAST, PIECES) == ["cancel exact MESH7", "exact MESH7"]
+
+
+async def test_a_dead_stream_that_is_back_tells_of_a_gap(streams, want, after, trading):
+    want(MESH7)
+    await after()
+    await trading(100, *Kind)
+
+    await trading(29, EXACT)
+    in_time = streams.felt(MESH7.con_id, FAST)
+    await trading(40, EXACT)
+    too_late = streams.felt(MESH7.con_id, FAST)
+
+    assert (in_time, too_late) == (False, True)
+
+
+async def test_the_silence_of_a_stream_and_its_end_are_logged_once(want, after, trading, caplog):
+    want(MESH7)
+
+    with caplog.at_level(logging.INFO, "pachart.ib"):
+        await trading(600, FAST, PIECES)
+        await trading(5, *Kind)
+
+    assert told(caplog) == [
+        "MESH7, single trades: silent, asked for again",
+        "MESH7, single trades: back again",
+    ]
+
+
+async def test_a_contract_without_single_trades_does_not_miss_them(streams, want, after):
+    contracts = (ESH7, MNQH7, NQH7, MBTF7, MESM7, MESH7)
+    want(*contracts)
+    await after()
+
+    for _ in range(100):
+        streams.felt(MESH7.con_id, FAST)
+        streams.felt(MESH7.con_id, PIECES)
+        streams.traded(MESH7.con_id)
+        assert await after(1) == []
+
+
+async def test_a_trade_of_a_contract_that_is_gone_means_nothing(streams, after):
+    streams.traded(MESH7.con_id)
+
+    assert await after() == []
+
+
 # --- after an outage -------------------------------------------------------------------------------------
 
 
@@ -387,9 +509,9 @@ async def test_after_an_outage_only_silent_streams_are_asked_for_again(streams, 
 
     assert asked == ["cancel exact MESH7", "exact MESH7", "cancel pieces MESH7", "pieces MESH7"]
     assert await after(100) == []
-    assert [record.getMessage() for record in caplog.records if record.name == "pachart.ib"] == [
-        "MESH7, single trades: silent after an outage, asked for again",
-        "MESH7, five-second bars: silent after an outage, asked for again",
+    assert told(caplog) == [
+        "MESH7, single trades: silent, asked for again",
+        "MESH7, five-second bars: silent, asked for again",
     ]
 
 
