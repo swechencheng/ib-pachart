@@ -64,7 +64,7 @@ async def running(setup: Setup, how: signal.Signals = signal.SIGTERM) -> AsyncIt
     program = asyncio.create_task(run(setup), name="the program")
     async with ClientSession(url, headers={"Origin": url}) as client:
         try:
-            await _answer_or_end(client, program)
+            await answer(client, program.done)
             if not program.done():
                 yield client
         finally:
@@ -74,9 +74,10 @@ async def running(setup: Setup, how: signal.Signals = signal.SIGTERM) -> AsyncIt
                 await program
 
 
-async def _answer_or_end(client: ClientSession, program: asyncio.Task[None]) -> None:
+async def answer(client: ClientSession, is_over: Callable[[], bool] = lambda: False) -> None:
+    """Wait until the server answers, or until it is over."""
     for _ in range(int(SECONDS * 1000)):
-        if program.done() or await _answers(client):
+        if is_over() or await _answers(client):
             return
         await asyncio.sleep(0.001)
     raise AssertionError("the server does not answer")
@@ -84,8 +85,8 @@ async def _answer_or_end(client: ClientSession, program: asyncio.Task[None]) -> 
 
 async def _answers(client: ClientSession) -> bool:
     try:
-        async with client.get("/health") as answer:
-            return answer.status == 200
+        async with client.get("/health") as health:
+            return health.status == 200
     except ClientConnectionError:
         return False
 
