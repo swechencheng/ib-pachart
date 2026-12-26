@@ -93,6 +93,8 @@ export interface Surface {
   release(): void;
   /** After the drawing under the pointer was removed or replaced. */
   forgetHover(): void;
+  /** What is painted of these drawings, without the tool or the pointer. */
+  paintedOf(ids: readonly string[]): Scene;
   dispose(): void;
 }
 
@@ -143,6 +145,11 @@ export function createSurface(chart: PriceChart, { hours, grid, report }: Surfac
       inner.hovered = null;
       inner.hoverCursor = null;
       manager.redraw();
+    },
+    paintedOf(ids) {
+      const drawings = manager.drawings().filter(({ id }) => ids.includes(id));
+      const state = { drawings, selection: ids, hovered: null, isArmed: false };
+      return paintDrawings(state, chart.chart.paneSize(), { coords: inner.coords, grid: grid(), report });
     },
     dispose() {
       release();

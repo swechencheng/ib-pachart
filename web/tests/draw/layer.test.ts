@@ -297,8 +297,20 @@ test("a locked text is not opened", () => {
   book.open([{ ...NOTE, isLocked: true }]);
 
   twice(x(5) + 5, y(27_640) + 5);
+  layer.startWriting("note");
 
   expect(layer.writing.value).toBeNull();
+});
+
+test("a text can be opened without a double click, and nothing else can", () => {
+  book.open([NOTE, line("one")]);
+
+  layer.startWriting("one");
+  layer.startWriting("unknown");
+  expect(layer.writing.value).toBeNull();
+
+  layer.startWriting("note");
+  expect(layer.writing.value).toEqual(NOTE);
 });
 
 test("a change from outside does not end the writing", () => {
@@ -309,6 +321,15 @@ test("a change from outside does not end the writing", () => {
   layer.endWriting("new");
 
   expect(drawings().map(({ text }) => text)).toEqual(["new", ""]);
+});
+
+test("others can ask what is painted of some drawings, to keep clear of them", () => {
+  book.open([line("one"), line("two", 27_600)]);
+
+  const strokes = layer.paintedOf(["two"]).filter((item) => item.t === "line");
+
+  expect(strokes).toMatchObject([{ a: { x: x(0), y: y(27_600) }, b: { x: x(12), y: y(27_620) } }]);
+  expect(layer.paintedOf(["unknown"])).toEqual([]);
 });
 
 test("command and a drag leave a copy", () => {
