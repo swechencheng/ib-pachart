@@ -20,8 +20,6 @@ from pachart.orders.model import parse_ref
 
 logger = logging.getLogger("pachart.ib")
 
-_OWN_WARNING = 0  # the code of a notice that does not come from IBKR
-
 
 class Executions:
     """`tell` hears of every execution, commission and position that IBKR reports by itself. The rows of a
@@ -101,7 +99,7 @@ class Executions:
         if order_wire.is_beside_grid(execution.price, instrument):
             booked = f"booked at {instrument.to_price(filled.price)}"
             text = f"filled at {execution.price}, which is no price of {instrument.symbol}: {booked}"
-            self._tell(Notice(filled.order_id, _OWN_WARNING, text))
+            self._tell(Notice(filled.order_id, order_wire.OWN_WARNING, text))
 
     def _instrument(self, symbol: str) -> Instrument:
         instrument = self._instruments.get(symbol)

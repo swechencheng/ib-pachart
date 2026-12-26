@@ -24,6 +24,8 @@ from pachart.market.instruments import Instrument
 from pachart.orders.broker import Filled, OrderReport, OrderSpec, OrderState
 from pachart.orders.model import OrderType, Side
 
+OWN_WARNING: Final = 0  # the code of a notice that comes from this package and not from IBKR
+
 _STOP_LIMIT: Final = "STP LMT"
 _TYPES: Final[Mapping[str, OrderType]] = MappingProxyType(
     {_STOP_LIMIT: OrderType.STOP} | {str(kind): kind for kind in OrderType}

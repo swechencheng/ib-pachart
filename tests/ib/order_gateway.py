@@ -39,7 +39,6 @@ _PLACE_ORDER, _CANCEL_ORDER = 3, 4
 _ORDER_STATUS, _OPEN_ORDER, _EXECUTION, _COMMISSION, _POSITION, _COMPLETED_ORDER = 3, 5, 11, 59, 61, 101
 _OPEN_ORDERS_END, _EXECUTIONS_END, _POSITIONS_END, _COMPLETED_ORDERS_END = 53, 55, 62, 102
 
-_LISTED: Final = frozenset({"PendingSubmit", "PreSubmitted", "Submitted", "PendingCancel"})
 _TERMS: Final = ("totalQuantity", "lmtPrice", "auxPrice")
 
 
@@ -81,6 +80,8 @@ class OrderGateway(FakeGateway):
         self.filters: list[ExecutionFilter] = []
         self.api_only: list[bool] = []
         self.withheld: set[int] = set()
+        self.listed_words = {"PendingSubmit", "PreSubmitted", "Submitted", "PendingCancel"}
+        self.lists_words = True  # whether the status of an order follows it in the list
         self._asked: dict[int, Order] = {}
         self._waiting: dict[int, tuple[FakeLine, bytes]] = {}
         self._answers: dict[int, Callable[[FakeLine, bytes], None]] = {
@@ -259,9 +260,10 @@ class OrderGateway(FakeGateway):
 
     def _list_open(self, line: FakeLine, _body: bytes) -> None:
         for order_id, status in self.words.items():
-            if status.status in _LISTED:
+            if status.status in self.listed_words:
                 line.say(_OPEN_ORDER, self.orders[order_id])
-                line.say(_ORDER_STATUS, status)
+                if self.lists_words:
+                    line.say(_ORDER_STATUS, status)
         line.say(_OPEN_ORDERS_END, OpenOrdersEnd())
 
     def _list_executions(self, line: FakeLine, body: bytes) -> None:

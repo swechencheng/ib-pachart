@@ -99,9 +99,22 @@ def desk() -> OrderGateway:
 
 
 @pytest.fixture
-async def desk_ib(desk) -> AsyncIterator[IB]:
-    """Connected to `desk` without a link in between."""
-    ib = desk.make_ib()
-    await ib.connectAsync("127.0.0.1", 4002, clientId=CLIENT_ID, fetchFields=StartupFetchNONE)
-    yield ib
-    ib.disconnect()
+async def dial(desk) -> AsyncIterator[Callable[[], Awaitable[IB]]]:
+    """Makes a new connection to `desk`, without a link in between."""
+    ibs: list[IB] = []
+
+    async def connect() -> IB:
+        ibs.append(desk.make_ib())
+        await ibs[-1].connectAsync("127.0.0.1", 4002, clientId=CLIENT_ID, fetchFields=StartupFetchNONE)
+        return ibs[-1]
+
+    yield connect
+    for ib in ibs:
+        for name in ib.events:
+            getattr(ib, name).clear()  # as the link does it, so that nobody hears the library clearing up
+        ib.disconnect()
+
+
+@pytest.fixture
+async def desk_ib(dial) -> IB:
+    return await dial()
