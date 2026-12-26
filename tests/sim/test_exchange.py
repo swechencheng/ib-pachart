@@ -232,6 +232,19 @@ def test_children_wait_until_their_parent_is_filled():
     ]
 
 
+def test_children_do_not_trade_before_their_parent_however_good_their_price_is():
+    pit = Pit((5, 94))
+    entry, target, stop = pit.bracket(pit.order(LIMIT, BUY, 95), stop=100, target=98)
+    pit.place(entry, target, stop)
+
+    before = pit.events(5)
+    afterwards = pit.events(9)
+
+    assert [last_report(before, spec).state for spec in (entry, target, stop)] == [WORKING, HELD, HELD]
+    assert fills(before) == []
+    assert [side for side, _, _ in fills(afterwards)] == [BUY, SELL]
+
+
 def test_a_part_of_the_parent_does_not_wake_the_children():
     pit = Pit((3, 94), (3.1, 80), (9, 110))
     entry, target, stop = pit.bracket(pit.order(LIMIT, BUY, 95, 5), stop=85, target=140)

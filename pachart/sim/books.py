@@ -68,13 +68,19 @@ class Books:
         insort(self.steps, step, key=_DUE)
 
     def children(self, parent_id: int) -> tuple[SimOrder, ...]:
-        """The living children of an order. They are linked with each other too."""
+        """The living children of an order."""
         found = (order for order in self.orders.values() if order.parent_id == parent_id)
         return tuple(order for order in found if parent_id and order.is_alive)
 
-    def group(self, oca: str) -> tuple[SimOrder, ...]:
-        """All orders of a group whose members cancel each other, ended ones too."""
-        return tuple(order for order in self.orders.values() if oca and order.oca == oca)
+    def siblings(self, order: SimOrder) -> tuple[SimOrder, ...]:
+        """The other living children of its parent."""
+        children = self.children(order.parent_id)
+        return tuple(child for child in children if child.order_id != order.order_id)
+
+    def group(self, order: SimOrder) -> tuple[SimOrder, ...]:
+        """The others that share its `oca` name, ended ones too."""
+        found = (other for other in self.orders.values() if other.oca == order.oca)
+        return tuple(other for other in found if order.oca and other.order_id != order.order_id)
 
     def forget(self, *, ended_before: float, filled_before: float) -> None:
         """Drop what no reading shows any more."""

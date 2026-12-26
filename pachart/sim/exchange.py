@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Final
 
@@ -173,12 +173,11 @@ class Exchange:
 
     def reading(self, now: float) -> Restored:
         """All there is to know at this moment. IBKR lists finished orders without their number."""
-        known = [order for order in self._books.orders.values() if order.state is not None]
+        orders, positions = self._books.orders.values(), self._books.positions.items()
         start = self._session(now).open
-        finished = (order.report() for order in known if order.is_over and order.ended >= start)
-        positions = self._books.positions.items()
+        finished = (order.report() for order in orders if order.is_over and order.ended >= start)
         return Restored(
-            open=tuple(order.report() for order in known if order.is_alive),
+            open=tuple(order.report() for order in orders if order.is_alive),
             finished=tuple(replace(report, order_id=0) for report in finished),
             fills=tuple(self._books.fills),
             commissions=tuple(_commission(fill) for fill in self._books.fills),
@@ -287,7 +286,7 @@ class Exchange:
         position = books.positions.get(order.con_id, 0) + order.side * count
         books.positions[order.con_id] = position
         fill = Filled(
-            exec_id=f"{int(moment * 1000):x}.{order.order_id:x}.{order.filled:02d}.01",
+            exec_id=f"{int(moment * 1000):x}.{order.order_id:x}.01",  # a correction would end with .02
             order_id=order.order_id,
             ref=order.ref,
             con_id=order.con_id,
@@ -307,18 +306,15 @@ class Exchange:
 
     def _link(self, order: SimOrder, count: int, due: float) -> None:
         """What a fill of `count` contracts means for the orders that belong to this one."""
+        books = self._books
         if order.is_over:
-            for child in self._books.children(order.order_id):
-                self._books.add(Step(due, What.RELEASE, child.order_id, order.quantity))
-        for sibling in self._books.children(order.parent_id):
-            if sibling.order_id != order.order_id:
-                self._books.add(Step(due, What.REDUCE, sibling.order_id, count))
-        self._drop_others(order, due)
+            self._pass_on(due, What.RELEASE, books.children(order.order_id), order.quantity)
+        self._pass_on(due, What.REDUCE, books.siblings(order), count)
+        self._pass_on(due, What.DROP, books.group(order))
 
-    def _drop_others(self, order: SimOrder, due: float) -> None:
-        for other in self._books.group(order.oca):
-            if other.order_id != order.order_id:
-                self._books.add(Step(due, What.DROP, other.order_id))
+    def _pass_on(self, due: float, what: What, orders: Iterable[SimOrder], quantity: int = 0) -> None:
+        for order in orders:
+            self._books.add(Step(due, what, order.order_id, quantity))
 
     def _reduce(self, order: SimOrder, step: Step) -> None:
         """A change that is on its way was sent before the fill was known, so it is reduced as well."""
@@ -377,7 +373,7 @@ class Exchange:
     def _arrive(self, order: SimOrder, step: Step) -> None:
         """Take in a new order. It first looks at the market when all that arrived with it is there."""
         books, tape = self._books, self._tapes(order.con_id)
-        parent, group = books.orders.get(order.parent_id), books.group(order.oca)
+        parent, group = books.orders.get(order.parent_id), books.group(order)
         refusal = step.refusal or refusals.of_order(
             order, parent=parent, group=group, tape=tape, moment=step.due
         )
@@ -406,12 +402,14 @@ class Exchange:
         self._books.add(Step(max(step.due, order.paused_until), What.LOOK, order.order_id))
 
     def _cancel(self, order: SimOrder | None, step: Step) -> None:
+        """IBKR puts the children of an order into a group too. A cancel of one member ends all the others."""
         refusal = step.refusal or refusals.of_cancel(order, step.order_id)
         if refusal is not None:
             self._refuse(step, Request.CANCEL, refusal)
             return
+        linked = (*self._books.siblings(order), *self._books.group(order))
         self._end(order, step.due)
-        self._drop_others(order, step.due + self.latency)
+        self._pass_on(step.due + self.latency, What.DROP, linked)
 
     def _refuse(self, step: Step, request: Request, refusal: Refusal) -> None:
         self._tell(step.due, Refused(step.order_id, request, refusal.code, refusal.text))

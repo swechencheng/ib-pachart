@@ -137,6 +137,9 @@ def test_what_the_engine_must_never_do_raises_at_once():
     ):
         with pytest.raises(BrokerError):
             pit.place(wrong)
+    twice = pit.order(LIMIT, BUY, 90)
+    with pytest.raises(BrokerError):
+        pit.place(twice, twice)
 
 
 def test_requests_arrive_in_the_order_they_were_sent():
@@ -288,13 +291,41 @@ def test_the_exits_are_never_larger_than_what_was_bought():
 def test_a_fill_also_reduces_a_change_that_was_sent_before_it_was_known():
     pit = Pit((3, 141), (3.05, 120))
     entry, target, stop = pit.bracket(pit.order(MARKET, BUY, quantity=5), stop=90, target=140)
+    other = pit.order(LIMIT, BUY, 80, quantity=5)
     pit.place(entry, target, stop)
+    pit.place(other)
     pit.until(1)
     pit.change(stop, at=3.07, price=95)
+    pit.change(other, at=3.07, quantity=4)
 
     told = pit.until(5)
 
     assert reports(told, stop) == [(3.12, WORKING, 2, 90), (3.17, WORKING, 2, 95)]
+    assert reports(told, other) == [(3.17, WORKING, 4, 80)], "it has nothing to do with the fill"
+
+
+def test_a_change_does_not_hurry_the_parts_of_an_order():
+    pit = Pit()
+    spec = pit.order(LIMIT, BUY, 104, quantity=9)
+    pit.place(spec)
+    pit.change(spec, at=0.15, quantity=8)
+
+    told = pit.until(5)
+
+    parts = [(moment, event.quantity) for moment, event in told if isinstance(event, Filled)]
+    assert parts == [(0.2, 3), (0.5, 3), (0.8, 2)]
+
+
+def test_an_order_that_is_moved_between_two_parts_gets_the_rest_afterwards():
+    pit = Pit((3, 141))
+    spec = pit.order(LIMIT, SELL, 140, quantity=5)
+    pit.place(spec)
+    pit.change(spec, at=3.05, price=130)
+
+    told = pit.until(9)
+
+    parts = [(moment, event.quantity, event.price) for moment, event in told if isinstance(event, Filled)]
+    assert parts == [(3.1, 3, 140), (3.4, 2, 140)]
 
 
 # --- cancelling -----------------------------------------------------------------------------------------
@@ -323,17 +354,33 @@ def test_cancelling_a_parent_ends_its_children():
     assert [reports(told, spec)[-1][:2] for spec in bracket] == [(1.1, CANCELLED)] * 3
 
 
-def test_cancelling_one_exit_leaves_the_other_alone():
+@pytest.mark.parametrize("entry_type", [MARKET, LIMIT])
+def test_cancelling_one_exit_takes_the_other_along(entry_type):
+    """IBKR puts the children of an order into a group, and members of a group end together."""
     pit = Pit()
-    entry, target, stop = pit.bracket(pit.order(MARKET, BUY), stop=90, target=140)
+    entry = pit.order(entry_type, BUY, None if entry_type is MARKET else 95)
+    entry, target, stop = pit.bracket(entry, stop=90, target=140)
     pit.place(entry, target, stop)
     pit.until(1)
 
     pit.cancel(target.order_id, at=1)
 
     told = pit.until(3)
-    assert reports(told, target)[-1][1] is CANCELLED
-    assert reports(told, stop) == []
+    assert reports(told, target)[-1][:2] == (1.1, CANCELLED)
+    assert reports(told, stop)[-1][:2] == (1.2, CANCELLED)
+    assert reports(told, entry) == []
+
+
+def test_cancelling_a_parent_says_nothing_about_exits_that_have_ended_before():
+    pit = Pit()
+    entry, target, stop = pit.bracket(pit.order(LIMIT, BUY, 95), stop=90, target=140)
+    pit.place(entry, target, stop)
+    pit.cancel(target.order_id, at=1)
+    pit.until(2)
+
+    pit.cancel(entry.order_id, at=2)
+
+    assert [event.order_id for event in pit.events(3)] == [entry.order_id] * 2
 
 
 def test_the_exits_of_an_entry_that_was_only_partly_filled_go_with_it():
@@ -455,10 +502,11 @@ def test_exits_go_on_when_their_entry_was_filled_just_before_the_session_ended()
     assert (known.finished, filled(known.fills)) == ((), 1), "the entry belongs to the day before"
 
 
-def test_every_order_ends_with_its_contract():
+@pytest.mark.parametrize("tif", list(Tif))
+def test_every_order_ends_with_its_contract(tif):
     pit = Pit()
-    spec = pit.order(LIMIT, BUY, 94, tif=Tif.GTC)
-    pit.place(spec)
+    spec = pit.order(LIMIT, BUY, 94, tif=tif)
+    pit.place(spec, at=new_york("2027-03-19 08:00"))
 
     told = pit.until(new_york("2027-03-20 12:00"))
 
@@ -545,6 +593,8 @@ def test_a_request_that_was_on_its_way_when_the_connection_broke_never_arrives()
     events = pit.events(5)
     assert [event.order_id for event in events if isinstance(event, Filled)] == [known.order_id]
     assert reading(pit, 6).open == ()
+    pit.cancel(lost.order_id, at=6)
+    assert refusals(pit.events(7)) == [(lost.order_id, Request.CANCEL, 10147)]
 
 
 def test_a_cancel_that_was_announced_is_not_lost_any_more():
