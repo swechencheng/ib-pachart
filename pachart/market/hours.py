@@ -37,6 +37,12 @@ def phase_at(calendar: SessionCalendar, moment: float) -> Phase:
     return Phase(False, since, until)
 
 
+def trading_end(calendar: SessionCalendar, moment: int) -> int:
+    """Where the trades before `moment` end: there, or with the last close when nothing traded just before."""
+    before = phase_at(calendar, moment - 1)
+    return moment if before.is_open else before.since
+
+
 def _open_stretches(calendar: SessionCalendar, moment: float) -> list[Interval]:
     """The spans of trading around `moment`. Sessions that follow each other without a break are one."""
     found: list[Interval] = []

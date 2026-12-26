@@ -15,6 +15,7 @@ from pachart.market.hours import (
     next_upkeep,
     overlap_start,
     phase_at,
+    trading_end,
     upcoming_trade_date,
 )
 
@@ -116,6 +117,20 @@ def test_the_junction_is_the_open_of_the_last_session_before_the_switch(trade_da
 def test_the_overlap_for_the_spread_is_one_more_session():
     assert overlap_start(CALENDAR, at("2027-03-11 18:00")) == at("2027-03-10 18:00")
     assert overlap_start(CALENDAR, at("2027-03-14 18:00")) == at("2027-03-11 18:00")
+
+
+@pytest.mark.parametrize(
+    ("moment", "expected"),
+    [
+        ("2026-12-15 10:05", "2026-12-15 10:05"),
+        ("2026-12-15 17:00", "2026-12-15 17:00"),
+        ("2026-12-15 18:00", "2026-12-15 17:00"),
+        ("2026-12-13 18:00", "2026-12-11 17:00"),
+        ("2026-11-26 18:00", "2026-11-26 13:00"),
+    ],
+)
+def test_the_trades_before_a_moment_ended_there_or_with_the_last_close(moment, expected):
+    assert trading_end(CALENDAR, at(moment)) == at(expected)
 
 
 # --- when something is due ------------------------------------------------------------------------------
