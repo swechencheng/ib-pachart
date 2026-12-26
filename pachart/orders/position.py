@@ -1,0 +1,143 @@
+"""What the trader wants of a whole position: wishes for all of its groups at once.
+
+Every function takes groups and returns them all, those that change with their new wish. It raises
+`CommandRejected` when nothing would change or the wish makes no sense.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable, Sequence
+from dataclasses import replace
+
+from pachart.errors import CommandRejected
+from pachart.market.bars import Bar
+from pachart.orders import words
+from pachart.orders.book import Group, Leg
+from pachart.orders.facts import Facts
+from pachart.orders.model import Role, Side, Trail
+from pachart.orders.sense import check_exit
+from pachart.orders.setups import Exits, bar_trail, swing_trail
+from pachart.orders.wishes import close, is_ending, protect, tighten
+
+Groups = tuple[Group, ...]
+
+
+def opened(groups: Iterable[Group]) -> Groups:
+    """The groups that have open contracts."""
+    return tuple(group for group in groups if group.held)
+
+
+# --- closing --------------------------------------------------------------------------------------------
+
+
+def close_all(groups: Iterable[Group], now: float) -> Groups:
+    return tuple(close(group, now) if group.held else group for group in groups)
+
+
+def close_part(groups: Iterable[Group], quantity: int, now: float) -> Groups:
+    """Close `quantity` contracts, the newest first: whole trades where that is possible, because those are
+    closed with their target, and trades whose orders are in doubt last."""
+    groups = tuple(groups)
+    direction = 1 if sum(group.balance for group in groups) > 0 else -1
+    matching = [group for group in opened(groups) if group.direction == direction]
+    if any(group.closing is not None for group in matching):
+        raise CommandRejected("duplicate", "a close is already on its way")
+    if sum(group.held for group in matching) < quantity:
+        raise CommandRejected("not_possible", f"fewer than {quantity} contracts are open")
+    changed = {}
+    for group in sorted(matching, key=lambda item: (item.is_in_doubt, -item.created)):
+        part = min(quantity, group.held)
+        if part:
+            changed[group.group_id] = close(group, now, keep=group.held - part)
+        quantity -= part
+    return tuple(changed.get(group.group_id, group) for group in groups)
+
+
+# --- stops ----------------------------------------------------------------------------------------------
+
+
+def break_even(groups: Iterable[Group], average: float, facts: Facts) -> Groups:
+    """Every stop one tick on the winning side of the average entry price. All groups face one way."""
+    groups = tuple(groups)
+    side = groups[0].side
+    price = math.ceil(average * side) * side + side
+    last = facts.last()
+    if last is None or (last - price) * side <= 0:
+        text = f"the market is not beyond {words.price(facts.instrument, price)} yet"
+        raise CommandRejected("not_possible", text)
+    return _tightened(groups, price, facts)
+
+
+def exit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:
+    """Leave the position with a stop at `price`: looser stops move there, missing ones are placed there."""
+    groups = tuple(groups)
+    check_exit(Role.STOP, groups[0].side.opposite, price, facts)
+    protected = tuple(_protected_at(group, price) for group in groups)
+    return (
+        _tightened(protected, price, facts)
+        if protected == groups
+        else tuple(tighten(group, price) for group in protected)
+    )
+
+
+def shared_exits(groups: Iterable[Group], side: Side) -> tuple[int | None, int | None]:
+    """The tightest stop and the nearest target of the open trades, where an added trade starts."""
+    groups = opened(groups)
+    stops = _prices(groups, Role.STOP)
+    targets = _prices(groups, Role.TARGET)
+    return (
+        max(stops, key=lambda price: price * side, default=None),
+        min(targets, key=lambda price: price * side, default=None),
+    )
+
+
+def _tightened(groups: Groups, price: int, facts: Facts) -> Groups:
+    after = tuple(tighten(group, price) for group in groups)
+    if after == groups:
+        text = f"the stop is already at {words.price(facts.instrument, price)} or better"
+        raise CommandRejected("not_possible", text)
+    return after
+
+
+def _protected_at(group: Group, price: int) -> Group:
+    is_bare = not group.living(Role.STOP) and group.closing is None and not group.is_in_doubt
+    if not is_bare:
+        return group
+    target = next((leg.aim for leg in _lasting(group, Role.TARGET)), None)
+    return protect(group, Exits(price, target))
+
+
+def _prices(groups: Groups, role: Role) -> list[int]:
+    legs = (leg for group in groups for leg in _lasting(group, role))
+    return [leg.aim for leg in legs if leg.aim is not None]
+
+
+def _lasting(group: Group, role: Role) -> Iterable[Leg]:
+    return (leg for leg in group.living(role) if not is_ending(leg))
+
+
+# --- trailing -------------------------------------------------------------------------------------------
+
+
+def set_trail(groups: Iterable[Group], trail: Trail) -> Groups:
+    """How the stops of the open trades follow from the next final bar on."""
+    return tuple(replace(group, trail=trail) if group.held else group for group in groups)
+
+
+def follow(groups: Iterable[Group], bars: Sequence[Bar], facts: Facts, *, offset: int) -> Groups:
+    """The groups after one more final bar. A trailing stop that the market has already reached is not
+    wished: it would be filled at once, and the next bar gives a new one."""
+    return tuple(_trailed(group, bars, facts, offset) for group in groups)
+
+
+def _trailed(group: Group, bars: Sequence[Bar], facts: Facts, offset: int) -> Group:
+    is_free = group.closing is None and group.mend is None
+    if group.trail is Trail.OFF or not group.held or not is_free or not bars:
+        return group
+    side = group.side
+    price = bar_trail(bars, side) if group.trail is Trail.BAR else swing_trail(bars, side, offset=offset)
+    last = facts.last()
+    if price is None or last is None or (last - price) * side <= 0:
+        return group
+    return tighten(group, price)

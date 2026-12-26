@@ -69,7 +69,7 @@ def tighten(group: Group, price: int) -> Group:
     looser = (
         leg
         for leg in group.living(Role.STOP)
-        if leg.aim is not None and (price - leg.aim) * group.side > 0 and not _is_ending(leg)
+        if leg.aim is not None and (price - leg.aim) * group.side > 0 and not is_ending(leg)
     )
     return group.with_legs(replace(leg, wanted=price, refused=None) for leg in looser)
 
@@ -109,13 +109,13 @@ def _check_free(group: Group, leg: Leg) -> None:
         raise CommandRejected("not_found", "this order does not exist any more")
     if leg.is_in_doubt or leg.state is LegState.ABSENT:
         raise _impossible("it is not known what became of this order")
-    if _is_ending(leg):
+    if is_ending(leg):
         raise _impossible("this order is being cancelled")
     if group.closing is not None:
         raise _impossible("the trade is being closed")
 
 
-def _is_ending(leg: Leg) -> bool:
+def is_ending(leg: Leg) -> bool:
     is_doubtful = leg.is_in_doubt or leg.state is LegState.ABSENT
     return is_doubtful or leg.cancel_wanted or leg.cancel_sent or leg.state is LegState.CANCELLING
 

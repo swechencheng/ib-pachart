@@ -1,0 +1,256 @@
+from dataclasses import replace
+
+import pytest
+
+from pachart.errors import CommandRejected
+from pachart.market.bars import Bar
+from pachart.market.instruments import instrument
+from pachart.market.ports import Quote
+from pachart.orders import position
+from pachart.orders.book import Closing, Group, LegState, Way
+from pachart.orders.facts import Facts
+from pachart.orders.model import Side, Trail
+from pachart.orders.setups import Exits
+from tests.orders.samples import ENTRY_ID, START, STOP_ID, TARGET_ID, bracket, fill_of, opened
+
+NOW = START + 100
+
+
+def facts(last: int | None = 1010, **changes) -> Facts:
+    known = Facts(now=NOW, instrument=instrument("MES"), quote=Quote(last, last, last, arrived=NOW))
+    return replace(known, **changes)
+
+
+def changed(group: Group, order_id: int, /, **changes) -> Group:
+    return group.with_leg(replace(group.leg(order_id), **changes))
+
+
+def trades(*sizes: int, **options) -> tuple[Group, ...]:
+    """Open groups, oldest first: g1, g2, ..."""
+    return tuple(
+        replace(
+            opened(bracket(quantity=size, group_id=f"g{number}", first_id=number * 10 + 1, **options)),
+            created=START + number,
+        )
+        for number, size in enumerate(sizes, 1)
+    )
+
+
+def refusal(call, *args, **options) -> tuple[str, str]:
+    with pytest.raises(CommandRejected) as caught:
+        call(*args, **options)
+    return caught.value.code, str(caught.value)
+
+
+def keeps(groups: tuple[Group, ...]) -> dict[str, int]:
+    return {group.group_id: group.closing.keep for group in groups if group.closing}
+
+
+# --- closing --------------------------------------------------------------------------------------------
+
+
+def test_closing_everything_closes_every_open_trade():
+    groups = (*trades(1, 2), bracket(group_id="waiting", first_id=91))
+
+    after = position.close_all(groups, NOW)
+
+    assert keeps(after) == {"g1": 0, "g2": 0}
+
+
+@pytest.mark.parametrize(
+    ("sizes", "quantity", "expected"),
+    [
+        ((3,), 1, {"g1": 2}),
+        ((1, 1), 1, {"g2": 0}),
+        ((2, 1), 2, {"g1": 1, "g2": 0}),
+        ((1, 3), 2, {"g2": 1}),
+    ],
+)
+def test_a_partial_close_takes_the_newest_contracts_first(sizes, quantity, expected):
+    assert keeps(position.close_part(trades(*sizes), quantity, NOW)) == expected
+
+
+def test_a_partial_close_keeps_away_from_a_trade_in_doubt():
+    old, new = trades(1, 1)
+    doubtful = changed(new, 23, state=LegState.UNKNOWN)
+
+    assert keeps(position.close_part((old, doubtful), 1, NOW)) == {"g1": 0}
+
+
+def test_a_partial_close_ignores_trades_in_the_other_direction():
+    longs = trades(2)
+    short = opened(bracket(side=Side.SELL, stop=1020, target=960, group_id="s", first_id=91))
+
+    assert keeps(position.close_part((*longs, short), 1, NOW)) == {"g1": 1}
+
+
+def test_a_second_partial_close_waits_for_the_first():
+    (group,) = trades(3)
+
+    code, _ = refusal(position.close_part, (replace(group, closing=Closing(keep=2, way=Way.MARKET)),), 1, NOW)
+
+    assert code == "duplicate"
+
+
+def test_more_than_is_open_cannot_be_closed():
+    assert refusal(position.close_part, trades(1), 2, NOW)[0] == "not_possible"
+
+
+# --- stops ----------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("side", "average", "last", "price"),
+    [
+        (Side.BUY, 1000, 1010, 1001),
+        (Side.BUY, 1000.5, 1010, 1002),
+        (Side.SELL, 1000, 990, 999),
+        (Side.SELL, 1000.5, 990, 999),
+    ],
+)
+def test_break_even_is_one_tick_on_the_winning_side_of_the_average(side, average, last, price):
+    stop, target = (980, 1040) if side is Side.BUY else (1020, 960)
+    groups = trades(1, 1, side=side, stop=stop, target=target)
+
+    after = position.break_even(groups, average, facts(last))
+
+    assert [group.leg(leg_id).wanted for group, leg_id in zip(after, (13, 23), strict=True)] == [price, price]
+
+
+@pytest.mark.parametrize("last", [1001, 990, None])
+def test_break_even_needs_a_market_beyond_it(last):
+    assert refusal(position.break_even, trades(1), 1000, facts(last))[0] == "not_possible"
+
+
+def test_break_even_never_loosens_a_stop():
+    groups = trades(1, stop=1005)
+
+    code, text = refusal(position.break_even, groups, 1000, facts())
+
+    assert (code, text) == ("not_possible", "the stop is already at 250.25 or better")
+
+
+def test_an_exit_at_a_price_tightens_the_stops_that_are_further_away():
+    far, near = trades(1, 1)
+    near = changed(near, 23, terms=replace(near.leg(23).terms, price=990))
+
+    after = position.exit_at((far, near), 985, facts())
+
+    assert [group.leg(leg_id).wanted for group, leg_id in zip(after, (13, 23), strict=True)] == [985, None]
+
+
+def test_an_exit_at_a_price_gives_a_stop_to_a_trade_without_one():
+    (group,) = trades(1)
+    bare = replace(changed(group, STOP_ID, state=LegState.CANCELLED), is_waived=True)
+
+    (after,) = position.exit_at((bare,), 985, facts())
+
+    assert after.mend == Exits(985, 1040)
+    assert not after.is_waived
+
+
+@pytest.mark.parametrize(
+    ("price", "text"),
+    [
+        (1010, "MES stop 252.50 is not below the market at 252.50: use Close"),
+        (980, "the stop is already at 245.00 or better"),
+        (970, "the stop is already at 242.50 or better"),
+    ],
+)
+def test_an_exit_that_protects_nothing_is_refused(price, text):
+    assert refusal(position.exit_at, trades(1), price, facts()) == ("not_possible", text)
+
+
+def test_the_exits_of_an_added_trade_start_where_the_others_are():
+    first, second = trades(1, 1)
+    second = changed(changed(second, 23, wanted=990), 22, wanted=1030)
+
+    assert position.shared_exits((first, second), Side.BUY) == (990, 1030)
+
+
+def test_shorts_share_the_lowest_stop_and_the_highest_target():
+    first, second = trades(1, 1, side=Side.SELL, stop=1020, target=960)
+    second = changed(changed(second, 23, wanted=1015), 22, wanted=970)
+
+    assert position.shared_exits((first, second), Side.SELL) == (1015, 970)
+
+
+def test_a_trade_that_lost_its_exits_has_none_to_share():
+    (group,) = trades(1, target=None)
+
+    assert position.shared_exits((changed(group, 13, state=LegState.CANCELLED),), Side.BUY) == (None, None)
+
+
+# --- trailing -------------------------------------------------------------------------------------------
+
+
+def bar(number: int, low: int, high: int) -> Bar:
+    return Bar(int(START) + number * 300, low, high, low, high)
+
+
+def test_a_trail_is_chosen_for_every_open_trade():
+    waiting = bracket(group_id="waiting", first_id=91)
+
+    after = position.set_trail((*trades(1, 1), waiting), Trail.BAR)
+
+    assert [group.trail for group in after] == [Trail.BAR, Trail.BAR, Trail.OFF]
+
+
+def test_the_bar_trail_follows_every_final_bar_but_never_loosens():
+    (group,) = position.set_trail(trades(1), Trail.BAR)
+    bars = (bar(0, 985, 995), bar(1, 990, 1005))
+
+    (up,) = position.follow((group,), bars, facts(), offset=3)
+    (still,) = position.follow((group,), (bar(0, 960, 995),), facts(), offset=3)
+
+    assert up.leg(STOP_ID).wanted == 989
+    assert still == group
+
+
+def test_the_swing_trail_waits_for_a_confirmed_swing():
+    (group,) = position.set_trail(trades(1), Trail.SWING)
+    lows = [990, 985, 982, 988, 991, 986, 984, 989, 990]
+    bars = [bar(number, low, low + 6) for number, low in enumerate(lows)]
+    rising = (*bars, bar(9, 995, 1005))
+
+    assert position.follow((group,), tuple(bars), facts(), offset=3) == (group,)
+    assert position.follow((group,), rising, facts(), offset=3)[0].leg(STOP_ID).wanted == 981
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"trail": Trail.OFF},
+        {"closing": Closing()},
+        {"mend": Exits(970, None)},
+    ],
+    ids=["off", "closing", "being replaced"],
+)
+def test_some_trades_are_not_trailed(change):
+    (group,) = position.set_trail(trades(1), Trail.BAR)
+    group = replace(group, **change)
+
+    assert position.follow((group,), (bar(0, 990, 1005),), facts(), offset=3) == (group,)
+
+
+@pytest.mark.parametrize("last", [989, 980, None])
+def test_a_trail_never_wishes_a_stop_that_the_market_has_reached(last):
+    (group,) = position.set_trail(trades(1), Trail.BAR)
+
+    assert position.follow((group,), (bar(0, 990, 1005),), facts(last), offset=3) == (group,)
+
+
+def test_a_waiting_entry_is_not_trailed():
+    group = replace(bracket(), trail=Trail.BAR)
+
+    assert position.follow((group,), (bar(0, 990, 1005),), facts(), offset=3) == (group,)
+
+
+def test_open_trades_are_those_with_contracts():
+    entry = bracket(quantity=2, group_id="part", first_id=71)
+    part = entry.with_fill(fill_of(entry, 71))
+    waiting = bracket()
+
+    assert position.opened((part, waiting)) == (part,)
+    assert waiting.leg(ENTRY_ID).order_id == ENTRY_ID
+    assert waiting.leg(TARGET_ID).order_id == TARGET_ID
