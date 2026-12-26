@@ -6,6 +6,7 @@ import { AccountKey, OtherAccount, SimulationMark } from "./account.tsx";
 import { PhoneClock } from "./countdown.tsx";
 import { LinkLamp } from "./link_lamp.tsx";
 import { RollNote } from "./roll_note.tsx";
+import { Short } from "./short.tsx";
 import { HoursChoice, LevelSwitches } from "./switches.tsx";
 import { SymbolKeys } from "./symbol_keys.tsx";
 import { Ticker } from "./ticker.tsx";
@@ -23,24 +24,26 @@ export function Header(): JSX.Element {
           <HoursChoice />
         </>
       )}
+      {/* From the right to the left: what comes last is left out first when there is too little room. */}
       <div class="header-end">
-        {isViewOnly && <ViewOnly />}
-        <RollNote />
-        <OtherAccount />
-        {isViewOnly && <PhoneClock />}
-        <LinkLamp />
-        <SimulationMark />
         <AccountKey />
+        <SimulationMark />
+        <LinkLamp />
+        {isViewOnly && <PhoneClock />}
+        <OtherAccount />
+        <RollNote />
+        {isViewOnly && <ViewOnly />}
       </div>
     </header>
   );
 }
 
 function ViewOnly(): JSX.Element {
-  const text = `View only. To trade from this address add ${hello.value?.address} to server.trading_clients.`;
+  const hint = (where: string): string =>
+    `View only. To trade ${where} add ${hello.value?.address} to server.trading_clients.`;
   return (
-    <span class="note" title={text}>
-      {text}
+    <span class="note view-only" title={hint("from this address")}>
+      <Short text={hint("from this address")} rest={hint("here")} />
     </span>
   );
 }

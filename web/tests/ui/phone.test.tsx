@@ -35,7 +35,7 @@ test("one line: symbol, price, time left, and a dot that a screen reader can say
   expect(page.all("header button").map((item) => item.textContent)).toEqual(["MES"]);
   expect(page.text(".ticker-price")).toBe("6910.00");
   expect(page.all('header [role="timer"]')).toHaveLength(1);
-  expect(page.text("header .link")).toBe("Live");
+  expect(page.text("header .link .long")).toBe("Live");
   expect(isOpen()).toBe(false);
 });
 
@@ -70,7 +70,7 @@ test("the sheet says in words what the dot means", () => {
   react(() => (status.value = { t: "status", feed: "down", reason: "no gateway on port 4001", markets: {} }));
   press("MES");
 
-  expect(page.text("dialog .link")).toBe("Gateway not connected");
+  expect(page.text("dialog .link .long")).toBe("Gateway not connected");
   expect(page.text(".sheet-reason")).toBe("No gateway on port 4001.");
 });
 

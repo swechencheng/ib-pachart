@@ -13,13 +13,20 @@ const NAMES: Readonly<Record<AccountKind, { readonly full: string; readonly shor
 
 /** Shows the active account; pressing it changes to the other one. The real one asks first. */
 export function AccountKey(): JSX.Element | null {
-  const active = trade.value?.account;
-  if (active === undefined) return null;
-  const other = active === "real" ? "paper" : "real";
-  const { full, short } = NAMES[active];
-  const change = `Change to the ${NAMES[other].full.toLowerCase()}`;
+  if (trade.value === null) return null;
+  const { account, other } = trade.value;
+  const next = account === "real" ? "paper" : "real";
+  const { full, short } = NAMES[account];
+  const change = `Change to the ${NAMES[next].full.toLowerCase()}`;
   return (
-    <button type="button" class="account-key" aria-label={full} title={change} onClick={() => void switchAccount(other)}>
+    <button
+      type="button"
+      class="account-key"
+      aria-label={full}
+      title={other === null ? change : `${NAMES[other.account].full}: ${other.text}. Press to change to it`}
+      data-other={other !== null}
+      onClick={() => void switchAccount(next)}
+    >
       <Short text={full} rest={short} />
     </button>
   );
@@ -29,10 +36,10 @@ export function AccountKey(): JSX.Element | null {
 export function OtherAccount(): JSX.Element | null {
   const other = trade.value?.other ?? null;
   if (other === null) return null;
-  const text = `${NAMES[other.account].full}: ${other.text}`;
+  const { full, short } = NAMES[other.account];
   return (
-    <span class="note" data-weight="strong" title={text}>
-      {text}
+    <span class="note" data-weight="strong" title={`${full}: ${other.text}`}>
+      <Short text={`${full}: ${other.text}`} rest={`${short}: ${other.text}`} />
     </span>
   );
 }
@@ -40,8 +47,8 @@ export function OtherAccount(): JSX.Element | null {
 export function SimulationMark(): JSX.Element | null {
   if (hello.value?.isSimulated !== true) return null;
   return (
-    <span class="simulation" title="The prices and the orders are made up">
-      Simulation
+    <span class="simulation" title="Simulation: the prices and the orders are made up">
+      <Short text="Simulation" rest="Sim" />
     </span>
   );
 }

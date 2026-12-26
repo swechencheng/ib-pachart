@@ -23,6 +23,27 @@ function desk(change: Partial<Trade>): void {
 }
 const seen = (): readonly [string, string, string] => [linkInfo.value.state, linkInfo.value.text, linkInfo.value.reason];
 
+test("every state has a word for a header without room, and none is longer than the text", () => {
+  const states: (() => void)[] = [
+    () => feed("ready"),
+    () => feed("down"),
+    () => feed("degraded"),
+    () => desk({ link: "down" }),
+    () => feed("ready", "", { ...OPEN, isOpen: false }),
+    () => feed("ready", "", { ...OPEN, isStale: true }),
+    () => (isGreeted.value = false),
+    () => (connection.value = "lost"),
+    () => (connection.value = "opening"),
+    () => (isMisfit.value = true),
+  ];
+  for (const change of states) {
+    change();
+    const { text, short } = linkInfo.value;
+    expect(short).not.toBe("");
+    expect(short.length).toBeLessThanOrEqual(Math.min(text.length, 10));
+  }
+});
+
 test("all is well", () => {
   expect(seen()).toEqual(["ready", "Live", ""]);
 });

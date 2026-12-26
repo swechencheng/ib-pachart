@@ -66,7 +66,7 @@ function LevelSwitch({ name, text, label, line }: Switch): JSX.Element {
 
 const HOURS: readonly { readonly value: Hours; readonly label: string; readonly rest: string }[] = [
   { value: "all", label: "All hours", rest: "All" },
-  { value: "regular", label: "Regular hours", rest: "Regular" },
+  { value: "regular", label: "Regular hours", rest: "RTH" },
 ];
 
 export function HoursChoice(): JSX.Element {
@@ -77,6 +77,7 @@ export function HoursChoice(): JSX.Element {
           key={value}
           type="button"
           aria-label={label}
+          title={label}
           aria-pressed={hours.value === value}
           onClick={() => (hours.value = value)}
         >

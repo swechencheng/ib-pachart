@@ -103,12 +103,16 @@ test("all hours or the regular ones", () => {
 
 // --- the link ---
 
+/** What can be read where there is enough room. */
+const wide = (selector: string): string => page.text(`${selector} .long`);
+
 test("the state of the link in words, the reason on demand", () => {
-  expect(page.text(".link")).toBe("Live");
+  expect(wide(".link")).toBe("Live");
 
   react(() => (status.value = { t: "status", feed: "down", reason: "no gateway on port 4001", markets: {} }));
 
-  expect(page.text(".link")).toBe("Gateway not connected");
+  expect(wide(".link")).toBe("Gateway not connected");
+  expect(page.text(".link .short")).toBe("No gateway");
   expect(page.get(".link").dataset["state"]).toBe("down");
   expect(page.get(".link").title).toBe("Gateway not connected. No gateway on port 4001.");
   expect(page.get(".link").getAttribute("role")).toBe("status");
@@ -130,11 +134,15 @@ test("to the real account only through the dialog, back to paper at once", async
 });
 
 test("open trades of the other account are not forgotten", () => {
+  expect(page.get(".account-key").dataset["other"]).toBe("false");
+
   react(() => desk({ other: { account: "real", text: "MES +1, 2 orders" } }));
-  expect(page.root.textContent).toContain("Real account: MES +1, 2 orders");
+  expect(wide(".note")).toBe("Real account: MES +1, 2 orders");
+  expect(page.get(".account-key").dataset["other"]).toBe("true");
+  expect(page.get(".account-key").title).toBe("Real account: MES +1, 2 orders. Press to change to it");
 
   react(() => desk({ account: "real", other: { account: "paper", text: "2 orders" } }));
-  expect(page.root.textContent).toContain("Paper account: 2 orders");
+  expect(wide(".note")).toBe("Paper account: 2 orders");
 });
 
 test("a simulation says so", () => {
@@ -192,9 +200,10 @@ test("a page that may not trade says how that can be changed, and has no account
     roll("waiting");
   });
 
-  expect(page.root.textContent).toContain(
-    "View only. To trade from this address add 192.168.1.20 to server.trading_clients.",
-  );
+  const hint = "View only. To trade from this address add 192.168.1.20 to server.trading_clients.";
+  expect(wide(".view-only")).toBe(hint);
+  expect(page.get(".view-only").title).toBe(hint);
+  expect(page.text(".view-only .short")).toBe("View only. To trade here add 192.168.1.20 to server.trading_clients.");
   expect(page.all(".account-key")).toHaveLength(0);
   expect(page.root.textContent).toContain("The roll to MESM7 waits");
   expect(page.all("button").map(nameOf)).not.toContain("Roll to MESM7 now");
@@ -216,7 +225,7 @@ test("before the server has greeted there is only the state of the link", () => 
     isGreeted.value = false;
   });
 
-  expect(page.text(".link")).not.toBe("Live");
+  expect(wide(".link")).not.toBe("Live");
   expect(page.all("button.account-key, .symbols > button")).toHaveLength(0);
   expect(page.root.textContent).not.toContain("View only");
 });

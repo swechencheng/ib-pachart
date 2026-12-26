@@ -52,14 +52,24 @@
   color: var(--ink);
 }
 
+/* Asked for, but the chart still shows the other one. */
+.symbols > button[data-coming="true"] {
+  color: var(--ink);
+}
+
+/* Room for "25000.00 -312.25", so that nothing beside it moves with the price or the symbol. */
 .ticker {
   display: flex;
   align-items: baseline;
   gap: 8px;
+  min-width: 156px;
+}
+
+.ticker[data-old="true"] {
+  opacity: 0.45;
 }
 
 .ticker-price {
-  min-width: 82px;
   font: 24px/1 var(--figures);
 }
 
@@ -80,7 +90,7 @@
   gap: 2px;
 }
 
-.level-group > span {
+.level-day {
   margin-right: 4px;
   color: var(--ink-faint);
 }
@@ -131,21 +141,77 @@
   --line: dotted;
 }
 
+/*
+ * From the right edge to the left, the most important first. What finds no room goes to a second line, and that line is
+ * cut off: a note is there completely or not at all.
+ */
 .header-end {
   display: flex;
+  flex: 1 1 0;
+  flex-flow: row-reverse wrap;
   align-items: center;
-  gap: 14px;
-  margin-left: auto;
+  align-content: flex-start;
+  gap: 40px 14px;
+  min-width: 0;
+  height: var(--header);
+  margin-right: -4px;
+  padding-right: 4px;
+  overflow: clip;
 }
 
-.link {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+/* Gives the first line the height of the header. */
+.header-end::before {
+  content: "";
+  height: var(--header);
+  margin-right: -14px;
+}
+
+.note {
+  flex: none;
   max-width: 260px;
   overflow: hidden;
   color: var(--ink-soft);
   text-overflow: ellipsis;
+  user-select: text;
+}
+
+.note[data-weight="strong"] {
+  color: var(--warn);
+}
+
+/* Long and never urgent: its beginning says enough. */
+.view-only {
+  flex: 1 1 110px;
+  max-width: max-content;
+}
+
+.note-key {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--key);
+  color: var(--warn);
+}
+
+.note-key:hover {
+  background: var(--key-over);
+}
+
+.simulation {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--warn);
+  border-radius: 6px;
+  color: var(--warn);
+}
+
+.link {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-soft);
 }
 
 .link::before {
@@ -166,7 +232,12 @@
   background: var(--alarm);
 }
 
+.link[data-state="closed"]::before {
+  background: var(--ink-faint);
+}
+
 .account-key {
+  flex: none;
   height: 26px;
   padding: 0 10px;
   border-radius: 6px;
@@ -176,6 +247,23 @@
 
 .account-key:hover {
   background: var(--key-over);
+}
+
+/* The other account has open trades, also where there is no room to say which. */
+.account-key[data-other="true"] {
+  position: relative;
+}
+
+.account-key[data-other="true"]::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--ground);
+  border-radius: 50%;
+  background: var(--warn);
 }
 
 .shell[data-account="real"] .account-key {
@@ -216,17 +304,20 @@
   touch-action: none;
 }
 
-/* Name of the timeframe and the bar under the pointer. The candles stay readable behind it. */
+/* Name of the timeframe and the bar under the pointer. It never reaches the price axis. */
 .readout {
   position: absolute;
   z-index: 3;
   top: 8px;
+  right: 76px;
   left: 12px;
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 0 10px;
   pointer-events: none;
   color: var(--ink-soft);
+  white-space: nowrap;
 }
 
 .readout > strong {
@@ -251,6 +342,11 @@
   margin: 0 0 0 3px;
 }
 
+/* Its place stays when a bar has no number, so that the prices do not move to and fro with the pointer. */
+.bar-number {
+  min-width: 38px;
+}
+
 .averages {
   display: flex;
   gap: 8px;
@@ -265,8 +361,43 @@
   vertical-align: 3px;
 }
 
+.averages > [data-frame="5m"] {
+  color: var(--ema-5m);
+}
+
+.averages > [data-frame="15m"] {
+  color: var(--ema-15m);
+}
+
+.averages > [data-frame="1h"] {
+  --line: dashed;
+  color: var(--ema-1h);
+}
+
 .chart[data-frame="5m"][data-tools="true"] .readout {
   left: 52px;
+}
+
+.readout[data-phone="true"] > dl {
+  flex-basis: 100%;
+  gap: 6px;
+  font-size: 12px;
+}
+
+/* Under the price axis, where neither the chips of the orders nor messages lie. */
+.latest {
+  position: absolute;
+  z-index: 3;
+  right: 2px;
+  bottom: 2px;
+  width: 60px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #000000;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
 }
 
 .stale-veil {
@@ -308,4 +439,90 @@
 .phone-clock[data-phase="closed"],
 .phone-clock[data-phase="unknown"] {
   color: var(--ink-soft);
+}
+
+/* --- less room in the header: words become short at fixed widths, whatever the state on the right is ---- */
+
+.short {
+  display: none;
+}
+
+@media (max-width: 1659px) {
+  .view-only > .long {
+    display: none;
+  }
+
+  .view-only > .short {
+    display: inline;
+  }
+}
+
+@media (max-width: 1439px) {
+  .header-end .long {
+    display: none;
+  }
+
+  .header-end .short {
+    display: inline;
+  }
+
+  .shell[data-layout="wide"] .simulation > .long {
+    display: inline;
+  }
+
+  .shell[data-layout="wide"] .simulation > .short {
+    display: none;
+  }
+}
+
+@media (max-width: 1249px) {
+  .header .long {
+    display: none;
+  }
+
+  .header .short {
+    display: inline;
+  }
+}
+
+.shell[data-layout="middle"] .header {
+  gap: 10px;
+  padding: 0 8px;
+}
+
+.shell[data-layout="middle"] .header .choice > button {
+  padding: 0 6px;
+}
+
+.shell[data-layout="middle"] .symbols > button {
+  padding: 0 6px;
+}
+
+.shell[data-layout="middle"] .ticker {
+  min-width: 142px;
+}
+
+.shell[data-layout="middle"] .ticker-price {
+  font-size: 22px;
+}
+
+.shell[data-layout="middle"] .levels {
+  gap: 8px;
+}
+
+.shell[data-layout="middle"] .level {
+  padding: 0 5px;
+}
+
+.shell[data-layout="middle"] .level::after {
+  right: 5px;
+  left: 5px;
+}
+
+.shell[data-layout="middle"] .header-end {
+  column-gap: 10px;
+}
+
+.shell[data-layout="middle"] .header-end::before {
+  margin-right: -10px;
 }

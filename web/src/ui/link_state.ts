@@ -9,11 +9,28 @@ export interface LinkInfo {
   /** `closed`: nothing is wrong, but nothing happens either. */
   readonly state: LinkState | "closed";
   readonly text: string;
+  /** The same for a header without room. */
+  readonly short: string;
   /** Why, as a sentence. Empty when there is nothing to add. */
   readonly reason: string;
 }
 
-const info = (state: LinkInfo["state"], text: string, reason = ""): LinkInfo => ({ state, text, reason });
+const SHORT: Readonly<Record<string, string>> = {
+  "Wrong version": "Old page",
+  "Not connected": "Offline",
+  "Gateway not connected": "No gateway",
+  "IBKR not connected": "No IBKR",
+  "Orders not connected": "Orders off",
+  "Market closed": "Closed",
+  "No new prices": "No prices",
+};
+
+const info = (state: LinkInfo["state"], text: string, reason = ""): LinkInfo => ({
+  state,
+  text,
+  short: SHORT[text] ?? text,
+  reason,
+});
 
 const LIVE = info("ready", "Live");
 const LOADING = info("connecting", "Loading");
