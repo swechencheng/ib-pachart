@@ -1,0 +1,189 @@
+import { expect, test, vi } from "vitest";
+import { type Held, inHand, orderRows, type OrderRowFacts } from "../../src/orders/order_rows.ts";
+import type { Row } from "../../src/orders/rows.ts";
+import type { Group, Leg } from "../../src/protocol.ts";
+import { type OrderLine, orderLines } from "../../src/trade/lines.ts";
+import { CONTRACT, MES, positionOf } from "../fake_page.ts";
+import { group, leg, openGroup, waitingGroup } from "./build.ts";
+
+const grip = { move: vi.fn(), drop: vi.fn(), cancel: vi.fn() };
+
+function rowsOf(groups: readonly Group[], values: Partial<OrderRowFacts> = {}): readonly Row[] {
+  return orderRows(orderLines(groups, CONTRACT.id), {
+    groups,
+    position: positionOf(2),
+    tickValue: MES.tickValue,
+    grid: MES,
+    wishes: new Map(),
+    held: null,
+    objection: "",
+    isReady: true,
+    isBusy: () => false,
+    cancel: vi.fn(),
+    gripOf: () => grip,
+    ...values,
+  });
+}
+
+const only = (legValues: Partial<Leg>, values: Partial<OrderRowFacts> = {}): Row => {
+  const [row] = rowsOf([group("a", [leg(1, "stop", 27614, { quantity: 2, ...legValues })])], values);
+  if (row === undefined) throw new Error("the order has no row");
+  return row;
+};
+
+const lineTexts = (row: Row): readonly string[] =>
+  row.strokes.map((stroke) => `${stroke.price} ${stroke.dash} ${stroke.isThin ? "thin" : "full"} ${stroke.label}`);
+
+test("a working order is a solid line with its price on the axis and its result on the chip", () => {
+  const row = only({});
+
+  expect(row).toMatchObject({ key: "stop-1", kind: "order", tone: "stop", price: 27614, state: "calm" });
+  expect(row).toMatchObject({ name: "Stop 2", priceText: "6903.50", isPriceShown: false, amount: "−$47.50" });
+  expect(lineTexts(row)).toEqual(["27614 solid full full"]);
+});
+
+test("the chip lies on the side of the line that is away from the market", () => {
+  const sides = Object.fromEntries(rowsOf([waitingGroup(), openGroup()]).map((row) => [row.name, row.side]));
+
+  expect(sides).toEqual({ "Buy stop 1": -1, "Target 1": -1, "Stop 1": 1, "Target 2": -1, "Stop 2": 1 });
+});
+
+test("exits that wait for their entry are thin and dashed", () => {
+  const [entry, target, stop] = rowsOf([waitingGroup()]).map(lineTexts);
+
+  expect(entry).toEqual(["27648 solid full full"]);
+  expect(target).toEqual(["27682 dashed thin full"]);
+  expect(stop).toEqual(["27631 dashed thin full"]);
+});
+
+test("a wished price is a dashed ghost, the line stays where the broker has it", () => {
+  const row = only({ asked: 27620, status: "changing" });
+
+  expect(lineTexts(row)).toEqual(["27614 solid full full", "27620 dashed thin hollow"]);
+  expect(row).toMatchObject({ price: 27620, state: "pending", isPriceShown: true, priceText: "6905.00", amount: "−$32.50" });
+});
+
+test("a price that was dropped a moment ago counts before what the server says", () => {
+  const row = only({ asked: 27620, status: "changing" }, { wishes: new Map([[1, 27625]]) });
+
+  expect(lineTexts(row)).toEqual(["27614 solid full full", "27625 dashed thin hollow"]);
+});
+
+test("a wish for the confirmed price needs no ghost", () => {
+  expect(lineTexts(only({}, { wishes: new Map([[1, 27614]]) }))).toEqual(["27614 solid full full"]);
+});
+
+test("an order the broker has not confirmed at all is only a ghost", () => {
+  const row = only({ price: null, asked: 27614, status: "sending" });
+
+  expect(lineTexts(row)).toEqual(["27614 dotted thin hollow"]);
+  expect(row).toMatchObject({ price: 27614, amount: "sending", state: "pending", grip: null });
+});
+
+test.each([
+  ["sending", "sending", "pending"],
+  ["cancelling", "cancelling", "pending"],
+  ["unknown", "outcome unknown", "unknown"],
+] as const)("an order that is %s looks different and cannot be dragged", (status, amount, state) => {
+  const row = only({ status });
+
+  expect(row).toMatchObject({ amount, state, grip: null });
+  expect(lineTexts(row)).toEqual(["27614 dotted thin full"]);
+});
+
+test.each(["working", "changing", "held"] as const)("an order that is %s can be dragged", (status) => {
+  expect(only({ status }).grip).toBe(grip);
+});
+
+test("nothing can be done while the orders are not connected", () => {
+  const row = only({}, { isReady: false });
+
+  expect(row.grip).toBeNull();
+  expect(row.keys.map((key) => key.isOff)).toEqual([true]);
+});
+
+test("a closing order at the market belongs to the engine", () => {
+  const [row] = rowsOf([group("a", [leg(1, "exit", 27640, { quantity: 2 })])]);
+
+  expect(row).toMatchObject({ name: "Sell to close 2", tone: "exit", grip: null });
+});
+
+test("an order without a price has no line", () => {
+  expect(rowsOf([group("a", [leg(1, "exit", null, { type: "MKT" })])])).toEqual([]);
+});
+
+test("the key cancels the line and cannot be pressed when that is under way", () => {
+  const cancel = vi.fn();
+
+  const [key] = only({}, { cancel }).keys;
+  key?.press();
+
+  expect(key).toMatchObject({ look: "close", title: "Cancel Stop 2", isOff: false });
+  expect(cancel).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ orderIds: [1] }));
+  expect(only({}, { isBusy: () => true }).keys[0]?.isOff).toBe(true);
+  expect(only({ status: "cancelling" }).keys[0]?.isOff).toBe(true);
+  expect(only({ status: "unknown" }).keys[0]?.isOff).toBe(true);
+});
+
+test("what the server notes about an order is the hint of its chip", () => {
+  expect(only({ note: "outside of the price limits" }).hint).toBe("outside of the price limits");
+});
+
+const held = (values: Partial<Held> = {}): Held => ({ key: "stop-1", orderIds: [1], price: 27620, ...values });
+
+test("the line in the hand shows the price and the result under the pointer", () => {
+  const row = only({}, { held: held() });
+
+  expect(row).toMatchObject({ key: "stop-1", state: "hand", price: 27620, isPriceShown: true, amount: "−$32.50" });
+  expect(lineTexts(row)).toEqual(["27614 solid full full", "27620 dashed thin hollow"]);
+});
+
+test("the line in the hand turns red where it may not be dropped", () => {
+  expect(only({}, { held: held(), objection: "The stop must stay below the market." })).toMatchObject({
+    state: "wrong",
+    hint: "The stop must stay below the market.",
+  });
+});
+
+test("a line in the hand is not disturbed by a wish or a new price of the server", () => {
+  const row = only({ price: 27616, asked: 27618, status: "changing" }, { held: held(), wishes: new Map([[1, 27630]]) });
+
+  expect(lineTexts(row)).toEqual(["27616 solid full full", "27620 dashed thin hollow"]);
+});
+
+test("lines that are split while one is in the hand stay one under the finger", () => {
+  const groups = [group("a", [leg(1, "stop", 27614)]), group("b", [leg(2, "stop", 27618)])];
+
+  const rows = rowsOf(groups, { held: held({ orderIds: [1, 2] }) });
+
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ key: "stop-1", name: "Stop 2" });
+  expect(rows[0]?.strokes.map((stroke) => stroke.price)).toEqual([27614, 27618, 27620]);
+});
+
+test("a line that is joined with another one while it is in the hand keeps its place in the page", () => {
+  const groups = [group("a", [leg(1, "stop", 27614)]), group("b", [leg(2, "stop", 27614)])];
+
+  const rows = rowsOf(groups, { held: held({ key: "stop-2", orderIds: [2] }) });
+
+  expect(rows.map((row) => [row.key, row.name])).toEqual([["stop-2", "Stop 2"]]);
+});
+
+test("the other lines do not notice that one is in the hand", () => {
+  const groups = [openGroup()];
+  const others = (rows: readonly Row[]): readonly Row[] => rows.filter((row) => row.tone === "target");
+
+  const [before] = others(rowsOf(groups));
+  const [after] = others(rowsOf(groups, { held: held({ key: "stop-12", orderIds: [12] }) }));
+
+  expect(JSON.stringify(after)).toBe(JSON.stringify(before));
+});
+
+test("the line in the hand is gone when its orders have ended or are ending", () => {
+  const lines = (values: Partial<Leg>): readonly OrderLine[] => orderLines([group("a", [leg(1, "stop", 27614, values)])], CONTRACT.id);
+
+  expect(inHand(lines({}), held())?.orderIds).toEqual([1]);
+  expect(inHand(lines({ status: "cancelling" }), held())).toBeNull();
+  expect(inHand(lines({}), held({ orderIds: [9] }))).toBeNull();
+  expect(inHand(lines({}), null)).toBeNull();
+});
