@@ -17,6 +17,7 @@ from pachart.orders.model import Role, parse_ref
 
 CONFIRM_SECONDS: Final = 10.0  # how long an answer may take before the broker is asked again
 RETRY_SECONDS: Final = 10.0  # how long an order is left alone after a refused cancel
+EXIT_PAUSES: Final = (2.0, 4.0, 8.0, 16.0)  # before a refused market exit is sent again; then it is given up
 _MAX_TRIES: Final = 2  # a change that got lost is sent once more, then given up
 _NOT_CONFIRMED: Final = "the broker did not confirm the change"
 
@@ -34,7 +35,10 @@ class Reading:
 def filled(group: Group, fill: Fill, now: float) -> Group:
     """An execution was reported. It makes a new situation, in which the desk may repair a stop again."""
     after = group.with_fill(fill)
-    return group if after is group else replace(after, quiet_since=now, repair=Repair.READY)
+    if after is group:
+        return group
+    after = replace(after, quiet_since=now, repair=Repair.READY)
+    return after if fill.role is Role.EXIT else _kept(after, after.held - group.held)
 
 
 def reported(group: Group, report: OrderReport, now: float) -> Group:
@@ -42,7 +46,9 @@ def reported(group: Group, report: OrderReport, now: float) -> Group:
     leg = find(group, report)
     if leg is None:
         return group
-    leg = _told(leg, report)
+    known, leg = leg.missing, _told(leg, report)
+    if leg.missing > known:
+        group = replace(group, quiet_since=now)
     if report.state.is_final:
         return _ended(group, leg, LegState(report.state.value), now)
     if leg.is_over and leg.state is not LegState.LOST:
@@ -79,6 +85,8 @@ def read(group: Group, reading: Reading, now: float) -> Group:
         elif not leg.is_over:
             group = group.with_leg(_unlisted(leg, reading, now))
     group = group.with_legs(replace(leg, is_unexplained=leg.missing > 0) for leg in group.legs)
+    if group.repair is Repair.ASKING:
+        group = replace(group, repair=Repair.DUE)
     return _without_dead_exits(group)
 
 
@@ -156,7 +164,29 @@ def _ended(group: Group, leg: Leg, state: LegState, now: float) -> Group:
     elif leg.is_over and leg.state is not LegState.LOST and state is not LegState.FILLED:
         state = leg.state
     ended = group.with_leg(replace(leg, state=state, asked=None, wanted=None, cancel_sent=False))
-    return ended if leg.is_over else replace(ended, quiet_since=now)
+    if leg.is_over:
+        return ended
+    ended = replace(ended, quiet_since=now)
+    return ended if leg.role is not Role.EXIT or state is LegState.FILLED else _exit_failed(ended, now)
+
+
+def _exit_failed(group: Group, now: float) -> Group:
+    """The market order of a close was declined: try again after a pause, a few times."""
+    closing = group.closing
+    if closing is None:
+        return group
+    if closing.refusals >= len(EXIT_PAUSES):
+        return replace(group, closing=None, repair=Repair.SPENT)
+    pause = EXIT_PAUSES[closing.refusals]
+    return replace(group, closing=replace(closing, refusals=closing.refusals + 1, not_before=now + pause))
+
+
+def _kept(group: Group, change: int) -> Group:
+    """A partial close sells what was asked for, no matter what entry and exits still fill meanwhile."""
+    closing = group.closing
+    if closing is None or closing.keep == 0:
+        return group
+    return replace(group, closing=replace(closing, keep=max(0, closing.keep + change)))
 
 
 def _adopted(group: Group, leg: Leg, report: OrderReport, reading: Reading, now: float) -> Group:
@@ -191,8 +221,12 @@ def _change_failed(group: Group, leg: Leg) -> Group:
 
 def _without_dead_exits(group: Group) -> Group:
     """A stop or target nobody lists cannot have been filled unnoticed when its entry never was, or when the
-    order it is linked to has closed the trade: then it is gone."""
+    order it is linked to has closed the trade: then it is gone. The children of an entry that ended without
+    a fill never reached the exchange; IBKR may never report their end and even go on listing them."""
     if not group.entry.is_over or group.entry.missing or group.balance:
         return group
-    exits = (leg for leg in group.living(Role.STOP, Role.TARGET) if leg.state is LegState.UNKNOWN)
+    dead = {LegState.UNKNOWN}
+    if group.never_opened:
+        dead |= {LegState.SENDING, LegState.HELD, LegState.CANCELLING, LegState.UNSURE, LegState.ABSENT}
+    exits = (leg for leg in group.living(Role.STOP, Role.TARGET) if leg.state in dead)
     return group.with_legs(replace(leg, state=LegState.CANCELLED) for leg in exits)

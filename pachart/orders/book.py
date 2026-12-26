@@ -174,7 +174,8 @@ class Closing:
     way: Way = Way.TARGET
     since: float = 0.0
     chased: float = 0.0  # when the target was moved last, 0 before the first time
-    exit_id: int = 0  # the market order that was sent for it
+    refusals: int = 0  # market orders in a row that the broker declined
+    not_before: float = 0.0  # the next market order waits until then
 
 
 class Repair(StrEnum):
@@ -182,6 +183,7 @@ class Repair(StrEnum):
 
     READY = "ready"
     ASKING = "asking"  # waits for a fresh reading that confirms the loss
+    DUE = "due"  # the reading has come
     SPENT = "spent"  # has done it, or given up; the trader has to act
 
 
@@ -203,8 +205,10 @@ class Group:
     mend: Exits | None = None  # new exits that are wished in place of the present ones
     repair: Repair = Repair.READY
     is_waived: bool = False  # the trader wants no stop
+    is_overdue: bool = False  # the market passed its stop without a fill, so the desk closes it
     quiet_since: float = 0.0  # the last fill or end of an order
     bare_since: float | None = None  # since when the open quantity lacks a working stop
+    passed_since: float | None = None  # since when the market is beyond a stop that works
 
     @property
     def symbol(self) -> str:
@@ -228,6 +232,17 @@ class Group:
     @property
     def held(self) -> int:
         return abs(self.balance)
+
+    @property
+    def covered(self) -> int:
+        """Contracts that a working stop would close."""
+        return sum(leg.remaining for leg in self.living(Role.STOP) if leg.state is LegState.WORKING)
+
+    @property
+    def never_opened(self) -> bool:
+        """Whether the entry has ended without a single contract."""
+        entry = self.entry
+        return entry.is_over and entry.filled == 0 and entry.missing == 0
 
     @property
     def direction(self) -> Side:

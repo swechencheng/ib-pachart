@@ -277,3 +277,27 @@ def test_a_new_order_is_appended_and_a_known_one_replaced():
 
     assert [leg.order_id for leg in changed.legs] == [ENTRY_ID, TARGET_ID, STOP_ID, 20]
     assert changed.leg(20).note == "x"
+
+
+def test_only_working_stops_cover_the_open_quantity():
+    group = opened(bracket(quantity=3))
+    partly = group.with_leg(leg_of(group, STOP_ID, filled=1))
+    held = group.with_leg(leg_of(group, STOP_ID, state=LegState.HELD))
+
+    assert (group.covered, partly.covered, held.covered) == (3, 2, 0)
+
+
+@pytest.mark.parametrize(
+    ("entry", "never_opened"),
+    [
+        ({"state": LegState.CANCELLED}, True),
+        ({"state": LegState.LOST}, True),
+        ({"state": LegState.WORKING}, False),
+        ({"state": LegState.CANCELLED, "reported": 1}, False),
+        ({"state": LegState.CANCELLED, "filled": 1, "reported": 1}, False),
+    ],
+)
+def test_a_trade_never_opened_when_its_entry_ended_without_any_fill(entry, never_opened):
+    group = bracket(quantity=2)
+
+    assert group.with_leg(leg_of(group, ENTRY_ID, **entry)).never_opened is never_opened

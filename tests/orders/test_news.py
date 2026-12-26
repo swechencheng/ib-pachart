@@ -5,8 +5,8 @@ import pytest
 from pachart.orders import news
 from pachart.orders.book import Closing, Group, LegState, Repair, Terms, Way
 from pachart.orders.broker import OrderReport, OrderState, Refused, Request
-from pachart.orders.model import Role, Side, order_ref
-from tests.orders.samples import ENTRY_ID, STOP_ID, TARGET_ID, bracket, fill_of, opened
+from pachart.orders.model import Side, order_ref
+from tests.orders.samples import ENTRY_ID, EXIT_ID, STOP_ID, TARGET_ID, bracket, fill_of, opened, with_exit
 
 NOW = 1_798_000_100.0
 LATE = NOW + news.CONFIRM_SECONDS
@@ -243,6 +243,16 @@ def test_two_orders_of_one_role_are_not_mixed_up():
     assert unmatched is group
 
 
+def test_a_fill_that_is_only_reported_starts_the_wait_for_its_execution():
+    group = replace(opened(bracket(quantity=3)), quiet_since=NOW - 50)
+
+    first = news.reported(group, report_of(group, TARGET_ID, OrderState.WORKING, filled=1), NOW)
+    again = news.reported(first, report_of(group, TARGET_ID, OrderState.WORKING, filled=1), NOW + 5)
+
+    assert first.leg(TARGET_ID).missing == 1
+    assert again.quiet_since == NOW
+
+
 # --- fills ----------------------------------------------------------------------------------------------
 
 
@@ -259,6 +269,35 @@ def test_a_fill_that_is_known_changes_nothing():
     group = opened(bracket())
 
     assert news.filled(group, group.fills[0], NOW) is group
+
+
+def test_what_the_exits_fill_during_a_partial_close_does_not_stay_open():
+    group = replace(opened(bracket(quantity=3)), closing=Closing(keep=2, way=Way.MARKET))
+
+    part = news.filled(group, fill_of(group, STOP_ID, price=980), NOW)
+    rest = news.filled(part, fill_of(part, STOP_ID, quantity=1, price=980), NOW)
+
+    assert part.closing.keep == 1
+    assert rest.closing.keep == 0
+
+
+def test_a_late_fill_of_the_entry_stays_open_during_a_partial_close():
+    group = bracket(quantity=3)
+    group = replace(
+        group.with_fill(fill_of(group, ENTRY_ID, quantity=2)), closing=Closing(keep=1, way=Way.MARKET)
+    )
+
+    after = news.filled(group, fill_of(group, ENTRY_ID), NOW)
+
+    assert after.closing.keep == 2
+
+
+def test_the_market_order_of_a_partial_close_does_not_change_what_stays_open():
+    group = with_exit(replace(opened(bracket(quantity=3)), closing=Closing(keep=2, way=Way.MARKET)))
+
+    after = news.filled(group, fill_of(group, EXIT_ID, price=990), NOW)
+
+    assert (after.held, after.closing.keep) == (2, 2)
 
 
 # --- refusals -------------------------------------------------------------------------------------------
@@ -341,6 +380,43 @@ def test_after_a_refused_cancel_the_broker_has_to_tell_what_is_true():
     leg = after.leg(TARGET_ID)
     assert (leg.state, leg.cancel_sent, leg.cancel_wanted) == (LegState.UNSURE, False, True)
     assert leg.not_before == NOW + news.RETRY_SECONDS
+
+
+def test_a_refused_market_exit_is_tried_again_after_longer_and_longer_pauses():
+    group = replace(opened(bracket()), closing=Closing(way=Way.MARKET))
+    pauses = []
+
+    for _ in range(4):
+        group = news.refused(with_exit(group), Refused(EXIT_ID, Request.PLACE, 201, "margin"), NOW)
+        pauses.append(group.closing.not_before - NOW)
+
+    assert pauses == [2, 4, 8, 16]
+
+
+def test_after_the_last_pause_a_refused_market_exit_is_left_to_the_trader():
+    group = replace(opened(bracket()), closing=Closing(way=Way.MARKET, refusals=4))
+
+    after = news.refused(with_exit(group), Refused(EXIT_ID, Request.PLACE, 201, "margin"), NOW)
+
+    assert after.closing is None
+    assert after.repair is Repair.SPENT
+
+
+def test_a_market_exit_the_broker_cancels_counts_as_refused():
+    group = with_exit(replace(opened(bracket()), closing=Closing(way=Way.MARKET)))
+
+    after = news.reported(group, report_of(group, EXIT_ID, OrderState.CANCELLED), NOW)
+
+    assert after.closing.refusals == 1
+
+
+def test_a_market_exit_that_is_reported_dead_twice_counts_once():
+    group = with_exit(replace(opened(bracket()), closing=Closing(way=Way.MARKET)))
+
+    once = news.refused(group, Refused(EXIT_ID, Request.PLACE, 201, "margin"), NOW)
+    twice = news.reported(once, report_of(group, EXIT_ID, OrderState.REJECTED), NOW)
+
+    assert twice.closing.refusals == 1
 
 
 def test_a_refusal_for_an_order_that_is_not_ours_changes_nothing():
@@ -435,6 +511,32 @@ def test_the_children_of_an_entry_that_ended_unfilled_are_over_with_it():
     assert after.is_over
 
 
+@pytest.mark.parametrize("state", [OrderState.HELD, OrderState.CANCELLING])
+def test_the_children_of_an_entry_that_ended_unfilled_need_no_end_of_their_own(state):
+    group = changed(bracket(), ENTRY_ID, state=LegState.CANCELLED)
+    children = [report_of(group, order_id, state) for order_id in (STOP_ID, TARGET_ID)]
+
+    after = news.read(group, reading(children), NOW)
+
+    assert after.is_over
+
+
+def test_a_child_that_works_without_its_entry_is_not_over():
+    group = changed(bracket(), ENTRY_ID, state=LegState.CANCELLED)
+
+    after = news.read(group, reading([report_of(group, STOP_ID, OrderState.WORKING)]), NOW)
+
+    assert after.living() == (after.leg(STOP_ID),)
+
+
+def test_a_reading_answers_the_question_whether_a_stop_is_gone():
+    group = replace(changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED), repair=Repair.ASKING)
+
+    after = news.read(group, reading([report_of(group, TARGET_ID, OrderState.WORKING)]), NOW)
+
+    assert after.repair is Repair.DUE
+
+
 def test_the_linked_exit_of_a_closed_trade_is_over_although_nobody_lists_it():
     group = opened(bracket())
     group = news.filled(group, fill_of(group, TARGET_ID, price=1040), NOW)
@@ -445,13 +547,12 @@ def test_the_linked_exit_of_a_closed_trade_is_over_although_nobody_lists_it():
 
 
 def test_a_market_exit_that_is_nowhere_stays_unknown_although_the_group_is_flat():
-    group = opened(bracket())
-    way_out = replace(group.leg(STOP_ID), order_id=20, role=Role.EXIT, state=LegState.WORKING)
-    group = news.filled(group.with_leg(way_out), fill_of(group, STOP_ID, price=980), NOW)
+    group = with_exit(opened(bracket()), state=LegState.WORKING)
+    group = news.filled(group, fill_of(group, STOP_ID, price=980), NOW)
 
     after = news.read(group, reading(finished=[report_of(group, TARGET_ID, OrderState.CANCELLED)]), NOW)
 
-    assert after.leg(20).is_unknown
+    assert after.leg(EXIT_ID).is_unknown
 
 
 def test_a_fill_that_the_reading_does_not_contain_is_unexplained():

@@ -15,6 +15,7 @@ MNQ = FuturesContract(201, "MNQ", "MNQH7", dt.date(2027, 3, 19))
 START = 1_798_000_000.0
 
 ENTRY_ID, TARGET_ID, STOP_ID = 11, 12, 13
+EXIT_ID = 20
 
 
 def bracket(
@@ -76,3 +77,13 @@ def opened(group: Group, *, quantity: int | None = None, price: int = 1000) -> G
     filled = group.with_fill(fill_of(group, group.entry.order_id, quantity=size, price=price))
     exits = (replace(leg, state=LegState.WORKING) for leg in filled.legs if leg.role is not Role.ENTRY)
     return filled.with_legs(exits)
+
+
+def with_exit(
+    group: Group, *, quantity: int = 1, state: LegState = LegState.SENDING, order_id: int = EXIT_ID
+) -> Group:
+    """`group` with a market order that closes `quantity` contracts of it."""
+    way_out = Leg(
+        order_id, Role.EXIT, group.exit_side, OrderType.MARKET, Tif.DAY, Terms(quantity, None), state=state
+    )
+    return group.with_leg(replace(way_out, since=START))
