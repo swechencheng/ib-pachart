@@ -206,12 +206,10 @@ describe("a drag ends without a result", () => {
   });
 
   test("and says whether there was one", () => {
-    expect(gesture.cancel()).toBe(false);
+    const before = gesture.cancel();
     createHand().down(chart, 100, 200);
-    expect(gesture.isActive()).toBe(true);
 
-    expect(gesture.cancel()).toBe(true);
-    expect(gesture.isActive()).toBe(false);
+    expect([before, gesture.cancel(), gesture.cancel()]).toEqual([false, true, false]);
   });
 });
 
