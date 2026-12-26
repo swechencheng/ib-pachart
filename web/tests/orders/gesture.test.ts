@@ -1,0 +1,209 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { type Gesture, listenToHolds } from "../../src/orders/gesture.ts";
+import { createHand } from "./hand.ts";
+
+/** What the thing in the hand was told. */
+let told: string[];
+/** The events that reached the chart below. */
+let passed: string[];
+let gesture: Gesture;
+let chart: HTMLElement;
+let isLoose: boolean;
+
+const EVENTS = ["pointerdown", "pointermove", "mousedown", "mousemove", "touchstart", "click", "dblclick"];
+
+beforeEach(() => {
+  [told, passed, isLoose] = [[], [], false];
+  const container = document.createElement("div");
+  chart = document.createElement("div");
+  container.append(chart);
+  document.body.append(container);
+  // The drawing library listens in the capture phase too, one element further down.
+  for (const type of EVENTS) chart.addEventListener(type, () => passed.push(type), { capture: true });
+  gesture = listenToHolds({
+    container,
+    grab: () =>
+      isLoose
+        ? null
+        : {
+            move: (dy) => told.push(`move ${dy}`),
+            drop: () => told.push("drop"),
+            cancel: () => told.push("cancel"),
+          },
+  });
+});
+afterEach(() => {
+  gesture.dispose();
+  document.body.replaceChildren();
+});
+
+describe("a press that takes hold of something", () => {
+  test("pulls it along and drops it where it was moved last", () => {
+    const hand = createHand();
+
+    hand.down(chart, 100, 200);
+    hand.move(100, 210, chart);
+    hand.move(130, 190, chart);
+    hand.up(chart);
+
+    expect(told).toEqual(["move 10", "move -10", "drop"]);
+  });
+
+  test("is seen neither by the chart nor by the drawings", () => {
+    const hand = createHand();
+
+    hand.down(chart, 100, 200);
+    hand.move(100, 210, chart);
+    hand.up(chart);
+    chart.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 }));
+
+    expect(passed).toEqual([]);
+  });
+
+  test("goes on outside of the chart", () => {
+    const hand = createHand();
+
+    hand.down(chart, 100, 200);
+    hand.move(900, 230, document.body);
+    hand.up(document.body);
+
+    expect(told).toEqual(["move 30", "drop"]);
+  });
+
+  test("a click does not move anything, although no hand is perfectly still", () => {
+    const hand = createHand();
+
+    hand.down(chart, 100, 200);
+    hand.move(104, 202, chart);
+    hand.up(chart);
+
+    expect(told).toEqual(["cancel"]);
+  });
+
+  test("a finger may tremble more than a mouse", () => {
+    const finger = createHand({ pointerType: "touch" });
+
+    finger.down(chart, 100, 200);
+    finger.move(100, 206, chart);
+    finger.move(100, 212, chart);
+    finger.move(100, 201, chart);
+    finger.up(chart);
+
+    expect(told).toEqual(["move 12", "move 1", "drop"]);
+    expect(passed).toEqual([]);
+  });
+});
+
+describe("a press that takes hold of nothing", () => {
+  test("belongs to the chart", () => {
+    isLoose = true;
+    const hand = createHand();
+
+    hand.down(chart, 100, 200);
+    hand.move(100, 210, chart);
+    hand.up(chart);
+
+    expect(told).toEqual([]);
+    expect(passed).toEqual(["pointerdown", "mousedown", "pointermove", "mousemove", "click"]);
+  });
+
+  test.each([
+    ["with the right button", { button: 2 }],
+    ["with the control key, the second button of a Mac", { ctrlKey: true }],
+    ["with a second finger", { pointerType: "touch", isPrimary: false }],
+  ] as const)("%s", (_, options) => {
+    createHand(options).down(chart, 100, 200);
+
+    expect(told).toEqual([]);
+    expect(passed).toContain("pointerdown");
+  });
+
+  test("the first click after a drag is the chart's again", () => {
+    const hand = createHand();
+    hand.down(chart, 100, 200);
+    hand.up(chart);
+    isLoose = true;
+
+    hand.down(chart, 300, 200);
+    hand.up(chart);
+
+    expect(passed).toEqual(["pointerdown", "mousedown", "click"]);
+  });
+});
+
+test("a key that is pressed with the keyboard after a drag still works", () => {
+  const hand = createHand();
+  hand.down(chart, 100, 200);
+  hand.up(chart);
+  passed = [];
+
+  chart.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+
+  expect(passed).toEqual(["click"]);
+});
+
+describe("a drag ends without a result", () => {
+  test.each([
+    ["the browser takes the pointer away", (hand: ReturnType<typeof createHand>) => hand.lose()],
+    ["the window loses the focus", () => void window.dispatchEvent(new Event("blur"))],
+    ["somebody ends it", () => void gesture.cancel()],
+    ["the layer goes away", () => gesture.dispose()],
+  ])("when %s", (_, happens) => {
+    const hand = createHand();
+    hand.down(chart, 100, 200);
+    hand.move(100, 220, chart);
+
+    happens(hand);
+    hand.move(100, 240, chart);
+    hand.up(chart);
+
+    expect(told).toEqual(["move 20", "cancel"]);
+  });
+
+  test("when the button was let go without the page hearing of it", () => {
+    createHand().down(chart, 100, 200);
+
+    chart.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, pointerType: "mouse", clientY: 230, buttons: 0 }));
+
+    expect(told).toEqual(["cancel"]);
+  });
+
+  test("and says whether there was one", () => {
+    expect(gesture.cancel()).toBe(false);
+    createHand().down(chart, 100, 200);
+    expect(gesture.isActive()).toBe(true);
+
+    expect(gesture.cancel()).toBe(true);
+    expect(gesture.isActive()).toBe(false);
+  });
+});
+
+describe("a second finger during a drag", () => {
+  test("changes nothing and never reaches the chart", () => {
+    const first = createHand({ pointerType: "touch" });
+    const second = createHand({ pointerType: "touch", pointerId: 2, isPrimary: false });
+    first.down(chart, 100, 200);
+    first.move(100, 220, chart);
+
+    second.down(chart, 300, 100);
+    second.move(300, 50, chart);
+    second.up(chart);
+    first.move(100, 230, chart);
+    first.up(chart);
+
+    expect(told).toEqual(["move 20", "move 30", "drop"]);
+    expect(passed).toEqual([]);
+  });
+
+  test("a menu that would swallow the release does not open", () => {
+    createHand().down(chart, 100, 200);
+    const during = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    chart.dispatchEvent(during);
+    gesture.cancel();
+    const after = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    chart.dispatchEvent(after);
+
+    expect([during.defaultPrevented, after.defaultPrevented]).toEqual([true, false]);
+  });
+});
