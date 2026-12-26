@@ -142,6 +142,7 @@ class FakeDesk:
         self.listeners: list[DeskListener] = []
         self.commands: list[Command] = []
         self.refusal: Exception | None = None
+        self.effect: DeskView | None = None  # what the desk shows after the next command
         self.held: set[tuple[str, int]] = set()
         self.final: list[str] = []
         self.ticks = 0
@@ -160,6 +161,8 @@ class FakeDesk:
         if self.refusal is not None:
             raise self.refusal
         self.commands.append(command)
+        if self.effect is not None:
+            self.show(self.effect)
 
     def holds(self, symbol: str, con_id: int) -> bool:
         self._maybe_fail("holds")

@@ -125,6 +125,15 @@ class Client:
             self._socket.abort()
         self._wake.set()
 
+    def answer(self, text: str) -> None:
+        """Answer a command. What it has changed is told first and without a pause: with the answer the page
+        takes its own sketch of an order away, and the order has to be there by then."""
+        if self._desk.is_pending:
+            trade = self._build(self._desk, self._clock.monotonic())
+            if trade is not None:
+                self._texts.append(trade)
+        self.say(text)
+
     def add_bars(self, bars: Iterable[Bar]) -> None:
         if self._shown is not None:  # a snapshot that is still to come has them anyway
             self._bars.update((bar.time, bar) for bar in bars)

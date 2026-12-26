@@ -121,7 +121,7 @@ class PageSockets:
         if isinstance(request, Ping):
             client.say(protocol.pong(request.echo_ms, self._clock.now()))
             return True
-        client.say(self._gate.answer(request, visitor))
+        client.answer(self._gate.answer(request, visitor))
         return visitor.may_trade
 
 

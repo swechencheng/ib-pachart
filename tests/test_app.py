@@ -182,8 +182,8 @@ async def test_the_real_desk_is_built_by_the_first_switch(stage, tmp_path):
 
         assert (await switch_to_real(page))["ok"]
 
+        assert page.last["trade"]["account"] == "real"
         await eventually(lambda: stage.desks[REAL].is_running)
-        assert (await page.until("trade"))["account"] == "real"
     broker = stage.brokers[1]
     assert (broker.gateway.port, broker.gateway.client_id, broker.guard) == (4001, 8773, "no demo")
 

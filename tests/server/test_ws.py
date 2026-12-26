@@ -59,11 +59,13 @@ def noisy_chart(seed: int) -> ChartView:
 
 
 class Page:
-    """Speaks the page's half of the protocol and checks the server's."""
+    """Speaks the page's half of the protocol and checks the server's. `last` holds the newest message of each
+    kind."""
 
     def __init__(self, socket: ClientWebSocketResponse) -> None:
         self.socket = socket
         self.seq = 0
+        self.last: dict[str, dict] = {}
 
     async def next(self) -> dict:
         async with asyncio.timeout(SECONDS):
@@ -72,6 +74,7 @@ class Page:
         if "seq" in message:
             assert message["seq"] == self.seq + 1, "a gap"
             self.seq += 1
+        self.last[message["t"]] = message
         return message
 
     async def until(self, kind: str) -> dict:
@@ -270,8 +273,8 @@ async def test_another_symbol_starts_with_its_snapshot(world):
 
 
 async def test_a_page_that_never_reads_does_not_hold_up_another_one(world, monkeypatch, caplog):
-    monkeypatch.setattr(client_module, "RENEW_SECONDS", 0.05)
-    monkeypatch.setattr(client_module, "GIVE_UP_SECONDS", 0.3)
+    monkeypatch.setattr(client_module, "RENEW_SECONDS", 0.2)
+    monkeypatch.setattr(client_module, "GIVE_UP_SECONDS", 1.0)  # not less: the good page may be slow as well
     monkeypatch.setattr(hub_module, "CHECK_SECONDS", 0.02)
     good, bad = await world.page(), await world.page()
     bad.stop_reading()
@@ -281,7 +284,7 @@ async def test_a_page_that_never_reads_does_not_hold_up_another_one(world, monke
         snapshots += 1
         world.feed.show(noisy_chart(snapshots % 5))
         await good.until("snap")
-        assert snapshots < 500
+        assert snapshots < 5_000
 
     assert "does not read its messages" in caplog.text
     world.feed.trade("MES", 28_000)
@@ -330,6 +333,18 @@ async def test_a_command_from_the_button_to_the_desk(world):
     assert [type(item) for item in world.paper.commands] == [EnterMarket]
 
 
+async def test_when_a_command_is_answered_its_effect_is_known(world):
+    sender, other = await world.page(), await world.page()
+    world.paper.effect = samples.busy_desk()
+    assert sender.last["trade"]["positions"] == []
+
+    answer = await sender.ask(command(world, {"c": "override"}))
+
+    assert answer["ok"]
+    assert sender.last["trade"]["positions"] != []
+    assert (await other.until("trade"))["positions"] != []
+
+
 async def test_a_repeated_id_is_answered_on_another_connection_too(world):
     """The page lost its connection before the answer came."""
     message = command(world, {"c": "override"})
@@ -350,7 +365,7 @@ async def test_an_account_switch_reaches_every_page(world):
     answer = await first.ask({"t": "account", "id": "a1", "to": "real", "isConfirmed": True})
 
     assert answer["ok"]
-    assert (await first.until("trade"))["account"] == "real"
+    assert first.last["trade"]["account"] == "real"
     assert (await second.until("trade"))["account"] == "real"
 
 

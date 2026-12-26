@@ -7,9 +7,12 @@ from collections.abc import AsyncIterator
 
 import pytest_asyncio
 
+from pachart.server import protocol
 from pachart.server.client import GIVE_UP_SECONDS, RENEW_SECONDS
 from tests.server import samples
 from tests.server.pages import PAPER, RULE, World
+
+ACK = protocol.ack("k1")
 
 
 @pytest_asyncio.fixture
@@ -67,6 +70,53 @@ async def test_waiting_leaves_no_timers_behind(world):
         await world.clock.advance(0.03)
 
     assert len(asyncio.all_tasks()) <= before + 1
+
+
+# --- answers --------------------------------------------------------------------------------------------
+
+
+async def test_the_effect_of_a_command_is_told_before_its_answer(world):
+    """The page takes its own sketch of an order away when the answer comes. The order has to be there."""
+    page = await world.page()
+
+    world.paper.show(samples.busy_desk())
+    page.client.answer(ACK)
+    await world.clock.settle()
+
+    assert page.socket.kinds() == ["trade", "ack"]
+
+
+async def test_an_answer_does_not_wait_for_the_pause_between_two_states(world):
+    page = await world.page()
+    world.paper.show(samples.busy_desk())
+    await world.clock.settle()
+
+    world.paper.show(samples.quiet_desk())
+    page.client.answer(ACK)
+    await world.clock.settle()
+
+    assert page.socket.kinds() == ["trade", "trade", "ack"]
+    assert page.socket.of("trade")[-1]["positions"] == []
+
+
+async def test_a_command_without_effect_is_only_answered(world):
+    page = await world.page()
+
+    page.client.answer(ACK)
+    await world.clock.advance(1)
+
+    assert page.socket.kinds() == ["ack"]
+
+
+async def test_an_answer_comes_even_when_the_state_cannot_be_told(world):
+    page = await world.page()
+    world.paper.failing.add("view")
+
+    world.hub.on_desk(PAPER)
+    page.client.answer(ACK)
+    await world.clock.settle()
+
+    assert page.socket.kinds() == ["ack"]
 
 
 # --- slow and broken pages ------------------------------------------------------------------------------
