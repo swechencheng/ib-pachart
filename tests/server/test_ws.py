@@ -13,7 +13,7 @@ from functools import cache
 import pytest
 import pytest_asyncio
 from aiohttp import ClientWebSocketResponse, WSMsgType, web
-from aiohttp.test_utils import TestClient, TestServer
+from aiohttp.test_utils import TestClient
 
 from pachart.accounts import Accounts
 from pachart.clock import SystemClock
@@ -32,7 +32,7 @@ from pachart.server.protocol import hello
 from pachart.server.requests import RequestParser
 from pachart.server.ws import MAX_BAD_MESSAGES, PageSockets
 from tests.server import samples
-from tests.server.fakes import FakeDesks, FakeFeed
+from tests.server.fakes import FakeDesks, FakeFeed, Server
 from tests.server.test_packing import walk
 from tests.server.test_requests import SAMPLES
 from tests.server.typescript import protocol as typescript
@@ -41,13 +41,6 @@ PAPER, REAL = AccountKind.PAPER, AccountKind.REAL
 CONFIG = {kind: TradingConfig(kind=kind) for kind in AccountKind}
 WATCH = {"t": "watch", "symbol": "MES", "rule": samples.RULE_JSON, "fresh": False}
 SECONDS = 3.0  # what a test waits for a message at most
-
-
-class Server(TestServer):
-    """aiohttp's server for tests cancels the handler of a lost connection. The real one does not."""
-
-    async def _make_runner(self, **kwargs: object) -> web.AppRunner:
-        return await super()._make_runner(**{**kwargs, "handler_cancellation": False})
 
 
 async def eventually(condition: Callable[[], bool]) -> None:

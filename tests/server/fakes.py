@@ -6,6 +6,9 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import replace
 
+from aiohttp import web
+from aiohttp.test_utils import TestServer
+
 from pachart.config import AccountKind
 from pachart.market.bars import Bar
 from pachart.market.calendar import SessionCalendar
@@ -15,6 +18,13 @@ from pachart.orders.commands import Command
 from pachart.orders.desk import DeskListener
 from pachart.orders.view import DeskView, Level, Note
 from tests.server import samples
+
+
+class Server(TestServer):
+    """aiohttp's server for tests cancels the handler of a lost connection. The real one does not."""
+
+    async def _make_runner(self, **kwargs: object) -> web.AppRunner:
+        return await super()._make_runner(**{**kwargs, "handler_cancellation": False})
 
 
 class FakeFeed:
