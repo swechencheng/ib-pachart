@@ -14,7 +14,7 @@ trades five-minute price action. MES and the paper account are the defaults.
 
 ## Start
 
-Needs Python 3.13, Node 22.12 or newer, and an IB Gateway for each login (10.37 or newer, "Read-Only API" switched off for
+Needs Python 3.13, Node 22.12 or newer, and an IB Gateway for each login (10.51 or newer, "Read-Only API" switched off for
 the logins that shall trade).
 
 ```bash
