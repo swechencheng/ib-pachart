@@ -38,6 +38,24 @@ def test_different_ids_do_not_disturb_each_other(tmp_path):
         assert (tmp_path / "client-8771.lock").read_text() == f"{os.getpid()}\n"
 
 
+def test_nothing_of_the_process_before_is_left_in_the_file(tmp_path):
+    lock = client_lock(tmp_path, 8771)
+    lock.path.write_text("123456789012\n")
+
+    with hold_locks([lock]):
+        assert lock.path.read_text() == f"{os.getpid()}\n"
+
+
+def test_a_refusal_leaves_no_file_open(tmp_path):
+    lock = client_lock(tmp_path, 8771)
+
+    with hold_locks([lock]):
+        before = len(os.listdir("/dev/fd"))
+        with pytest.raises(LockHeld), hold_locks([lock]):
+            pass
+        assert len(os.listdir("/dev/fd")) == before
+
+
 def test_a_lock_is_free_again_afterwards(tmp_path):
     lock = client_lock(tmp_path, 8771)
 
