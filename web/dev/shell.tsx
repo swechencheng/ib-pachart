@@ -1,6 +1,7 @@
 /**
- * The frame of the page with a made-up market. The address chooses what is wrong or special, for example
- * `/dev/shell.html?real&other&roll=waiting&start=73200`; `start` is the time in seconds after the open of the session.
+ * The whole page with a made-up market. The address chooses what is wrong or special, for example
+ * `/dev/shell.html?desk=long and waiting&real&other&roll=waiting&start=73200`. `start` is the time in seconds after the
+ * open of the session, `desk` one of the scenes in panel_scenes.ts.
  */
 
 import "../src/styles/tokens.css";
@@ -10,20 +11,34 @@ import "../src/styles/chart.css";
 import "../src/styles/panel.css";
 import { batch } from "@preact/signals";
 import { render } from "preact";
+import { createFiveMinuteChart } from "../src/chart/five.ts";
+import { createSideChart } from "../src/chart/side.ts";
 import { live } from "../src/data/live.ts";
 import { listenToKeys } from "../src/keys.ts";
 import { server } from "../src/net/api.ts";
 import * as line from "../src/net/line.ts";
+import { attachOrders } from "../src/orders/attach.ts";
+import { TradingPanel } from "../src/panel/panel.tsx";
 import type { MarketStatus, Status, Trade } from "../src/protocol.ts";
 import * as state from "../src/state.ts";
 import { followWindow } from "../src/ui/layout.ts";
+import type { ShellParts } from "../src/ui/parts.ts";
 import { Shell } from "../src/ui/shell.tsx";
 import { followTitle } from "../src/ui/title.ts";
-import { standIns } from "./stand_ins.tsx";
+import { serveDrawings } from "./draw_server.ts";
+import { SCENES as DESKS } from "./panel_scenes.ts";
 import { startWorld } from "./world.ts";
 
 const wanted = new URLSearchParams(location.search);
 const HOUR = 3600;
+
+const parts: ShellParts = {
+  createFiveMinuteChart,
+  createSideChart,
+  attachOrders,
+  loadDrawings: () => import("../src/draw/attach.ts"),
+  TradingPanel,
+};
 
 startWorld({
   start: Number(wanted.get("start") ?? (wanted.has("closed") ? 23.2 * HOUR : 20.4 * HOUR)),
@@ -57,6 +72,7 @@ const ask = (isHeld: boolean): void => {
 };
 
 const SCENES: Readonly<Record<string, (value: string) => void>> = {
+  desk: (value) => DESKS[value]?.(),
   real: () => setTrade({ account: "real" }),
   other: () => setTrade({ other: { account: "real", text: "MES +1, 2 orders" } }),
   unlinked: () => setTrade({ link: "down", reason: "no gateway on port 4002" }),
@@ -88,10 +104,11 @@ batch(() => {
   }
 });
 
+serveDrawings("202703");
 followWindow();
 followTitle();
 listenToKeys(window);
 const root = document.getElementById("page");
-if (root !== null) render(<Shell parts={standIns} />, root);
+if (root !== null) render(<Shell parts={parts} />, root);
 // For the scripts that take pictures and measure.
 Object.assign(window, { __pachart: { live, state, line } });
