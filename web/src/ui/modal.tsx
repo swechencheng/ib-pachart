@@ -1,5 +1,6 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
+import { coverPlace, isAimed } from "./aim.ts";
 
 interface Props {
   readonly class: string;
@@ -15,12 +16,15 @@ export function Modal({ labelledBy, onClose, children, ...rest }: Props): JSX.El
   const isGone = useRef(false);
   /** Who slips off a key and lets go outside has not chosen to leave. */
   const hasBegunBeside = useRef(false);
+  const since = useRef(0);
   useLayoutEffect(() => {
     const dialog = box.current;
     dialog?.showModal();
+    since.current = performance.now();
     return () => {
       isGone.current = true; // closing it is reported later, when another box may be open
       dialog?.close();
+      coverPlace(new DOMRect(0, 0, window.innerWidth, window.innerHeight));
     };
   }, []);
   return (
@@ -30,6 +34,9 @@ export function Modal({ labelledBy, onClose, children, ...rest }: Props): JSX.El
       aria-labelledby={labelledBy}
       onClose={() => {
         if (!isGone.current) onClose();
+      }}
+      onClickCapture={(event) => {
+        if (!isAimed(event, since.current)) event.stopPropagation();
       }}
       onPointerDown={(event) => {
         hasBegunBeside.current = isBeside(event.currentTarget, event);

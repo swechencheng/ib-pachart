@@ -8,12 +8,14 @@ const ASKED = { title: "Move the stop further away?", text: "That risks $5.00 mo
 let page: Shown;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   question.value = null;
   page = show(<QuestionDialog />);
 });
 
 afterEach(() => {
   page.remove();
+  vi.runAllTimers();
   vi.useRealTimers();
 });
 
@@ -34,6 +36,13 @@ function clickAt(x: number, y: number, target: HTMLElement = dialog(), down = { 
   react(() => {
     target.dispatchEvent(new PointerEvent("pointerdown", { clientX: down.x, clientY: down.y, bubbles: true }));
     target.dispatchEvent(new MouseEvent("click", { clientX: x, clientY: y, bubbles: true }));
+  });
+}
+/** The pointer sends a click with a count, the keyboard one without. */
+function clickBy(count: number, target: HTMLElement, place: MouseEventInit = {}): void {
+  react(() => {
+    target.dispatchEvent(new PointerEvent("pointerdown", { ...place, bubbles: true }));
+    target.dispatchEvent(new MouseEvent("click", { ...place, detail: count, bubbles: true }));
   });
 }
 
@@ -95,7 +104,6 @@ test("a pointer that slides out of the dialog before it is let go is no answer",
 });
 
 test("a dangerous question needs the key to be held", async () => {
-  vi.useFakeTimers();
   const answer = ask({ yes: "Hold to use the real account", isHeld: true });
   press("Hold to use the real account");
   expect(question.value).not.toBeNull();
@@ -107,7 +115,6 @@ test("a dangerous question needs the key to be held", async () => {
 });
 
 test("a new question starts from the beginning, also when the key of the old one was being held", async () => {
-  vi.useFakeTimers();
   const first = ask({ yes: "Hold", isHeld: true });
   react(() => void page.get(".hold-key").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
   vi.advanceTimersByTime(500);
@@ -121,4 +128,35 @@ test("a new question starts from the beginning, also when the key of the old one
   expect(question.value).not.toBeNull();
   press("Cancel");
   expect(await second).toBe(false);
+});
+
+test("the second click of a double click is no answer to the question that the first one has raised", async () => {
+  const answer = ask();
+  vi.spyOn(dialog(), "getBoundingClientRect").mockReturnValue(new DOMRect(100, 100, 400, 400));
+
+  clickBy(2, page.get(".danger-key"));
+  clickBy(2, page.get(".plain-key"));
+  clickBy(2, dialog(), { clientX: 20, clientY: 300 });
+  expect(question.value).not.toBeNull();
+
+  vi.advanceTimersByTime(400);
+  clickBy(1, page.get(".danger-key"));
+
+  expect(await answer).toBe(true);
+});
+
+test("the second click on an answer does not reach what lies below the dialog", () => {
+  void ask();
+
+  press("Cancel");
+
+  const cover = document.querySelector<HTMLElement>(".cover");
+  expect(["left", "top", "width", "height"].map((side) => cover?.style.getPropertyValue(`--${side}`))).toEqual([
+    "0px",
+    "0px",
+    `${window.innerWidth}px`,
+    `${window.innerHeight}px`,
+  ]);
+  vi.advanceTimersByTime(400);
+  expect(document.querySelector(".cover")).toBeNull();
 });

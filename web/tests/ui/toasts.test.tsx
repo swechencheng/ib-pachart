@@ -14,8 +14,14 @@ beforeEach(() => {
 
 afterEach(() => {
   page.remove();
+  vi.runAllTimers();
   vi.useRealTimers();
 });
+
+/** The pointer sends a click with a count, the keyboard one without. */
+function press(item: Element): void {
+  react(() => void item.dispatchEvent(new MouseEvent("click", { detail: 1, bubbles: true })));
+}
 
 test("messages stand in the order in which they came, each in the colour of its weight", () => {
   react(() => {
@@ -59,4 +65,35 @@ test("they leave by themselves", () => {
   react(() => void vi.advanceTimersByTime(60_000));
 
   expect(page.all(".toast")).toHaveLength(0);
+});
+
+test("a message that comes up under the pointer is not taken away unread", () => {
+  react(() => notify("bad", "The stop was refused"));
+  press(page.get(".toast"));
+  expect(page.all(".toast")).toHaveLength(1);
+
+  vi.advanceTimersByTime(400);
+  press(page.get(".toast"));
+
+  expect(page.all(".toast")).toHaveLength(0);
+});
+
+test("the second click on a message does not reach the order below it, nor does one that is aimed at a message that moves", () => {
+  react(() => {
+    notify("info", "first");
+    notify("info", "second");
+  });
+  vi.spyOn(page.get(".toasts"), "getBoundingClientRect").mockReturnValue(new DOMRect(900, 600, 300, 80));
+
+  react(() => page.get(".toast").click());
+
+  const cover = document.querySelector<HTMLElement>(".cover");
+  expect(["left", "top", "width", "height"].map((side) => cover?.style.getPropertyValue(`--${side}`))).toEqual([
+    "900px",
+    "600px",
+    "300px",
+    "80px",
+  ]);
+  vi.advanceTimersByTime(400);
+  expect(document.querySelector(".cover")).toBeNull();
 });

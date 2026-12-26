@@ -316,6 +316,16 @@
   font-size: 16px;
 }
 
+/* Lies unseen for a moment where a message or a dialog has just been, see aim.ts. */
+.cover {
+  position: fixed;
+  z-index: 10;
+  top: var(--top);
+  left: var(--left);
+  width: var(--width);
+  height: var(--height);
+}
+
 .chart {
   position: relative;
   min-width: 0;
