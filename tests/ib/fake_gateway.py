@@ -12,6 +12,7 @@ import struct
 from collections import deque
 from collections.abc import Awaitable, Callable
 
+from google.protobuf.message import Message
 from ib_async import IB
 from ib_async._pb.CurrentTime_pb2 import CurrentTime
 from ib_async._pb.ErrorMessage_pb2 import ErrorMessage
@@ -87,11 +88,17 @@ class FakeLine:
         self.say(_ERROR, ErrorMessage(id=request, errorCode=code, errorMsg=text))
 
     def say(self, message_id: int, message) -> None:
-        self.deliver(struct.pack(">I", message_id + _PROTOBUF) + message.SerializeToString())
+        self.say_together((message_id, message))
 
-    def deliver(self, body: bytes) -> None:
+    def say_together(self, *messages: tuple[int, Message]) -> None:
+        """Messages, each with its id, that arrive in one read: ib_async makes one batch of them."""
+        self.deliver(
+            *(struct.pack(">I", kind + _PROTOBUF) + body.SerializeToString() for kind, body in messages)
+        )
+
+    def deliver(self, *bodies: bytes) -> None:
         if not self.closed_by:
-            self._protocol.data_received(struct.pack(">I", len(body)) + body)
+            self._protocol.data_received(b"".join(struct.pack(">I", len(body)) + body for body in bodies))
 
 
 class FakeGateway:
