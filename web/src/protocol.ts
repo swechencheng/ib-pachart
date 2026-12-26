@@ -252,7 +252,8 @@ export interface Day {
 }
 
 export interface Alert {
-  readonly kind: "unprotected" | "unknown" | "roll" | "mismatch" | "flatten";
+  /** `overdue`: the market is beyond a stop that was not filled, and the desk closes the group by itself. */
+  readonly kind: "unprotected" | "unknown" | "overdue" | "roll" | "mismatch" | "flatten";
   /** A group id, or a symbol for `roll` and `mismatch`. */
   readonly subject: string;
   readonly level: NoteLevel;
