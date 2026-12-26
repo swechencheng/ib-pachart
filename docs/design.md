@@ -1,0 +1,351 @@
+# pachart: design
+
+A light chart and order tool for ES, MES, NQ and MNQ, for one trader who trades five-minute price action.
+Written 2026-12-26. The wire format has its own document, [protocol.md](protocol.md).
+
+## 1. What it has to do
+
+- A live five-minute chart that is smooth, fast to open and never loses the bar in progress, also not when the
+  page is refreshed, the socket drops or the server restarts.
+- MES by default; ES, MNQ and NQ one click away. Dark theme. Time axis in the viewer's local time.
+- EMA20 always on. Yesterday's high, low, close and today's high, low, open can be switched on and off. The
+  EMA20 of the 15-minute and 1-hour chart is drawn on the five-minute chart too. No volume.
+- Wide screen: left third with the 15-minute chart above the 1-hour chart, each with its EMA20 only; the
+  five-minute chart and the trading panel beside it. Phone: the five-minute chart and nothing else.
+- A countdown to the end of the five-minute bar that cannot be overlooked.
+- A trading panel built around the signal bar. Orders go to the paper account; the real account needs an
+  explicit switch.
+- The quarterly roll happens by itself, for the chart and the orders at the same moment.
+
+Not wanted: volume studies, more indicators, alerts, a strategy that trades alone, cloud services, a login.
+
+## 2. The parts
+
+```text
+ IB Gateway 4001 (real login)                          IB Gateway 4002 (paper login)
+   client 8771: market data, cannot send orders          client 8772: paper desk
+   client 8773: real desk, only after the switch
+        |                                                      |
+ +------+------------------- pachart, one asyncio process -----+-------------------------+
+ |  ib/data.py ----> market/feed.py ----> server/hub.py ----> WebSocket ----> browsers   |
+ |                     |    ^   |                 ^                                      |
+ |                     v    |   +-> orders/engine.py (one per account) <-> ib/orders.py  |
+ |               market.db  roll manager            |                                    |
+ |                                             paper.db, real.db                         |
+ +---------------------------------------------------------------------------------------+
+```
+
+| Folder | Holds | May import |
+|---|---|---|
+| `pachart/market/` | instruments, calendar, bars, series, roll, store, feed; no IBKR | `errors`, `clock` |
+| `pachart/orders/` | order model, price formulas, engine, ledger, risk; no IBKR | `market` |
+| `pachart/ib/` | the only place that knows ib_async | `market`, `orders` (ports and models) |
+| `pachart/sim/` | a simulated market and a simulated broker | `market`, `orders` |
+| `pachart/server/` | HTTP, WebSocket, protocol | `market`, `orders` |
+| `pachart/app.py`, `cli.py` | wiring and start | everything |
+| `web/` | the page (TypeScript, Vite) | |
+
+Two ports separate the logic from IBKR: `market/source.py` (`MarketSource`) and `orders/broker.py` (`Broker`).
+Everything above a port runs against the simulator as well, which is how it is tested.
+
+Rules for the whole code base: prices are whole ticks (`int`) everywhere inside; decimals exist only in `ib/`
+and on the screen. Domain objects are frozen dataclasses, a change makes a new object. Times are epoch seconds
+in UTC. Everything runs on one event loop; nothing blocks it for more than a few milliseconds.
+
+## 3. Market data
+
+### 3.1 Streams
+
+Per symbol, always open for every configured symbol, whatever the browsers look at:
+
+| Stream | IBKR request | Character | Used for |
+|---|---|---|---|
+| fast | `reqMktData`, generic tick 233 | a sample every 250 ms, arrives about 0.2 s after the trade | the close, bid and ask |
+| exact | `reqTickByTickData "Last"` | every trade, exchange second, 0.3 to 0.55 s later than the fast one (measured) | true highs, lows and opens |
+| pieces | `reqRealTimeBars`, 5 s | about 1.1 s after their end | repairs a range when the exact stream is missing |
+
+IBKR allows five tick-by-tick streams per login; the first five configured symbols get one. The others live
+with fast and pieces.
+
+`StreamRace` measures, second by second, which stream reports the first trade of a new exchange second first.
+The leader moves the close of the candle. The exact stream leads when it is at most 50 ms behind, because it
+carries every trade; it loses the lead when it falls more than 150 ms behind. The fast stream leads until twenty
+seconds have been compared. The follower never moves the close, otherwise the candle would jump back to an older
+price. It takes over when the leader has been silent for two seconds and it has a newer trade.
+
+Whoever leads: an exact trade widens the range of its bar, sets the open when it is the first of its bar, and sets
+the close of the bar that has just ended.
+
+A trade belongs to the bar of its exchange second (`lastTimestamp`, tick-by-tick time). RTVolume (tick 48) comes up
+to 250 ms earlier but carries the gateway host's clock, which is 0.8 s off. Its price is used with our own arrival
+time, except during the first second after a bar boundary, when it is ignored.
+
+A trade with a price or size of 0 is a halt marker and is dropped.
+
+### 3.2 The end of a bar
+
+Two moments, on purpose:
+
+- **On screen** the new bar appears with its first trade, and the countdown restarts by the clock.
+- **For trading** a bar is final when the first exact trade of a later bar has arrived, or 1.5 s after the boundary
+  (1.0 s without an exact stream). Then `feed` reports it once. Armed orders, trailing stops and signal prices
+  use only final bars.
+
+### 3.3 History has the last word
+
+Six seconds after every boundary (symbols staggered by 0.5 s, the watched one first) the bars since
+`confirmed_until`, at least the last 30 minutes, are requested again. IBKR's bars replace ours: that repairs
+late corrections and every gap, whatever caused it. The same request runs after a reconnect, after 1101 and
+1102, and after a stream had to be opened again. An empty answer never replaces anything.
+
+First start: 40 sessions in requests of at most 20 days, the default symbol first. Later starts load the
+database and fetch only what is missing, so a restarted server shows the chart before IBKR has answered.
+
+`market.db` keeps five-minute bars per contract, the bar in progress included (written at most every 2 s), and
+`confirmed_until` per contract. Older than 90 days is pruned at start.
+
+### 3.4 Connection
+
+`ib/link.py` owns one `IB` object and its states:
+
+```text
+DOWN -> CONNECTING -> GUARDED -> READY <-> DEGRADED
+```
+
+- `GUARDED`: connected, server version at least 226, account checked. The owner now restores its state and calls
+  the link `READY`.
+- `DEGRADED`: 1100 or 2110. The socket lives, IBKR does not. No orders, prices are marked as old.
+- Life is judged by traffic. Five silent seconds trigger `reqCurrentTime`; when four seconds later still
+  nothing has arrived, the transport is aborted and the link starts again.
+- Reconnect after 3 s, then every 5 s, always with the same client id. 326 (id in use) waits 15 s. An account that
+  does not fit is a permanent error: the link stays down and says why.
+- Every await on ib_async has a time limit. `RaiseRequestErrors` is on. `ib._onError` is detached.
+- After 1101 every stream is cancelled and requested again. After 1102 the same happens when an open market stays
+  silent for ten seconds. A refused stream (10189, 10190, 10197) is cancelled before the next try after 60 s.
+
+Regular outages (Stockholm time): 00:45 for one to two minutes, 06:25 to about 06:32, Sunday around 01:00. They
+are repaired silently; the page shows them in the status light only.
+
+### 3.5 Sessions and levels
+
+`SessionCalendar` knows CME's equity sessions, holidays and halts by rule and prefers IBKR's `tradingHours` where
+they speak. A session belongs to the trade date it closes on; a holiday halt belongs to the next one.
+
+The toggle **ETH/RTH** decides what is on the chart: all bars, or only 09:30 to 16:15 New York. Candles, EMAs and
+levels follow it together. ETH is the default; the time outside RTH is shaded a little.
+
+Levels come from the shown bars: "today" is the newest session with a bar, "yesterday" the session with bars
+before it. High and low are extremes of the bars, close is the last bar's close, open the first bar's open. In
+RTH mode before 09:30 "today" does not exist yet, so its levels are absent.
+
+### 3.6 Roll
+
+Both the chart and the desks ask one object, the feed, for the active contract of a symbol.
+
+- The leader's volume decides (`market/roll.py`): the first session in which the next contract trades more than the
+  current one is the last session of the old contract. ES decides for MES, NQ for MNQ. For the September and
+  December 2026 rolls this gives Monday as the last day of the old contract, four days before expiry. Two
+  business days before the last trade date the roll happens in any case.
+- It is evaluated at start and in every daily break, 17:05 New York, and carried out before the next session opens.
+  Nobody can trade at that moment, so the switch is seamless.
+- The record (`RollRecord`) is written once, with the spread. Older contracts are shifted by the sum of the
+  later spreads, so the chart has no gap and the EMAs run on. Prices of the active contract are real.
+- While a desk holds a position or a working order in the old contract the roll waits for that symbol. The page
+  says so and offers "Roll now", which works as soon as the desk is flat. From the deadline on, the old contract
+  accepts only orders that reduce a position.
+- Two weeks before the last trade date the page starts to show the date of the coming roll.
+- Drawings are stored with the contract's month and shifted by the same spread.
+
+## 4. Orders
+
+### 4.1 Model
+
+A **group** is one entry with its exits, the smallest thing that can be opened and closed. It has **legs**:
+`ENTRY`, `STOP`, `TARGET` and, for a close at market, `EXIT`. A position is the sum of the groups' open
+quantities, computed only from our own executions. IBKR's position is shown as a warning when it differs; it is
+never the basis of an order, because several programs share the paper account.
+
+Every order carries `orderRef = pachart_<group>_<role>`. Orders without that prefix, or of another client id, are
+never touched. `reqGlobalCancel` is never used.
+
+### 4.2 How an entry is sent
+
+- Always as a native bracket: parent (`transmit=False`), target (`transmit=False`), stop (`transmit=True`). An
+  entry without a protective stop does not exist; the target is optional.
+- Entry `DAY`, exits `GTC`. Stops are plain `STP` with `outsideRth=True`: without it IBKR triggers simulated stops on US
+  futures only in regular hours. Limit and market orders leave `outsideRth` alone (notice 2109).
+- No `ocaGroup` of our own on children (10326); IBKR links the exits of a bracket itself.
+- The group is written to the ledger before anything is sent.
+
+| Action | Entry | Stop | Target |
+|---|---|---|---|
+| Signal stop, buy | high of the signal bar + 1 tick | swing low - 1 tick, or the bar's low - 1, or a fixed distance | R x risk |
+| Signal stop, sell | low of the signal bar - 1 tick | mirrored | R x risk |
+| Market | market | as above, from the final bars | R x risk from the last price |
+| Limit or stop at a price | that price | as above; a fixed distance when the structure lies on the wrong side | R x risk |
+| Breakout pair | stop above and stop below | the other entry's price | 1 x range |
+
+The swing leg is the run of bars that close in the direction of the trade and end with the signal bar; a doji does
+not end it.
+
+**At close** arms the signal stop: when the bar is final the server computes the prices and sends the order.
+Armed orders live on the server, survive a page refresh, are visible on every page and are dropped with a
+notice at a server restart, at the end of the session and when the link is down at that moment. **Now** uses the
+last final bar and is refused when the prices on the button are no longer the server's prices.
+
+If the market is already beyond a stop entry, it is sent as long as the distance is at most `max_chase_ticks`;
+otherwise it is refused with a notice.
+
+A breakout pair is allowed only when flat. The first fill cancels the other entry.
+
+### 4.3 With a position open
+
+| Entry relative to the position | What happens |
+|---|---|
+| same direction | a new group; its exits start at the prices of the existing stop and target |
+| opposite stop, "exit" (default) | the stops move to that price; nothing new is opened |
+| opposite stop, "reverse" | the stops move there and a new bracket waits at the same price; it is cancelled when the position ends in any other way |
+| opposite market, "exit" | the same as Close |
+| opposite market, "reverse" | close, wait until flat, then a new market bracket |
+| opposite limit | refused; drag the target instead |
+
+Moving a stop further away than it was asks for confirmation on the page.
+
+Legs with the same role and price are one line on the chart and one row in the panel; they are dragged and edited
+together.
+
+### 4.4 Changing, closing
+
+The engine keeps for every leg what the user *wants* and what the broker has *confirmed*, and works towards the
+wish. A reconciler (`orders/plan.py`) looks at a group after every event and returns the next steps:
+
+- one change in flight per order; a newer wish replaces a wish that has not been sent;
+- nothing is changed before the broker has acknowledged the order;
+- a refused change puts the wish back to the confirmed terms and tells the user;
+- no answer within 10 s: the group is read again from the broker.
+
+**Close** turns the target into a marketable limit (`close_offset_ticks` through the market). IBKR cancels the stop
+with the fill, so a close can never open a new position. Without a target the stop is cancelled first, and when
+IBKR has confirmed that, a market order for exactly the open quantity goes out. **Close part** first reduces the
+exits, waits for the confirmation, then sells the difference.
+
+**Break-even** moves the stops to the average entry price, one tick on the winning side. **Trail**: off, bar (one
+tick behind every final bar), swing (three ticks behind the newest confirmed higher low, once a bar has closed
+beyond the high between). A trailing stop only ever tightens.
+
+### 4.5 What counts as true
+
+- A fill counts when its execution arrives, once per `execId`; a correction (same id up to the last dot) replaces
+  the earlier one. The position update arrives before the execution, so it decides nothing.
+- An order is over when its executions fill it, when IBKR reports a final status, or on 202. All other error codes
+  leave it alive until the next reading of the open orders says otherwise.
+- After a reconnect: read open orders, executions and completed orders, match them by `orderRef` and permanent id,
+  adopt what is found. An order that is nowhere is `UNKNOWN`: the group shows a warning, blocks nothing but
+  itself, and the user settles it ("it was filled at ...", "it is gone").
+- An open quantity without a working stop for more than 3 s raises an alarm on the page with "Protect now".
+
+### 4.6 Limits
+
+New entries, never closing orders, are refused when: the link is not ready, the market is closed, the prices are
+older than 10 s, the contract is not the active one, the account of the request is not the active one, the
+request is older than 5 s, `max_contracts` would be exceeded (position plus waiting entries), the number of losing
+round trips or the loss of the day has reached its limit (`allow_override` lets paper go on), or an entry in the
+same group of bars was sent within 0.4 s (double click).
+
+**End of session**: `minutes_before_close` before the daily break the desk closes its position and cancels its
+entries. The page warns `warn_minutes` ahead and has "Keep position" for that day.
+
+### 4.7 Accounts
+
+`config/paper.json` and `config/real.json`. The server starts on paper, always. Switching to the real account takes
+a dialog and a button that must be held for a second; the page then has a red frame. The account is a state of the
+server, so all pages show the same one, and every order names the account it was meant for. The desk of the other
+account keeps managing its open trades, and a chip says so when it has any. The real desk connects only when it is
+switched on, or at start when its ledger has an open trade.
+
+The paper link accepts only an account that starts with "D", the real link and the data link only one that does
+not. Account numbers appear in no message, log line or page.
+
+## 5. The page
+
+### 5.1 Speed
+
+- One WebSocket. The first message is a full snapshot, built in the same loop turn in which the client is
+  registered, so nothing can fall between snapshot and stream. A refresh therefore shows the bar in progress with
+  its full open, high and low.
+- The page derives everything from the five-minute bars: 15-minute and 1-hour bars, EMAs, levels. A symbol switch or a
+  reconnect is one message.
+- Server side: the first change is sent at once, further ones at most every 25 ms, only the newest state, one queue per
+  client. A slow phone never holds up the others.
+- Page side: `FrameFeed` writes the newest bar once per animation frame, before the library paints. The close glides to a new
+  price over about 80 ms, which makes four samples per second look continuous. Labels, orders and P&L always use the
+  exact price.
+- 2,500 five-minute bars are on the chart; older ones are added from memory when the user scrolls there.
+
+### 5.2 Look
+
+Black. Candles green and red, muted. Colour carries meaning, one family per kind of thing:
+
+| Family | Things | Style |
+|---|---|---|
+| cyan to blue | EMA20 5m `#6BE4FF` solid 2 px, 15m `#4C9BFF` solid 1 px, 1h `#7C8CFF` dashed 1 px | same colour for the EMA of the side chart of that timeframe |
+| violet `#B388FF` | yesterday | high and low solid, close dashed |
+| amber `#FFB74D` | today | high and low solid, open dotted |
+| order roles | entry blue `#3D8BFF`, stop red `#FF5C5C`, target green `#2FD08A` | full line, label at the axis |
+
+Levels are thin rays that start at the bar that made them, with a two-letter tag at the right end (YH, YL, YC, TH,
+TL, TO). The switches are chips in the header in the colours of the lines, so they are the legend too.
+
+### 5.3 Layout
+
+- 1024 px and more: left third 15m over 1h, middle the five-minute chart, right the panel (300 px).
+- 768 to 1023 px: five-minute chart and panel.
+- Below 768 px: the five-minute chart alone, with symbol, price, countdown and status in one slim line. Side charts,
+  panel, drawing tools and orders are not even created.
+
+### 5.4 Countdown
+
+A ring with large digits at the top of the panel, the digits also below the price label on the axis, on the phone in
+the header. Amber from 30 s, red from 10 s. It follows the server's clock (offset from ping round trips), not the
+device's. When the market is closed it shows when the market opens.
+
+### 5.5 Drawing tools
+
+`lightweight-charts-drawing` 0.12.2, pinned, loaded after the first paint, behind one adapter (`web/src/draw/`). Trend line,
+ray, horizontal line and ray, channel, fib (0, 0.5, 1, 1.5, 2), long and short position, date and price range, arrow, rectangle,
+text. Shift snaps to open, high, low, close. Saved on the server per index family (ES with MES, NQ with MNQ).
+Orders are never drawings: they have their own layer, and a click that belongs to a drawing never reaches it.
+
+### 5.6 Panel
+
+From top to bottom: countdown and account; the **signal pad**, two rows (buy, sell) by two columns (at close: the running
+bar, now: the last final bar), every button with its entry price, stop and risk in dollars; quantity, stop mode, target; market
+buttons; orders at a price and the breakout pair; the position card; working orders; the day.
+
+Hovering a button shows its entry, stop and target on the chart before anything is sent. No key ever sends an order.
+
+## 6. Who may do what
+
+The page is served to the local network for viewing. Trading is offered only to addresses in `server.trading_clients`,
+by default this computer. Others get no account data and no panel; the page tells which line to add to the configuration.
+Every request must have a `Host` that is an address, a local name or on the list, and every WebSocket an `Origin` that matches it, so
+no other web site can use the browser to send orders. No CORS headers. A strict content security policy.
+
+## 7. Operation
+
+`python -m pachart run` starts the server, `run --sim` the same with a simulated market and broker (separate database, port 8778, a banner
+on the page), `check-config` reads the configuration. One process per data directory and client id, guarded by lock files. Logs rotate under
+`~/Library/Logs/pachart` without account numbers. `launchd/` holds a sample job; the user installs it.
+
+## 8. Decisions and what was rejected
+
+| Decision | Instead of | Because |
+|---|---|---|
+| Python with ib_async, one process | Node or Go in front of Python | the calendar, roll and order logic need one owner; the data rate is small |
+| aiohttp for HTTP and WebSocket | FastAPI and uvicorn | one loop, one process, no reload children, fewer parts |
+| bars built from two streams | `keepUpToDate` history | that updates every 4 to 6 s |
+| own roll rule | `ContFuture` | IBKR switches it two to three days before expiry, and it cannot be traded |
+| true UTC times and an own time scale behaviour | shifted timestamps | shifted times collide when the clock goes back |
+| native brackets | exits placed after the fill | no moment without a stop |
+| wishes and a reconciler | step-by-step callbacks | the same code handles drags, refusals, late fills and reconnects |
+| Preact for the panel, plain code for the charts | one framework for both | the charts must not wait for a render |
