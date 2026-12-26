@@ -1,0 +1,175 @@
+"""What the desk sees around it at one moment: the time, the market, the end of the session, the day."""
+
+from __future__ import annotations
+
+import datetime as dt
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Final
+
+from pachart.config import TradingConfig
+from pachart.market.instruments import Instrument
+from pachart.market.ports import LinkState, MarketView
+from pachart.orders.book import Fill, Group
+from pachart.orders.facts import Facts
+from pachart.orders.risk import blocked
+from pachart.orders.scene import Scene
+from pachart.orders.state import State
+from pachart.orders.stats import DayResult, Review, day_result, review
+from pachart.orders.view import DayView
+
+KEEP: Final = "keep"  # marks of a trade date in the ledger: the position is not closed at its end
+OVERRIDE: Final = "override"  # and: entries are allowed although a limit has been reached
+_MINUTE: Final = 60
+
+Dates = Mapping[str, dt.date]  # the running trade date of every symbol
+
+
+@dataclass(frozen=True, slots=True)
+class Ending:
+    """The next moment at which trading stops, and what the desk does about it. The trader is warned when it
+    `is_near`; when it `is_due` the desk closes; `is_late` means that there is hardly any time left."""
+
+    at: int  # when the desk closes its position
+    end: int  # when trading stops
+    is_kept: bool
+    is_near: bool
+    is_due: bool
+    is_late: bool
+
+
+class Books:
+    """Positions and results, worked out again only when an execution, a commission or the date is new."""
+
+    def __init__(self, instruments: Mapping[str, Instrument]) -> None:
+        self._instruments = instruments
+        self._source: State | None = None
+        self._review = Review((), (), ())
+        self._days: tuple[Review, Dates, DayResult] | None = None
+        self._recent: tuple[tuple[Fill, ...], Dates, tuple[Fill, ...]] | None = None
+
+    def review(self, state: State) -> Review:
+        known = self._source
+        if known is None or known.fills is not state.fills or known.commissions is not state.commissions:
+            self._review = review(state.fills, state.commissions, self._instruments)
+            self._source = state
+        return self._review
+
+    def day(self, state: State, dates: Dates, market: MarketView) -> DayResult:
+        found, known = self.review(state), self._days
+        if known is None or known[0] is not found or known[1] != dates:
+            result = day_result(
+                found, lambda symbol, moment: market.calendar(symbol).trade_date(moment) == dates[symbol]
+            )
+            known = self._days = (found, dates, result)
+        return known[2]
+
+    def recent(self, state: State, dates: Dates, market: MarketView) -> tuple[Fill, ...]:
+        """The executions of the running trade date and of the one before."""
+        known = self._recent
+        if known is None or known[0] is not state.fills or known[1] != dates:
+            first = {
+                symbol: market.calendar(symbol).previous_trade_date(date) for symbol, date in dates.items()
+            }
+            fills = tuple(
+                fill
+                for fill in state.fills
+                if market.calendar(fill.symbol).trade_date(fill.moment) >= first[fill.symbol]
+            )
+            known = self._recent = (state.fills, dates, fills)
+        return known[2]
+
+
+@dataclass(frozen=True, slots=True)
+class Outlook:
+    """`is_ready`: the broker takes orders, and everything about ours has been read and saved."""
+
+    now: float
+    config: TradingConfig
+    instruments: Mapping[str, Instrument]
+    market: MarketView
+    books: Books
+    is_ready: bool
+
+    # --- one symbol -------------------------------------------------------------------------------------
+
+    def facts(self, symbol: str, con_id: int) -> Facts:
+        """The feed streams the active contract only, so other contracts have no quote."""
+        contract = self.market.contract(symbol)
+        is_active = contract is not None and contract.con_id == con_id
+        return Facts(
+            now=self.now,
+            instrument=self.instruments[symbol],
+            is_ready=self.is_ready,
+            is_open=self.market.calendar(symbol).is_open(self.now),
+            quote=self.market.quote(symbol) if is_active else None,
+        )
+
+    def facts_of(self, group: Group) -> Facts:
+        return self.facts(group.symbol, group.contract.con_id)
+
+    def ending(self, state: State, symbol: str) -> Ending | None:
+        """None while the market is closed, when it does not stop, or when the desk shall not close."""
+        config, calendar, now = self.config.flatten, self.market.calendar(symbol), self.now
+        session = calendar.session_at(now)
+        if not config.enabled or session is None:
+            return None
+        end = min((start for start, _ in session.breaks if start > now), default=session.close)
+        if calendar.is_open(end):
+            return None
+        at = end - config.minutes_before_close * _MINUTE
+        is_kept = (session.date.isoformat(), KEEP) in state.marks
+        return Ending(
+            at=at,
+            end=end,
+            is_kept=is_kept,
+            is_near=now >= at - config.warn_minutes * _MINUTE,
+            is_due=not is_kept and now >= at,
+            is_late=now >= end - _MINUTE,
+        )
+
+    def scene(self, state: State, symbol: str, *, last_entry: float = -math.inf) -> Scene:
+        """What a decision about a new entry needs. `last_entry`: when the same button was pressed before."""
+        contract, ending = self.market.contract(symbol), self.ending(state, symbol)
+        return Scene(
+            config=self.config,
+            facts=self.facts(symbol, 0 if contract is None else contract.con_id),
+            contract=contract,
+            bars=self.market.final_bars(symbol),
+            running=self.market.running_bar(symbol),
+            groups=state.of(symbol),
+            is_market_ready=self.market.link() is LinkState.READY,
+            is_reduce_only=self.market.is_reduce_only(symbol),
+            is_ending=ending is not None and ending.is_due,
+            blocked=self.day(state).blocked,
+            armed=tuple(item.command.side for item in state.armed if item.command.symbol == symbol),
+            sequels=tuple(item for item in state.sequels if item.symbol == symbol),
+            last_entry=last_entry,
+        )
+
+    # --- the day ----------------------------------------------------------------------------------------
+
+    @property
+    def dates(self) -> dict[str, dt.date]:
+        return {symbol: self.market.calendar(symbol).trade_date(self.now) for symbol in self.instruments}
+
+    def day(self, state: State) -> DayView:
+        """The closed trades of all symbols. Its date is the one of the first symbol."""
+        dates = self.dates
+        date = next(iter(dates.values()))
+        result = self.books.day(state, dates, self.market)
+        is_overridden = (date.isoformat(), OVERRIDE) in state.marks
+        return DayView(
+            date=date,
+            realized=result.realized,
+            commission=result.commission,
+            trades=result.trades,
+            losers=result.losers,
+            blocked="" if is_overridden else blocked(result, self.config.risk),
+            is_overridden=is_overridden,
+        )
+
+    def recent(self, state: State) -> tuple[Fill, ...]:
+        """The executions worth showing."""
+        return self.books.recent(state, self.dates, self.market)
