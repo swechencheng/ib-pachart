@@ -58,32 +58,28 @@ const STRONGER = 1;
 const PALE = 0.45;
 const TINT = 0.13;
 
+/**
+ * Computes everything at the moment it is drawn. The library updates the views of a primitive only while the scale
+ * follows the bars, that is neither during a drag nor after the trader has pulled the axis.
+ */
 export function createPainter({ chart, picture, textOf }: PainterOptions): ISeriesPrimitive<Time> {
   const labels = createAxisLabels();
-  let lines: readonly Line[] = [];
-  let areas: readonly Area[] = [];
-
   const drawAreas = (scope: Scope): void => {
-    for (const area of areas) fillArea(scope, area);
+    for (const area of areasOf(picture().tints, chart)) fillArea(scope, area);
   };
   const drawLines = (scope: Scope): void => {
-    const { rows, places, isPale } = picture();
-    if (isPale) scope.context.globalAlpha = PALE;
-    for (const line of lines) drawLine(scope, line);
-    drawLeaders(scope, rows, places);
+    const shown = picture();
+    if (shown.isPale) scope.context.globalAlpha = PALE;
+    for (const line of linesOf(shown, chart)) drawLine(scope, line);
+    drawLeaders(scope, shown);
   };
   const views = [paneLayer("the areas of the preview", "bottom", drawAreas), paneLayer("the lines of the orders", "top", drawLines)];
-
   return {
-    updateAllViews() {
-      const shown = picture();
-      const { height } = chart.chart.paneSize();
-      lines = linesOf(shown, chart, height);
-      labels.set(labelsOf(shown, chart, height, textOf));
-      areas = areasOf(shown.tints, chart);
-    },
     paneViews: () => views,
-    priceAxisViews: () => labels.views(),
+    priceAxisViews() {
+      labels.set(labelsOf(picture(), chart, textOf));
+      return labels.views();
+    },
   };
 }
 
@@ -92,7 +88,8 @@ export function createPainter({ chart, picture, textOf }: PainterOptions): ISeri
 const colourOf = ({ tone, state }: Row, { label }: Stroke): string =>
   state === "wrong" && label === "hollow" ? theme.alarm : COLOURS[tone];
 
-function linesOf({ rows, strong }: Picture, { yOf }: PriceChart, height: number): readonly Line[] {
+function linesOf({ rows, strong }: Picture, { chart, yOf }: PriceChart): readonly Line[] {
+  const { height } = chart.paneSize();
   return rows.flatMap((row) =>
     row.strokes.flatMap((stroke) => {
       const y = yOf(stroke.price);
@@ -104,7 +101,8 @@ function linesOf({ rows, strong }: Picture, { yOf }: PriceChart, height: number)
 }
 
 /** Every price once, however many orders there are at it: the chips tell what they are. */
-function labelsOf({ rows, isPale }: Picture, { yOf }: PriceChart, height: number, textOf: (ticks: number) => string): readonly Label[] {
+function labelsOf({ rows, isPale }: Picture, { chart, yOf }: PriceChart, textOf: (ticks: number) => string): readonly Label[] {
+  const { height } = chart.paneSize();
   const byPrice = new Map<number, Label>();
   for (const row of rows) {
     for (const stroke of row.strokes) {
@@ -159,7 +157,7 @@ function drawLine({ context, bitmapSize, horizontalPixelRatio, verticalPixelRati
   context.stroke();
 }
 
-function drawLeaders({ context, mediaSize, horizontalPixelRatio, verticalPixelRatio }: Scope, rows: readonly Row[], places: Places): void {
+function drawLeaders({ context, mediaSize, horizontalPixelRatio, verticalPixelRatio }: Scope, { rows, places }: Picture): void {
   context.setLineDash([]);
   context.lineWidth = Math.max(1, Math.round(verticalPixelRatio));
   for (const row of rows) {

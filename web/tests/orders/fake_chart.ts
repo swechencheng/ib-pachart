@@ -112,7 +112,12 @@ export function createFakeChart(first: readonly Bar[] = barsUntil(10)): FakeChar
         held -= 1;
       };
     },
-    paint: (ratio = 1) => paint(series.flatMap((item) => item.primitives), hooks, ratio),
+    paint(ratio = 1) {
+      const primitives = series.flatMap((item) => item.primitives);
+      // The library does this only while the scale follows the bars.
+      if (held === 0) for (const primitive of primitives) primitive.updateAllViews?.();
+      return paint(primitives, hooks, ratio);
+    },
     setBars: (bars) => store.reset(bars, false),
     setTop(ticks) {
       top = ticks;
@@ -125,7 +130,6 @@ export function createFakeChart(first: readonly Bar[] = barsUntil(10)): FakeChar
 
 /** First the axis, then the layers from the bottom to the top; the hooks run in the lowest one. */
 function paint(primitives: readonly ISeriesPrimitive<Time>[], hooks: readonly (() => void)[], ratio: number): Painted {
-  for (const primitive of primitives) primitive.updateAllViews?.();
   const labels = primitives
     .flatMap((primitive) => primitive.priceAxisViews?.() ?? [])
     .filter((view) => view.visible?.() !== false && view.text() !== "")

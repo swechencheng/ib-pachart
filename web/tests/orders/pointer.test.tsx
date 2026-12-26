@@ -360,6 +360,18 @@ describe("the plus", () => {
     expect(pointer.plusY.value).toBeNull();
   });
 
+  test("says when a press would mean it", () => {
+    mouse.move(PANE.width - 40, AT, chart.element);
+    expect(chart.root.dataset["pull"]).toBeUndefined();
+
+    mouse.move(PANE.width - 8, AT, chart.element);
+    expect(chart.root.dataset["pull"]).toBe("new");
+
+    state.connection.value = "lost";
+    pointer.refresh();
+    expect(chart.root.dataset["pull"]).toBeUndefined();
+  });
+
   test("a press on it chooses the price there and opens the ticket", () => {
     mouse.move(PANE.width - 8, AT, chart.element);
 

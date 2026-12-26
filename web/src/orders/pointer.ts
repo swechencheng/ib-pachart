@@ -68,6 +68,7 @@ export function createPointer({ chart, rows, fillAt }: PointerOptions): Pointer 
   };
   const isForPlus = (spot: Spot): boolean =>
     spot.isOnPane && activeTool.peek() === null && obstacle.peek() === "" && foundAt(spot) === null;
+  const isOnPlus = (spot: Spot): boolean => isForPlus(spot) && spot.x >= chart.chart.paneSize().width - PLUS_WIDTH;
 
   const refresh = (): void => {
     const spot = held.peek() === null ? mouse : null;
@@ -75,7 +76,8 @@ export function createPointer({ chart, rows, fillAt }: PointerOptions): Pointer 
     strong.value = held.peek() ?? found?.row.key ?? null;
     plusY.value = spot !== null && isForPlus(spot) ? spot.y : null;
     mark.value = spot !== null && spot.isOnPane && found === null ? fillAt(spot.x, spot.y) : null;
-    showPull(root, held.peek() !== null ? "active" : (found?.row.grip ?? null) !== null ? "possible" : null);
+    const canPull = (found?.row.grip ?? null) !== null;
+    showPull(root, held.peek() !== null ? "active" : canPull ? "possible" : spot !== null && isOnPlus(spot) ? "new" : null);
   };
 
   const hold = ({ row: { key, grip }, price: start }: Grabbed): Hold | null => {
@@ -118,8 +120,7 @@ export function createPointer({ chart, rows, fillAt }: PointerOptions): Pointer 
     const spot = spotOf(event, chart);
     const found = isMouse || spot.chip !== null ? foundAt(spot) : null;
     if (found !== null) return hold(found);
-    const isOnPlus = isMouse && isForPlus(spot) && spot.x >= chart.chart.paneSize().width - PLUS_WIDTH;
-    return isOnPlus ? holdNewPrice(spot.y) : null;
+    return isMouse && isOnPlus(spot) ? holdNewPrice(spot.y) : null;
   };
 
   const gesture = listenToHolds({ container: root, grab });
@@ -193,8 +194,8 @@ function priceAt({ chart, yOf, ticksAt }: PriceChart, start: number, dy: number)
   return y < top ? price - 1 : y > bottom ? price + 1 : price;
 }
 
-/** For the cursor: whether something is or could be pulled. */
-function showPull({ dataset }: HTMLElement, pull: "possible" | "active" | null): void {
+/** For the cursor: whether something is or could be pulled, or a press would mean the plus. */
+function showPull({ dataset }: HTMLElement, pull: "possible" | "active" | "new" | null): void {
   if (pull === null) delete dataset["pull"];
   else if (dataset["pull"] !== pull) dataset["pull"] = pull;
 }

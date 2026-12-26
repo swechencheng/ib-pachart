@@ -36,16 +36,12 @@ export function createFillPainter({ chart, marks }: FillPainterOptions): FillPai
   let placed: readonly PlacedMark[] = [];
   const views = [
     paneLayer("the marks of the fills", "normal", (scope) => {
+      placed = marks().flatMap((mark) => placeOf(mark, chart));
       for (const mark of placed) drawMark(scope, mark);
     }),
   ];
   return {
-    primitive: {
-      updateAllViews() {
-        placed = marks().flatMap((mark) => placeOf(mark, chart));
-      },
-      paneViews: () => views,
-    },
+    primitive: { paneViews: () => views },
     at(x, y) {
       const near = placed.filter((item) => isAt(item, x, y));
       return near.toSorted((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x))[0] ?? null;

@@ -87,6 +87,17 @@ describe("triangles on the chart", () => {
     expect(chart.paint().drawn).toEqual([]);
   });
 
+  test("a new fill is marked also while the scale stands still", () => {
+    marks = [];
+    chart.paint();
+    chart.holdScale();
+
+    marks = marksOf(fill("a", 1, 27633, { time: 5710 }));
+
+    expect(chart.paint().drawn.filter(({ kind }) => kind === "shape")).toHaveLength(1);
+    expect(painter.at(xOf(0), 272)).not.toBeNull();
+  });
+
   test("the pointer finds a mark on it and around it, but not beside it", () => {
     chart.paint();
     const x = xOf(0);
