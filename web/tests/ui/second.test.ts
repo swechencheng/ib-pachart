@@ -2,19 +2,22 @@
 import { effect } from "@preact/signals";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { connectServer } from "../../src/net/api.ts";
+import { hello } from "../../src/state.ts";
 import { serverSecond } from "../../src/ui/second.ts";
 import { openPage } from "../fake_page.ts";
 import { setVisible } from "../net/fake_socket.ts";
 
 /** The server's clock is 400 ms ahead of the one of the device. */
 const AHEAD = 400;
+let ahead: number;
 let seen: (readonly [number, number])[];
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
   openPage();
-  connectServer({ ...fakeApi(), nowMs: () => Date.now() + AHEAD });
+  ahead = AHEAD;
+  connectServer({ ...fakeApi(), nowMs: () => Date.now() + ahead });
   seen = [];
 });
 
@@ -73,4 +76,20 @@ test("two who look share one timer", () => {
 
   expect(vi.getTimerCount()).toBe(1);
   for (const stop of stops) stop();
+});
+
+test("the greeting of the server sets the clock, and the right second is there at once", () => {
+  const stop = watch();
+
+  ahead = 3_600_100;
+  if (hello.value !== null) hello.value = { ...hello.value };
+  vi.advanceTimersByTime(1000);
+
+  expect(seen).toEqual([
+    [1000, 1_000_000],
+    [4600, 1_000_000],
+    [4601, 1_000_900],
+  ]);
+  expect(vi.getTimerCount()).toBe(1);
+  stop();
 });

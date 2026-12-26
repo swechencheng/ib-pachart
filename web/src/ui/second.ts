@@ -1,7 +1,8 @@
 /** The server's time in whole epoch seconds. Its timer runs only while somebody reads the signal and the page is visible. */
 
-import { signal } from "@preact/signals";
+import { effect, signal, untracked } from "@preact/signals";
 import { server } from "../net/api.ts";
+import { hello } from "../state.ts";
 
 const SECOND_MS = 1000;
 
@@ -9,14 +10,20 @@ const SECOND_MS = 1000;
 export const serverSecond = signal(0, { watched: wake, unwatched: rest });
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+let stopFollowing = (): void => {};
 
 function wake(): void {
   document.addEventListener("visibilitychange", restart);
-  restart();
+  // Until the server greets the page only the clock of the device is known, and that one may be wrong.
+  stopFollowing = effect(() => {
+    void hello.value;
+    untracked(restart);
+  });
 }
 
 function rest(): void {
   document.removeEventListener("visibilitychange", restart);
+  stopFollowing();
   clearTimeout(timer);
 }
 
