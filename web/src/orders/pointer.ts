@@ -85,6 +85,7 @@ export function createPointer({ chart, rows, fillAt }: PointerOptions): Pointer 
     const releaseScale = chart.holdScale();
     chart.chart.clearCrosshairPosition(); // its label would hide the new price on the axis
     held.value = key;
+    mouse = null; // until the browser says where it was let go
     refresh();
     let last = start;
     const end = (finish: () => void) => (): void => {
@@ -133,8 +134,11 @@ export function createPointer({ chart, rows, fillAt }: PointerOptions): Pointer 
     mouse = null;
     refresh();
   };
-  root.addEventListener("pointermove", hover, { capture: true });
-  root.addEventListener("pointerleave", leave);
+  const listeners = new AbortController();
+  const untilTheEnd = { signal: listeners.signal };
+  root.addEventListener("pointermove", hover, { ...untilTheEnd, capture: true });
+  root.addEventListener("pointerup", hover, { ...untilTheEnd, capture: true });
+  root.addEventListener("pointerleave", leave, untilTheEnd);
   const stopEscape = addKeyHandler(KeyOrder.drag, ({ key }) => key === "Escape" && gesture.cancel());
   // What is filled, cancelled or no longer under control falls out of the hand.
   const stopWatching = effect(() => {
@@ -152,8 +156,7 @@ export function createPointer({ chart, rows, fillAt }: PointerOptions): Pointer 
       stopWatching();
       stopEscape();
       gesture.dispose();
-      root.removeEventListener("pointermove", hover, { capture: true });
-      root.removeEventListener("pointerleave", leave);
+      listeners.abort();
       leave();
     },
   };
@@ -163,7 +166,9 @@ function spotOf({ target, clientX, clientY }: PointerEvent, { chart, root }: Pri
   const { left, top } = root.getBoundingClientRect();
   const [x, y] = [clientX - left, clientY - top];
   const { width, height } = chart.paneSize();
-  const element = target instanceof Element ? target : null;
+  // After a drag the browser reports the element that has kept the pointer, not the one below it.
+  const below = target === root ? document.elementFromPoint(clientX, clientY) : target;
+  const element = below instanceof Element ? below : null;
   const isOnPane = chart.chartElement().contains(element) && x >= 0 && x < width && y >= 0 && y < height;
   return { x, y, chip: element?.closest<HTMLElement>(".order-chip")?.dataset["row"] ?? null, isOnPane };
 }

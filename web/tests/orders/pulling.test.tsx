@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import * as state from "../../src/state.ts";
 import { group, leg, longTrade, openGroup, tradeOf } from "./build.ts";
 import type { FakeChart } from "./fake_chart.ts";
@@ -158,6 +158,41 @@ describe("pulling a chip", () => {
     finger.move(700, 356 - 10 * TICK, stage.chipOf("stop-12"));
     finger.up(stage.chipOf("stop-12"));
     expect(await stage.sent()).toEqual([27624]);
+  });
+});
+
+describe("where the mouse is after a drag", () => {
+  beforeEach(() => {
+    state.draftPrice.value = 27650; // y = 200, no other line is near
+    mouse.move(300, 200, chart.element);
+    mouse.down(chart.element, 300, 200);
+    mouse.move(300, 200 + 6 * TICK, chart.element);
+  });
+
+  test("on the line it has let go, not where it took it", () => {
+    mouse.up(chart.element);
+
+    expect(stage.pointer.strong.value).toBe("draft");
+    expect(stage.pointer.plusY.value).toBeNull();
+  });
+
+  test("nowhere after Escape, until the button is up", () => {
+    pressKey("Escape");
+    expect(stage.pointer.strong.value).toBeNull();
+    expect(stage.pointer.plusY.value).toBeNull();
+
+    mouse.up(chart.element);
+    expect(stage.pointer.plusY.value).toBe(200 + 6 * TICK);
+  });
+
+  test("below the pointer, also when the browser reports the element that has kept it", () => {
+    const below = vi.fn(() => chart.element);
+    document.elementFromPoint = below;
+
+    mouse.up(chart.root);
+
+    expect(below).toHaveBeenCalledExactlyOnceWith(300, 200 + 6 * TICK);
+    expect(stage.pointer.strong.value).toBe("draft");
   });
 });
 
