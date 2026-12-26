@@ -172,8 +172,13 @@ never touched. `reqGlobalCancel` is never used.
 
 - Always as a native bracket: parent (`transmit=False`), target (`transmit=False`), stop (`transmit=True`). An
   entry without a protective stop does not exist; the target is optional.
-- Entry `DAY`, exits `GTC`. Stops are plain `STP` with `outsideRth=True`: without it IBKR triggers simulated stops on US
-  futures only in regular hours. Limit and market orders leave `outsideRth` alone (notice 2109).
+- Entry `DAY`, exits `GTC`.
+- Every stop, entry or exit, is a stop-limit (`STP LMT`, `outsideRth=True`) whose limit lies `max_slippage` beyond the
+  stop price: 5 points for ES and MES, 15 for NQ and MNQ, CME's own protection points. IBKR accepts a plain `STP` on
+  these futures at night but, after three of its own documents and the reports of several users, does not trigger it
+  outside regular hours. A stop-limit rests at the exchange and works at any hour, also while the gateway or IBKR is
+  away. Engine and page only know the stop price; the adapter (`ib/orders.py`) adds the limit.
+- Limit and market orders leave `outsideRth` alone (notice 2109).
 - No `ocaGroup` of our own on children (10326); IBKR links the exits of a bracket itself.
 - The group is written to the ledger before anything is sent.
 
@@ -224,7 +229,7 @@ wish. A reconciler (`orders/plan.py`) looks at a group after every event and ret
 - a refused change puts the wish back to the confirmed terms and tells the user;
 - no answer within 10 s: the group is read again from the broker.
 
-**Close** turns the target into a marketable limit (`close_offset_ticks` through the market). IBKR cancels the stop
+**Close** turns the target into a marketable limit (`max_slippage` through the market). IBKR cancels the stop
 with the fill, so a close can never open a new position. Without a target the stop is cancelled first, and when
 IBKR has confirmed that, a market order for exactly the open quantity goes out. **Close part** first reduces the
 exits, waits for the confirmation, then sells the difference.
@@ -243,6 +248,9 @@ beyond the high between). A trailing stop only ever tightens.
   adopt what is found. An order that is nowhere is `UNKNOWN`: the group shows a warning, blocks nothing but
   itself, and the user settles it ("it was filled at ...", "it is gone").
 - An open quantity without a working stop for more than 3 s raises an alarm on the page with "Protect now".
+- A stop is **overdue** when the last price has been beyond it for 3 s without a fill: the market jumped over the
+  limit, or the order did not work. When a protective stop is overdue the desk closes the group by itself, as if Close
+  had been pressed, and raises an alarm. An entry that is overdue is cancelled with a note; it is never chased.
 
 ### 4.6 Limits
 
@@ -347,5 +355,6 @@ on the page), `check-config` reads the configuration. One process per data direc
 | CME's roll date | `ContFuture`, or comparing volumes | IBKR does not say when it switches `ContFuture`, and it cannot be traded; volumes decide a day late and need a second history |
 | true UTC times and an own time scale behaviour | shifted timestamps | shifted times collide when the clock goes back |
 | native brackets | exits placed after the fill | no moment without a stop |
+| stop-limit orders and a watch over them | plain `STP` | a plain stop sleeps outside regular hours; a stop-limit can be jumped over, so the desk watches it |
 | wishes and a reconciler | step-by-step callbacks | the same code handles drags, refusals, late fills and reconnects |
 | Preact for the panel, plain code for the charts | one framework for both | the charts must not wait for a render |

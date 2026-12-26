@@ -20,8 +20,8 @@ EVERY_MONTH: Final = tuple(range(1, 13))
 class Instrument:
     """One futures product. Products of one `family` follow the same index, so they share their drawings.
 
-    `max_slippage` is how many ticks worse than its trigger, or than the market, an order may be filled. For the
-    index futures these are CME's own protection points; the exchange refuses limits twice as far away.
+    `max_slippage` is how many ticks worse than its trigger, or than the market, an order may be filled. For
+    the index futures these are CME's own protection points; it refuses limits twice as far away.
     """
 
     symbol: str
