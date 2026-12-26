@@ -54,7 +54,7 @@ async def test_a_long_past_comes_in_pieces_of_ten_days_and_is_shown_at_once(stag
     await stage.clock.advance(5)
 
     asked = stage.market.asked("MESH7")
-    assert [question.until is None for question in asked[:6]] == [True, *[False] * 5]
+    assert [question.until is None for question in asked[:5]] == [True, *[False] * 4]
     assert max(question.days for question in asked) == 10
     assert stage.page.log.count("reset MES") == 2
     assert prices(stage.chart().bars[:-1]) == stage.truth(H7, "2026-12-27 18:00")[:-1]
@@ -152,7 +152,7 @@ async def test_the_past_of_the_default_symbol_is_loaded_first(stage_at):
     await stage.start(12)
 
     pasts = [question.what for question in stage.market.questions if question.until is not None]
-    assert pasts == ["MESH7", "MNQH7"] * 5 + ["ESH7"] * 5
+    assert pasts == ["MESH7", "MNQH7"] * 4 + ["ESH7"] * 4
 
 
 # --- a restart ------------------------------------------------------------------------------------------
@@ -189,6 +189,36 @@ async def test_a_restart_asks_only_for_what_is_missing(stage_at):
         ("MESH7", 1, None),  # the gap between that answer and the first price
     ]
     assert prices(stage.chart().bars[:-1]) == stage.truth(H7, stage.chart().bars[0].time)[:-1]
+
+
+async def test_a_restart_while_the_past_is_loading_goes_on_with_the_next_piece(stage_at):
+    stage = stage_at("2027-02-25 12:01", sessions=40)
+    stage.market.past_seconds = 45
+    await stage.start(110)
+    pieces = [question.until for question in stage.market.questions if question.until is not None]
+    assert stage.chart().bars[0].time >= pieces[0]
+    stage.market.questions.clear()
+
+    await stage.restart(after=5)
+
+    assert stage.chart().bars[0].time == pieces[2]
+    await stage.clock.advance(180)
+    again = [question.until for question in stage.market.questions if question.until is not None]
+    assert again[0] == pieces[2]
+    assert prices(stage.chart().bars) == stage.truth(H7, "2026-12-27 18:00")
+
+
+async def test_weeks_without_the_program_leave_no_hole_even_when_it_is_stopped_while_it_loads(stage_at):
+    stage = stage_at("2027-02-02 12:01", sessions=30)
+    await stage.start(20)
+    stage.market.past_seconds = 45
+    await stage.restart(after=int(17.5 * 86_400))
+    await stage.clock.advance(10)
+
+    await stage.restart(after=5)
+    await stage.clock.advance(300)
+
+    assert prices(stage.chart().bars) == stage.truth(H7, "2027-01-06 18:00")
 
 
 async def test_a_killed_program_has_lost_two_seconds_at_most(stage_at):

@@ -12,7 +12,7 @@ from pachart.logs import Failures
 from pachart.market.bars import Bar
 from pachart.market.contracts import FuturesContract
 from pachart.market.history import Answer, Span, reach
-from pachart.market.series import Series
+from pachart.market.series import Series, Update
 from pachart.market.store import MarketStore
 from pachart.market.tape import Archive, Tape
 from tests.fakes import FakeClock
@@ -169,22 +169,61 @@ def test_an_answer_that_only_knows_the_bar_in_progress_covers_no_finished_one(ta
     assert tape.covered is None
 
 
-def test_a_stretch_that_does_not_touch_the_new_one_is_forgotten(tape):
-    tape.absorb(answer(bar(0), asked=T0 + 310))
+def test_bars_behind_a_hole_are_forgotten_and_the_store_forgets_them_too(tape, archive):
+    """After the next start nobody could tell the hole from a holiday."""
+    tape.absorb(answer(bar(0), bar(1), asked=T0 + 610))
+    trade(tape, T0 + 14_000, 103)
+    trade(tape, T0 + 15_320, 104)
+
+    tape.absorb(answer(bar(50), asked=T0 + 15_330, start=T0 + 15_000))
+
+    assert tape.covered == Span(T0 + 15_000, T0 + 15_327)
+    assert [item.time for item in tape.series.bars] == [T0 + 15_000, T0 + 15_300]
+    again = Tape.load(MESH7, archive, since=0, now=T0 + 15_340)
+    assert again.series == tape.series
+    assert again.covered == Span(T0 + 15_000, T0 + 15_300)
+
+
+def test_live_bars_from_before_the_first_answer_are_forgotten_too(tape, store):
+    """There may be a hole behind them, and history has never looked."""
+    trade(tape, T0 + 10, 100)
+    trade(tape, T0 + 3000, 100)
 
     tape.absorb(answer(bar(50), asked=T0 + 15_310, start=T0 + 15_000))
 
-    assert tape.covered == Span(T0 + 15_000, T0 + 15_307)
+    assert [item.time for item in stored(store).bars] == [T0 + 15_000]
 
 
-def test_an_old_stretch_that_does_not_touch_the_newest_one_counts_for_nothing(tape):
+def test_the_store_keeps_its_old_bars_until_it_can_take_the_new_ones(tape, store, archive):
+    tape.absorb(answer(bar(0), bar(1), asked=T0 + 610))
+    store.is_broken = True
+    tape.absorb(answer(bar(50), asked=T0 + 15_310, start=T0 + 15_000))
+    store.is_broken = False
+    assert Tape.load(MESH7, archive, since=0, now=FOREVER).covered == Span(T0, T0 + 600)
+
+    tape.save()
+
+    assert Tape.load(MESH7, archive, since=0, now=FOREVER).covered == Span(T0 + 15_000, T0 + 15_300)
+
+
+def test_an_old_answer_that_does_not_touch_the_newest_bars_is_ignored(tape, store):
     """It was asked for before the newest bars had moved on."""
     tape.absorb(answer(bar(50), asked=T0 + 15_310, start=T0 + 15_000))
 
-    tape.absorb(answer(bar(0), asked=T0 + 15_311, end=T0 + 300))
+    update = tape.absorb(answer(bar(0), asked=T0 + 15_311, end=T0 + 300))
 
+    assert update == Update(tape.series)
     assert tape.covered == Span(T0 + 15_000, T0 + 15_307)
-    assert tape.series.closed[0] == bar(0)
+    assert stored(store).bars == (bar(50),)
+
+
+def test_an_answer_that_covers_nothing_changes_nothing(tape):
+    tape.absorb(answer(bar(0), asked=T0 + 310))
+
+    update = tape.absorb(answer(asked=T0 + 15_310, start=T0 + 15_000, end=T0 + 15_000))
+
+    assert update == Update(tape.series)
+    assert tape.covered == Span(T0, T0 + 307)
 
 
 def test_a_bar_that_history_does_not_know_disappears_from_the_store(tape, store):

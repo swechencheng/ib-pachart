@@ -141,13 +141,6 @@ def test_stored_bars_cover_the_time_up_to_where_history_confirmed_them():
     assert stored_span(series) == Span(T0, T0 + 600)
 
 
-def test_a_hole_that_no_holiday_explains_is_not_covered():
-    late = T0 + 6 * DAY
-    series = Series(closed=(bar(T0), bar(late), bar(late + 300)), confirmed_until=late + 600)
-
-    assert stored_span(series) == Span(late, late + 600)
-
-
 @pytest.mark.parametrize("series", [Series(), Series(closed=(bar(T0),), confirmed_until=0)])
 def test_bars_that_history_never_confirmed_cover_nothing(series):
     assert stored_span(series) is None
@@ -182,13 +175,46 @@ async def test_the_newest_bars_are_asked_without_an_end():
 
 
 async def test_older_bars_are_asked_with_their_end():
-    source = Source()
     span = Span(at("2026-12-01 18:00"), at("2026-12-10 18:00"))
+    source = Source([bar(span.start)])
 
     answer = await ask(source, FakeClock(at("2026-12-15 10:02")), MESH7, span, CALENDAR)
 
-    assert answer == Answer((), span)
+    assert answer == Answer((bar(span.start),), span)
     assert source.calls == [(MESH7, 9, span.end)]
+
+
+@pytest.mark.parametrize(
+    ("first", "covered_from"),
+    [
+        ("2026-11-26 18:00", "2026-11-26 18:00"),  # IBKR counts sessions and tells more
+        ("2026-12-02 03:00", "2026-12-01 18:00"),  # a quiet night
+        ("2026-12-04 09:30", "2026-12-04 09:30"),  # nobody traded for two days? Then something is missing
+    ],
+)
+async def test_an_answer_covers_what_it_tells_and_not_what_is_missing_in_it(first, covered_from):
+    asked = Span(at("2026-12-01 18:00"), at("2026-12-10 18:00"))
+    source = Source([bar(at(first)), bar(at("2026-12-10 17:55"))])
+
+    answer = await ask(source, FakeClock(at("2026-12-15 10:02")), MESH7, asked, CALENDAR)
+
+    assert answer.span == Span(at(covered_from), asked.end)
+
+
+async def test_without_a_bar_in_whole_sessions_nothing_was_answered():
+    asked = Span(at("2026-12-01 18:00"), at("2026-12-10 18:00"))
+
+    answer = await ask(Source(), FakeClock(at("2026-12-15 10:02")), MESH7, asked, CALENDAR)
+
+    assert answer == Answer((), Span(asked.end, asked.end))
+
+
+async def test_a_few_hours_without_a_bar_are_an_answer():
+    asked = Span(at("2026-12-01 18:00"), at("2026-12-01 19:00"))
+
+    answer = await ask(Source(), FakeClock(at("2026-12-15 10:02")), MESH7, asked, CALENDAR)
+
+    assert answer == Answer((), asked)
 
 
 async def test_a_refused_question_is_an_error_for_the_caller():

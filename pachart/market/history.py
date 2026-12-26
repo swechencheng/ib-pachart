@@ -2,7 +2,8 @@
 
 What has been loaded of a contract is always one stretch without a hole, its `Span`. The newest bars come
 first, because the chart can already be used with them; after that the stretch only grows at its ends. So one
-number at each end is enough to know what is missing, also after a restart.
+number at each end is enough to know what is missing, also after a restart. The averages of a chart with a
+hole would be wrong, and orders follow them.
 
 IBKR has the newest ten days at hand and answers within a second. Whatever is older takes it up to a minute.
 """
@@ -10,8 +11,8 @@ IBKR has the newest ten days at hand and answers within a second. Whatever is ol
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
-from itertools import pairwise
 from typing import Final
 
 from pachart.clock import Clock
@@ -23,7 +24,6 @@ from pachart.market.series import Series
 
 _DAY: Final = 86_400
 LONGEST_REQUEST: Final = 10 * _DAY - 2 * BAR_SECONDS  # a little less, because time goes on meanwhile
-LONGEST_PAUSE: Final = 5 * _DAY  # no holiday closes the market for so long
 HISTORY_LAG: Final = 3.0  # an answer may miss the trades of the last seconds before the question
 _OPEN_END: Final = 60.0
 
@@ -82,15 +82,10 @@ def days_to_ask(span: Span, calendar: SessionCalendar) -> int:
 
 
 def stored_span(series: Series) -> Span | None:
-    """What the bars of a stored series cover: up to where history confirmed them, and back to the last hole
-    that no holiday explains."""
-    if not series.closed:
+    """What the bars of a stored series cover: all of them up to where history confirmed them."""
+    if not series.closed or series.confirmed_until <= series.closed[0].time:
         return None
-    start = series.closed[0].time
-    for older, newer in pairwise(series.closed):
-        if newer.time - older.end > LONGEST_PAUSE:
-            start = newer.time
-    return Span(start, series.confirmed_until) if series.confirmed_until > start else None
+    return Span(series.closed[0].time, series.confirmed_until)
 
 
 async def ask(
@@ -101,6 +96,17 @@ async def ask(
     asked = clock.now()
     if span.end < asked - _OPEN_END:
         bars = await source.history(contract, days=days_to_ask(span, calendar), until=span.end)
-        return Answer(tuple(bars), span)
-    bars = await source.history(contract, days=days_to_ask(Span(span.start, int(asked)), calendar))
-    return Answer(tuple(bars), Span(span.start, reach(asked)))
+    else:
+        bars = await source.history(contract, days=days_to_ask(Span(span.start, int(asked)), calendar))
+        span = Span(span.start, reach(asked))
+    return Answer(tuple(bars), _told(bars, span, calendar))
+
+
+def _told(bars: Sequence[Bar], asked: Span, calendar: SessionCalendar) -> Span:
+    """What an answer covers. IBKR counts sessions, so it often tells more than it was asked for. It can also
+    tell less: there is no whole session without a trade, and when one is missing at the beginning, the answer
+    counts from its first bar on, without any bar not at all."""
+    first = bars[0].time if bars else asked.end
+    sessions = calendar.sessions_between(asked.start, first)
+    is_short = any(asked.start <= session.open and session.close <= first for session in sessions)
+    return Span(first if is_short else min(first, asked.start), asked.end)

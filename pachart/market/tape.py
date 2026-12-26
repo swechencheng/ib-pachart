@@ -1,8 +1,10 @@
 """The bars of one contract, in memory and in the store.
 
 A finished bar is written at once, the bar in progress every two seconds at most. The store may fail (a full
-disk, a lock that somebody holds): then the bars stay here and are written later, all of them, so that the
-store never has a hole nobody knows of.
+disk, a lock that somebody holds): then the bars stay here and are written later, all of them.
+
+There is never a hole behind bars that history has told, neither here nor in the store. When the newest bars
+do not touch the older ones, the older ones are forgotten; they are asked for once more anyway.
 """
 
 from __future__ import annotations
@@ -95,11 +97,16 @@ class Tape:
 
     def absorb(self, answer: Answer) -> Update:
         """Let history have its word about the time it was asked for."""
-        update = self._series.with_history(answer.bars, now=answer.span.end)
+        told, known = answer.span, self._covered
+        if told.end <= told.start or (known is not None and told.end < known.start):
+            return Update(self._series)
+        if known is None or known.end < told.start:
+            self._forget(told.start)
+        update = self._series.with_history(answer.bars, now=told.end)
         self._series = update.series
         if answer.bars:
             self._mark(answer.bars[0].time)
-        self._cover(answer.span.start, self._reached(answer.span.end))
+        self._cover(told.start, self._reached(told.end))
         self.save()
         return update
 
@@ -130,6 +137,12 @@ class Tape:
 
     # --- small steps ------------------------------------------------------------------------------------
 
+    def _forget(self, before: int) -> None:
+        """Drop the bars before a new stretch, also from the store as soon as that is written again."""
+        self._series = self._series.with_time(before).series.since(before)
+        self._covered = None
+        self._mark(0)
+
     def _mark(self, time: int) -> None:
         self._unsaved = time if self._unsaved is None else min(self._unsaved, time)
 
@@ -141,11 +154,7 @@ class Tape:
         return self._series.confirmed_until if newest > self._series.confirmed_until else known_until
 
     def _cover(self, start: int, end: int) -> None:
-        """The stretch grows at its ends. After a hole a new one begins; an older one is no use alone."""
-        if end <= start:
-            return
-        told, known = Span(start, end), self._covered
-        if known is None or known.end < told.start:
-            self._covered = told
-        elif known.touches(told):
-            self._covered = known.joined(told)
+        """The stretch grows at its ends."""
+        if end > start:
+            told = Span(start, end)
+            self._covered = told if self._covered is None else self._covered.joined(told)
