@@ -4,7 +4,7 @@
  */
 
 /** Between two blocks. */
-const GAP = 2;
+export const GAP = 2;
 
 export interface Block {
   readonly key: string;
