@@ -1,0 +1,447 @@
+"""Which streams are asked for and when again. The adapter looks once a second, here a test does."""
+
+from __future__ import annotations
+
+import logging
+
+import pytest
+from ib_async import StartupFetchNONE
+
+from pachart.ib.codes import stream_refusal
+from pachart.ib.streams import Kind, Streams
+from pachart.logs import Failures
+from pachart.market.instruments import CATALOGUE
+from tests.ib.market_wire import ESH7, MBTF7, MESH7, MESM7, MNQH7, NQH7, MarketWire
+
+FAST, EXACT, PIECES = Kind.FAST, Kind.EXACT, Kind.PIECES
+NO_PERMISSION, NOT_ACCEPTED = 354, 200  # with these ib_async gives a stream up
+NO_DATA, TOO_MANY = 10197, 10190  # with these it stays registered
+
+
+def asking(*names: str) -> list[str]:
+    """What the gateway hears when all streams of these contracts are asked for."""
+    return [f"{kind} {name}" for name in names for kind in ("fast", "exact", "pieces")]
+
+
+def cancelling(*names: str) -> list[str]:
+    return [f"cancel {words}" for words in asking(*names)]
+
+
+@pytest.fixture
+def wire(gateway) -> MarketWire:
+    return MarketWire(gateway)
+
+
+@pytest.fixture
+async def ib(gateway, wire):
+    ib = gateway.make_ib()
+    await ib.connectAsync("127.0.0.1", 4001, clientId=1, fetchFields=StartupFetchNONE)
+    yield ib
+    ib.disconnect()
+
+
+@pytest.fixture
+def streams(clock) -> Streams:
+    return Streams(clock, Failures(logging.getLogger("pachart.ib"), clock))
+
+
+@pytest.fixture
+def want(streams):
+    def wish(*contracts) -> None:
+        for contract in contracts:
+            streams.want(contract, CATALOGUE[contract.symbol])
+
+    return wish
+
+
+@pytest.fixture
+def refuse(streams, ib, wire):
+    """IBKR refuses a stream. ib_async judges whether that is its end, and the adapter passes it on."""
+
+    def pass_on(stream, code, _text, ended) -> None:
+        kind = next(kind for kind in Kind if kind.name.lower() == refused[-1])
+        streams.refused(stream.contract.conId, kind, stream_refusal(code), has_ended=ended)
+
+    def say(kind: Kind, code: int, contract=MESH7) -> None:
+        refused.append(kind.name.lower())
+        wire.refuse(refused[-1], code, of=contract)
+
+    refused: list[str] = []
+    ib.streamErrorEvent += pass_on
+    yield say
+    ib.streamErrorEvent -= pass_on
+
+
+@pytest.fixture
+def after(streams, ib, wire, clock):
+    """What the gateway has heard since the last question, when so many more seconds have passed."""
+
+    async def look(seconds: int = 0) -> list[str]:
+        streams.refresh(ib)
+        for _ in range(seconds):
+            await clock.advance(1)
+            streams.refresh(ib)
+        await clock.settle()
+        heard, wire.asked[:] = list(wire.asked), []
+        return heard
+
+    return look
+
+
+# --- wishes ----------------------------------------------------------------------------------------------
+
+
+async def test_a_wanted_contract_gets_three_streams_once(want, after):
+    want(MESH7)
+
+    assert await after() == asking("MESH7")
+    assert await after(3600) == []
+
+
+async def test_the_requests_say_what_is_needed(want, after, wire):
+    want(MESH7)
+    await after()
+
+    fast, exact, pieces = wire.requests
+    assert {(body.contract.conId, body.contract.exchange) for body in wire.requests} == {
+        (MESH7.con_id, "CME")
+    }
+    assert (fast.genericTickList, fast.snapshot, fast.regulatorySnapshot) == ("233", False, False)
+    assert (exact.tickType, exact.numberOfTicks, exact.ignoreSize) == ("Last", 0, False)
+    assert (pieces.barSize, pieces.whatToShow, pieces.useRTH) == (5, "TRADES", False)
+
+
+async def test_wanting_a_contract_again_changes_nothing(streams, want, after):
+    want(MESH7)
+    await after()
+    reader = streams.wish(MESH7.con_id).reader
+
+    want(MESH7)
+
+    assert await after() == []
+    assert streams.wish(MESH7.con_id).reader is reader
+
+
+async def test_a_dropped_contract_is_cancelled_at_once(streams, want, after, wire, clock):
+    want(MESH7, ESH7)
+    await after()
+
+    streams.drop(MESH7.con_id)
+    await clock.settle()
+
+    assert wire.asked == cancelling("MESH7")
+    assert streams.wish(MESH7.con_id) is None
+    assert await after(100) == cancelling("MESH7")
+
+
+async def test_dropping_what_nobody_wanted_or_what_is_not_open_yet_is_no_problem(streams, want, after):
+    want(MESH7)
+
+    streams.drop(ESH7.con_id)
+    streams.drop(MESH7.con_id)
+
+    assert await after() == []
+
+
+async def test_at_a_roll_the_old_streams_end_before_the_new_ones_begin(streams, want, after):
+    want(MESH7)
+    await after()
+
+    streams.drop(MESH7.con_id)
+    want(MESM7)
+
+    assert await after() == [*cancelling("MESH7"), *asking("MESM7")]
+
+
+async def test_ibkr_gives_single_trades_for_five_contracts_only(streams, want, after):
+    want(ESH7, MESH7, NQH7, MNQH7, MBTF7, MESM7)
+
+    first = await after()
+    streams.drop(MESH7.con_id)
+
+    assert first == [*asking("ESH7", "MESH7", "NQH7", "MNQH7", "MBTF7"), "fast MESM7", "pieces MESM7"]
+    assert await after() == [*cancelling("MESH7"), "exact MESM7"]
+
+
+async def test_a_contract_that_is_wanted_again_soon_waits_for_all_but_its_prices(streams, want, after):
+    """IBKR takes the same request only every 15 seconds."""
+    want(MESH7)
+    await after(4)
+    streams.drop(MESH7.con_id)
+    want(MESH7)
+
+    assert await after(10) == [*cancelling("MESH7"), "fast MESH7"]
+    assert await after(1) == ["exact MESH7", "pieces MESH7"]
+
+
+# --- refusals --------------------------------------------------------------------------------------------
+
+
+async def test_a_refused_stream_is_asked_again_after_a_minute_and_the_others_go_on(want, after, refuse):
+    want(MESH7, ESH7)
+    await after()
+
+    refuse(EXACT, TOO_MANY)
+
+    assert await after(59) == []
+    assert await after(1) == ["cancel exact MESH7", "exact MESH7"]
+
+
+async def test_a_stream_that_is_refused_again_and_again_costs_one_request_a_minute(want, after, refuse):
+    want(MESH7)
+    asked = await after()
+
+    for _ in range(10):
+        refuse(FAST, NO_DATA)
+        asked += await after(30)  # IBKR repeats some refusals as long as they last
+
+    assert asked == [*asking("MESH7"), *["cancel fast MESH7", "fast MESH7"] * 5]
+
+
+async def test_a_stream_that_the_library_has_given_up_is_not_cancelled(want, after, refuse):
+    want(MESH7)
+    await after()
+
+    refuse(FAST, NO_PERMISSION)
+
+    assert await after(60) == ["fast MESH7"]
+
+
+async def test_a_new_refusal_is_told_once(want, after, refuse, caplog):
+    want(MESH7)
+
+    for code in (NO_DATA, NO_DATA, NO_PERMISSION, NO_PERMISSION):
+        await after(60)
+        refuse(FAST, code)
+
+    assert [record.getMessage() for record in caplog.records if record.name == "pachart.ib"] == [
+        "MESH7, prices: no data: a second login, or connection trouble",
+        "MESH7, prices: no permission for live data",
+    ]
+
+
+async def test_a_refusal_for_a_contract_that_is_gone_is_ignored(streams, want, after, caplog):
+    want(MESH7)
+    await after()
+    streams.drop(MESH7.con_id)
+
+    streams.refused(MESH7.con_id, FAST, "too late", has_ended=False)
+
+    assert await after(100) == cancelling("MESH7")
+    assert streams.trouble == ""
+    assert caplog.records == []
+
+
+async def test_a_request_that_cannot_be_made_does_not_stop_the_others(
+    streams, want, after, ib, monkeypatch, caplog
+):
+    want(MESH7, ESH7)
+    ask = ib.reqMktData
+
+    def fail_for_mes(contract, *rest, **more):
+        if contract.symbol == "MES":
+            raise RuntimeError("out of order")
+        return ask(contract, *rest, **more)
+
+    monkeypatch.setattr(ib, "reqMktData", fail_for_mes)
+    first = await after()
+    monkeypatch.undo()
+
+    assert first == ["exact MESH7", "pieces MESH7", *asking("ESH7")]
+    assert "MESH7: cannot ask for prices" in caplog.text
+    assert "out of order" in caplog.text
+    assert await after(60) == ["fast MESH7"]
+    assert streams.felt(MESH7.con_id, FAST)
+
+
+async def test_a_cancel_that_fails_does_not_stop_the_others(streams, want, after, ib, monkeypatch, caplog):
+    want(MESH7)
+    await after()
+
+    def fail(contract):
+        raise ConnectionError("Not connected")
+
+    monkeypatch.setattr(ib, "cancelMktData", fail)
+    streams.drop(MESH7.con_id)
+
+    assert await after() == ["cancel exact MESH7", "cancel pieces MESH7"]
+    assert "MESH7: cannot cancel prices" in caplog.text
+
+
+# --- signs of life ---------------------------------------------------------------------------------------
+
+
+async def test_a_refused_stream_that_goes_on_by_itself_is_left_alone(streams, want, after, refuse, caplog):
+    want(MESH7)
+    await after()
+    refuse(FAST, NO_DATA)
+
+    with caplog.at_level(logging.INFO, "pachart.ib"):
+        streams.felt(MESH7.con_id, FAST)
+
+    assert streams.trouble == ""
+    assert "MESH7, prices: back again" in caplog.text
+    assert await after(300) == []
+
+
+async def test_a_stream_that_came_back_can_still_be_cancelled(streams, want, after, refuse):
+    want(MESH7)
+    await after()
+    refuse(FAST, NO_DATA)
+    streams.felt(MESH7.con_id, FAST)
+
+    streams.drop(MESH7.con_id)
+
+    assert await after() == cancelling("MESH7")
+
+
+async def test_only_the_first_sign_of_life_after_trouble_tells_of_a_gap(streams, want, after, refuse):
+    want(MESH7)
+    await after()
+    signs = [streams.felt(MESH7.con_id, EXACT)]
+
+    refuse(EXACT, NO_DATA)
+    signs += [streams.felt(MESH7.con_id, kind) for kind in (FAST, PIECES, EXACT, EXACT)]
+
+    assert signs == [False, False, False, True, False]
+
+
+@pytest.mark.parametrize("code", [NO_DATA, NO_PERMISSION])
+async def test_a_stream_that_was_asked_for_again_tells_of_a_gap_when_it_is_back(
+    streams, want, after, refuse, code
+):
+    want(MESH7)
+    await after()
+    refuse(EXACT, code)
+    await after(60)
+
+    assert streams.felt(MESH7.con_id, EXACT)
+
+
+async def test_a_sign_of_life_of_an_unknown_contract_means_nothing(streams):
+    assert not streams.felt(MESH7.con_id, FAST)
+
+
+async def test_the_trouble_of_the_prices_is_told_to_people(streams, want, after, refuse):
+    want(MESH7, ESH7, NQH7)
+    await after()
+
+    refuse(FAST, NO_PERMISSION, MESH7)
+    refuse(FAST, NO_DATA, NQH7)
+    refuse(FAST, NO_PERMISSION, ESH7)
+    first = streams.trouble
+    await after(60)
+    streams.felt(MESH7.con_id, FAST)
+
+    others = "no permission for live data; NQH7: no data: a second login, or connection trouble"
+    assert first == f"MESH7, ESH7: {others}"
+    assert streams.trouble == f"ESH7: {others}"
+
+
+async def test_the_other_streams_have_stand_ins_so_their_trouble_stays_in_the_log(
+    streams, want, after, refuse, caplog
+):
+    want(MESH7)
+    await after()
+
+    refuse(EXACT, TOO_MANY)
+    refuse(PIECES, TOO_MANY)
+
+    assert streams.trouble == ""
+    assert "MESH7, single trades: too many data streams at once" in caplog.text
+    assert "MESH7, five-second bars: too many data streams at once" in caplog.text
+
+
+# --- after an outage -------------------------------------------------------------------------------------
+
+
+async def test_lost_streams_are_cancelled_and_asked_for_again(streams, want, after):
+    want(MESH7, ESH7)
+    await after(15)
+
+    streams.lost()
+
+    assert await after() == [*cancelling("MESH7", "ESH7"), *asking("MESH7", "ESH7")]
+
+
+async def test_a_last_tick_does_not_make_a_lost_stream_look_alive(streams, want, after):
+    want(MESH7)
+    await after()
+    streams.lost()
+
+    signs = [streams.felt(MESH7.con_id, kind) for kind in Kind]
+
+    assert signs == [False, False, False]
+    assert await after(15) == [*cancelling("MESH7"), "fast MESH7", "exact MESH7", "pieces MESH7"]
+
+
+async def test_after_an_outage_only_silent_streams_are_asked_for_again(streams, want, after, caplog):
+    want(MESH7)
+    await after(100)
+
+    with caplog.at_level(logging.INFO, "pachart.ib"):
+        streams.expect_life(within=10)
+        await after(9)
+        streams.felt(MESH7.con_id, FAST)
+        asked = await after(1)
+
+    assert asked == ["cancel exact MESH7", "exact MESH7", "cancel pieces MESH7", "pieces MESH7"]
+    assert await after(100) == []
+    assert [record.getMessage() for record in caplog.records if record.name == "pachart.ib"] == [
+        "MESH7, single trades: silent after an outage, asked for again",
+        "MESH7, five-second bars: silent after an outage, asked for again",
+    ]
+
+
+async def test_a_stream_that_had_to_be_asked_for_again_tells_of_a_gap(streams, want, after):
+    want(MESH7)
+    await after(100)
+
+    streams.expect_life(within=10)
+    signs = [streams.felt(MESH7.con_id, FAST)]
+    await after(10)
+    signs += [streams.felt(MESH7.con_id, kind) for kind in (FAST, EXACT)]
+
+    assert signs == [False, False, True]
+
+
+async def test_a_stream_that_was_refused_during_an_outage_does_not_wait_for_its_minute(
+    streams, want, after, refuse
+):
+    """IBKR refuses with all kinds of codes then."""
+    want(MESH7)
+    await after(100)
+    refuse(FAST, NOT_ACCEPTED)
+    refuse(EXACT, NO_DATA)
+
+    streams.expect_life(within=10)
+
+    assert await after() == ["fast MESH7"]
+    assert await after(10) == ["cancel exact MESH7", "exact MESH7", "cancel pieces MESH7", "pieces MESH7"]
+
+
+async def test_a_new_connection_begins_without_streams(streams, want, after, refuse, ib, clock):
+    want(MESH7)
+    await after(3)
+    refuse(FAST, NO_DATA)
+
+    ib.disconnect()
+    streams.forget()
+    await clock.settle()
+    await ib.connectAsync("127.0.0.1", 4001, clientId=1, fetchFields=StartupFetchNONE)
+
+    assert streams.trouble == ""
+    assert await after(11) == ["fast MESH7"]
+    assert await after(1) == ["exact MESH7", "pieces MESH7"]
+
+
+async def test_every_request_for_prices_gets_a_reader_of_its_own(streams, want, after, refuse):
+    """What the old one knew (the exchange's time, the last quote) says nothing about the new stream."""
+    want(MESH7)
+    readers = [streams.wish(MESH7.con_id).reader]
+    for _ in range(2):
+        await after(60)
+        readers.append(streams.wish(MESH7.con_id).reader)
+        refuse(FAST, NO_DATA)
+
+    assert len({id(reader) for reader in readers}) == 3
