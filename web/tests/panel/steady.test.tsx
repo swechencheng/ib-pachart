@@ -7,6 +7,9 @@ import { isSteady, watchPlaces } from "../../src/panel/steady.ts";
 import { click, openStage, pressEnter, type Stage } from "./stage.ts";
 
 const rows = signal<readonly string[]>([]);
+const heading = signal("");
+/** How far the rows are from where they would be. */
+let offset = 0;
 let pressed: string[] = [];
 
 function Row({ name }: { readonly name: string }): JSX.Element {
@@ -20,6 +23,7 @@ function Row({ name }: { readonly name: string }): JSX.Element {
 function Rows(): JSX.Element {
   return (
     <>
+      <p>{heading}</p>
       {rows.value.map((name) => (
         <Row key={name} name={name} />
       ))}
@@ -30,9 +34,11 @@ function Rows(): JSX.Element {
 /** Rows of 32 px below each other, as a browser would lay them out. */
 function openRows(...names: readonly string[]): Stage {
   pressed = [];
+  offset = 0;
   rows.value = names;
-  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
-    return [...(this.parentElement?.children ?? [])].indexOf(this) * 32;
+  heading.value = "short";
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(8, [...(this.parentElement?.children ?? [])].indexOf(this) * 32 + offset, 100, 32);
   });
   const stage = openStage(<Rows />);
   watchPlaces(stage.root);
@@ -83,6 +89,43 @@ test("a key that has just appeared does not react yet", async () => {
   expect(pressed).toEqual([]);
 });
 
+test("a longer text above it moves a key as well", async () => {
+  const stage = openRows("a");
+  await stage.pass(1000);
+
+  stage.frame(() => (heading.value = "so long that it needs a second line"));
+  offset = 18;
+  await stage.pass(0);
+  click(stage.key("a"));
+
+  expect(pressed).toEqual([]);
+});
+
+test("scrolling is the trader's own doing: the key under the pointer reacts at once", async () => {
+  const stage = openRows("a", "b");
+  await stage.pass(1000);
+
+  offset = -32;
+  stage.root.dispatchEvent(new Event("scroll"));
+  stage.frame(() => (heading.value = "another price"));
+  await stage.pass(0);
+  click(stage.key("b"));
+
+  expect(pressed).toEqual(["b"]);
+});
+
+test("the pixel by which a pressed key goes down is no move", async () => {
+  const stage = openRows("a");
+  await stage.pass(1000);
+
+  offset = 1;
+  stage.frame(() => (heading.value = "another price"));
+  await stage.pass(0);
+  click(stage.key("a"));
+
+  expect(pressed).toEqual(["a"]);
+});
+
 test("the keyboard goes with its key, wherever that moves", async () => {
   const stage = openRows("a", "b");
   await stage.pass(1000);
@@ -100,6 +143,7 @@ test("nobody looks any more after the end", async () => {
   stop();
 
   root.append(document.createElement("button"));
+  root.dispatchEvent(new Event("scroll"));
   await stage.pass(0);
 
   expect(isSteady(root.firstElementChild)).toBe(true);

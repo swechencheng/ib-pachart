@@ -3,7 +3,6 @@
  * goes stands below them, and warnings have their own place at the lower edge, outside of the part that scrolls.
  */
 .panel {
-  position: relative; /* the places of the keys are measured from here */
   display: flex;
   flex-direction: column;
   gap: 14px;

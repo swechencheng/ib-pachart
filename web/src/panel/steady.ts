@@ -4,11 +4,14 @@
  */
 
 const SETTLE_MS = 300;
+/** A pressed key goes down by one pixel; a row that comes or goes moves the others by more than twenty. */
+const SLACK_PX = 4;
 
+/** Where a key is on the screen. */
 interface Place {
   readonly left: number;
   readonly top: number;
-  /** Since when the key has been here, by `performance.now()`. */
+  /** Since when it has been here, by `performance.now()`. */
   readonly since: number;
 }
 
@@ -16,18 +19,27 @@ const places = new WeakMap<Element, Place>();
 
 /** Watches the keys in `root`. Returns the function that ends it. */
 export function watchPlaces(root: HTMLElement): () => void {
-  const look = (): void => {
-    const since = performance.now();
-    for (const key of root.querySelectorAll("button")) {
-      const [left, top] = [key.offsetLeft, key.offsetTop];
-      const known = places.get(key);
-      if (known?.left !== left || known.top !== top) places.set(key, { left, top, since });
-    }
-  };
+  const look = (): void => remember(root, performance.now());
+  // Who scrolls sees what comes under the pointer.
+  const onScroll = (): void => remember(root, null);
   const observer = new MutationObserver(look);
-  observer.observe(root, { childList: true, subtree: true });
+  observer.observe(root, { childList: true, characterData: true, subtree: true });
+  root.addEventListener("scroll", onScroll, { capture: true, passive: true });
   look();
-  return () => observer.disconnect();
+  return () => {
+    observer.disconnect();
+    root.removeEventListener("scroll", onScroll, { capture: true });
+  };
+}
+
+/** `since` is the time from which a key counts as moved; null when that was the trader's own doing. */
+function remember(root: HTMLElement, since: number | null): void {
+  for (const key of root.querySelectorAll("button")) {
+    const { left, top } = key.getBoundingClientRect();
+    const known = places.get(key);
+    const isThere = known !== undefined && Math.abs(known.left - left) + Math.abs(known.top - top) < SLACK_PX;
+    if (!isThere) places.set(key, { left, top, since: since ?? known?.since ?? performance.now() });
+  }
 }
 
 export function isSteady(key: EventTarget | null): boolean {
