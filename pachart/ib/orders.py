@@ -28,8 +28,10 @@ from pachart.market.ports import LinkState
 from pachart.orders.broker import (
     BrokerEvent,
     BrokerListener,
+    Filled,
     LinkChanged,
     Notice,
+    OrderReport,
     OrderSpec,
     OrderState,
     Refused,
@@ -80,7 +82,7 @@ class IbBroker:
         self._state, self._reason = LinkState.DOWN, "not started"
         self._is_complete = False  # the picture, and nothing can have happened since without our knowledge
         self._outages = 0
-        self._highest_id = 0  # of the ids that were given out, sent or cancelled, over all connections
+        self._highest_id = 0  # of all orders that were seen, sent or cancelled, and of the ids given out
         self._last_sent = 0
 
     # --- the port ----------------------------------------------------------------------------------------
@@ -99,6 +101,7 @@ class IbBroker:
 
     def next_order_ids(self, count: int) -> tuple[int, ...]:
         client = self._ready_ib().client
+        client.updateReqId(self._highest_id + 1)
         ids = tuple(client.getReqId() for _ in range(count))
         self._highest_id = max((self._highest_id, *ids))
         return ids
@@ -145,7 +148,6 @@ class IbBroker:
         ib = self._ready_ib()
         self._picture.orders.withdraw(order_id)
         self._highest_id = max(self._highest_id, order_id)
-        ib.client.updateReqId(self._highest_id + 1)
         try:
             ib.client.cancelOrder(order_id, _MANUAL if self._is_manual else None)
         except ConnectionError as error:
@@ -210,8 +212,7 @@ class IbBroker:
         self._picture.attach(ib)
         self._early = []
 
-    async def restore(self, ib: IB) -> None:
-        ib.client.updateReqId(self._highest_id + 1)
+    async def restore(self, _ib: IB) -> None:
         await self._read()
 
     def on_state(self, state: LinkState, reason: str) -> None:
@@ -255,8 +256,10 @@ class IbBroker:
     def _show(self, restored: Restored) -> None:
         """Tell the complete picture. Of the news that had to wait for it only those are left that are no
         part of it."""
-        rows = (*restored.open, *restored.finished, *restored.fills)
-        self._highest_id = max((self._highest_id, *(row.order_id for row in rows)))
+        opened, finished, fills = restored.open, restored.finished, restored.fills
+        counts = len(opened), len(finished), len(fills)
+        logger.info("read from IBKR: open orders %d, finished orders %d, fills %d", *counts)
+        self._highest_id = max((self._highest_id, *(row.order_id for row in (*opened, *finished, *fills))))
         early, self._early = self._early, None
         self._is_complete = True
         self._tell(restored)
@@ -276,6 +279,8 @@ class IbBroker:
 
     def _tell(self, event: BrokerEvent) -> None:
         """A mistake of the desk must not keep the next news from it."""
+        if isinstance(event, OrderReport | Filled | Refused | Notice):
+            logger.info("%s", event)
         try:
             self._listener(event)
         except Exception:

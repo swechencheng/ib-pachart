@@ -306,9 +306,8 @@ async def test_order_numbers_are_above_every_order_that_is_still_listed(trade, d
     desk.execute(12, 2, 6922.25, "e3.01", is_told=False, orderId=500)
     trade.refresh()
     await clock.advance(1)
-    trade.cancel(1)
 
-    assert trade.next_order_ids(1)[0] > 500
+    assert trade.next_order_ids(2) == (501, 502)
 
 
 # --- in doubt --------------------------------------------------------------------------------------------

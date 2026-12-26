@@ -362,7 +362,11 @@ async def test_the_client_id_zero_is_refused(clock):
         IbBroker(GatewayConfig(port=4002, client_id=0), CATALOGUE, clock, guard=demo_account_only)
 
 
-async def test_what_is_sent_is_in_the_log_without_the_account(trade, desk, caplog, clock):
+def log_of(caplog) -> list[str]:
+    return [record.getMessage() for record in caplog.records if record.name == "pachart.ib"]
+
+
+async def test_what_is_sent_is_in_the_log(trade, caplog, clock):
     caplog.set_level("INFO", logger="pachart.ib")
 
     trade.place([replace(EXIT, order_id=21)])
@@ -370,13 +374,26 @@ async def test_what_is_sent_is_in_the_log_without_the_account(trade, desk, caplo
     trade.cancel(12)
     await clock.settle()
 
-    lines = [record.getMessage() for record in caplog.records if record.name == "pachart.ib"]
-    assert lines == [
+    assert log_of(caplog) == [
         "order 21 sent: sell 1 MESH7 at market (pachart_g1_exit)",
         "order 13 changed: sell 2 MESH7 STP 6907.25 (pachart_g1_stop)",
         "order 12: cancel sent",
     ]
-    assert DEMO_ACCOUNT not in caplog.text
+
+
+async def test_what_is_told_about_orders_is_in_the_log_without_the_account(trade, desk, heard, caplog, clock):
+    caplog.set_level("INFO", logger="pachart.ib")
+
+    desk.refuse(13, 399, f"Order of {DEMO_ACCOUNT} held until the market opens")
+    desk.execute(13, 2, 6902.25)
+    desk.status(13, "Filled", filled=2)
+    trade.refresh()
+    await clock.advance(1)
+
+    *news, picture = log_of(caplog)
+    assert news == [str(event) for event in heard[:3]]
+    assert picture == "read from IBKR: open orders 1, finished orders 2, fills 1"
+    assert DEMO_ACCOUNT not in "".join(news)  # the library's own lines are masked by the log itself
 
 
 def test_the_package_never_uses_what_would_touch_the_orders_of_others():
