@@ -382,7 +382,7 @@ async def test_when_single_trades_are_refused_the_other_streams_go_on(begin, wir
     await begin(MESH7)
 
     wire.refuse("exact", 10189, "Failed to request tick-by-tick data.")
-    wire.send(wire.last(P), wire.traded_at(SECOND))
+    wire.send(wire.last(P), wire.traded_at(SECOND), wire.piece((SECOND - 5, P, P, P, P, 1)))
     await clock.advance(59)
     early = list(wire.asked)
     await clock.advance(1)
@@ -392,6 +392,46 @@ async def test_when_single_trades_are_refused_the_other_streams_go_on(begin, wir
     assert wire.asked == ["cancel exact MESH7", "exact MESH7"]
     assert heard.log == [f"fast {P_TICKS}", "gap", f"exact {Q_TICKS}"]
     assert heard.links == []
+
+
+@pytest.mark.parametrize("teller", ["exact", "pieces"])
+async def test_prices_that_freeze_while_trades_go_on_are_asked_for_again(begin, wire, clock, heard, teller):
+    """With a frozen quote the order engine would refuse every entry, although the chart lives on."""
+    await begin(MESH7)
+    await clock.advance(100)
+
+    for second in range(SECOND + 100, SECOND + 125):
+        news = wire.trade(P, second), wire.piece((second - 5, P, P, P, P, 1))
+        wire.send(news[teller == "pieces"])
+        await clock.advance(1)
+    while_frozen = list(heard.log)
+    asked = [name for name in wire.asked if "fast" in name]
+    wire.send(wire.bid(Q))
+
+    assert asked == ["cancel fast MESH7", "fast MESH7"]
+    assert "gap" not in while_frozen
+    assert heard.log[-1] == "gap"
+    assert [quote.bid for _, quote in heard.quotes] == [Q_TICKS]
+
+
+async def test_single_trades_and_bars_that_miss_a_print_are_asked_for_again(begin, wire, clock):
+    await begin(MESH7)
+    await clock.advance(100)
+
+    wire.send(wire.last(P), wire.traded_at(SECOND + 100))
+    await clock.advance(20)
+
+    assert wire.asked == ["cancel exact MESH7", "exact MESH7", "cancel pieces MESH7", "pieces MESH7"]
+
+
+async def test_quotes_and_empty_bars_do_not_say_that_there_should_be_trades(begin, wire, clock):
+    await begin(MESH7)
+
+    for second in range(SECOND, SECOND + 120, 5):
+        wire.send(wire.bid(P if second % 2 else Q), wire.piece((second, P, P, P, P, 0)))
+        await clock.advance(5)
+
+    assert wire.asked == []
 
 
 async def test_people_hear_why_there_are_no_prices_and_when_they_are_back(begin, wire, clock, heard):
@@ -453,7 +493,9 @@ async def test_without_permission_nothing_delayed_is_told_as_if_it_were_live(beg
 
 async def test_five_second_bars_that_a_bust_event_has_ended_go_on(begin, wire, clock, heard):
     await begin(MESH7)
-    wire.send(wire.piece((SECOND - 5, P, P, P, P, 3)))
+    others = wire.bid(P), wire.trade(P, SECOND - 1)
+    wire.send(wire.piece((SECOND - 5, P, P, P, P, 3)), *others)
+    heard.log.clear()
 
     wire.refuse("pieces", 10225, "Bust event occurred, current subscription is deactivated.")
     await clock.settle()
@@ -472,7 +514,8 @@ async def test_an_error_nobody_knows_is_a_refusal_until_the_stream_goes_on(begin
 
     wire.refuse("exact", 9999, f"Something about {REAL_ACCOUNT}")
     wire.refuse("exact", 9999, "Something", of=ESH7)
-    wire.send(wire.trade(P, SECOND, of=ESH7))
+    others = wire.bid(P, of=ESH7), wire.piece((SECOND - 5, P, P, P, P, 1), of=ESH7)
+    wire.send(wire.trade(P, SECOND, of=ESH7), *others)
     await clock.advance(60)
 
     assert wire.asked == ["cancel exact MESH7", "exact MESH7"]

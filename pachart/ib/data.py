@@ -194,6 +194,8 @@ class IbMarketData:
         if wish is None:  # the listener has just closed it
             return
         prints, quote = wish.reader.read(ticker, now)
+        if prints:
+            self._streams.traded(con_id)
         for trade in prints:
             self._tell(self._listener.on_print, trade)
         if quote is not None:
@@ -216,6 +218,7 @@ class IbMarketData:
             self._failures.log(f"piece {name}", "%s: cannot read this five-second bar", name)
             return
         if piece is not None:
+            self._streams.traded(wish.contract.con_id)
             self._tell(self._listener.on_piece, wish.contract.con_id, piece)
 
     def _on_stream_error(self, stream: ContractStream, code: int, text: str, ended: bool) -> None:
