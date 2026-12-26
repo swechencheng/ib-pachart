@@ -14,7 +14,6 @@ const STEADY_MS = 5000;
 const CHECK_MS = 1000;
 
 export interface SocketEvents {
-  opened(): void;
   received(text: string): void;
   /** The connection is gone or could not be made. The next attempt comes by itself. */
   lost(): void;
@@ -44,7 +43,6 @@ export function openSocket(url: string, events: SocketEvents): ServerSocket {
     socket.addEventListener("open", () => {
       if (socket !== current) return;
       life = stopwatch();
-      events.opened();
     });
     socket.addEventListener("message", (event: MessageEvent<string>) => {
       if (socket !== current) return;

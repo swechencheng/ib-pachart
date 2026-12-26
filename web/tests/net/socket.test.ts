@@ -12,7 +12,6 @@ beforeEach(() => {
   sockets = installSockets();
   events = [];
   link = openSocket("ws://chart/ws", {
-    opened: () => events.push("opened"),
     received: (text) => events.push(text),
     lost: () => events.push("lost"),
   });
@@ -40,7 +39,7 @@ test("a connection opens, tells what it hears and sends", () => {
   sockets.last.accept();
   sockets.last.say("hello");
 
-  expect(events).toEqual(["opened", "hello"]);
+  expect(events).toEqual(["hello"]);
   expect(link.send("watch")).toBe(true);
   expect(sockets.last.sent).toEqual(["watch"]);
 });
@@ -72,7 +71,7 @@ test("after a connection that has held the first retry comes quickly again", () 
   vi.advanceTimersByTime(250);
 
   expect(sockets.all).toHaveLength(4);
-  expect(events.filter((event) => event !== "status")).toEqual(["lost", "lost", "opened", "lost"]);
+  expect(events.filter((event) => event !== "status")).toEqual(["lost", "lost", "lost"]);
 });
 
 test("a server that accepts and hangs up at once is not stormed", () => {
@@ -189,6 +188,6 @@ test("closed is closed: no retry, no events", () => {
   vi.advanceTimersByTime(60_000);
 
   expect(sockets.all).toHaveLength(1);
-  expect(events).toEqual(["opened"]);
+  expect(events).toEqual([]);
   expect(link.send("watch")).toBe(false);
 });
