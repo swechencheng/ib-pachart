@@ -112,14 +112,15 @@ def day_result(found: Review, is_today: Callable[[str, float], bool]) -> DayResu
 
 
 def trimmed(fills: Sequence[Fill], since: float) -> tuple[Fill, ...]:
-    """`fills` in the order of their time, without those before the last flat moment that a contract had
-    before `since`."""
+    """`fills` in the order of their time, without those before the last moment before `since` at which every
+    trade in a contract was closed."""
     needed: list[Fill] = []
     for contract in _by_contract(fills).values():
-        balance, start = 0, 0
+        balances: dict[str, int] = {}
+        start = 0
         for index, fill in enumerate(contract):
-            balance += fill.side * fill.quantity
-            if balance == 0 and fill.moment < since:
+            balances[fill.group_id] = balances.get(fill.group_id, 0) + fill.side * fill.quantity
+            if fill.moment < since and not any(balances.values()):
                 start = index + 1
         needed += contract[start:]
     return tuple(sorted(needed, key=lambda fill: fill.moment))

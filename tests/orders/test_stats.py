@@ -182,6 +182,15 @@ def test_fills_before_the_last_flat_moment_of_a_contract_are_not_needed():
     assert trimmed([*old, *carried, *new, *other], START + 100) == (other[0], *carried, *new, other[1])
 
 
+def test_two_trades_that_cancel_each_other_out_are_not_forgotten():
+    """Both entries of a pair were filled. When one of the trades ends, its entry must still be there."""
+    long = replace(fill(BUY, 1, 1000), group_id="g1")
+    short = replace(fill(SELL, 1, 990, at=1), group_id="g2")
+    ended = replace(fill(SELL, 1, 980, at=101), group_id="g1")
+
+    assert trimmed([long, short, ended], START + 100) == (long, short, ended)
+
+
 def test_a_flat_moment_inside_the_wanted_time_forgets_nothing():
     fills = [fill(BUY, 1, 1000, at=101), fill(SELL, 1, 1010, at=102)]
 
