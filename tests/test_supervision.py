@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
 
 import pytest
@@ -48,7 +49,7 @@ async def test_the_pause_has_a_limit():
 
     await clock.advance(600)
 
-    pauses = [later - earlier for earlier, later in zip(work.starts, work.starts[1:], strict=False)]
+    pauses = [later - earlier for earlier, later in itertools.pairwise(work.starts)]
     assert max(pauses) == LONGEST_PAUSE
     await stop_tasks([task], 1)
 
@@ -60,7 +61,7 @@ async def test_after_a_long_good_run_the_pause_is_short_again():
 
     await clock.advance(6 * STABLE_SECONDS)
 
-    pauses = [later - earlier for earlier, later in zip(work.starts, work.starts[1:], strict=False)]
+    pauses = [later - earlier for earlier, later in itertools.pairwise(work.starts)]
     assert pauses == [STABLE_SECONDS + 1.0] * 4
     await stop_tasks([task], 1)
 
