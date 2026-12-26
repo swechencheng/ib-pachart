@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 from aiohttp import ClientSession, WSCloseCode
 
-from pachart import app, supervision
+from pachart import __version__, app, supervision
 from pachart.app import ProgramFailed, Setup, run
 from pachart.config import AccountKind
 from pachart.errors import LockHeld, StartError, StoreError
@@ -470,12 +470,19 @@ async def test_the_log_tells_where_the_page_is(stage, tmp_path, host, address):
     assert f"INFO pachart.app the page is at {url}\n" in log_of(tmp_path / "log")
 
 
-async def test_the_log_ends_with_the_orderly_stop(stage, tmp_path):
-    async with running(setup_in(tmp_path)):
+async def test_the_log_tells_the_life_of_the_program(stage, tmp_path):
+    setup = setup_in(tmp_path)
+
+    async with running(setup):
         pass
 
-    last = log_of(tmp_path / "log").splitlines()[-1]
-    assert last.endswith("INFO pachart.app pachart has stopped, orders stay at the broker")
+    lines = [line.partition(" pachart.app ")[2] for line in log_of(tmp_path / "log").splitlines()]
+    assert [line for line in lines if line] == [
+        f"pachart {__version__} starts live, the data are in {tmp_path / 'data'}",
+        f"the page is at http://127.0.0.1:{setup.config.app.server.port}",
+        "pachart stops",
+        "pachart has stopped, orders stay at the broker",
+    ]
 
 
 async def test_the_log_ends_with_the_reason_for_a_failure(stage, tmp_path):

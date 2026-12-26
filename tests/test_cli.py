@@ -98,11 +98,12 @@ def test_a_simulation_keeps_away_from_the_real_program(started, config):
 
 
 @pytest.mark.parametrize("kind", [[], ["--sim"]])
-def test_the_address_on_the_command_line_wins(started, kind):
-    assert cli.main(["run", *kind, "--host", "127.0.0.1", "--port", "9123"]) == 0
+@pytest.mark.parametrize("port", [1, 9123, 65535])
+def test_the_address_on_the_command_line_wins(started, kind, port):
+    assert cli.main(["run", *kind, "--host", "127.0.0.1", "--port", str(port)]) == 0
 
     server = started[0].config.app.server
-    assert (server.host, server.port) == ("127.0.0.1", 9123)
+    assert (server.host, server.port) == ("127.0.0.1", port)
 
 
 def test_folders_on_the_command_line_are_those_the_user_sees(started, config, tmp_path, monkeypatch):
@@ -138,6 +139,8 @@ def test_the_simulation_can_start_at_any_moment(started, moment):
         ([], "command"),
         (["start"], "start"),
         (["run", "--fast"], "--fast"),
+        (["run", "--sim", "--next", "20"], "--next"),
+        (["check-config", "--conf", "config"], "--conf"),
         (["run", "--port", "0"], "from 1 to 65535"),
         (["run", "--port", "65536"], "from 1 to 65535"),
         (["run", "--port", "http"], "from 1 to 65535"),
