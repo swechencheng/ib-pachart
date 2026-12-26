@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Runs pachart at login and again after a failure. docs/operations.md tells how to install it.
+
+  An orderly stop ends with 0 and is final. Everything else, also the 70 of the watchdog, is a failure.
+  To stop takes a moment: the pages are told, the desks disconnect, the running bars are saved.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.chencheng.pachart</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__CHECKOUT__/.venv/bin/python</string>
+    <string>-m</string>
+    <string>pachart</string>
+    <string>run</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>__CHECKOUT__</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>ExitTimeOut</key>
+  <integer>30</integer>
+  <!-- Without this macOS may slow the program down and delay its timers. -->
+  <key>ProcessType</key>
+  <string>Interactive</string>
+  <!-- 077 in octal: the file below is for this user only. -->
+  <key>Umask</key>
+  <integer>63</integer>
+  <!-- Only warnings and what goes wrong at the start. The whole log is in ~/Library/Logs/pachart. -->
+  <key>StandardOutPath</key>
+  <string>__CHECKOUT__/data/live/launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>__CHECKOUT__/data/live/launchd.log</string>
+</dict>
+</plist>
