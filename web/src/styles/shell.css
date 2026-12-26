@@ -3,6 +3,8 @@
   display: grid;
   grid-template: var(--header) minmax(0, 1fr) / minmax(0, 1fr);
   height: 100dvh;
+  /* Two quick taps on a key are two taps and no zoom. */
+  touch-action: manipulation;
 }
 
 .shell[data-layout="wide"],
@@ -27,6 +29,8 @@
   gap: 18px;
   padding: 0 var(--gap);
   white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .symbols {
@@ -173,6 +177,7 @@
   color: var(--ink-soft);
   text-overflow: ellipsis;
   user-select: text;
+  -webkit-user-select: text;
 }
 
 .note[data-weight="strong"] {
