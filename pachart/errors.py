@@ -1,0 +1,43 @@
+"""Exceptions of pachart. Every expected failure is one of these, so a caller can tell it from a bug."""
+
+from __future__ import annotations
+
+
+class PachartError(Exception):
+    """Base class of every expected failure."""
+
+
+class ConfigError(PachartError):
+    """The configuration is missing, unreadable or invalid."""
+
+
+class NotConnected(PachartError):
+    """The gateway needed for a request is not connected (or not ready)."""
+
+
+class FeedError(PachartError):
+    """A market data request failed, was refused or timed out."""
+
+
+class BrokerError(PachartError):
+    """A request to the order gateway failed, was refused or timed out."""
+
+
+class GuardError(PachartError):
+    """A gateway is not the one that was configured (account kind, version). Reconnecting does not help."""
+
+
+class LedgerError(PachartError):
+    """The order ledger cannot be read or written."""
+
+
+class LockHeld(PachartError):
+    """Another pachart process already uses the same gateway client ids."""
+
+
+class CommandRejected(PachartError):
+    """A command of the user was refused. `code` is stable text for the browser, the message is for people."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
