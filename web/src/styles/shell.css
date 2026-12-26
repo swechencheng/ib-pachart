@@ -304,7 +304,7 @@
   touch-action: none;
 }
 
-/* Name of the timeframe and the bar under the pointer. It never reaches the price axis. */
+/* Name of the timeframe and the bar under the pointer. It never reaches the price axis, and a line behind it stays dark. */
 .readout {
   position: absolute;
   z-index: 3;
@@ -317,6 +317,7 @@
   gap: 0 10px;
   pointer-events: none;
   color: var(--ink-soft);
+  text-shadow: 0 0 2px var(--ground), 0 0 2px var(--ground), 0 0 4px var(--ground);
   white-space: nowrap;
 }
 
@@ -390,20 +391,33 @@
   z-index: 3;
   right: 2px;
   bottom: 2px;
-  width: 60px;
+  width: 64px;
   height: 24px;
   border-radius: 6px;
   background: var(--ink);
-  color: #000000;
+  color: var(--ground);
   font-size: 12px;
   font-weight: 600;
   text-align: center;
 }
 
+.latest:hover {
+  background: #ffffff;
+}
+
+/* A finger needs more room than the key has. */
+@media (pointer: coarse) {
+  .latest::after {
+    position: absolute;
+    inset: -18px -2px -2px -12px;
+    content: "";
+  }
+}
+
 .stale-veil {
   position: absolute;
   z-index: 4;
-  top: 8px;
+  top: 36px;
   left: 50%;
   padding: 5px 12px;
   border-radius: 14px;
@@ -413,19 +427,52 @@
   transform: translateX(-50%);
 }
 
-/* The phone shows the five-minute chart and one line above it. */
+/* --- the phone: the five-minute chart and one line above it, the rest in a sheet ------------------------ */
+
+/* The page itself neither moves nor zooms, and a long press on the chart marks no text. */
+.shell[data-layout="phone"] {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+
 .shell[data-layout="phone"] .header {
-  gap: 12px;
-  padding: 0 10px;
+  gap: 10px;
+  padding: 0 10px 0 6px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Without enough room the change goes to a second line that is cut off. */
+.shell[data-layout="phone"] .ticker {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  min-width: 0;
+  height: 26px;
+  overflow: clip;
 }
 
 .shell[data-layout="phone"] .charts {
   border-top: 0;
 }
 
+.symbol-key {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: var(--key);
+  font-weight: 600;
+}
+
 .phone-clock {
-  margin-left: auto;
+  flex: none;
   font: 26px/1 var(--figures);
+}
+
+.shell[data-layout="phone"] .phone-clock {
+  margin-left: auto;
 }
 
 .phone-clock[data-phase="soon"] {
@@ -438,6 +485,113 @@
 
 .phone-clock[data-phase="closed"],
 .phone-clock[data-phase="unknown"] {
+  color: var(--ink-soft);
+}
+
+/* On the line above the chart only the dot; its words are for screen readers. */
+.shell[data-layout="phone"] .header .link {
+  position: relative;
+  width: 9px;
+  gap: 0;
+}
+
+.shell[data-layout="phone"] .header .link::before {
+  width: 9px;
+  height: 9px;
+}
+
+.shell[data-layout="phone"] .header .link > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.sheet {
+  inset: auto 0 0;
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100dvh - var(--header));
+  margin: 0 auto;
+  padding: 18px 16px calc(14px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 14px 14px 0 0;
+  background: #1c2128;
+  color: var(--ink);
+  font-size: 15px;
+  touch-action: pan-y;
+  animation: sheet-rises 160ms ease-out;
+}
+
+@keyframes sheet-rises {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.sheet::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+.sheet h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.sheet .symbols {
+  gap: 6px;
+  margin: 0;
+}
+
+/* Large enough for a thumb. */
+.sheet .symbols > button,
+.sheet .choice > button,
+.sheet > .plain-key {
+  flex: 1 1 0;
+  height: 46px;
+  background: var(--key-over);
+  text-align: center;
+}
+
+.sheet .symbols > button[aria-pressed="true"],
+.sheet .choice > button[aria-pressed="true"] {
+  background: #39424e;
+}
+
+.sheet .levels {
+  display: grid;
+  gap: 4px;
+}
+
+.sheet .level-group {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr 1fr;
+}
+
+.sheet .level {
+  height: 44px;
+  text-align: center;
+}
+
+.sheet .level::after {
+  right: 22%;
+  bottom: 9px;
+  left: 22%;
+}
+
+.sheet .link,
+.sheet .note {
+  color: var(--ink);
+}
+
+.sheet-reason {
+  margin: -8px 0 0 13px;
   color: var(--ink-soft);
 }
 

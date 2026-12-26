@@ -1,5 +1,5 @@
 import { useSignal, useSignalEffect } from "@preact/signals";
-import type { JSX, TargetedPointerEvent } from "preact";
+import type { JSX } from "preact";
 
 /** The style sheet fills the key in the same time. */
 const HOLD_MS = 1000;
@@ -49,7 +49,7 @@ export function HoldKey({ text, onHeld }: Props): JSX.Element {
   );
 }
 
-/** A touch belongs to the element where it began, and then leaving it goes unnoticed. */
-function letSlideOff({ currentTarget, pointerId }: TargetedPointerEvent<HTMLElement>): void {
-  if (currentTarget.hasPointerCapture(pointerId)) currentTarget.releasePointerCapture(pointerId);
+/** A touch belongs to the element it began on, here the text of the key, and then nobody notices that it has left. */
+function letSlideOff({ target, pointerId }: PointerEvent): void {
+  if (target instanceof Element && target.hasPointerCapture(pointerId)) target.releasePointerCapture(pointerId);
 }

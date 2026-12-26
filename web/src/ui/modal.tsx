@@ -13,6 +13,8 @@ interface Props {
 export function Modal({ labelledBy, onClose, children, ...rest }: Props): JSX.Element {
   const box = useRef<HTMLDialogElement>(null);
   const isGone = useRef(false);
+  /** Who slips off a key and lets go outside has not chosen to leave. */
+  const hasBegunBeside = useRef(false);
   useLayoutEffect(() => {
     const dialog = box.current;
     dialog?.showModal();
@@ -29,8 +31,11 @@ export function Modal({ labelledBy, onClose, children, ...rest }: Props): JSX.El
       onClose={() => {
         if (!isGone.current) onClose();
       }}
+      onPointerDown={(event) => {
+        hasBegunBeside.current = isBeside(event.currentTarget, event);
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget && isBeside(event.currentTarget, event)) onClose();
+        if (hasBegunBeside.current && isBeside(event.currentTarget, event)) onClose();
       }}
     >
       {children}
@@ -38,8 +43,9 @@ export function Modal({ labelledBy, onClose, children, ...rest }: Props): JSX.El
   );
 }
 
-/** The backdrop belongs to the dialog, only the place tells them apart. */
-function isBeside(box: HTMLElement, { clientX, clientY }: MouseEvent): boolean {
+/** The backdrop belongs to the dialog, only the place tells them apart. A key that is pressed by keyboard has no place. */
+function isBeside(box: HTMLElement, { target, clientX, clientY }: MouseEvent): boolean {
+  if (target !== box) return false;
   const { left, right, top, bottom } = box.getBoundingClientRect();
   return clientX < left || clientX > right || clientY < top || clientY > bottom;
 }

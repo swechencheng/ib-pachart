@@ -76,11 +76,12 @@ test("the menu that a long press opens on a touch screen does not come between",
   expect(onHeld).toHaveBeenCalledTimes(1);
 });
 
-test("a finger that slides off the key counts as leaving it, so the key does not keep the pointer", () => {
+test("a finger that slides off counts as leaving: the text it touched does not keep the pointer", () => {
+  const text = page.get("button > span");
   const release = vi.fn<(id: number) => void>();
-  Object.assign(key, { hasPointerCapture: () => true, releasePointerCapture: release });
+  Object.assign(text, { hasPointerCapture: () => true, releasePointerCapture: release });
 
-  react(() => void key.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 7, bubbles: true })));
+  react(() => void text.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 7, bubbles: true })));
 
   expect(release).toHaveBeenCalledWith(7);
 });
