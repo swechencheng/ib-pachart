@@ -115,12 +115,13 @@ def test_libraries_only_speak_from_warning_on(tmp_path):
 
 def test_everything_is_as_before_afterwards(tmp_path):
     root, own = logging.getLogger(), logging.getLogger("pachart")
-    before = (list(root.handlers), root.level, own.level, sys.excepthook, threading.excepthook)
+    before = (list(root.handlers), root.level, own.level, sys.unraisablehook, threading.excepthook)
 
     with logs.log_to(tmp_path, "pachart"):
         assert (list(root.handlers), root.level) != before[:2]
 
-    assert (list(root.handlers), root.level, own.level, sys.excepthook, threading.excepthook) == before
+    after = (list(root.handlers), root.level, own.level, sys.unraisablehook, threading.excepthook)
+    assert after == before
 
 
 def test_a_folder_that_cannot_be_used_is_explained_and_changes_nothing(tmp_path):
@@ -177,16 +178,6 @@ def test_a_failure_in_a_thread_is_logged_and_masked(tmp_path):
     text = path.read_text(encoding="utf-8")
     assert "RuntimeError: thread of [account] broke" in text
     assert "helper" in text
-
-
-def test_a_failure_at_the_top_is_logged_and_masked(tmp_path):
-    with logs.log_to(tmp_path, "pachart") as path:
-        try:
-            raise RuntimeError("U1234567 at the top")
-        except RuntimeError as error:
-            sys.excepthook(type(error), error, error.__traceback__)
-
-    assert "RuntimeError: [account] at the top" in path.read_text(encoding="utf-8")
 
 
 def test_a_failure_while_an_object_dies_is_logged(tmp_path):

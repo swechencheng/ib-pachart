@@ -12,7 +12,6 @@ from contextlib import contextmanager
 from io import TextIOWrapper
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from types import TracebackType
 from typing import Final
 
 from pachart.clock import Clock
@@ -120,11 +119,9 @@ def _stderr_handler() -> logging.Handler:
 
 @contextmanager
 def _uncaught_failures() -> Iterator[None]:
-    """Python prints what nobody caught straight to stderr; send it through the log and its mask instead."""
-    before = (sys.excepthook, threading.excepthook, sys.unraisablehook)
-
-    def at_top(_kind: type[BaseException], error: BaseException, trace: TracebackType | None) -> None:
-        _log.critical("the program failed", exc_info=error.with_traceback(trace))
+    """Python prints what nobody caught in a thread or in a finalizer straight to stderr; send it through the
+    log and its mask instead."""
+    before = (threading.excepthook, sys.unraisablehook)
 
     def in_thread(args: threading.ExceptHookArgs) -> None:
         name = args.thread.name if args.thread is not None else "unknown"
@@ -133,8 +130,8 @@ def _uncaught_failures() -> Iterator[None]:
     def while_dying(args: sys.UnraisableHookArgs) -> None:
         _log.error("ignored a failure: %s", args.err_msg or "in a finalizer", exc_info=args.exc_value)
 
-    sys.excepthook, threading.excepthook, sys.unraisablehook = at_top, in_thread, while_dying
+    threading.excepthook, sys.unraisablehook = in_thread, while_dying
     try:
         yield
     finally:
-        sys.excepthook, threading.excepthook, sys.unraisablehook = before
+        threading.excepthook, sys.unraisablehook = before
