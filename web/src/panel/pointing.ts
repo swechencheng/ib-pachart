@@ -53,8 +53,6 @@ export function followPointer(): () => void {
   });
   return () => {
     stop();
-    pointed.value = null;
-    focused.value = null;
     preview.value = null;
   };
 }

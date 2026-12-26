@@ -56,7 +56,7 @@ const hint = computed<string>(() => {
 
 /** Two prices in the wrong order can be swapped at any time. */
 const obstacle = computed<string>(() => {
-  if (isReversed.value) return barrier.value || painted.pairProblem.value;
+  if (isReversed.value) return painted.pairProblem.value;
   return entryObstacle.value || objection.value;
 });
 const name = computed(() => (isReversed.value ? "Swap" : "Set both"));

@@ -13,12 +13,11 @@ export function listed(lines: readonly OrderLine[]): readonly OrderLine[] {
 export function stateWords({ status, asked }: OrderLine, isWished: boolean): string {
   switch (status) {
     case "sending":
+    case "changing":
     case "cancelling":
       return status;
     case "unknown":
       return "outcome unknown";
-    case "changing":
-      return "changing";
     case "held":
       return isWished || asked !== null ? "changing" : "waits for the entry";
     case "working":

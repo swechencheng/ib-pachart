@@ -82,6 +82,7 @@ test("Enter applies and selects again", async () => {
 
   typeInto(field, "105");
   expect(applied).toEqual([]);
+  field.setSelectionRange(3, 3);
   strike(field, "Enter");
   await stage.pass(0);
 
@@ -101,6 +102,17 @@ test("leaving applies, Escape turns back", () => {
 
   expect(applied).toEqual([105]);
   expect(field.value).toBe("100.0");
+});
+
+test("nonsense turns back to what was there when the trader came to the field", () => {
+  const { stage, field } = open();
+  stage.frame(() => (price.value = 120));
+
+  stage.frame(() => field.focus());
+  typeInto(field, "abc");
+  stage.frame(() => field.blur());
+
+  expect(field.value).toBe("120.0");
 });
 
 test("nonsense is marked while it is there", () => {

@@ -44,6 +44,17 @@ test("the labels stand beside high and low, as long as they do not touch each ot
   expect(top).toBeGreaterThanOrEqual(8);
 });
 
+test.each([
+  ["around its middle", 48, [40, 60]],
+  ["at the upper edge", 96, [8, 28]],
+  ["at the lower edge", 0, [72, 92]],
+])("the labels of a small bar stand %s, inside the picture", (_, low, places) => {
+  const { running } = shapesOf({ final: bar(0, 100, 0, 50), running: bar(low, low + 4, low, low) });
+
+  expect(running?.highLabel).toBeCloseTo(places[0] ?? 0);
+  expect(running?.lowLabel).toBeCloseTo(places[1] ?? 0);
+});
+
 test("a bar that is not there has no shape and does not change the scale", () => {
   expect(shapesOf({ final: null, running: null })).toEqual({ final: null, running: null });
   expect(shapesOf({ final: bar(0, 100, 0, 50), running: null })).toMatchObject({ final: { high: 8, low: 92 }, running: null });

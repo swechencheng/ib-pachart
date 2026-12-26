@@ -34,6 +34,18 @@ test("what is left in the contract before the roll keeps its keys", async () => 
   ]);
 });
 
+test("while one of its trades is being closed nothing in it can be pressed", () => {
+  const stage = open([older(), older({ ...openGroup("p", 21), isClosing: true })], [olderPosition]);
+
+  expect(stage.all("button").map((key) => key.title)).toEqual(stage.all("button").map(() => "The position is being closed."));
+});
+
+test("what the broker said about an order stands behind it", () => {
+  const stage = open([older(group("a", [leg(2, "stop", 27614, { note: "Price does not conform" })]))], [olderPosition]);
+
+  expect(stage.get(".older-row").title).toBe("Price does not conform");
+});
+
 test("the stop goes only after a question", () => {
   const stage = open([older()], [olderPosition]);
 

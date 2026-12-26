@@ -5,7 +5,7 @@ import { ask, lastPrice, pad, preview, trade } from "../../src/state.ts";
 import { EMPTY_TRADE, openPage, positionOf } from "../fake_page.ts";
 import { longTrade, openGroup } from "../orders/build.ts";
 import { react, show } from "../ui/render.ts";
-import { keyIn, openStage, pointAt } from "./stage.ts";
+import { click, keyIn, openStage, pointAt } from "./stage.ts";
 
 test("the pad, why nothing can be sent, and the ticket", () => {
   const stage = openStage(<TradingPanel />);
@@ -60,6 +60,19 @@ test("the panel shows what is there from its first moment, follows with every fr
   expect(vi.getTimerCount()).toBe(0);
   react(() => (lastPrice.value = 27650));
   expect(vi.getTimerCount()).toBe(0);
+});
+
+test("a key that appears under the pointer does not take the press that was meant for what was there before", async () => {
+  const stage = openStage(<TradingPanel />);
+
+  stage.frame(() => (trade.value = longTrade()));
+  await stage.pass(0);
+  click(stage.key("Cancel Target 2"));
+  expect(stage.server.commands).toEqual([]);
+
+  await stage.pass(300);
+  click(stage.key("Cancel Target 2"));
+  expect(stage.server.commands).toHaveLength(1);
 });
 
 test("without prices there is a panel too", () => {

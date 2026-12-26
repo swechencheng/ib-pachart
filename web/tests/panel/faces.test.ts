@@ -79,6 +79,15 @@ test("an order at a price: above the market a buy waits as a stop, below it as a
   expect(buy.preview.value).toEqual({ side: 1, entry: 27650, stop: 27631, target: 27688 });
 });
 
+test("without a market an order at a price is called as if the price were better than the market", () => {
+  stage.frame(() => {
+    draftPrice.value = 27650;
+    lastPrice.value = null;
+  });
+
+  expect([faceOf("price", 1).name.value, faceOf("price", -1).name.value]).toEqual(["Buy limit", "Sell stop"]);
+});
+
 test("the preview needs a key that is on", () => {
   expect(faceOf("now", 1).preview.value).not.toBeNull();
 
@@ -109,6 +118,25 @@ test("of several armed entries of a side the newest is shown and all of them are
 
   expect(faceOf("close", 1).name.value).toBe("Armed to buy 2");
   expect(faceOf("close", 1).armed.value.map(({ id }) => id)).toEqual(["a1", "a2"]);
+});
+
+test("the price is that of the newest one: the older one still belongs to the bar that has just ended", () => {
+  stage.frame(() => {
+    trade.value = { ...EMPTY_TRADE, armed: [armed({ bar: 3000 }), armed({ id: "a2", bar: 3300 })] };
+    pad.value = { now: SIGNAL_BAR, close: { ...SIGNAL_BAR, time: 3300, buy: [27652, 27640, 27676] } };
+  });
+
+  expect(faceOf("close", 1).price.value).toBe("6913.00");
+});
+
+test("an armed entry whose bar has no trade yet has no price, and can be taken back", () => {
+  stage.frame(() => {
+    trade.value = { ...EMPTY_TRADE, armed: [armed()] };
+    pad.value = { now: SIGNAL_BAR, close: null };
+  });
+
+  expect(texts(faceOf("close", 1))).toEqual(["Armed to buy", "–", "Cancel"]);
+  expect(faceOf("close", 1).obstacle.value).toBe("");
 });
 
 test("while the bar has ended and the next one has no trade yet, the armed entry shows the price of the bar it waits for", () => {

@@ -18,6 +18,18 @@ test("the exits that work for the position: not those of a waiting entry, nor wh
   expect(ids(workingExits(groups, "target"))).toEqual([1]);
 });
 
+test("an exit that is left of a trade whose contracts are gone ends nothing any more", () => {
+  const over = group("a", [leg(1, "target", 27671)], { open: 0 });
+
+  expect(workingExits([over], "target")).toEqual([]);
+});
+
+test("an exit that is filled in part counts for the rest", () => {
+  const partly = group("a", [leg(1, "stop", 27614, { quantity: 2, filled: 1 })], { quantity: 2, open: 1 });
+
+  expect(exitText("stop", positionOf(1), [partly], MES)).toBe("stop 6903.50, −$23.75");
+});
+
 test("one price: where it is and what it brings", () => {
   const groups = [openGroup("a", 1)];
 

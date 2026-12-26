@@ -1,5 +1,5 @@
 import { signal } from "@preact/signals";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createEdit, type Edit, type EditOptions } from "../../src/panel/edit.ts";
 
 interface Desk {
@@ -96,6 +96,29 @@ test("Escape takes back what was typed, Enter makes it the new beginning", () =>
   expect(value.value).toBe(30);
 });
 
+test("the way back leads to what was there when the trader came to the field, not to what was there at first", () => {
+  const { edit, value } = open("at once");
+  value.value = 33;
+
+  edit.begin();
+  edit.type("4");
+  edit.begin(); // back from another window, in the middle of the typing
+  edit.type("40");
+  edit.giveUp();
+
+  expect(value.value).toBe(33);
+});
+
+test("leaving a field in which nothing was typed applies nothing, even when its value has gone meanwhile", () => {
+  const { edit, value, applied } = open("at once");
+  edit.begin();
+  value.value = null;
+
+  edit.finish();
+
+  expect(applied).toEqual([]);
+});
+
 test("the arrows go on from what is typed, and stop at the end of what is allowed", () => {
   const { edit, value } = open("at once");
   edit.begin();
@@ -185,6 +208,16 @@ test("the arrows change only the text", () => {
   expect(applied).toEqual([25]);
 });
 
+test("an arrow that would lead too far leaves the text as it is", () => {
+  const { edit } = open("at the end");
+  edit.begin();
+  edit.type("50");
+
+  edit.step(1);
+
+  expect(edit.text.value).toBe("50");
+});
+
 test("nonsense and the price that is there already send nothing", () => {
   const { edit, applied } = open("at the end");
   edit.begin();
@@ -199,7 +232,7 @@ test("nonsense and the price that is there already send nothing", () => {
 });
 
 test("a field that is taken away while somebody types sends nothing any more", () => {
-  const { edit, applied, value } = open("at the end");
+  const { edit, applied } = open("at the end");
   edit.begin();
   edit.type("30");
 
@@ -207,5 +240,14 @@ test("a field that is taken away while somebody types sends nothing any more", (
   edit.finish();
 
   expect(applied).toEqual([]);
-  value.value = 10;
+});
+
+test("a field that has gone listens to nobody any more", () => {
+  const isLeftAlone = vi.fn();
+  const value = signal<number | null>(20, { unwatched: isLeftAlone });
+  const edit = createEdit({ value, counts: "at once", write: String, read: Number, step: () => null, apply: () => {} });
+
+  edit.stop();
+
+  expect(isLeftAlone).toHaveBeenCalledTimes(1);
 });

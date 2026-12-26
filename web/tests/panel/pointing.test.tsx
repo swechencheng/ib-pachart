@@ -101,6 +101,16 @@ test("after the press there is nothing left to show, until the pointer comes bac
   stop();
 });
 
+test("the same after a press with the keyboard, although the key keeps the focus", () => {
+  const { stage, stop } = open();
+  focus(stage.key("buy"));
+
+  react(() => stage.key("buy").click());
+
+  expect(preview.value).toBeNull();
+  stop();
+});
+
 test("a finger does not point: it only taps", () => {
   const { stage, stop } = open();
 
@@ -137,6 +147,8 @@ test("when the panel goes away the lines go too", () => {
   pointAt(stage.key("buy"));
 
   stop();
+  expect(preview.value).toBeNull();
 
+  pointAt(stage.key("sell"));
   expect(preview.value).toBeNull();
 });

@@ -31,6 +31,13 @@ test("one row for each line, with name, price, contracts and what is special abo
   expect(stage.all(".order-row").map((row) => row.dataset["role"])).toEqual(["entry", "stop", "stop", "target", "target"]);
 });
 
+test("what the broker said about an order stands behind it", () => {
+  const stage = open(longTrade({ groups: movedStop({ note: "Price does not conform" }) }));
+
+  expect(stage.get(".order-row").title).toBe("Price does not conform");
+  expect(open(longTrade()).get(".order-row").title).toBe("");
+});
+
 test("an order at the market has no price", () => {
   const stage = open(tradeOf([group("a", [leg(7, "exit", null, { type: "MKT" })])]));
 
@@ -57,6 +64,14 @@ test("a typed price goes out with Enter, stays in its field, and the row says th
 
   show(stage, movedStop({ price: 27620 }));
   expect(rows(stage)).toEqual(["Stop 2 | 6905.00 | "]);
+  expect(stage.get(".order-state").title).toBe("");
+});
+
+test("an order whose price the broker has not told yet shows the one it was sent with", () => {
+  const stage = open(longTrade({ groups: movedStop({ price: null, asked: 27620, status: "sending" }) }));
+
+  expect(rows(stage)).toEqual(["Stop 2 | 6905.00 | sending"]);
+  expect(stage.get(".order-state").title).toBe("");
 });
 
 test("a refused price turns back", async () => {
@@ -153,6 +168,14 @@ test("without the connection, and while the position is being closed, nothing ca
     trade.value = longTrade({ groups: [{ ...openGroup(), isClosing: true }] });
   });
   expect([field(stage, "Price of Stop 2").disabled, cancel().disabled, cancel().title]).toEqual([true, true, "The position is being closed."]);
+});
+
+test("a trade that is being closed does not hold up the orders of the others", () => {
+  const stage = open(tradeOf([{ ...openGroup(), isClosing: true }, waitingGroup()]));
+
+  expect(stage.key("Cancel Stop 2").disabled).toBe(true);
+  expect(stage.key("Cancel Buy stop 1").disabled).toBe(false);
+  expect(field(stage, "Price of Buy stop 1").disabled).toBe(false);
 });
 
 // --- cancel and fill now ---

@@ -48,6 +48,13 @@ test("the result is that of the exact price and follows it without building anyt
   expect(stage.all("*")).toEqual(nodes);
 });
 
+test("a result of nothing is neither green nor red", () => {
+  const stage = open(longTrade(), () => (lastPrice.value = 27633));
+
+  expect(stage.text(".position-result")).toBe("$0.00");
+  expect(stage.get(".position-result").className).toBe("position-result");
+});
+
 test("an average between two ticks and without a price", () => {
   const stage = open(shortTrade());
   expect(stage.text(".position-line > b")).toBe("Short 3 at 6908.40");
@@ -96,6 +103,12 @@ test("a stop that is being cancelled protects nothing any more", () => {
 });
 
 // --- closing ---
+
+test("Close is the main key, and the only one", () => {
+  const main = open(longTrade()).all('[data-weight="main"]');
+
+  expect(main.map((key) => key.textContent)).toEqual(["Close"]);
+});
 
 test("Close takes the position that was shown", async () => {
   const stage = open(longTrade());
@@ -190,6 +203,12 @@ test("a stop that is there already, or better, or on its way there, needs no Bre
 
   stage.frame(() => (trade.value = longTrade({ groups: [group("a", [])] })));
   expect(why()).toBe("There is no stop to move.");
+});
+
+test("as long as one of several stops can be moved, Break even is on", () => {
+  const groups = [group("a", [leg(1, "stop", 27636)]), group("b", [leg(2, "stop", 27614)])];
+
+  expect(isOff(open(longTrade({ groups })), "Break even")).toBe(false);
 });
 
 test("Break even of a short goes below the average", () => {

@@ -101,6 +101,15 @@ test("a key that is off says why and sends nothing", () => {
   expect(stage.server.commands).toEqual([]);
 });
 
+test("buying and selling have their own colours, whatever the key is called", () => {
+  const sideOf = (stage: Stage): readonly (string | undefined)[] => stage.all(".order-key").map((key) => key.dataset["side"]);
+  const flat = sideOf(openKeys());
+
+  expect(flat).toEqual(sideOf(openKeys(() => (trade.value = longTrade()))));
+  expect(openKeys().key("Buy stop").dataset["side"]).toBe("buy");
+  expect(openKeys().key("Sell").dataset["side"]).toBe("sell");
+});
+
 test("the stop has just closed the position: what was the exit a moment ago does not open a new one", async () => {
   const stage = openKeys(() => (trade.value = longTrade()));
   const key = stage.key("Exit");

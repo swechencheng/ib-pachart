@@ -42,6 +42,19 @@ test("the candles are the real bars, with their highs and lows in words", () => 
   expect(candle(stage, "running").dataset["direction"]).toBe("down");
 });
 
+test("a body stands in the middle of its wick, and the prices on its right", () => {
+  const stage = openStage(<SignalPad />);
+  const number = (item: Element | null, name: string): number => Number(item?.getAttribute(name));
+
+  for (const which of ["final", "running"] as const) {
+    const [wick, body, label] = ["line", "rect", "text"].map((tag) => candle(stage, which).querySelector(tag));
+    const [left, width] = [number(body ?? null, "x"), number(body ?? null, "width")];
+    expect(left + width / 2).toBe(number(wick ?? null, "x1"));
+    expect(width).toBeGreaterThan(10);
+    expect(number(label ?? null, "x")).toBeGreaterThan(left + width);
+  }
+});
+
 test("the running candle follows the price without being built anew", () => {
   const stage = openStage(<SignalPad />);
   const nodes = stage.all("*");

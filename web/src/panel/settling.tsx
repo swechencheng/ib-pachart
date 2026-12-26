@@ -69,7 +69,7 @@ function FillForm({ groupId, legs, instrument }: FormProps): JSX.Element {
         onWrong={(is) => (isWrong.value = is)}
       />
       <CommandKey
-        obstacle={serverObstacle.value || missing(chosen.value, price.value) || (isWrong.value ? complaintAbout(instrument) : "")}
+        obstacle={serverObstacle.value || objectionTo(chosen.value, price.value, isWrong.value ? complaintAbout(instrument) : "")}
         read={() => {
           const [leg, ticks] = [chosen.peek(), price.peek()];
           return leg === null ? null : () => settle(groupId, leg.orderId, ticks);
@@ -83,9 +83,9 @@ function FillForm({ groupId, legs, instrument }: FormProps): JSX.Element {
 
 const priceOf = ({ asked, price }: Leg): number | null => asked ?? price;
 
-function missing(leg: Leg | null, price: number | null): string {
+function objectionTo(leg: Leg | null, price: number | null, complaint: string): string {
   if (leg === null) return "Choose the order first.";
-  return price === null ? "Type the price of the fill first." : "";
+  return complaint || (price === null ? "Type the price of the fill first." : "");
 }
 
 /** A market order has no price of its own; then the market is a guide, when it is on the charts. */

@@ -95,4 +95,5 @@ test("the risk in dollars, only where a stop limits it", () => {
   expect(riskOfSetup({ entry: 27648, stop: 27631, target: null }, 1, 2, 1.25)).toBe(42.5);
   expect(riskOfSetup({ entry: 27648, stop: null, target: null }, 1, 2, 1.25)).toBeNull();
   expect(riskOfSetup({ entry: 27620, stop: 27631, target: null }, 1, 1, 1.25)).toBeNull();
+  expect(riskOfSetup({ entry: 27620, stop: 27620, target: null }, 1, 1, 1.25)).toBeNull();
 });

@@ -48,12 +48,13 @@ test("a warning about a trade that is no longer there has nothing to close", () 
   expect(keys(open(tradeOf([], { alerts: [alert("overdue", "gone")] })))).toEqual([]);
 });
 
-test("the roll waits until the symbol is empty", async () => {
-  const stage = open(longTrade({ alerts: [alert("roll", "MES")] }));
+test("the roll waits until the symbol is empty", () => {
+  const nasdaq = { ...openGroup("n", 21), symbol: "NQ" };
+  const stage = open(longTrade({ groups: [nasdaq, openGroup()], alerts: [alert("roll", "MES")] }));
   expect(keys(stage)).toEqual(["Roll now (off)"]);
   expect(stage.key("Roll now").title).toBe("It works as soon as the position and the orders in MES are gone.");
 
-  stage.frame(() => (trade.value = tradeOf([{ ...openGroup(), symbol: "NQ" }], { alerts: [alert("roll", "MES")] })));
+  stage.frame(() => (trade.value = tradeOf([nasdaq], { alerts: [alert("roll", "MES")] })));
   click(stage.key("Roll now"));
 
   expect(stage.server.calls).toContain("roll MES");
@@ -154,14 +155,38 @@ test("a market order has no price to begin with, and nonsense is not sent", asyn
   expect(stage.key("Save the fill").disabled).toBe(false);
 });
 
-test("a price far away from that of the order is a slip", () => {
-  const stage = open(lost(stop));
+test("a price far away from that of the order is a slip; for a market order the market counts", () => {
+  for (const order of [stop, leg(31, "exit", null, { type: "MKT" })]) {
+    const stage = open(lost(order));
+    ask(stage);
+
+    typeInto(price(stage), "690.25");
+    stage.frame();
+
+    expect(stage.key("Save the fill").title).toBe("Price: a multiple of 0.25 near the market.");
+  }
+});
+
+test("nobody knows how far is too far for a market order in a symbol that is not on the charts", () => {
+  const market = { ...leg(31, "exit", null, { type: "MKT" }), status: "unknown" as const };
+  const stage = openStage(<Alerts />, () => {
+    trade.value = tradeOf([{ ...group("x", [market]), symbol: "NQ" }], { alerts: [alert("unknown", "x")] });
+    if (hello.value !== null) hello.value = { ...hello.value, instruments: [MES, { ...MES, symbol: "NQ" }] };
+  });
   ask(stage);
 
-  typeInto(price(stage), "690.25");
+  typeInto(price(stage), "25000");
   stage.frame();
 
-  expect(stage.key("Save the fill").title).toBe("Price: a multiple of 0.25 near the market.");
+  expect(stage.key("Save the fill").title).toBe("");
+});
+
+test("once the broker knows its orders again there is none left to be filled", () => {
+  const stage = open(lost(stop));
+
+  stage.frame(() => (trade.value = longTrade({ groups: [group("x", [stop])], alerts: [alert("unknown", "x")] })));
+
+  expect(keys(stage)).toEqual(["It is gone"]);
 });
 
 test("Escape in the price brings back that of the order", () => {

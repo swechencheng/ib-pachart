@@ -50,9 +50,11 @@ test("a gain and a loss have their colours, and the commission is told", () => {
 test("the fills of the day fold out, the newest first, each symbol with its own prices", () => {
   const stage = open({ trades: 1 }, [
     fill("yesterday", 1, 27000, { time: 500 }),
+    fill("first", 1, 27000, { time: 2000 }),
     fill("a", 1, 27633, { time: 3010, quantity: 2 }),
     fill("b", -1, 100_000, { time: 3400, symbol: "NQ", role: "stop" }),
     fill("c", -1, 27671, { time: 4000, role: "target" }),
+    fill("tomorrow", 1, 27000, { time: 9000 }),
   ]);
   expect(rows(stage)).toEqual([]);
 
@@ -63,6 +65,7 @@ test("the fills of the day fold out, the newest first, each symbol with its own 
     [timeText(4000), "Sold 1 MES", "6917.75", "target"],
     [timeText(3400), "Sold 1 NQ", "25000.00", "stop"],
     [timeText(3010), "Bought 2 MES", "6908.25", "entry"],
+    [timeText(2000), "Bought 1 MES", "6750.00", "entry"],
   ]);
 });
 

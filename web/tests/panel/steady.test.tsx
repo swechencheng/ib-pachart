@@ -106,7 +106,7 @@ test("scrolling is the trader's own doing: the key under the pointer reacts at o
   await stage.pass(1000);
 
   offset = -32;
-  stage.root.dispatchEvent(new Event("scroll"));
+  stage.get("p").dispatchEvent(new Event("scroll")); // the list inside scrolls, and this event does not bubble
   stage.frame(() => (heading.value = "another price"));
   await stage.pass(0);
   click(stage.key("b"));
@@ -139,12 +139,15 @@ test("the keyboard goes with its key, wherever that moves", async () => {
 test("nobody looks any more after the end", async () => {
   const stage = openRows("a");
   const root = document.createElement("div");
+  const list = document.createElement("div");
+  root.append(list);
   const stop = watchPlaces(root);
   stop();
 
-  root.append(document.createElement("button"));
-  root.dispatchEvent(new Event("scroll"));
+  const key = document.createElement("button");
+  list.append(key);
   await stage.pass(0);
+  list.dispatchEvent(new Event("scroll"));
 
-  expect(isSteady(root.firstElementChild)).toBe(true);
+  expect(isSteady(key)).toBe(true);
 });

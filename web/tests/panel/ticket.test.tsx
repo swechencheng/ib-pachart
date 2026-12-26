@@ -102,7 +102,9 @@ test("a target from the configuration that has no key of its own gets one", () =
 
 test("the first press on the distance chooses it, the second one opens a field for the number", async () => {
   const stage = open();
+  expect(stage.key("20 ticks").title).toBe("A fixed distance from the entry");
   press(stage, "20 ticks");
+  expect(stage.key("20 ticks").title).toBe("Press again to change the distance");
   expect(exitRule.value).toEqual({ mode: "ticks", ticks: 20, r: 2 });
   expect(stage.all('input[aria-label="Distance of the stop in ticks"]')).toHaveLength(0);
 
@@ -117,6 +119,31 @@ test("the first press on the distance chooses it, the second one opens a field f
 
   expect(isPressed(stage, "12 ticks")).toBe(true);
   expect(document.activeElement).toBe(stage.key("12 ticks"));
+});
+
+test("the distance goes from 1 to 1000 ticks, with the arrow keys too", () => {
+  const stage = open(() => (exitRule.value = { mode: "ticks", ticks: 20, r: 2 }));
+  press(stage, "20 ticks");
+  const distance = field(stage, "Distance of the stop in ticks");
+
+  strike(distance, "ArrowUp");
+  expect(exitRule.value?.ticks).toBe(21);
+
+  for (const [text, counts] of [["1", 1], ["1000", 1000], ["1001", 1000], ["0", 1000]] as const) {
+    typeInto(distance, text);
+    expect([text, exitRule.value?.ticks]).toEqual([text, counts]);
+  }
+});
+
+test("the ticket never takes the focus by itself: not when it appears, nor when its field is left for another one", async () => {
+  const stage = open(() => (exitRule.value = { mode: "ticks", ticks: 20, r: 2 }));
+  expect(document.activeElement).toBe(document.body);
+
+  press(stage, "20 ticks");
+  stage.frame(() => field(stage, "Contracts").focus());
+  await stage.pass(0);
+
+  expect(document.activeElement).toBe(field(stage, "Contracts"));
 });
 
 test("a wrong distance keeps entries away; leaving turns it back and closes the field", () => {

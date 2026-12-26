@@ -53,6 +53,17 @@ test("folding takes the lines off the chart", () => {
   expect([draftPrice.value, draftPair.value]).toEqual([null, null]);
 });
 
+test("a folded ticket puts nothing on the chart, whatever contract comes", () => {
+  const stage = open();
+  stage.frame(() => fold(stage).click());
+
+  stage.frame(() => {
+    if (market.value !== null) market.value = { ...market.value, contract: { ...CONTRACT, id: 12 } };
+  });
+
+  expect([draftPrice.value, draftPair.value]).toEqual([null, null]);
+});
+
 test("a price that was chosen on the chart is kept when the ticket opens", () => {
   open(() => (draftPrice.value = 27600));
 
@@ -203,6 +214,18 @@ test("a refused breakout stays", async () => {
   expect(draftPair.value).toEqual(HOUR);
 });
 
+test("a chart without bars proposes nothing for the breakout, and without a market there is no risk to tell", () => {
+  const stage = open(() => live.store.reset([], false));
+  expect([draftPrice.value, draftPair.value]).toEqual([27640, null]);
+
+  stage.frame(() => {
+    draftPair.value = HOUR;
+    market.value = null;
+  });
+
+  expect(hints(stage)).toEqual(["", ""]);
+});
+
 test("only the last hour of the chart counts", () => {
   open(() => {
     const flat = closes(0, Array.from({ length: 11 }, () => 27_640));
@@ -227,6 +250,15 @@ test("two prices in the wrong order are offered the other way round, and the dou
   click(stage.get(".breakout-key"));
 
   expect(stage.server.commands).toEqual([]);
+});
+
+test("nonsense is not swapped", () => {
+  const stage = open(() => (draftPair.value = { upper: 27600, lower: 27631 }));
+
+  typeInto(field(stage, "Lower price"), "x");
+  stage.frame();
+
+  expect(stage.key("Swap").disabled).toBe(true);
 });
 
 test.each([
