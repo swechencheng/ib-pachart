@@ -237,10 +237,22 @@ def test_two_orders_of_one_role_are_not_mixed_up():
     group = group.with_leg(replace(group.leg(STOP_ID), order_id=20, state=LegState.WORKING, perm_id=888))
 
     after = news.reported(group, report_of(group, 20, OrderState.CANCELLED, order_id=0, perm_id=888), NOW)
-    unmatched = news.reported(group, report_of(group, 20, OrderState.CANCELLED, order_id=0, perm_id=999), NOW)
+    unmatched = [
+        news.reported(group, report_of(group, 20, OrderState.CANCELLED, order_id=0, perm_id=perm_id), NOW)
+        for perm_id in (999, 0)
+    ]
 
     assert after.leg(20).state is LegState.CANCELLED
-    assert unmatched is group
+    assert unmatched == [group, group]
+
+
+def test_a_report_without_any_number_is_not_taken_for_one_of_two_orders():
+    group = opened(bracket())
+    group = group.with_leg(replace(group.leg(STOP_ID), order_id=20))
+
+    assert (
+        news.reported(group, report_of(group, 20, OrderState.CANCELLED, order_id=0, perm_id=0), NOW) is group
+    )
 
 
 def test_a_fill_that_is_only_reported_starts_the_wait_for_its_execution():

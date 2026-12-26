@@ -98,7 +98,7 @@ def find(group: Group, report: OrderReport) -> Leg | None:
         return group.leg(report.order_id)
     parsed = parse_ref(report.ref)
     same_role = [leg for leg in group.legs if parsed is not None and leg.role is parsed[1]]
-    known = [leg for leg in same_role if leg.perm_id == report.perm_id]
+    known = [leg for leg in same_role if leg.perm_id == report.perm_id != 0]
     unnamed = [leg for leg in same_role if leg.perm_id == 0]
     if known:
         return known[0]
