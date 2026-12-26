@@ -507,6 +507,18 @@ async def test_a_socket_that_is_already_gone_does_not_disturb_the_end(waiting_ru
     assert gateway.line.closed_by == "abort"
 
 
+async def test_a_socket_that_the_library_has_given_up_is_closed_all_the_same(start, link, gateway, clock):
+    task = await start()
+    gateway.line.eof_error = OSError(57, "Socket is not connected")
+    with pytest.raises(OSError, match="Socket is not connected"):
+        link.ib.disconnect()
+
+    task.cancel()
+    await clock.settle()
+
+    assert gateway.line.closed_by == "abort"
+
+
 async def test_a_link_can_run_again_after_it_was_stopped(start, owner, clock):
     task = await start()
     task.cancel()

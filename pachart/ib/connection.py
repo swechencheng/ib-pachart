@@ -100,10 +100,10 @@ class Connection:
 
     def close(self) -> None:
         """Take the connection down. When it has not ended before, the last messages still go out."""
-        if self.phase is Phase.OPENING:
-            self._abort()
         self.phase = Phase.OVER
         self._silence()
+        if not self.ib.client.isConnected():
+            self._abort()  # the library can give up on a socket and leave it open
         try:
             self.ib.disconnect()
         except OSError as error:
