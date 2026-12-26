@@ -4,6 +4,7 @@ import type { JSX } from "preact";
 import { Contracts } from "./contracts.tsx";
 import { StopChoice, TargetChoice } from "./exit_choice.tsx";
 import { OrderKey } from "./order_key.tsx";
+import { PriceTicket } from "./price_ticket.tsx";
 
 export function Ticket(): JSX.Element {
   return (
@@ -11,11 +12,11 @@ export function Ticket(): JSX.Element {
       <Contracts />
       <StopChoice />
       <TargetChoice />
-      <span>Market</span>
-      <div class="key-pair">
+      <div class="key-pair" role="group" aria-label="At the market">
         <OrderKey kind="market" side={1} />
         <OrderKey kind="market" side={-1} />
       </div>
+      <PriceTicket />
     </section>
   );
 }

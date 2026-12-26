@@ -40,7 +40,7 @@ function pricedExits(legs: readonly Leg[]): readonly { readonly quantity: number
   });
 }
 
-/** Where the stops go with "Break even": one tick on the winning side of the average entry, which may lie between two ticks. */
+/** Where the stops go with "Break even": one tick beyond the average entry, which may lie between two ticks. The desk rounds the same way. */
 export function breakEvenPrice({ quantity, average }: Position): number {
-  return quantity > 0 ? Math.floor(average) + 1 : Math.ceil(average) - 1;
+  return quantity > 0 ? Math.ceil(average) + 1 : Math.floor(average) - 1;
 }

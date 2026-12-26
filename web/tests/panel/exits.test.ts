@@ -61,9 +61,9 @@ test("an order the broker has not answered yet counts with the price it was sent
   expect(exitText("stop", positionOf(1), [unpriced], MES)).toBe("no stop");
 });
 
-test("break even is one tick on the winning side of the average entry", () => {
+test("break even is one tick on the winning side of the average entry, as the desk rounds it", () => {
   expect(breakEvenPrice(positionOf(1, 27633))).toBe(27634);
-  expect(breakEvenPrice(positionOf(2, 27633.5))).toBe(27634);
+  expect(breakEvenPrice(positionOf(2, 27633.5))).toBe(27635);
   expect(breakEvenPrice(positionOf(-1, 27633))).toBe(27632);
-  expect(breakEvenPrice(positionOf(-2, 27633.5))).toBe(27633);
+  expect(breakEvenPrice(positionOf(-2, 27633.5))).toBe(27632);
 });

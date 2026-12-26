@@ -20,6 +20,8 @@ export interface Face {
   readonly risk: ReadonlySignal<string>;
   /** Why the key is off, as a sentence; empty when it is on. */
   readonly obstacle: ReadonlySignal<string>;
+  /** The part of it that concerns this key alone. */
+  readonly objection: ReadonlySignal<string>;
   readonly preview: ReadonlySignal<Preview | null>;
   /** An order at a price is a stop or a limit, depending on where the market is. */
   readonly way: ReadonlySignal<Way>;
@@ -44,10 +46,13 @@ export function faceOf(kind: KeyKind, side: Side): Face {
   return FACES[kind][side];
 }
 
+/** What keeps every new trade away; empty when nothing does. */
+export const entryObstacle = computed<string>(() => commonObstacle("open"));
+
 /** The sentence that stands between the signal pad and the ticket. */
 export const reason = computed<string>(() => {
   const isBarMissing = painted.pad.value !== null && painted.pad.value.close === null;
-  return commonObstacle("open") || (isBarMissing ? ownObstacle("close", "close", "open", null) : "");
+  return entryObstacle.value || (isBarMissing ? objectionTo("close", "close", "open", null) : "");
 });
 
 function createFace(kind: KeyKind, side: Side): Face {
@@ -58,13 +63,15 @@ function createFace(kind: KeyKind, side: Side): Face {
     const newest = armed.value.at(-1);
     return newest === undefined ? setupNow(way.value, side, intent.value) : armedSetup(newest);
   });
+  const objection = computed(() => objectionTo(kind, way.value, intent.value, setup.value));
   const obstacle = computed(() => {
     if (armed.value.length > 0) return painted.isConnected.value ? "" : painted.obstacle.value;
-    return commonObstacle(intent.value) || ownObstacle(kind, way.value, intent.value, setup.value);
+    return commonObstacle(intent.value) || objection.value;
   });
   return {
     armed,
     way,
+    objection,
     obstacle,
     name: computed(() => {
       const newest = armed.value.at(-1);
@@ -134,7 +141,8 @@ function commonObstacle(intent: Intent): string {
   return (isOnlyLimit ? "" : general) || closing;
 }
 
-function ownObstacle(kind: KeyKind, way: Way, intent: Intent, setup: Setup | null): string {
+function objectionTo(kind: KeyKind, way: Way, intent: Intent, setup: Setup | null): string {
+  if (kind === "price" && painted.priceProblem.value !== "") return painted.priceProblem.value;
   const isAgainstPosition = intent === "exit" || intent === "reverse";
   if (way === "limit" && isAgainstPosition) return "To take profit there, move the target.";
   if (setup !== null) return "";
