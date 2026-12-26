@@ -7,7 +7,7 @@ through the one listener. IBKR's order ids, status words and error codes stay be
 What an implementation guarantees:
 
 * `place`, `modify` and `cancel` only send. They raise `NotConnected` when nothing was sent. The answer is an
-  event, never a return value.
+  event, never a return value. A request that no sane caller makes is a `BrokerError`; it is not sent either.
 * After every (re)connect and after `refresh` exactly one `Restored` arrives; the link turns `READY` right
   after the first one, not before.
 * `Filled` arrives once per execution id. It can arrive before or after the `OrderReport` that says so.
@@ -122,7 +122,8 @@ class Refused:
 
 @dataclass(frozen=True, slots=True)
 class Notice:
-    """Something the broker wants to be known about a living order; nothing has changed."""
+    """Something the broker wants to be known about a living order; nothing has changed. The code 0 is a
+    warning of our own adapter and always bad news, such as a stop that would not work at night."""
 
     order_id: int
     code: int
@@ -177,7 +178,8 @@ class Broker(Protocol):
         becomes active before all of it has arrived."""
 
     def modify(self, spec: OrderSpec) -> None:
-        """Change price or quantity of a living, acknowledged order. `quantity` includes the filled part."""
+        """Change price or quantity of a living, acknowledged order. `quantity` includes the filled part. All
+        else is as it was placed, `parent_id` and `oca` too."""
 
     def cancel(self, order_id: int) -> None: ...
 
