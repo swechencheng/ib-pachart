@@ -84,7 +84,9 @@ class SessionConfig:
 
 @dataclass(frozen=True, slots=True)
 class RollConfig:
-    window_days: int = 14
+    """A contract whose roll is held back accepts only orders that reduce, from so many business days before
+    its last trade date on. The date of the roll itself follows from the calendar."""
+
     deadline_business_days: int = 2
 
 
@@ -319,7 +321,6 @@ def _check_app(app: AppConfig) -> AppConfig:
     _require(
         app.session.rth_open < app.session.rth_close, "session.rth_open", "must be before session.rth_close"
     )
-    _between("roll.window_days", app.roll.window_days, 7, 30)
     _between("roll.deadline_business_days", app.roll.deadline_business_days, 1, 5)
     return app
 
