@@ -66,8 +66,9 @@ function partsOf(bars: readonly Bar[], { all }: SessionIndex): Parts {
   };
   const begun = all.filter(({ open }) => open <= last.time);
   const opens = begun.map(({ open }) => placeOf(open));
+  const regular = begun.filter(({ rthOpen, rthClose }) => rthOpen < rthClose);
   // From the end of the regular hours to their next beginning is one part, in which one session ends and another begins.
-  const from = [opens[0] ?? 0, ...begun.map(({ rthClose }) => placeOf(rthClose))];
-  const to = [...begun.map(({ rthOpen }) => placeOf(rthOpen)), placeOf(begun.at(-1)?.close ?? 0)];
+  const from = [opens[0] ?? 0, ...regular.map(({ rthClose }) => placeOf(rthClose))];
+  const to = [...regular.map(({ rthOpen }) => placeOf(rthOpen)), placeOf(begun.at(-1)?.close ?? 0)];
   return { opens: opens.filter((index) => index > 0), quiet: from.map((place, index) => [place, to[index] ?? place]) };
 }

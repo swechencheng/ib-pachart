@@ -123,14 +123,29 @@ test("a chart of the regular hours has only the hairlines", () => {
   expect(lines).toEqual([edgeOf(scene, at(72 + 20)), edgeOf(scene, at(144 + 20))].filter((x) => x >= 0));
 });
 
+/** The server gives such a day two zeros as its regular hours. */
+const holiday = (first: number): SessionRow => ["holiday", at(first), at(first + 60), 0, 0];
+
 test("a day without regular hours is lighter from its open to its close", () => {
-  const holiday: SessionRow = ["holiday", at(144), at(204), at(204), at(204)];
-  const scene = open(barsOf(3, 60), new SessionIndex([row(0), row(1), holiday]));
+  const scene = open(barsOf(3, 60), new SessionIndex([row(0), row(1), holiday(144)]));
   scene.settle();
 
   const { areas } = drawnIn(draw(scene), scene);
 
   expect(areas.at(-1)).toEqual({ from: edgeOf(scene, at(72 + 50)), to: edgeOf(scene, at(203)) + scene.chart.timeScale().options().barSpacing });
+});
+
+test("a day without regular hours changes nothing on the days around it", () => {
+  const scene = open(barsOf(3, 60), new SessionIndex([row(0), holiday(72), row(2)]));
+  scene.chart.timeScale().setVisibleLogicalRange({ from: 10, to: 165 });
+  scene.settle();
+
+  const { areas } = drawnIn(draw(scene), scene);
+
+  expect(areas).toEqual([
+    { from: 0, to: edgeOf(scene, at(20)) },
+    { from: edgeOf(scene, at(50)), to: edgeOf(scene, at(144 + 20)) },
+  ]);
 });
 
 test("an empty chart and one without a calendar have nothing to show", () => {
