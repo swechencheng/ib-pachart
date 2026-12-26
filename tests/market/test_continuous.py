@@ -1,0 +1,215 @@
+"""One chart made of the bars of several contracts."""
+
+from __future__ import annotations
+
+import logging
+from itertools import pairwise
+
+import pytest
+
+from pachart.logs import Failures
+from pachart.market.calendar import SessionCalendar
+from pachart.market.continuous import ContinuousChart, Piece
+from pachart.market.history import Answer, Span
+from pachart.market.live import NOTHING, News
+from pachart.market.store import MarketStore
+from pachart.market.tape import Archive
+from tests.fakes import FakeClock
+from tests.market.fake_source import H7, U6, Z6, FakeMarket, at
+
+CALENDAR = SessionCalendar()
+MES = (U6, Z6, H7)
+NOW = at("2026-12-16 12:00")  # the Wednesday after the roll from Z6 to H7
+START = at("2026-12-07 18:00")  # a Tuesday's session
+JUNCTION = at("2026-12-10 18:00")
+DAY = 86_400
+
+
+class Table:
+    """A chart, its store, and a history that tells one day more than it was asked for."""
+
+    def __init__(self, folder) -> None:
+        self.clock = FakeClock(NOW)
+        self.market = FakeMarket(self.clock)
+        self.store = MarketStore(folder / "market.db")
+        self.chart = self.open()
+
+    def open(self, start: int = START) -> ContinuousChart:
+        archive = Archive(self.store, Failures(logging.getLogger("test"), self.clock))
+        self.chart = ContinuousChart("MES", archive, start=start, now=NOW)
+        return self.chart
+
+    def answer(self, piece: Piece) -> Answer:
+        bars = self.market.bars(piece.contract, piece.span.start - DAY, piece.span.end)
+        return Answer(tuple(bars), piece.span)
+
+    def tell(self, piece: Piece | None) -> News:
+        assert piece is not None, "nothing is missing"
+        news = self.chart.absorb(piece.contract, self.answer(piece), NOW)
+        return news.then(self.chart.find_past_rolls(CALENDAR))
+
+    def load(self) -> list[Piece]:
+        """Tell everything that is missing, and return what was asked for."""
+        pieces = [self.chart.newest_piece(CALENDAR, NOW)]
+        self.tell(pieces[0])
+        while (piece := self.chart.older_piece(CALENDAR, NOW)) is not None:
+            assert piece not in pieces, "the same question again"
+            pieces.append(piece)
+            self.tell(piece)
+        return pieces
+
+
+@pytest.fixture
+def table(tmp_path):
+    found = Table(tmp_path)
+    yield found
+    found.store.close()
+
+
+def times(chart: ContinuousChart) -> list[int]:
+    assert chart.live is not None
+    return [bar.time for bar in chart.live.bars]
+
+
+def closes(chart: ContinuousChart) -> dict[int, int]:
+    assert chart.live is not None
+    return {bar.time: bar.close for bar in chart.live.bars}
+
+
+def test_an_empty_store_knows_no_contract(table):
+    assert table.chart.live is None
+    assert table.chart.book.active is None
+    assert table.chart.last_used(CALENDAR) is None
+
+
+def test_the_past_of_the_contract_before_is_asked_for_and_shifted(table):
+    table.chart.learn(MES)
+    table.chart.begin_with(H7)
+
+    pieces = table.load()
+
+    overlap = at("2026-12-09 18:00")
+    assert pieces == [
+        Piece(H7, Span(overlap, NOW)),
+        Piece(Z6, Span(START, at("2026-12-10 17:00"))),
+    ]
+    found = closes(table.chart)
+    assert min(found) == START
+    assert found[JUNCTION] == table.market.bar(H7, JUNCTION).close
+    assert found[JUNCTION - 2 * 3600] == table.market.bar(Z6, JUNCTION - 2 * 3600).close + 260
+
+
+def test_an_answer_that_reaches_back_before_the_junction_doubles_no_bar(table):
+    table.chart.learn(MES)
+    table.chart.begin_with(H7)
+    table.load()
+    before = times(table.chart)
+
+    news = table.tell(Piece(H7, Span(JUNCTION + 3600, NOW)))
+
+    assert news == NOTHING
+    assert times(table.chart) == before == sorted(set(before))
+
+
+def test_a_restart_puts_the_same_chart_together_from_the_store(table):
+    table.chart.learn(MES)
+    table.chart.begin_with(H7)
+    table.load()
+    before = closes(table.chart)
+
+    table.open()
+
+    assert table.chart.book.active == H7
+    assert closes(table.chart) == before
+    assert table.chart.older_piece(CALENDAR, NOW) is None
+
+
+def test_the_chart_can_begin_later_from_now_on(table):
+    table.chart.learn(MES)
+    table.chart.begin_with(H7)
+    table.load()
+
+    table.chart.start_at(START + DAY)
+
+    assert times(table.chart)[0] == START + DAY
+    assert table.chart.older_piece(CALENDAR, NOW) is None
+    assert closes(table.open())[START] == table.market.bar(Z6, START).close + 260  # the store still has them
+
+
+def test_without_common_bars_the_chart_begins_with_the_later_contract(table, caplog):
+    table.chart.learn(MES)
+    table.chart.begin_with(H7)
+    table.tell(table.chart.newest_piece(CALENDAR, NOW))
+
+    piece = table.chart.older_piece(CALENDAR, NOW)
+    table.chart.absorb(Z6, Answer((), piece.span), NOW)
+    news = table.chart.find_past_rolls(CALENDAR)
+
+    assert news.is_reset
+    assert times(table.chart)[0] == JUNCTION
+    assert table.chart.older_piece(CALENDAR, NOW) is None
+    assert table.store.rolls("MES") == ()
+    assert "no bars to compare MESZ6 with MESH7" in caplog.text
+    table.chart.start_at(START)
+    assert table.chart.start == JUNCTION
+
+
+def test_a_roll_needs_the_old_contract_up_to_the_junction_and_the_new_one_up_to_now(table):
+    table.chart.learn(MES)
+    table.chart.begin_with(Z6)
+    early = at("2026-12-10 12:00")
+    table.chart.absorb(Z6, table.answer(Piece(Z6, Span(START, early))), early)
+    plan = table.chart.book.due_roll(CALENDAR, NOW, table.chart.last_used(CALENDAR))
+    assert plan is not None
+
+    old = table.chart.piece_for(plan, CALENDAR, NOW)
+    table.tell(old)
+    new = table.chart.piece_for(plan, CALENDAR, NOW)
+    table.tell(new)
+
+    assert old == Piece(Z6, Span(early, at("2026-12-10 17:00")))
+    assert new == Piece(H7, Span(at("2026-12-09 18:00"), NOW))
+    assert table.chart.piece_for(plan, CALENDAR, NOW) is None
+    assert table.chart.piece_for(plan, CALENDAR, NOW + 61) == Piece(H7, Span(NOW, NOW + 61))
+
+
+def test_a_roll_leaves_no_step_in_the_prices(table):
+    table.chart.learn(MES)
+    table.chart.begin_with(Z6)
+    table.load()
+    plan = table.chart.book.due_roll(CALENDAR, NOW, table.chart.last_used(CALENDAR))
+    while (piece := table.chart.piece_for(plan, CALENDAR, NOW)) is not None:
+        table.tell(piece)
+
+    assert table.chart.roll(plan) == News(is_reset=True)
+
+    assert table.chart.book.active == H7
+    bars = table.chart.live.bars
+    assert [bar.time for bar in bars] == sorted({bar.time for bar in bars})
+    steps = [abs(later.open - earlier.close) for earlier, later in pairwise(bars)]
+    assert max(steps) < 60  # the wave goes on during the daily break
+    assert [(roll.from_con_id, roll.to_con_id, roll.spread) for roll in table.store.rolls("MES")] == [
+        (2, 3, 260)
+    ]
+
+
+def test_an_answer_about_a_contract_that_is_not_on_the_chart_is_no_news(table):
+    table.chart.learn(MES)
+    table.chart.begin_with(Z6)
+    table.load()
+
+    assert table.chart.absorb(H7, table.answer(Piece(H7, Span(JUNCTION, NOW))), NOW) == NOTHING
+
+
+def test_a_long_past_is_asked_for_in_pieces_and_the_newest_comes_first(table):
+    start = at("2026-10-01 18:00")
+    table.open(start)
+    table.chart.learn(MES)
+    table.chart.begin_with(Z6)
+
+    spans = [piece.span for piece in table.load()]
+
+    assert spans[0].end == NOW
+    assert [later.end for later in spans[1:]] == [earlier.start for earlier in spans[:-1]]
+    assert spans[-1].start == start
+    assert times(table.chart)[0] == start
