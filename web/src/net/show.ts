@@ -1,6 +1,5 @@
-/** Turns snapshots and live messages into the state of the page. */
+/** Turns snapshots and live messages into the state of the page. The caller makes one step of it, see `session.ts`. */
 
-import { batch } from "@preact/signals";
 import { toBar, unpackBars } from "../data/bars.ts";
 import { live } from "../data/live.ts";
 import { SessionIndex } from "../data/sessions.ts";
@@ -9,7 +8,7 @@ import { ask, bid, connection, draftPair, draftPrice, hello, lastPrice, market, 
 import { lastPriceMs } from "./line.ts";
 import { reportOnce } from "./report.ts";
 
-/** Everything changes in one step. A damaged snapshot throws before anything has changed. */
+/** A damaged snapshot throws before anything has changed. */
 export function showSnapshot(message: Snap): void {
   const { symbol, contract, roll } = message;
   const instrument = hello.peek()?.instruments.find((item) => item.symbol === symbol);
@@ -17,30 +16,26 @@ export function showSnapshot(message: Snap): void {
   const bars = unpackBars(message.bars);
   const sessions = new SessionIndex(message.sessions);
   const isSameContract = market.peek()?.contract.id === contract.id;
-  batch(() => {
-    if (!isSameContract) forgetDrafts();
-    market.value = { symbol, instrument, contract, roll };
-    bid.value = message.bid;
-    ask.value = message.ask;
-    pad.value = message.signal;
-    lastPrice.value = bars.at(-1)?.close ?? null;
-    lastPriceMs.value = status.peek()?.markets[symbol]?.isStale === true ? null : message.nowMs;
-    connection.value = "live";
-    live.sessions.value = sessions;
-    tellCharts(() => live.store.reset(bars, isSameContract));
-  });
+  if (!isSameContract) forgetDrafts();
+  market.value = { symbol, instrument, contract, roll };
+  bid.value = message.bid;
+  ask.value = message.ask;
+  pad.value = message.signal;
+  lastPrice.value = bars.at(-1)?.close ?? null;
+  lastPriceMs.value = status.peek()?.markets[symbol]?.isStale === true ? null : message.nowMs;
+  connection.value = "live";
+  live.sessions.value = sessions;
+  tellCharts(() => live.store.reset(bars, isSameContract));
 }
 
 export function showChanges({ nowMs, bars, quote, signal }: Live): void {
-  batch(() => {
-    if (quote !== undefined) [bid.value, ask.value] = quote;
-    if (signal !== undefined) pad.value = signal;
-    if (bars !== undefined) {
-      tellCharts(() => live.store.put(bars.map(toBar)));
-      lastPrice.value = live.store.bars.at(-1)?.close ?? null;
-    }
-    if (quote !== undefined || bars !== undefined) lastPriceMs.value = nowMs;
-  });
+  if (quote !== undefined) [bid.value, ask.value] = quote;
+  if (signal !== undefined) pad.value = signal;
+  if (bars !== undefined) {
+    tellCharts(() => live.store.put(bars.map(toBar)));
+    lastPrice.value = live.store.bars.at(-1)?.close ?? null;
+  }
+  if (quote !== undefined || bars !== undefined) lastPriceMs.value = nowMs;
 }
 
 /** Prices that were being set up belong to their contract. */

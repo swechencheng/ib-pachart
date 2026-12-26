@@ -1,5 +1,6 @@
 /** The conversation with the server, as docs/protocol.md describes it. What the server says ends up in the state. */
 
+import { batch } from "@preact/signals";
 import type { ClientMessage, Hello, ServerMessage } from "../protocol.ts";
 import { connection, hello, notify, status } from "../state.ts";
 import type { ServerApi } from "./api.ts";
@@ -77,16 +78,18 @@ export function createSession({ url, build, reload }: SessionOptions): Session {
     commands.abandon();
   };
 
+  const hear = (text: string): void => {
+    try {
+      take(readMessage(text));
+    } catch (error: unknown) {
+      reportOnce("a message of the server is ignored", error);
+    }
+    if (connection.peek() === "live") lastHeardMs.value = time.nowMs();
+  };
+
   const socket = openSocket(url, {
-    received(text) {
-      try {
-        take(readMessage(text));
-      } catch (error: unknown) {
-        reportOnce("a message of the server is ignored", error);
-      }
-      if (connection.peek() === "live") lastHeardMs.value = time.nowMs();
-    },
-    lost: lose,
+    received: (text) => inOneStep(() => hear(text)),
+    lost: () => inOneStep(lose),
   });
 
   return {
@@ -99,6 +102,18 @@ export function createSession({ url, build, reload }: SessionOptions): Session {
       viewing.stop();
     },
   };
+}
+
+/**
+ * The page sees a change of the state as a whole, and only when the work here is done: a part of it that breaks on
+ * the change can neither damage the conversation nor pass for a damaged message.
+ */
+function inOneStep(change: () => void): void {
+  try {
+    batch(change);
+  } catch (error: unknown) {
+    reportOnce("a part of the page cannot follow", error);
+  }
 }
 
 /** What the trader can ask for. Each request gets its own id and is sent once. */

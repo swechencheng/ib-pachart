@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { effect } from "@preact/signals";
+import { effect, type ReadonlySignal } from "@preact/signals";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { live } from "../../src/data/live.ts";
 import * as line from "../../src/net/line.ts";
@@ -337,6 +337,46 @@ test("a chart that fails does not stop the prices", () => {
 
   expect(state.connection.value).toBe("live");
   expect(state.lastPrice.value).toBe(27_610);
+  expect(log).toHaveBeenCalledOnce();
+  stop();
+});
+
+/** A part of the page that breaks at every change of this signal, until it is stopped. */
+function breakOn(what: string, followed: ReadonlySignal<unknown>): () => void {
+  let isNew = true;
+  return effect(() => {
+    void followed.value;
+    if (!isNew) throw new Error(`cannot show ${what}`);
+    isNew = false;
+  });
+}
+
+test.each([
+  ["the greeting", state.hello],
+  ["the connection", state.connection],
+  ["the chart", state.market],
+  ["the price", state.lastPrice],
+  ["the desk", state.trade],
+])("a part of the page that breaks on %s stops neither the chart nor the next connection", async (what, followed) => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const stop = breakOn(what, followed);
+
+  page.greet();
+  vi.advanceTimersByTime(5000);
+  page.say(says.status());
+  vi.advanceTimersByTime(5000);
+  expect(state.connection.value).toBe("live");
+  expect(page.heard("watch")).toHaveLength(1);
+
+  const answer = page.session.command({ c: "flatten", symbol: "MES" });
+  page.sockets.last.break();
+  await expect(answer).resolves.toMatchObject({ code: "unknown_outcome" });
+  vi.advanceTimersByTime(250);
+  page.greet();
+
+  expect(state.connection.value).toBe("live");
+  expect(state.lastPrice.value).toBe(27_610);
+  expect(page.heard("watch")).toHaveLength(1);
   expect(log).toHaveBeenCalledOnce();
   stop();
 });
