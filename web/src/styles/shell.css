@@ -1,0 +1,298 @@
+/* The page: a header, the charts and, for a trader at a wide screen, the panel. */
+.shell {
+  display: grid;
+  grid-template: var(--header) minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100dvh;
+}
+
+.shell[data-layout="wide"],
+.shell[data-layout="middle"] {
+  grid-template-columns: minmax(0, 1fr) var(--panel);
+}
+
+.shell[data-can-trade="false"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Real money looks different from every other state of the page. */
+.shell[data-account="real"] {
+  box-shadow: inset 0 0 0 3px var(--alarm);
+  padding: 3px;
+}
+
+.header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 var(--gap);
+  white-space: nowrap;
+}
+
+.symbols {
+  display: flex;
+  gap: 2px;
+  margin-left: -8px;
+}
+
+.symbols > button {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--ink-faint);
+  font-weight: 600;
+}
+
+.symbols > button:hover {
+  color: var(--ink);
+}
+
+.symbols > button[aria-pressed="true"] {
+  background: var(--key);
+  color: var(--ink);
+}
+
+.ticker {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ticker-price {
+  min-width: 82px;
+  font: 24px/1 var(--figures);
+}
+
+.ticker-change {
+  font: 14px/1 var(--figures);
+}
+
+/* The switches are the legend: each has the colour and the dash of its line. */
+.levels {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.level-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.level-group > span {
+  margin-right: 4px;
+  color: var(--ink-faint);
+}
+
+.level {
+  --line: solid;
+  position: relative;
+  height: 28px;
+  padding: 0 7px;
+  color: var(--ink-faint);
+}
+
+.level[aria-pressed="true"] {
+  color: var(--hue);
+}
+
+.level::after {
+  content: "";
+  position: absolute;
+  right: 7px;
+  bottom: 3px;
+  left: 7px;
+  border-bottom: 2px var(--line) currentColor;
+  opacity: 0.25;
+}
+
+.level[aria-pressed="true"]::after {
+  opacity: 1;
+}
+
+.level:hover {
+  color: var(--ink);
+}
+
+.level-group[data-day="yesterday"] {
+  --hue: var(--yesterday);
+}
+
+.level-group[data-day="today"] {
+  --hue: var(--today);
+}
+
+.level[data-line="dashed"] {
+  --line: dashed;
+}
+
+.level[data-line="dotted"] {
+  --line: dotted;
+}
+
+.header-end {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 260px;
+  overflow: hidden;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+}
+
+.link::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--target);
+}
+
+.link[data-state="connecting"]::before,
+.link[data-state="degraded"]::before {
+  background: var(--warn);
+}
+
+.link[data-state="down"]::before {
+  background: var(--alarm);
+}
+
+.account-key {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--key);
+  color: var(--ink-soft);
+}
+
+.account-key:hover {
+  background: var(--key-over);
+}
+
+.shell[data-account="real"] .account-key {
+  background: var(--alarm);
+  color: #000000;
+  font-weight: 700;
+}
+
+.charts {
+  display: grid;
+  grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 2fr);
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  border-top: 1px solid var(--edge);
+  background: var(--edge);
+}
+
+.charts[data-alone="true"] {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.chart {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ground);
+}
+
+.chart[data-frame="5m"] {
+  grid-row: 1 / -1;
+  grid-column: -2 / -1;
+}
+
+.chart-canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+/* Name of the timeframe and the bar under the pointer. The candles stay readable behind it. */
+.readout {
+  position: absolute;
+  z-index: 3;
+  top: 8px;
+  left: 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  pointer-events: none;
+  color: var(--ink-soft);
+}
+
+.readout > strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.readout dl {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--figures);
+}
+
+.readout dt {
+  display: inline;
+  color: var(--ink-faint);
+}
+
+.readout dd {
+  display: inline;
+  margin: 0 0 0 3px;
+}
+
+.averages {
+  display: flex;
+  gap: 8px;
+}
+
+.averages > span::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  margin-right: 4px;
+  border-bottom: 2px var(--line, solid) currentColor;
+  vertical-align: 3px;
+}
+
+.chart[data-frame="5m"][data-tools="true"] .readout {
+  left: 52px;
+}
+
+.stale-veil {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  left: 50%;
+  padding: 5px 12px;
+  border-radius: 14px;
+  background: var(--warn);
+  color: #000000;
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+
+/* The phone shows the five-minute chart and one line above it. */
+.shell[data-layout="phone"] .header {
+  gap: 12px;
+  padding: 0 10px;
+}
+
+.shell[data-layout="phone"] .charts {
+  border-top: 0;
+}
+
+.phone-clock {
+  margin-left: auto;
+  font: 26px/1 var(--figures);
+}

@@ -1,0 +1,47 @@
+/*
+ * Colour has a meaning here, one hue per kind of thing:
+ *   cyan to blue  the averages      violet  yesterday      amber  today
+ *   blue          entries           red     stops, sells   green  targets, buys
+ * Everything else is black, white or grey. src/theme.ts holds the same values for the canvas.
+ */
+:root {
+  color-scheme: dark;
+
+  --ground: #000000;
+  --key: #191d23;
+  --key-over: #242a32;
+  --key-press: #101317;
+  --edge: #22272e;
+  --ink: #e9ebee;
+  --ink-soft: #a7aeb8;
+  --ink-faint: #737b87;
+
+  --up: #37a86b;
+  --down: #e0524d;
+  --up-key: #12331f;
+  --up-key-over: #18452a;
+  --down-key: #3b1716;
+  --down-key-over: #501f1d;
+
+  --ema-5m: #6be4ff;
+  --ema-15m: #4c9bff;
+  --ema-1h: #8390ff;
+  --yesterday: #b388ff;
+  --today: #ffb74d;
+
+  --entry: #5b9dff;
+  --stop: #ff6b66;
+  --target: #3ed598;
+
+  --warn: #ffb020;
+  --alarm: #ff4d47;
+  --focus: #9ecbff;
+
+  /* DIN comes with macOS and iOS; its digits are equally wide, so prices and seconds do not jump. */
+  --figures: "DIN Alternate", Bahnschrift, "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", sans-serif;
+  --words: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  --header: 40px;
+  --panel: 304px;
+  --gap: 12px;
+}

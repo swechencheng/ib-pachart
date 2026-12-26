@@ -1,0 +1,119 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--ground);
+  color: var(--ink);
+  font: 13px/1.35 var(--words);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.figures {
+  font-family: var(--figures);
+}
+
+.gain {
+  color: var(--target);
+}
+
+.loss {
+  color: var(--stop);
+}
+
+/* One choice out of a few: exit rules, hours, trailing. */
+.choice {
+  display: flex;
+  gap: 2px;
+}
+
+.choice > button {
+  flex: 1 1 auto;
+  height: 26px;
+  padding: 0 9px;
+  background: var(--key);
+  color: var(--ink-soft);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.choice > button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.choice > button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.choice > button:hover {
+  background: var(--key-over);
+}
+
+.choice > button[aria-pressed="true"] {
+  background: #39424e;
+  color: var(--ink);
+}
+
+.plain-key {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  background: var(--key);
+  text-align: center;
+}
+
+.plain-key:hover:not(:disabled) {
+  background: var(--key-over);
+}
+
+.plain-key:active:not(:disabled) {
+  background: var(--key-press);
+}
+
+.plain-key:disabled {
+  color: var(--ink-faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

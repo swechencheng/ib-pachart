@@ -1,0 +1,457 @@
+/* The trading panel. Sections are separated by space; only the signal pad has a picture. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 10px var(--gap) var(--gap);
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-top: 1px solid var(--edge);
+  border-left: 1px solid var(--edge);
+}
+
+/* --- the clock: five blocks, one per minute, the running one drains ----------------------------------- */
+
+.clock {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: end;
+  gap: 6px 12px;
+}
+
+.clock-digits {
+  font: 56px/0.86 var(--figures);
+  letter-spacing: -0.01em;
+}
+
+.clock-words {
+  justify-self: end;
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+.clock-words > b {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.clock-minutes {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+}
+
+.clock-minutes > i {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  background: var(--key-over);
+}
+
+.clock-minutes > i:first-child {
+  border-radius: 3px 0 0 3px;
+}
+
+.clock-minutes > i:last-child {
+  border-radius: 0 3px 3px 0;
+}
+
+.clock-minutes > i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  transform: scaleX(var(--left, 0));
+  transform-origin: left;
+}
+
+.clock[data-phase="soon"] {
+  color: var(--warn);
+}
+
+.clock[data-phase="last"] {
+  color: var(--alarm);
+}
+
+.clock[data-phase="closed"] .clock-digits {
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+/* --- the signal pad: buy above the bar, sell below it -------------------------------------------------- */
+
+.pad {
+  display: grid;
+  grid-template: auto auto 96px auto / 1fr 1fr;
+  gap: 5px 8px;
+}
+
+.pad-name {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-soft);
+}
+
+.pad-name > b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.pad-bars {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 96px;
+}
+
+.order-key {
+  display: grid;
+  grid-template: auto auto / 1fr auto;
+  align-items: baseline;
+  height: 52px;
+  padding: 6px 9px 5px;
+  border-radius: 8px;
+  background: var(--fill);
+  user-select: none;
+}
+
+.order-key:hover:not(:disabled) {
+  background: var(--fill-over);
+}
+
+.order-key:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.order-key[data-side="buy"] {
+  --hue: var(--target);
+  --fill: var(--up-key);
+  --fill-over: var(--up-key-over);
+}
+
+.order-key[data-side="sell"] {
+  --hue: #ff8f8a;
+  --fill: var(--down-key);
+  --fill-over: var(--down-key-over);
+}
+
+.order-key-name {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--hue);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-key-price {
+  font: 21px/1 var(--figures);
+}
+
+.order-key-risk {
+  color: var(--ink-soft);
+  font: 13px/1 var(--figures);
+}
+
+/* The price of the running bar still moves: it is shown, not promised. */
+.order-key[data-when="close"] .order-key-price {
+  opacity: 0.72;
+}
+
+.order-key[aria-pressed="true"] {
+  --hue: #000000;
+  background: var(--warn);
+  color: #000000;
+}
+
+.order-key[aria-pressed="true"]:hover {
+  background: #ffc14d;
+}
+
+.order-key[aria-pressed="true"] .order-key-risk,
+.order-key[aria-pressed="true"] .order-key-price {
+  color: #000000;
+  opacity: 1;
+}
+
+.order-key:disabled {
+  --hue: var(--ink-faint);
+  background: var(--key);
+  color: var(--ink-faint);
+}
+
+.order-key[data-size="slim"] {
+  grid-template: 1fr / 1fr auto;
+  align-items: center;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+
+.order-key[data-size="slim"] .order-key-name {
+  grid-column: auto;
+}
+
+.order-key[data-size="slim"] .order-key-price {
+  font-size: 16px;
+}
+
+/* --- the ticket: what every entry uses, and the entries that need no signal bar ------------------------- */
+
+.ticket {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.ticket > label,
+.ticket > span {
+  color: var(--ink-soft);
+}
+
+.ticket > .key-pair {
+  gap: 6px;
+}
+
+.fold-key {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  color: var(--ink-soft);
+}
+
+.fold-key:hover {
+  color: var(--ink);
+}
+
+.fold-key::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.fold-key[aria-expanded="true"]::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.stepper > button {
+  width: 34px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--key);
+  font-size: 17px;
+  line-height: 1;
+  text-align: center;
+}
+
+.stepper > button:hover {
+  background: var(--key-over);
+}
+
+.field {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--ground);
+  font: 16px/1 var(--figures);
+  text-align: right;
+}
+
+.field:focus {
+  border-color: var(--focus);
+  outline: none;
+}
+
+.field[aria-invalid="true"] {
+  border-color: var(--alarm);
+}
+
+.stepper > .field {
+  width: 52px;
+  text-align: center;
+}
+
+.key-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 8px;
+}
+
+/* --- position, orders, day ----------------------------------------------------------------------------- */
+
+.position {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--key);
+}
+
+.position-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.position-line > b {
+  font-weight: 600;
+}
+
+.position-result {
+  font: 24px/1 var(--figures);
+}
+
+.position-exits {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-soft);
+  font-family: var(--figures);
+}
+
+.position-keys {
+  display: flex;
+  gap: 6px;
+}
+
+.position-keys > .plain-key {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+.position-keys > .plain-key[data-weight="main"] {
+  flex-grow: 3;
+}
+
+.position .plain-key {
+  padding: 0 6px;
+  background: #2b323b;
+}
+
+.position .plain-key:hover:not(:disabled) {
+  background: #38414c;
+}
+
+.position .plain-key[data-weight="main"] {
+  background: var(--ink);
+  color: #000000;
+  font-weight: 600;
+}
+
+.position .plain-key[data-weight="main"]:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+.position .choice > button {
+  background: #2b323b;
+}
+
+.position .choice > button[aria-pressed="true"] {
+  background: #4a5562;
+}
+
+.orders {
+  display: grid;
+  gap: 2px;
+}
+
+.order-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) 84px 30px 26px;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+}
+
+.order-row::before {
+  content: "";
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--role);
+}
+
+.order-row[data-role="entry"] {
+  --role: var(--entry);
+}
+
+.order-row[data-role="stop"] {
+  --role: var(--stop);
+}
+
+.order-row[data-role="target"] {
+  --role: var(--target);
+}
+
+.order-row[data-role="exit"] {
+  --role: var(--ink);
+}
+
+.order-row > small {
+  color: var(--ink-faint);
+  font-size: 12px;
+}
+
+.order-row[data-status="held"] {
+  color: var(--ink-soft);
+}
+
+.row-key {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  color: var(--ink-faint);
+  font-size: 16px;
+  line-height: 1;
+  text-align: center;
+}
+
+.row-key:hover {
+  background: var(--key-over);
+  color: var(--ink);
+}
+
+.alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #3a2a07;
+  color: #ffd58a;
+}
+
+.alert[data-level="bad"] {
+  background: var(--alarm);
+  color: #000000;
+  font-weight: 600;
+}
+
+.day {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 4px;
+  color: var(--ink-soft);
+}
+
+.day > b {
+  font: 18px/1 var(--figures);
+}
