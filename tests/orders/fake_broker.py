@@ -1,0 +1,421 @@
+"""A broker for tests: a small exchange, and a way to it on which everything can go wrong.
+
+A request is carried out at once and its news are told at once, until a test holds one of them back:
+`holds_requests` keeps requests on their way until `arrive`, `holds_news` keeps news until `deliver`.
+"""
+
+from __future__ import annotations
+
+import itertools
+from collections import deque
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass, field, replace
+from decimal import Decimal
+
+from pachart.errors import NotConnected
+from pachart.market.ports import LinkState
+from pachart.orders.broker import (
+    BrokerEvent,
+    BrokerListener,
+    BrokerPosition,
+    Commission,
+    Filled,
+    LinkChanged,
+    OrderReport,
+    OrderSpec,
+    OrderState,
+    Refused,
+    Request,
+    Restored,
+)
+from pachart.orders.model import OrderType, Role, parse_ref
+from tests.fakes import FakeClock
+
+SLIPPAGE = 20  # how far a stop may be filled beyond its price; the same as for MES
+FEE = Decimal("0.62")
+
+
+@dataclass(slots=True)
+class FakeOrder:
+    """An order at the exchange. `quantity` is the whole of it."""
+
+    spec: OrderSpec
+    quantity: int
+    price: int | None
+    state: OrderState
+    filled: int = 0
+    is_triggered: bool = False
+    is_resting: bool = False  # it has met the market once, so now others come to its price
+    is_silent: bool = False  # nobody hears of its end
+    text: str = ""
+
+    @property
+    def order_id(self) -> int:
+        return self.spec.order_id
+
+    @property
+    def role(self) -> Role:
+        parsed = parse_ref(self.spec.ref)
+        assert parsed is not None
+        return parsed[1]
+
+    @property
+    def is_alive(self) -> bool:
+        return not self.state.is_final
+
+    @property
+    def left(self) -> int:
+        return self.quantity - self.filled if self.is_alive else 0
+
+    def report(self) -> OrderReport:
+        spec = self.spec
+        perm_id = 9000 + spec.order_id
+        return OrderReport(
+            spec.order_id, perm_id, spec.ref, spec.contract.con_id, self.state, self.quantity, self.filled,
+            self.price, self.text,
+        )  # fmt: skip
+
+
+@dataclass(slots=True)
+class Quirks:
+    """Where IBKR does not always behave the same, or a test wants the worse of two ways."""
+
+    reports_first: bool = False  # the state of an order comes before its execution
+    keeps_children: bool = False  # after a partly filled entry the exits work at their full size
+    children_end: str = "told"  # of an entry that was never filled: "told", "silent", or still "listed"
+    cancels_spread: bool = False  # a cancel of one exit ends the other one too
+    has_numbers: bool = True  # finished orders come back with their order id
+    has_told_start: bool = True  # it has said with which order id we may begin
+    shares_reduce: bool = True  # a fill reduces the others of an `oca` group, instead of ending them
+
+
+@dataclass(slots=True)
+class _Refusal:
+    request: Request
+    text: str
+    role: Role | None
+    count: int
+
+
+@dataclass
+class FakeBroker:
+    clock: FakeClock
+    quirks: Quirks = field(default_factory=Quirks)
+    state: LinkState = LinkState.DOWN
+    orders: dict[int, FakeOrder] = field(default_factory=dict)
+    fills: list[Filled] = field(default_factory=list)
+    positions: dict[int, int] = field(default_factory=dict)
+    last: dict[int, int] = field(default_factory=dict)
+    sent: list[str] = field(default_factory=list)  # what was asked for, in short words
+    questions: int = 0
+    holds_requests: bool = False
+    holds_news: bool = False
+    inbox: deque[tuple[Request | None, Callable[[], None]]] = field(default_factory=deque)
+    outbox: deque[BrokerEvent] = field(default_factory=deque)
+    _refusals: list[_Refusal] = field(default_factory=list)
+    _to_lose: int = 0
+    _next_id: int = 11
+    _highest: int = 0
+    _numbers: Iterable[int] = field(default_factory=lambda: itertools.count(1))
+    _listener: BrokerListener = lambda event: None
+
+    # --- the port ---------------------------------------------------------------------------------------
+
+    def listen(self, listener: BrokerListener) -> None:
+        self._listener = listener
+
+    async def run(self) -> None:
+        self.connect()
+
+    def next_order_ids(self, count: int) -> tuple[int, ...]:
+        self._check_link()
+        if not self.quirks.has_told_start:
+            raise NotConnected("no numbers yet")
+        first, self._next_id = self._next_id, self._next_id + count
+        return tuple(range(first, first + count))
+
+    def place(self, specs: Sequence[OrderSpec]) -> None:
+        self._check_link()
+        ids = [spec.order_id for spec in specs]
+        assert ids == sorted(set(ids))
+        assert ids[0] > self._highest, "a lower number would be dropped without a word"
+        self._highest = ids[-1]
+        for spec in specs:
+            self.sent.append(f"place {_words(spec)}")
+        self._ask(Request.PLACE, lambda: self._place(specs))
+
+    def modify(self, spec: OrderSpec) -> None:
+        self._check_link()
+        self.sent.append(f"change {_words(spec)}")
+        self._ask(Request.MODIFY, lambda: self._modify(spec))
+
+    def cancel(self, order_id: int) -> None:
+        self._check_link()
+        order = self.orders.get(order_id)
+        self.sent.append(f"cancel {order_id if order is None else order.role}")
+        self._ask(Request.CANCEL, lambda: self._cancel(order_id))
+
+    def refresh(self) -> None:
+        self._check_link()
+        self.questions += 1
+        self._ask(None, lambda: self._tell(self.reading()))
+
+    def _check_link(self) -> None:
+        if self.state is not LinkState.READY:
+            raise NotConnected("no connection")
+
+    # --- the way there and back -------------------------------------------------------------------------
+
+    def _ask(self, request: Request | None, work: Callable[[], None]) -> None:
+        if request is not None and self._to_lose:
+            self._to_lose -= 1
+        elif self.holds_requests:
+            self.inbox.append((request, work))
+        else:
+            work()
+
+    def _tell(self, *events: BrokerEvent) -> None:
+        self.outbox.extend(events)
+        if not self.holds_news:
+            self.deliver()
+
+    def arrive(self, count: int | None = None) -> None:
+        """Requests that were on their way reach the exchange, all of them or the first `count`."""
+        for _ in range(len(self.inbox) if count is None else min(count, len(self.inbox))):
+            self.inbox.popleft()[1]()
+
+    def deliver(self, count: int | None = None, *, twice: bool = False) -> None:
+        """News that were held back are told, all of them or the first `count`, perhaps `twice` each."""
+        told = 0
+        while self.outbox and (count is None or told < count):
+            event = self.outbox.popleft()
+            told += 1
+            for _ in range(2 if twice else 1):
+                self._listener(event)
+
+    def lose(self, count: int = 1) -> None:
+        """The next requests vanish, and nobody says so."""
+        self._to_lose = count
+
+    def refuse(self, request: Request, text: str = "no", *, role: Role | None = None, count: int = 1) -> None:
+        """Refuse the next requests of a kind, those about a `role` when it is named."""
+        self._refusals.append(_Refusal(request, text, role, count))
+
+    # --- the link ---------------------------------------------------------------------------------------
+
+    def disconnect(self, state: LinkState = LinkState.DOWN, *, arrives: bool = False) -> None:
+        """News on their way are lost, and so are requests, unless they still arrive."""
+        self.state = state
+        if arrives:
+            self.holds_news = True
+            self.arrive()
+        self.inbox.clear()
+        self.outbox.clear()
+        self.holds_news = False
+        self._tell(LinkChanged(state, "the line is dead"))
+
+    def connect(self) -> None:
+        """Everything the broker knows first, then READY."""
+        self._listener(self.reading())
+        self.state = LinkState.READY
+        self._listener(LinkChanged(LinkState.READY))
+
+    def reading(self) -> Restored:
+        orders = self.orders.values()
+        finished = (order.report() for order in orders if not order.is_alive and not order.is_silent)
+        return Restored(
+            open=tuple(order.report() for order in orders if order.is_alive),
+            finished=tuple(
+                report if self.quirks.has_numbers else replace(report, order_id=0) for report in finished
+            ),
+            fills=tuple(self.fills),
+            commissions=tuple(_commission(fill) for fill in self.fills),
+            positions=tuple(BrokerPosition(con_id, held) for con_id, held in self.positions.items() if held),
+        )
+
+    def forget(self, *order_ids: int) -> None:
+        """The broker does not know these orders any more, nor what they traded."""
+        for order_id in order_ids:
+            self.orders.pop(order_id)
+        self.fills = [fill for fill in self.fills if fill.order_id not in order_ids]
+
+    # --- requests at the exchange -----------------------------------------------------------------------
+
+    def _refusal(self, request: Request, role: Role | None) -> str:
+        for item in self._refusals:
+            if item.request is request and item.role in (None, role):
+                item.count -= 1
+                if item.count == 0:
+                    self._refusals.remove(item)
+                return item.text
+        return ""
+
+    def _place(self, specs: Sequence[OrderSpec]) -> None:
+        for spec in specs:
+            parent = self.orders.get(spec.parent_id)
+            state = OrderState.WORKING if parent is None else OrderState.HELD
+            order = FakeOrder(spec, spec.quantity, spec.price, state)
+            self.orders[spec.order_id] = order
+            text = self._refusal(Request.PLACE, order.role)
+            if parent is not None and not parent.is_alive:
+                text = text or "its parent is over"
+            if any(other.filled for other in self._group(order)):
+                text = text or "its group is filled"
+            if text:
+                order.state, order.text = OrderState.REJECTED, text
+                self._tell(Refused(spec.order_id, Request.PLACE, 201, text))
+            else:
+                self._tell(order.report())
+        for spec in specs:
+            self._look(self.orders[spec.order_id])
+
+    def _modify(self, spec: OrderSpec) -> None:
+        order = self.orders.get(spec.order_id)
+        text = self._refusal(Request.MODIFY, None if order is None else order.role)
+        if order is None or not order.is_alive or spec.quantity <= order.filled:
+            text = text or "it cannot be changed"
+        if text:
+            self._tell(Refused(spec.order_id, Request.MODIFY, 201, text))
+            return
+        order.quantity, order.price, order.is_resting = spec.quantity, spec.price, False
+        self._tell(order.report())
+        self._look(order)
+
+    def _cancel(self, order_id: int) -> None:
+        order = self.orders.get(order_id)
+        text = self._refusal(Request.CANCEL, None if order is None else order.role)
+        if order is None or not order.is_alive:
+            text = text or "it is not there"
+        if text:
+            self._tell(Refused(order_id, Request.CANCEL, 161, text))
+            return
+        self._tell(replace(order.report(), state=OrderState.CANCELLING))
+        self.end(order_id)
+        if self.quirks.cancels_spread:
+            for other in self._linked(order):
+                self.end(other.order_id)
+
+    # --- the market -------------------------------------------------------------------------------------
+
+    def trade(self, price: int, con_id: int = 101, *, size: int | None = None) -> None:
+        """The market trades at `price`, and every order gets at most `size` contracts."""
+        self.last[con_id] = price
+        for order in list(self.orders.values()):
+            if order.spec.contract.con_id == con_id:
+                self._look(order, size)
+
+    def _look(self, order: FakeOrder, size: int | None = None) -> None:
+        last = self.last.get(order.spec.contract.con_id)
+        if last is None or order.state is not OrderState.WORKING:
+            return
+        price = _price_for(order, last)
+        order.is_resting = True
+        if price is not None:
+            self.fill(order.order_id, min(order.left, size or order.left), price)
+
+    def fill(self, order_id: int, quantity: int | None = None, price: int | None = None) -> None:
+        """An execution, whatever the market does."""
+        order = self.orders[order_id]
+        spec, count = order.spec, order.left if quantity is None else quantity
+        assert 0 < count <= order.left, order
+        if price is None:
+            price = order.price if order.price is not None else self.last[spec.contract.con_id]
+        order.filled += count
+        if order.left == 0:
+            order.state = OrderState.FILLED
+        con_id = spec.contract.con_id
+        self.positions[con_id] = self.positions.get(con_id, 0) + spec.side * count
+        exec_id = f"x{next(self._numbers)}.01"
+        moment = float(int(self.clock.now()))
+        fill = Filled(exec_id, order_id, spec.ref, con_id, spec.side, count, price, moment)
+        self.fills.append(fill)
+        news = [fill, order.report()]
+        if self.quirks.reports_first:
+            news.reverse()
+        # Told in one go, but what follows for linked orders happens before anybody can answer.
+        self.outbox.extend((*news, BrokerPosition(con_id, self.positions[con_id]), _commission(fill)))
+        self._link(order, count)
+        self._tell()
+
+    def end(self, order_id: int, state: OrderState = OrderState.CANCELLED, text: str = "") -> None:
+        """An order ends without another fill, by the broker's own will or on request."""
+        order = self.orders[order_id]
+        if not order.is_alive:
+            return
+        children = self._children(order)
+        order.state, order.text = state, text
+        if not order.is_silent:
+            self._tell(order.report())
+        for child in children:
+            if order.filled and self.quirks.keeps_children:
+                self._release(child, child.quantity)
+            elif order.filled or self.quirks.children_end == "told":
+                self.end(child.order_id)
+            elif self.quirks.children_end == "silent":
+                child.state, child.is_silent = OrderState.CANCELLED, True
+
+    # --- linked orders ----------------------------------------------------------------------------------
+
+    def _link(self, order: FakeOrder, count: int) -> None:
+        if order.state is OrderState.FILLED:
+            for child in self._children(order):
+                self._release(child, min(child.quantity, order.quantity))
+        for other in self._linked(order):
+            left = other.quantity - count
+            if left <= other.filled or not (self.quirks.shares_reduce or other.spec.parent_id):
+                self.end(other.order_id, text="the linked order was filled")
+            else:
+                other.quantity = left
+                self.outbox.append(other.report())
+
+    def _release(self, child: FakeOrder, quantity: int) -> None:
+        child.state, child.quantity = OrderState.WORKING, quantity
+        self.outbox.append(child.report())
+        self._look(child)
+
+    def _children(self, order: FakeOrder) -> list[FakeOrder]:
+        return [
+            item for item in self.orders.values() if item.is_alive and item.spec.parent_id == order.order_id
+        ]
+
+    def _group(self, order: FakeOrder) -> list[FakeOrder]:
+        """The others with the same `oca` name, ended ones too."""
+        others = (item for item in self.orders.values() if item is not order)
+        return [item for item in others if order.spec.oca and item.spec.oca == order.spec.oca]
+
+    def _linked(self, order: FakeOrder) -> list[FakeOrder]:
+        """The living orders that go down with a fill of this one."""
+        others = [item for item in self.orders.values() if item is not order and item.is_alive]
+        parent = order.spec.parent_id
+        return [
+            *(item for item in others if parent and item.spec.parent_id == parent),
+            *(item for item in self._group(order) if item.is_alive),
+        ]
+
+
+def _price_for(order: FakeOrder, last: int) -> int | None:
+    """What an order gets when the market trades at `last`, None when it has to wait."""
+    side, price = order.spec.side, order.price
+    if order.spec.type is OrderType.MARKET or price is None:
+        return last
+    limit = price
+    if order.spec.type is OrderType.STOP:
+        if not order.is_triggered and (last - price) * side < 0:
+            return None
+        order.is_triggered = True
+        limit = price + side * SLIPPAGE
+    if (limit - last) * side < 0:
+        return None
+    is_in_the_book = order.is_resting and order.spec.type is OrderType.LIMIT
+    return limit if is_in_the_book else last
+
+
+def _commission(fill: Filled) -> Commission:
+    return Commission(fill.exec_id, FEE * fill.quantity)
+
+
+def _words(spec: OrderSpec) -> str:
+    parsed = parse_ref(spec.ref)
+    assert parsed is not None
+    price = "at market" if spec.price is None else f"at {spec.price}"
+    return f"{parsed[1]}: {spec.side.word} {spec.quantity} {price}"
