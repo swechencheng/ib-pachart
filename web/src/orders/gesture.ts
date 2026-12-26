@@ -21,10 +21,52 @@ export interface GestureOptions {
 }
 
 export interface Gesture {
-  isActive(): boolean;
   /** Tells whether there was something to end. */
   cancel(): boolean;
   dispose(): void;
+}
+
+/** Nobody holds a pointer still while clicking, and a tick may be a single pixel. */
+const MOUSE_SLACK = 3;
+const FINGER_SLACK = 8;
+/** What the chart and the drawings would react to. */
+const HIDDEN_FROM_OTHERS = ["mousedown", "mousemove", "touchstart", "touchmove", "wheel"] as const;
+
+export function listenToHolds({ container, grab }: GestureOptions): Gesture {
+  const press = createPress(grab);
+  /** The browser sends the click after the release, when nothing is active any more. */
+  let isClickOurs = false;
+
+  const down = (event: PointerEvent): void => {
+    const isNew = press.start(event);
+    isClickOurs = press.isActive();
+    if (!isClickOurs) return;
+    event.stopPropagation();
+    // Otherwise a key of the panel that the pointer passes on its way would show what it does.
+    if (isNew) container.setPointerCapture(event.pointerId);
+  };
+  const move = (event: PointerEvent): void => {
+    if (!press.isActive()) return;
+    event.stopPropagation();
+    press.move(event);
+  };
+
+  const listeners = new AbortController();
+  const options = { capture: true, signal: listeners.signal } as const;
+  container.addEventListener("pointerdown", down, options);
+  window.addEventListener("pointermove", move, options);
+  window.addEventListener("pointerup", press.end, options);
+  window.addEventListener("pointercancel", press.end, options);
+  // Not in the capture phase: a field that loses the focus by the press itself would be heard there too.
+  window.addEventListener("blur", press.cancel, { signal: listeners.signal });
+  keepFromOthers(container, { isActive: press.isActive, isClickOurs: () => isClickOurs, until: listeners.signal });
+  return {
+    cancel: press.cancel,
+    dispose() {
+      press.cancel();
+      listeners.abort();
+    },
+  };
 }
 
 interface Active {
@@ -34,21 +76,21 @@ interface Active {
   readonly hasMoved: boolean;
 }
 
-/** Nobody holds a pointer still while clicking, and a tick may be a single pixel. */
-const MOUSE_SLACK = 3;
-const FINGER_SLACK = 8;
-/** What the chart and the drawings would react to. */
-const HIDDEN_FROM_OTHERS = ["mousedown", "mousemove", "touchstart", "touchmove", "wheel"] as const;
+interface Press extends Pick<Gesture, "cancel"> {
+  isActive(): boolean;
+  /** Whether this press has taken hold of something. */
+  start(event: PointerEvent): boolean;
+  move(event: PointerEvent): void;
+  end(event: PointerEvent): void;
+}
 
 const isStart = (event: PointerEvent): boolean =>
   // On a Mac the control key makes it the second button.
   event.button === 0 && !event.ctrlKey && event.isPrimary;
 
-export function listenToHolds({ container, grab }: GestureOptions): Gesture {
+/** One press at a time: the pointer that has taken hold of something is the only one that moves it. */
+function createPress(grab: GestureOptions["grab"]): Press {
   let active: Active | null = null;
-  /** The browser sends the click after the release, when nothing is active any more. */
-  let isClickOurs = false;
-
   const finish = (isDrop: boolean): boolean => {
     if (active === null) return false;
     const { hold, hasMoved } = active;
@@ -57,50 +99,29 @@ export function listenToHolds({ container, grab }: GestureOptions): Gesture {
     else hold.cancel();
     return true;
   };
-
-  const down = (event: PointerEvent): void => {
-    const hold = active === null && isStart(event) ? grab(event) : null;
-    if (hold !== null) active = { hold, pointerId: event.pointerId, y: event.clientY, hasMoved: false };
-    isClickOurs = active !== null;
-    if (active === null) return;
-    event.stopPropagation();
-    // Otherwise a key of the panel that the pointer passes on its way would show what it does.
-    if (hold !== null) container.setPointerCapture(event.pointerId);
-  };
-  const move = (event: PointerEvent): void => {
-    if (active === null) return;
-    event.stopPropagation();
-    if (event.pointerId !== active.pointerId) return;
-    if (event.pointerType === "mouse" && event.buttons === 0) {
-      finish(false); // the release got lost
-      return;
-    }
-    const dy = event.clientY - active.y;
-    const slack = event.pointerType === "mouse" ? MOUSE_SLACK : FINGER_SLACK;
-    if (!active.hasMoved && Math.abs(dy) < slack) return;
-    active = { ...active, hasMoved: true };
-    active.hold.move(dy);
-  };
-  const end = (event: PointerEvent): void => {
-    if (event.pointerId === active?.pointerId) finish(event.type === "pointerup");
-  };
-  const cancel = (): boolean => finish(false);
-
-  const listeners = new AbortController();
-  const options = { capture: true, signal: listeners.signal } as const;
-  container.addEventListener("pointerdown", down, options);
-  window.addEventListener("pointermove", move, options);
-  window.addEventListener("pointerup", end, options);
-  window.addEventListener("pointercancel", end, options);
-  // Not in the capture phase: a field that loses the focus by the press itself would be heard there too.
-  window.addEventListener("blur", cancel, { signal: listeners.signal });
-  keepFromOthers(container, { isActive: () => active !== null, isClickOurs: () => isClickOurs, until: listeners.signal });
   return {
     isActive: () => active !== null,
-    cancel,
-    dispose() {
-      cancel();
-      listeners.abort();
+    cancel: () => finish(false),
+    start(event) {
+      const hold = active === null && isStart(event) ? grab(event) : null;
+      if (hold === null) return false;
+      active = { hold, pointerId: event.pointerId, y: event.clientY, hasMoved: false };
+      return true;
+    },
+    move(event) {
+      if (event.pointerId !== active?.pointerId) return;
+      const isMouse = event.pointerType === "mouse";
+      if (isMouse && event.buttons === 0) {
+        finish(false); // the release got lost
+        return;
+      }
+      const dy = event.clientY - active.y;
+      if (!active.hasMoved && Math.abs(dy) < (isMouse ? MOUSE_SLACK : FINGER_SLACK)) return;
+      active = { ...active, hasMoved: true };
+      active.hold.move(dy);
+    },
+    end(event) {
+      if (event.pointerId === active?.pointerId) finish(event.type === "pointerup");
     },
   };
 }
