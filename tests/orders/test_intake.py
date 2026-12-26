@@ -4,6 +4,7 @@ from decimal import Decimal
 import pytest
 
 from pachart.market.ports import LinkState
+from pachart.orders import news
 from pachart.orders.book import Fill, Group, LegState, Terms
 from pachart.orders.broker import (
     BrokerPosition,
@@ -289,6 +290,24 @@ def test_a_reading_brings_back_a_finished_group_whose_order_lives():
     state = take(State(), reading, NOW, Archive(group), is_new_link=True)
 
     assert state.groups["g1"].entry.state is LegState.WORKING
+
+
+def test_a_trade_that_cannot_be_read_is_in_doubt_and_the_others_go_on(monkeypatch, caplog):
+    from pachart.orders import intake
+
+    def read(group, reading, now):
+        if group.group_id == "g1":
+            raise RuntimeError("a bug")
+        return news.read(group, reading, now)
+
+    monkeypatch.setattr(intake, "read", read)
+    broken, sound = bracket(), bracket(group_id="g2", first_id=21)
+
+    state = take(state_of(broken, sound), replace(NOTHING, open=(report(sound, 21),)), NOW, Archive())
+
+    assert state.groups["g1"].is_in_doubt
+    assert not state.groups["g2"].entry.is_in_doubt
+    assert "g1" in caplog.text
 
 
 def test_a_reading_replaces_the_list_of_strangers():

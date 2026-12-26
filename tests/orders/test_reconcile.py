@@ -150,6 +150,20 @@ def test_an_entry_that_is_not_allowed_any_more_is_dropped(outlook):
     ]
 
 
+def test_an_entry_that_waited_is_dropped_when_pachart_itself_fails(outlook, monkeypatch, caplog):
+    from pachart.orders import reconcile
+
+    monkeypatch.setattr(reconcile, "resume", lambda *_: 1 / 0)
+
+    outcome = resumed(State(sequels=(reversal(),)), outlook)
+
+    assert (outcome.state.sequels, outcome.drafts) == ((), ())
+    assert [note.text for note in outcome.notes] == [
+        "MES sell at market is not sent: an error in pachart, see its log"
+    ]
+    assert "ZeroDivisionError" in caplog.text
+
+
 def test_an_entry_that_was_filled_meanwhile_needs_nothing(outlook):
     waiting = bracket(entry=1020, stop=990, target=1050)
     filled = waiting.with_fill(fill_of(waiting, ENTRY_ID, price=1020))

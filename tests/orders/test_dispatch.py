@@ -11,6 +11,7 @@ from pachart.orders.dispatch import new_bracket, packed, prepared
 from pachart.orders.facts import Facts
 from pachart.orders.model import Role, Tif, order_ref
 from pachart.orders.outlook import Books, Outlook
+from pachart.orders.plan import URGENT_SECONDS
 from pachart.orders.setups import Exits
 from pachart.orders.state import State
 from tests.fakes import FakeClock
@@ -147,7 +148,7 @@ def test_new_orders_wait_until_the_broker_gives_numbers():
 def test_a_question_is_passed_on_with_its_pause():
     unsure = changed(LONG, STOP_ID, state=LegState.UNSURE)
 
-    assert prepared(unsure, facts(), numbers).pause == 10.0
+    assert prepared(unsure, facts(), numbers).pause == URGENT_SECONDS
 
 
 def test_a_new_bracket_is_one_message():
@@ -205,7 +206,7 @@ def test_new_brackets_go_first_and_then_what_the_others_need(outlook):
     parcel = packed(State().with_groups([moving, asking]), [new], outlook, numbers)
 
     assert [message.group_id for message in parcel.messages] == ["g3", "g1"]
-    assert parcel.pause == 10.0
+    assert parcel.pause == URGENT_SECONDS
     assert parcel.state.groups["g1"].leg(STOP_ID).asked == Terms(1, 990)
     assert parcel.state.groups["g3"] is new
 

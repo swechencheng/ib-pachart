@@ -561,6 +561,24 @@ def test_a_reading_answers_the_question_whether_a_stop_is_gone():
     assert after.repair is Repair.DUE
 
 
+def test_a_reading_that_tells_of_the_end_of_a_stop_needs_no_second_one():
+    group = opened(bracket())
+    gone = report_of(group, STOP_ID, OrderState.CANCELLED)
+
+    after = news.read(group, reading([report_of(group, TARGET_ID, OrderState.WORKING)], [gone]), NOW)
+
+    assert after.repair is Repair.DUE
+
+
+@pytest.mark.parametrize("repair", [Repair.BACK, Repair.SPENT])
+def test_a_reading_does_not_give_the_repair_of_a_stop_another_try(repair):
+    group = replace(changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED), repair=repair)
+
+    after = news.read(group, reading([report_of(group, TARGET_ID, OrderState.WORKING)]), NOW)
+
+    assert after.repair is repair
+
+
 def test_the_linked_exit_of_a_closed_trade_is_over_although_nobody_lists_it():
     group = opened(bracket())
     group = news.filled(group, fill_of(group, TARGET_ID, price=1040), NOW)

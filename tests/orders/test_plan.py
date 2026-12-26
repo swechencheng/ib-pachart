@@ -13,6 +13,7 @@ from pachart.orders.plan import (
     CHASE_SECONDS,
     SETTLE_SECONDS,
     SLOW_SECONDS,
+    URGENT_SECONDS,
     Ask,
     Change,
     MarketExit,
@@ -38,7 +39,7 @@ from tests.orders.samples import (
 )
 
 NOW = START + 100
-FAST, SLOW = Ask(news.CONFIRM_SECONDS), Ask(SLOW_SECONDS)
+URGENT, FAST, SLOW = Ask(URGENT_SECONDS), Ask(news.CONFIRM_SECONDS), Ask(SLOW_SECONDS)
 
 
 def facts(*, now: float = NOW, bid: int | None = 1010, ask: int | None = 1011, **changes) -> Facts:
@@ -449,12 +450,12 @@ def test_a_new_order_takes_as_many_numbers_as_it_has_parts():
         (changed(opened(bracket()), STOP_ID, asked=Terms(1, 985)), 10, (FAST,)),
         (changed(opened(bracket()), STOP_ID, cancel_sent=True), 10, (FAST,)),
         (changed(opened(bracket()), STOP_ID, state=LegState.CANCELLING), 10, (FAST,)),
-        (changed(opened(bracket()), STOP_ID, state=LegState.UNSURE), 0, (FAST,)),
+        (changed(opened(bracket()), STOP_ID, state=LegState.UNSURE), 0, (URGENT,)),
         (changed(opened(bracket()), STOP_ID, state=LegState.UNKNOWN), 0, (SLOW,)),
         (replace(changed(opened(bracket()), STOP_ID, reported=1), quiet_since=START), 2.9, ()),
-        (replace(changed(opened(bracket()), STOP_ID, reported=1), quiet_since=START), 3, (FAST,)),
+        (replace(changed(opened(bracket()), STOP_ID, reported=1), quiet_since=START), 3, (URGENT,)),
         (changed(opened(bracket()), STOP_ID, reported=1, is_unexplained=True), 3, (SLOW,)),
-        (replace(without_exits(), repair=Repair.ASKING), 0, (FAST,)),
+        (replace(without_exits(), repair=Repair.ASKING), 0, (URGENT,)),
         (replace(changed(bracket(), ENTRY_ID, state=LegState.CANCELLED), quiet_since=START), 9.9, ()),
         (replace(changed(bracket(), ENTRY_ID, state=LegState.CANCELLED), quiet_since=START), 10, (FAST,)),
     ],

@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from dataclasses import replace
 from typing import Protocol
 
-from pachart.orders.book import Fill, Group, split_exec_id
+from pachart.orders.book import Fill, Group, LegState, split_exec_id
 from pachart.orders.broker import (
     BrokerEvent,
     BrokerPosition,
@@ -176,8 +176,17 @@ def _restored(state: State, event: Restored, now: float, archive: Archive, is_ne
         state = _with_known(state, name, reports, archive)
     for name, group in state.groups.items():
         reading = Reading(tuple(opened.get(name, ())), tuple(finished.get(name, ())), is_new_link)
-        state = state.with_groups([read(group, reading, now)])
+        state = state.with_groups([_read(group, reading, now)])
     return state
+
+
+def _read(group: Group, reading: Reading, now: float) -> Group:
+    """A group that cannot be understood is in doubt, the others go on."""
+    try:
+        return read(group, reading, now)
+    except Exception:
+        _log.exception("cannot read the orders of the trade %s", group.group_id)
+        return group.with_legs(replace(leg, state=LegState.UNSURE) for leg in group.living())
 
 
 def _with_known(state: State, name: str, reports: list[OrderReport], archive: Archive) -> State:

@@ -87,8 +87,8 @@ def read(group: Group, reading: Reading, now: float) -> Group:
         elif not leg.is_over:
             group = group.with_leg(_unlisted(leg, reading, now))
     group = group.with_legs(replace(leg, is_unexplained=leg.missing > 0) for leg in group.legs)
-    if group.repair is Repair.ASKING:
-        group = replace(group, repair=Repair.DUE)
+    if group.repair in (Repair.READY, Repair.ASKING) and not group.living(Role.STOP):
+        group = replace(group, repair=Repair.DUE)  # its loss is confirmed by now
     return without_dead_exits(group)
 
 

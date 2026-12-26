@@ -100,6 +100,20 @@ def test_a_refused_entry_is_told_with_the_words_of_the_broker():
     assert told(group, after) == [(Level.WARN, "MES buy stop 250.00 refused: outside the price limits")]
 
 
+def test_the_exits_of_a_refused_entry_are_not_worth_a_word():
+    refused = changed(bracket(), ENTRY_ID, state=LegState.REJECTED, note="outside the price limits")
+    after = changed(refused, STOP_ID, state=LegState.REJECTED, note="its parent is over")
+
+    assert told(refused, after) == []
+
+
+def test_a_refused_stop_of_an_entry_that_waits_is_told():
+    group = bracket()
+    after = changed(group, STOP_ID, state=LegState.REJECTED, note="no")
+
+    assert told(group, after) == [(Level.WARN, "MES stop 245.00 refused: no")]
+
+
 def test_a_refused_stop_of_an_open_trade_is_bad_news():
     after = changed(LONG, STOP_ID, state=LegState.REJECTED, note="no")
 

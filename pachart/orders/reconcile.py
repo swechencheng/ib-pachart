@@ -21,6 +21,7 @@ from pachart.orders.view import Level, Note
 from pachart.orders.watch import watch
 
 _ROUNDS: Final = 4  # a decision about one group can lead to one about another
+_OWN_FAULT: Final = "an error in pachart, see its log"
 
 _log = logging.getLogger("pachart.orders")
 
@@ -69,6 +70,10 @@ def resumed(state: State, outlook: Outlook) -> Outcome:
             decision = resume(outlook.scene(state, sequel.symbol), sequel)
         except CommandRejected as error:
             state, notes = rest, (*notes, not_sent(sequel.symbol, sequel.side, str(error)))
+            continue
+        except Exception:
+            _log.exception("cannot go on with an entry that waited")
+            state, notes = rest, (*notes, not_sent(sequel.symbol, sequel.side, _OWN_FAULT))
             continue
         if decision is not None:
             outcome = decided(rest, decision)

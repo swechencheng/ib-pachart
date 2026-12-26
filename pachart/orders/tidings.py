@@ -55,7 +55,7 @@ def _news(before: Group, after: Group, old: Leg | None, leg: Leg, instrument: In
         return _fill(before, after, leg, instrument)
     name, said = words.name(instrument, leg), f": {leg.note}" if leg.note else ""
     if leg.state is not old.state and leg.is_over:
-        return _end(before, old, leg, name, said)
+        return _end(before, after, old, leg, name, said)
     if leg.refused is not None and leg.refused != old.refused:
         return Note(Level.WARN, f"{name} stays{_declined(leg, instrument)}{said}")
     if leg.not_before > old.not_before:
@@ -83,8 +83,11 @@ def _fill(before: Group, after: Group, leg: Leg, instrument: Instrument) -> Note
     return Note(level, f"{name}: {count} filled at {price}" if count else f"{name} filled at {price}")
 
 
-def _end(before: Group, old: Leg, leg: Leg, name: str, said: str) -> Note | None:
-    """An order is over without a fill."""
+def _end(before: Group, after: Group, old: Leg, leg: Leg, name: str, said: str) -> Note | None:
+    """An order is over without a fill. What happens to the exits of an entry that was never filled does not
+    matter, the news are about the entry."""
+    if leg.role is not Role.ENTRY and after.never_opened:
+        return None
     if leg.state is LegState.REJECTED:
         is_bad = before.held > 0 and leg.role in (Role.STOP, Role.EXIT)
         return Note(Level.BAD if is_bad else Level.WARN, f"{name} refused{said}")

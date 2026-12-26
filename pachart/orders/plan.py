@@ -21,7 +21,8 @@ from pachart.orders.setups import Exits
 SETTLE_SECONDS: Final = 2.0  # after a fill the broker reduces or ends linked orders by itself
 CHASE_SECONDS: Final = 2.0  # how long a target that was moved through the market gets to be filled
 EXECUTION_SECONDS: Final = 3.0  # how long after a report its execution may take
-SLOW_SECONDS: Final = 60.0  # the pause between questions that have been asked in vain
+URGENT_SECONDS: Final = 3.0  # the pause between questions when nothing can go on before the answer
+SLOW_SECONDS: Final = 60.0  # and between those that have been asked in vain
 
 
 @dataclass(frozen=True, slots=True)
@@ -280,7 +281,7 @@ def _exit_legs(
 def _question(group: Group, now: float) -> tuple[Ask, ...]:
     pauses = [pause for leg in group.legs if (pause := _pause(group, leg, now)) is not None]
     if group.repair is Repair.ASKING:
-        pauses.append(CONFIRM_SECONDS)
+        pauses.append(URGENT_SECONDS)
     if group.never_opened and group.living() and now - group.quiet_since >= CONFIRM_SECONDS:
         pauses.append(CONFIRM_SECONDS)
     return (Ask(min(pauses)),) if pauses else ()
@@ -291,9 +292,9 @@ def _pause(group: Group, leg: Leg, now: float) -> float | None:
     if leg.is_unknown:
         return SLOW_SECONDS
     if leg.state is LegState.UNSURE:
-        return CONFIRM_SECONDS
+        return URGENT_SECONDS
     if leg.missing and now - group.quiet_since >= EXECUTION_SECONDS:
-        return CONFIRM_SECONDS
+        return URGENT_SECONDS
     waited = now - leg.since if leg.is_waiting else 0.0
     if waited < CONFIRM_SECONDS:
         return None
