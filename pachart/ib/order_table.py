@@ -279,15 +279,17 @@ class OrderTable:
 
     def settle(self, executed: Callable[[int, str], int], *, sent_before: float) -> None:
         """All lists have been read: decide about the living orders that IBKR does not list as open. An order
-        whose first answer can still be on its way waits. One that nothing explains is forgotten here, so it
-        is in neither list for the others. `executed` tells the traded contracts of an order."""
+        whose first answer can still be on its way waits, but not longer than its parent lives. One that
+        nothing explains is forgotten here, so it is in neither list for the others. `executed` tells the
+        traded contracts of an order."""
         for order_id in sorted(self._orders):
             record = self._orders[order_id]
-            is_fresh = not record.word and record.sent_at > sent_before
+            is_orphan = self._is_orphan(record)
+            is_fresh = not record.word and record.sent_at > sent_before and not is_orphan
             if record.end is not None or order_id in self._alive or is_fresh:
                 continue
             known = record.with_executions(executed(order_id, record.ref))
-            ended = known if known.end is not None else known.unlisted(is_orphan=self._is_orphan(record))
+            ended = known if known.end is not None else known.unlisted(is_orphan=is_orphan)
             if ended is not None:
                 self._orders[order_id] = ended
                 continue

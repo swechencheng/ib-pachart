@@ -465,6 +465,15 @@ async def test_the_children_of_a_parent_that_never_filled_are_gone_when_they_are
     assert states_in(finished) == [(11, CANCELLED), (12, CANCELLED), (13, CANCELLED)]
 
 
+async def test_children_that_ibkr_never_took_are_gone_with_their_refused_parent(table, desk):
+    await table.send(*BRACKET)
+    desk.refuse(11, 201, "No margin")
+
+    _, finished = await table.read(is_late=False)
+
+    assert states_in(finished) == [(11, REJECTED), (12, CANCELLED), (13, CANCELLED)]
+
+
 async def test_an_order_that_ibkr_did_not_find_is_over_when_it_is_not_listed(trade, desk):
     desk.refuse(13, 10147, "OrderId 13 that needs to be cancelled is not found.")
     desk.status(13, "Cancelled", is_told=False)
