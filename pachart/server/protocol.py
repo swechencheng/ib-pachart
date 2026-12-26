@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Final
 
-from pachart.config import AccountKind, TradingConfig
+from pachart.accounts import OtherDesk
+from pachart.config import TradingConfig
 from pachart.logs import mask_accounts
 from pachart.market.bars import Bar
 from pachart.market.calendar import Session
@@ -38,14 +39,6 @@ PROTOCOL_VERSION: Final = 1
 Json = dict[str, Any]
 
 _encode: Final = json.JSONEncoder(separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode
-
-
-@dataclass(frozen=True, slots=True)
-class OtherDesk:
-    """The account that is not active, when it has open trades."""
-
-    account: AccountKind
-    text: str
 
 
 @dataclass(frozen=True, slots=True)

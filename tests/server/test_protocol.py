@@ -9,6 +9,7 @@ from enum import StrEnum
 
 import pytest
 
+from pachart.accounts import OtherDesk
 from pachart.config import AccountKind, OrdersConfig, RiskConfig, StopMode, TradingConfig
 from pachart.market.calendar import Session
 from pachart.market.instruments import CATALOGUE
@@ -18,7 +19,7 @@ from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.view import LegStatus, Level, Note
 from pachart.server import protocol
 from pachart.server.packing import BarPacker
-from pachart.server.protocol import Changes, OtherDesk
+from pachart.server.protocol import Changes
 from pachart.server.signals import Signal, SignalPad
 from tests.server import samples
 from tests.server.typescript import Name
