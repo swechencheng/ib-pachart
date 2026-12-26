@@ -1,0 +1,261 @@
+"""The end of the session, the limits of the day, and the change to the next contract."""
+
+from dataclasses import replace
+from decimal import Decimal
+
+import pytest
+
+from pachart.config import AccountKind, FlattenConfig, RiskConfig, StopMode, TradingConfig
+from pachart.errors import CommandRejected
+from pachart.orders.broker import Request
+from pachart.orders.commands import EnterMarket, Flatten, KeepPosition, Move, Override, When
+from pachart.orders.model import Role, Side
+from pachart.orders.setups import ExitRule
+from pachart.orders.view import Level
+from tests.orders.samples import MES, MNQ, START
+from tests.orders.stage import Stage, at, now, signal
+
+BUY, SELL = Side.BUY, Side.SELL
+ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
+BREAK = START + 17 * 3600 + 33 * 60 + 20  # 17:00 in New York
+NEXT = replace(MES, con_id=102, local_symbol="MESM7")
+
+
+@pytest.fixture
+def stage(tmp_path):
+    stage = Stage(tmp_path)
+    yield stage
+    stage.close()
+
+
+def refusal(stage: Stage, command) -> tuple[str, str]:
+    with pytest.raises(CommandRejected) as error:
+        stage.do(command)
+    return error.value.code, str(error.value)
+
+
+def go_to(stage: Stage, moment: float) -> None:
+    """Hours pass without a price."""
+    stage.clock.pass_by(moment - stage.clock.now())
+    stage.wait(1)
+
+
+def lose(stage: Stage) -> None:
+    """A trade that ends at its stop."""
+    stage.do(now(position=stage.position, rule=ExitRule(StopMode.TICKS, 10, 0)))
+    last = stage.market.quotes["MES"].last
+    stage.price(last - 10)
+    stage.price(last)
+
+
+# --- the end of the session -----------------------------------------------------------------------------
+
+
+def test_the_desk_warns_and_then_closes_before_the_break(stage):
+    stage.open()
+    stage.do(at(980, position=1, type="LMT", stop=960, target=None))
+    go_to(stage, BREAK - 10 * 60 - 5)
+    assert (stage.alerts, stage.view.flatten.at) == ({}, BREAK - 5 * 60)
+
+    go_to(stage, BREAK - 10 * 60)
+    assert stage.alerts == {"flatten": "MES is closed at 16:55, before the break at 17:00 New York time"}
+    go_to(stage, BREAK - 5 * 60)
+
+    assert (stage.position, stage.groups, stage.alerts) == (0, (), {})
+    assert not any(order.is_alive for order in stage.broker.orders.values())
+    assert "MES is closed before the break at 17:00 New York time" in stage.said
+
+
+def test_no_entry_is_taken_while_the_session_ends(stage):
+    go_to(stage, BREAK - 4 * 60)
+
+    assert refusal(stage, now()) == (
+        "market_closed",
+        "the desk is closing its positions before the break",
+    )
+
+
+def test_an_armed_signal_does_not_live_beyond_the_session(stage):
+    go_to(stage, BREAK - 5 * 60 - 60)
+    bar = stage.market.running["MES"] = replace(stage.market.running["MES"], time=int(BREAK) - 600)
+    stage.do(signal(bar.time, when=When.CLOSE, entry=1, stop=1))
+
+    go_to(stage, BREAK - 5 * 60)
+
+    assert stage.view.armed == ()
+
+
+def test_a_position_that_is_kept_stays_open_also_after_a_restart(stage):
+    stage.open()
+    stage.do(KeepPosition(True))
+    stage.restart()
+
+    go_to(stage, BREAK - 60)
+
+    assert (stage.position, stage.view.flatten.is_kept) == (1, True)
+    assert stage.alerts == {"flatten": "MES stays open over the break at 17:00 New York time"}
+    assert stage.view.alerts[0].level is Level.INFO
+
+
+def test_a_position_is_kept_for_one_day_only(stage):
+    """The next day is Christmas Eve, on which trading ends early."""
+    stage.open()
+    stage.do(KeepPosition(True))
+    go_to(stage, BREAK + 2 * 3600)
+    assert stage.position == 1
+    assert (stage.view.flatten.at, stage.view.flatten.is_kept) == (BREAK + 20 * 3600 + 10 * 60, False)
+
+    go_to(stage, stage.view.flatten.at)
+
+    assert stage.position == 0
+
+
+def test_the_trader_can_change_his_mind_about_keeping(stage):
+    stage.open()
+    stage.do(KeepPosition(True))
+    stage.do(KeepPosition(False))
+
+    go_to(stage, BREAK - 5 * 60)
+
+    assert stage.position == 0
+
+
+def test_a_close_that_fails_before_the_break_is_tried_again_and_told_loudly(stage):
+    stage.open(target=None, rule=ExitRule(StopMode.BAR, 20, 0))
+    stage.broker.refuse(Request.PLACE, "no", role=EXIT, count=100)
+    go_to(stage, BREAK - 5 * 60)
+    stage.wait(3 * 60)
+    assert stage.position == 1
+    assert len([name for name in stage.broker.sent if name == "place exit: sell 1 at market"]) > 5
+
+    stage.wait(60)
+
+    alert = next(item for item in stage.view.alerts if item.kind == "flatten")
+    assert (alert.level, alert.text) == (
+        Level.BAD,
+        "MES is still open and the market closes at 17:00 New York time",
+    )
+
+
+def test_a_desk_that_shall_not_close_leaves_the_position_alone(tmp_path):
+    config = TradingConfig(AccountKind.PAPER, flatten=FlattenConfig(enabled=False))
+    stage = Stage(tmp_path, config)
+    stage.open()
+
+    go_to(stage, BREAK - 60)
+
+    assert (stage.position, stage.view.flatten, stage.alerts) == (1, None, {})
+    assert refusal(stage, KeepPosition(True))[0] == "not_possible"
+    stage.close()
+
+
+# --- the limits of the day ------------------------------------------------------------------------------
+
+
+def test_after_two_losing_trades_only_exits_are_taken(stage):
+    stage.buy(1030, target=1090)
+    lose(stage)
+    lose(stage)
+
+    assert (stage.view.day.losers, stage.view.day.blocked) == (2, "2 losing trades today, no more entries")
+    assert refusal(stage, now()) == ("limit", "2 losing trades today, no more entries")
+    stage.price(1030)
+    assert stage.position == 1  # it had been sent before
+    stage.do(Move((stage.leg(STOP).order_id,), 1020))
+    stage.shut()
+    assert stage.position == 0
+
+
+def test_the_limits_survive_a_restart_and_so_does_an_exception(stage):
+    lose(stage)
+    lose(stage)
+    stage.restart()
+    assert refusal(stage, now())[0] == "limit"
+
+    stage.do(Override())
+    stage.restart()
+    stage.do(now())
+
+    assert (stage.position, stage.view.day.is_overridden) == (1, True)
+
+
+def test_an_account_can_refuse_every_exception(tmp_path):
+    stage = Stage(tmp_path, TradingConfig(AccountKind.REAL, risk=RiskConfig(allow_override=False)))
+    lose(stage)
+    lose(stage)
+
+    assert refusal(stage, Override())[0] == "limit"
+    stage.close()
+
+
+def test_a_loss_in_money_ends_the_day_too(tmp_path):
+    risk = RiskConfig(max_losing_trades=0, max_daily_loss_usd=Decimal(12))
+    stage = Stage(tmp_path, TradingConfig(AccountKind.PAPER, risk=risk))
+
+    lose(stage)
+
+    assert refusal(stage, now()) == (
+        "limit",
+        "the loss of today is $13.74, the limit $12.00, no more entries",
+    )
+    stage.close()
+
+
+def test_a_new_trade_date_starts_from_zero(stage):
+    lose(stage)
+    lose(stage)
+
+    go_to(stage, BREAK + 3600)
+
+    assert (stage.view.day.losers, stage.view.day.blocked) == (0, "")
+    assert len(stage.view.fills) == 4  # those of the day before are still shown
+
+
+def test_the_trades_of_all_symbols_count_together(stage):
+    stage.price(1006, "MNQ")
+    lose(stage)
+    stage.do(EnterMarket("MNQ", MNQ.con_id, 0, BUY, 1, ExitRule(StopMode.TICKS, 10, 0)))
+    stage.price(996, "MNQ")
+
+    assert (stage.view.day.trades, stage.view.day.losers) == (2, 2)
+
+
+# --- the next contract ----------------------------------------------------------------------------------
+
+
+def roll(stage: Stage) -> None:
+    stage.market.contracts["MES"] = NEXT
+
+
+def test_a_trade_in_the_old_contract_is_managed_to_its_end(stage):
+    stage.open()
+    roll(stage)
+    stage.wait(1)
+    assert stage.alerts == {"roll": "MESH7 is not traded here any more: close what is left of it"}
+
+    stage.do(Move((stage.leg(STOP).order_id,), 1005))
+    assert stage.leg(STOP).price == 1005  # nobody streams the contract any more, so only the broker can judge
+    stage.do(Flatten("MES"))
+
+    assert (stage.position, stage.groups, stage.alerts) == (0, (), {})
+    assert stage.broker.sent[-1] == "place exit: sell 1 at market"  # without a price there is no limit
+
+
+def test_old_and_new_contract_are_two_positions(stage):
+    stage.open()
+    roll(stage)
+
+    stage.do(now(SELL, con_id=NEXT.con_id, position=0))
+    stage.broker.trade(1006, NEXT.con_id)
+
+    assert [(item.contract, item.quantity) for item in stage.view.positions] == [("MESH7", 1), ("MESM7", -1)]
+
+
+def test_before_the_roll_the_old_contract_is_only_left(stage):
+    stage.open()
+    stage.market.reduce_only.add("MES")
+
+    assert refusal(stage, now(position=1))[0] == "wrong_contract"
+    assert stage.alerts == {"roll": "MESH7 expires soon: the roll waits until your trades in it are closed"}
+    stage.shut()
+    assert (stage.position, stage.alerts) == (0, {})
