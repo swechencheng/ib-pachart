@@ -6,7 +6,7 @@ import type { Armed, Side } from "../protocol.ts";
 import type { Preview } from "../state.ts";
 import { type Intent, intentOf, orderTypeAt } from "../trade/intent.ts";
 import { armedName, entryName, type Way } from "./names.ts";
-import { CLOSING } from "./obstacles.ts";
+import { CLOSING, marketObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
 import { riskOfSetup, type Setup, setupOf } from "./setups.ts";
 import { isClosing, shownGroups, shownInstrument } from "./shown_contract.ts";
@@ -134,11 +134,9 @@ function riskText(setup: Setup | null, side: Side): string {
 
 /** What keeps every entry of this kind away. Neither the limits of the day nor the ticket may bar the way out. */
 function commonObstacle(intent: Intent): string {
-  const general = painted.obstacle.value;
   const closing = isClosing.value ? CLOSING : "";
-  if (intent !== "exit") return general || closing || painted.inputProblem.value;
-  const isOnlyLimit = general === painted.trade.value?.day.blocked;
-  return (isOnlyLimit ? "" : general) || closing;
+  if (intent === "exit") return marketObstacle.value || closing;
+  return painted.obstacle.value || closing || painted.inputProblem.value;
 }
 
 function objectionTo(kind: KeyKind, way: Way, intent: Intent, setup: Setup | null): string {

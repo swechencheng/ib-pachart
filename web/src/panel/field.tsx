@@ -42,7 +42,9 @@ export function Field(props: FieldProps): JSX.Element {
       onFocus={({ currentTarget }) => begin(currentTarget, edit, props)}
       onInput={({ currentTarget }) => edit.type(currentTarget.value)}
       onKeyDown={(event) => onKey(event, edit, props)}
-      onBlur={() => {
+      onBlur={({ currentTarget }) => {
+        // Another window is in front now. In this one the trader has not left the field.
+        if (document.activeElement === currentTarget) return;
         edit.finish();
         props.onDone?.("leaving");
       }}

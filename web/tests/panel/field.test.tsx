@@ -146,3 +146,17 @@ test("it says when the typing is over, and how", () => {
 
   expect(done).toEqual(["key", "key", "leaving"]);
 });
+
+test("going to another window and back is no end of the typing", () => {
+  const { stage, field } = open();
+  typeInto(field, "105");
+
+  // The browser tells the field that it was left, but it is still the active one of its page.
+  stage.frame(() => void field.dispatchEvent(new FocusEvent("blur")));
+  expect(applied).toEqual([]);
+  stage.frame(() => void field.dispatchEvent(new FocusEvent("focus")));
+  expect(field.value).toBe("105");
+
+  strike(field, "Enter");
+  expect(applied).toEqual([105]);
+});

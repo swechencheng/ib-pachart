@@ -1,0 +1,198 @@
+// @vitest-environment happy-dom
+import { expect, test } from "vitest";
+import { Orders } from "../../src/panel/orders.tsx";
+import type { Group, Leg, Trade } from "../../src/protocol.ts";
+import { ask, bid, connection, lastPrice, toasts, trade } from "../../src/state.ts";
+import { answerQuestion, EMPTY_TRADE } from "../fake_page.ts";
+import { group, leg, longTrade, openGroup, tradeOf, waitingGroup } from "../orders/build.ts";
+import { click, openStage, type Stage, strike, typeInto } from "./stage.ts";
+
+const open = (value: Trade): Stage => openStage(<Orders />, () => (trade.value = value));
+const rows = (stage: Stage): readonly (string | null)[] =>
+  stage.all(".order-row").map((row) => `${row.querySelector(".order-name")?.textContent} | ${row.querySelector("input")?.value ?? "-"} | ${row.querySelector(".order-state")?.textContent}`);
+const field = (stage: Stage, label: string): HTMLInputElement => stage.get<HTMLInputElement>(`input[aria-label="${label}"]`);
+const show = (stage: Stage, groups: readonly Group[]): void => stage.frame(() => (trade.value = longTrade({ groups })));
+const movedStop = (values: Partial<Leg>): readonly Group[] => [group("o", [leg(12, "stop", 27614, { quantity: 2, ...values })])];
+
+test("without orders there is no list", () => {
+  expect(open(EMPTY_TRADE).root.childElementCount).toBe(0);
+});
+
+test("one row for each line, with name, price, contracts and what is special about it", () => {
+  const stage = open(tradeOf([openGroup(), waitingGroup()]));
+
+  expect(rows(stage)).toEqual([
+    "Buy stop 1 | 6912.00 | ",
+    "Stop 2 | 6903.50 | ",
+    "Stop 1 | 6907.75 | waits for the entry",
+    "Target 2 | 6917.75 | ",
+    "Target 1 | 6920.50 | waits for the entry",
+  ]);
+  expect(stage.all(".order-row").map((row) => row.dataset["role"])).toEqual(["entry", "stop", "stop", "target", "target"]);
+});
+
+test("an order at the market has no price", () => {
+  const stage = open(tradeOf([group("a", [leg(7, "exit", null, { type: "MKT" })])]));
+
+  expect(rows(stage)).toEqual(["Sell to close 1 | - | "]);
+  expect(stage.text(".order-market")).toBe("at market");
+});
+
+// --- another price ---
+
+test("a typed price goes out with Enter, stays in its field, and the row says that it is on its way", async () => {
+  const stage = open(longTrade());
+
+  typeInto(field(stage, "Price of Stop 2"), "6905");
+  expect(stage.server.commands).toEqual([]);
+  strike(field(stage, "Price of Stop 2"), "Enter");
+  await stage.pass(0);
+
+  expect(stage.server.commands).toEqual([{ c: "move", orderIds: [12], price: 27620 }]);
+  expect(rows(stage)[0]).toBe("Stop 2 | 6905.00 | changing");
+
+  show(stage, movedStop({ asked: 27620, status: "changing" }));
+  expect(rows(stage)).toEqual(["Stop 2 | 6905.00 | changing"]);
+  expect(stage.get(".order-state").title).toBe("The broker still has 6903.50.");
+
+  show(stage, movedStop({ price: 27620 }));
+  expect(rows(stage)).toEqual(["Stop 2 | 6905.00 | "]);
+});
+
+test("a refused price turns back", async () => {
+  const stage = open(longTrade());
+  stage.server.answer = { ok: false, code: "not_possible", text: "The trade is being closed." };
+
+  typeInto(field(stage, "Price of Stop 2"), "6905");
+  strike(field(stage, "Price of Stop 2"), "Enter");
+  await stage.pass(0);
+  stage.frame();
+
+  expect(rows(stage)[0]).toBe("Stop 2 | 6903.50 | ");
+  expect(toasts.value.map(({ text }) => text)).toEqual(["The trade is being closed."]);
+});
+
+test("a price that would be filled at once is not sent; the page says what to use instead", () => {
+  const stage = open(longTrade());
+
+  typeInto(field(stage, "Price of Stop 2"), "6911");
+  stage.frame(() => field(stage, "Price of Stop 2").blur());
+
+  expect(stage.server.commands).toEqual([]);
+  expect(field(stage, "Price of Stop 2").value).toBe("6903.50");
+  expect(toasts.value.map(({ text }) => text)).toEqual(["The stop must stay below the market. To get out now, use Close."]);
+});
+
+test("the market of this moment counts, not the one that was painted", () => {
+  const stage = open(longTrade());
+  typeInto(field(stage, "Price of Stop 2"), "6909");
+
+  [lastPrice.value, bid.value, ask.value] = [27630, 27630, 27631];
+  strike(field(stage, "Price of Stop 2"), "Enter");
+
+  expect(stage.server.commands).toEqual([]);
+});
+
+test("less protection has to be confirmed; the price waits in the field until then", async () => {
+  const stage = open(longTrade());
+
+  typeInto(field(stage, "Price of Stop 2"), "6900");
+  strike(field(stage, "Price of Stop 2"), "Enter");
+  stage.frame();
+  expect(field(stage, "Price of Stop 2").value).toBe("6900.00");
+  expect(answerQuestion(false)).toBe("Move the stop further away?");
+  await stage.pass(0);
+  stage.frame();
+
+  expect(stage.server.commands).toEqual([]);
+  expect(field(stage, "Price of Stop 2").value).toBe("6903.50");
+});
+
+test("news of the server leaves alone what is being typed, also when orders around it come and go", () => {
+  const stage = open(tradeOf([openGroup(), waitingGroup()]));
+  const stop = field(stage, "Price of Stop 2");
+  typeInto(stop, "690");
+
+  stage.frame(() => (trade.value = longTrade({ groups: movedStop({ price: 27616 }) })));
+
+  expect(field(stage, "Price of Stop 2")).toBe(stop);
+  expect(stop.value).toBe("690");
+  strike(stop, "Escape");
+  expect(stop.value).toBe("6904.00");
+});
+
+test("an order that is filled while its price is being typed sends nothing", () => {
+  const stage = open(longTrade());
+  typeInto(field(stage, "Price of Stop 2"), "6905");
+
+  stage.frame(() => (trade.value = EMPTY_TRADE));
+
+  expect(stage.server.commands).toEqual([]);
+  expect(stage.all(".order-row")).toHaveLength(0);
+});
+
+test.each<[string, Partial<Leg>]>([
+  ["sending", { status: "sending" }],
+  ["cancelling", { status: "cancelling" }],
+  ["unknown", { status: "unknown" }],
+])("the price of an order that is %s cannot be changed", (_, values) => {
+  const stage = open(longTrade({ groups: movedStop(values) }));
+
+  expect(field(stage, "Price of Stop 2").disabled).toBe(true);
+});
+
+test("without the connection, and while the position is being closed, nothing can be changed", () => {
+  const stage = open(longTrade());
+  const cancel = (): HTMLButtonElement => stage.key("Cancel Stop 2");
+
+  stage.frame(() => (connection.value = "lost"));
+  expect([field(stage, "Price of Stop 2").disabled, cancel().disabled, cancel().title]).toEqual([true, true, "Not connected to the server."]);
+
+  stage.frame(() => {
+    connection.value = "live";
+    trade.value = longTrade({ groups: [{ ...openGroup(), isClosing: true }] });
+  });
+  expect([field(stage, "Price of Stop 2").disabled, cancel().disabled, cancel().title]).toEqual([true, true, "The position is being closed."]);
+});
+
+// --- cancel and fill now ---
+
+test("cancelling a target happens at once, taking the stop away has to be confirmed", async () => {
+  const stage = open(longTrade());
+
+  click(stage.key("Cancel Target 2"));
+  await stage.pass(0);
+  expect(stage.server.commands).toEqual([{ c: "cancel", orderIds: [11], force: false }]);
+
+  click(stage.key("Cancel Stop 2"));
+  expect(answerQuestion(true)).toBe("Remove the stop?");
+  await stage.pass(0);
+  expect(stage.server.commands.at(-1)).toEqual({ c: "cancel", orderIds: [12], force: true });
+});
+
+test("a waiting entry can be filled now; several at one price have to be taken one by one", async () => {
+  const stage = open(tradeOf([waitingGroup()]));
+
+  click(stage.key("Fill now"));
+  await stage.pass(0);
+  expect(stage.server.commands).toEqual([{ c: "toMarket", orderId: 1 }]);
+
+  stage.frame(() => (trade.value = tradeOf([waitingGroup(), waitingGroup("x", 21)])));
+  expect(rows(stage)[0]).toBe("Buy stop 2 | 6912.00 | ");
+  expect(stage.all(".order-fill")).toHaveLength(0);
+});
+
+test("Fill now is off while the market is closed, but not because of the limits of the day", () => {
+  const stage = open(tradeOf([waitingGroup()], { day: { ...EMPTY_TRADE.day, blocked: "3 losing trades today, no more entries" } }));
+  expect(stage.key("Fill now").disabled).toBe(false);
+
+  stage.frame(() => (trade.value = tradeOf([waitingGroup("w", 1)], { link: "down" })));
+
+  expect(stage.key("Fill now").disabled).toBe(true);
+});
+
+test("an entry that is still being sent has no Fill now yet", () => {
+  const stage = open(tradeOf([group("w", [leg(1, "entry", 27648, { status: "sending" })], { open: 0 })]));
+
+  expect(stage.all(".order-fill")).toHaveLength(0);
+});

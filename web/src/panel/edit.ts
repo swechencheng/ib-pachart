@@ -21,7 +21,7 @@ export interface EditOptions {
 export interface Edit {
   readonly text: ReadonlySignal<string>;
   readonly isWrong: ReadonlySignal<boolean>;
-  /** The field has got the focus. */
+  /** The field has got the focus, perhaps in the middle of the typing, when the trader comes back from another window. */
   begin(): void;
   type(text: string): void;
   step(by: number): void;
@@ -60,7 +60,7 @@ export function createEdit(options: EditOptions): Edit {
     text: computed(() => typed.value ?? (value.value === null ? "" : write(value.value))),
     isWrong: computed(() => typed.value !== null && read(typed.value) === null),
     begin() {
-      before = value.peek();
+      if (typed.peek() === null) before = value.peek();
     },
     type(text) {
       typed.value = text;

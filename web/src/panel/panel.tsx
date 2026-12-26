@@ -3,6 +3,7 @@
 import type { JSX } from "preact";
 import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { reason } from "./faces.ts";
+import { Orders } from "./orders.tsx";
 import { SignalPad } from "./pad.tsx";
 import { paintWithFrames } from "./painted.ts";
 import { followPointer } from "./pointing.ts";
@@ -32,6 +33,7 @@ export function TradingPanel(): JSX.Element {
         </p>
         <Ticket />
         <PositionCard />
+        <Orders />
       </div>
     </div>
   );
