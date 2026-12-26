@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 
 import pytest
 from ib_async import Contract
@@ -171,6 +172,30 @@ async def test_a_caller_that_is_cancelled_takes_its_request_with_it(start, link,
 
     assert asked.cancelled()
     assert len(gateway.ib.wrapper.requests) == 0
+
+
+@pytest.mark.parametrize("turns", range(5))
+async def test_a_caller_that_leaves_just_after_a_loss_leaves_no_complaint_behind(
+    start, link, gateway, clock, caplog, turns
+):
+    """asyncio logs a trace for every failure that nobody has looked at, when it throws the task away."""
+
+    async def details(ib):
+        return await ib.reqContractDetailsAsync(MES)
+
+    await start()
+    asked = asyncio.ensure_future(link.bounded(details, 10, "contracts of MES"))
+    await clock.settle()
+
+    gateway.line.hang_up()
+    for _ in range(turns):
+        await asyncio.sleep(0)
+    asked.cancel()
+    await clock.settle()
+    del asked
+    gc.collect()
+
+    assert [record.name for record in caplog.records] == ["pachart.ib"]
 
 
 async def test_a_request_that_the_library_gives_up_is_no_cancellation_of_the_caller(start, link, clock):

@@ -173,7 +173,6 @@ async def within[T](work: Awaitable[T], limit: float, clock: Clock) -> T:
         return task.result()
     finally:
         timer.cancel()
-        if not task.done():
-            task.cancel()
-            (left,) = await asyncio.gather(task, return_exceptions=True)
-            logger.debug("given up, which ended with %r", left)
+        task.cancel()
+        # Wait for its end, and look at its failure: asyncio logs those that nobody has looked at.
+        await asyncio.gather(task, return_exceptions=True)

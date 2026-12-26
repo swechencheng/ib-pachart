@@ -345,6 +345,21 @@ async def test_a_loss_during_restore_ends_the_attempt(start, link, owner, gatewa
     assert len(gateway.tries) == 1
 
 
+async def test_a_loss_during_restore_is_told_once_and_without_a_trace(start, owner, gateway, clock, caplog):
+    """The library fails the request that `restore` waits for: that follows from the loss and is no news."""
+
+    async def work(ib):
+        await ib.reqOpenOrdersAsync()
+
+    owner.work = work
+    await start()
+    gateway.line.hang_up()
+    await clock.settle()
+
+    assert owner.states[-1] == CLOSED
+    assert [record.name for record in caplog.records] == ["pachart.ib"]
+
+
 @pytest.mark.parametrize("turns", range(8))
 async def test_a_loss_around_the_end_of_restore_is_never_followed_by_ready(start, owner, gateway, turns):
     async def hang_up_later():
