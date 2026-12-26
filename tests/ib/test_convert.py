@@ -157,6 +157,7 @@ def test_details_without_a_tick_size_are_accepted():
         ({"conId": 0}, "no MES future"),
         ({"multiplier": "50"}, "multiplier"),
         ({"multiplier": ""}, "multiplier"),
+        ({"multiplier": "five"}, "five"),
         ({"minTick": Decimal("0.5")}, "tick"),
         ({"lastTradeDateOrContractMonth": "202703"}, "last trade date"),
         ({"lastTradeDateOrContractMonth": "20271399"}, "month"),

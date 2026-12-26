@@ -96,7 +96,7 @@ def listing(details: ContractDetails, instrument: Instrument) -> Listing:
     if (contract.secType, contract.symbol) != ("FUT", instrument.symbol) or contract.conId <= 0:
         raise ValueError(f"{contract.localSymbol or contract.symbol} is no {instrument.symbol} future")
     name = contract.localSymbol
-    if not contract.multiplier or Decimal(contract.multiplier) != instrument.multiplier:
+    if float(contract.multiplier or 0) != float(instrument.multiplier):
         raise ValueError(f"{name}: multiplier {contract.multiplier!r}, expected {instrument.multiplier}")
     if details.minTick is not None and details.minTick != instrument.tick_size:
         raise ValueError(f"{name}: tick size {details.minTick}, expected {instrument.tick_size}")
