@@ -24,7 +24,7 @@ from pachart.clock import Clock
 from pachart.config import GatewayConfig
 from pachart.errors import GuardError, NotConnected, PachartError
 from pachart.ib import codes
-from pachart.ib.connection import Connection, End, Phase, within
+from pachart.ib.connection import Connection, End, Phase, forbid_orders, within
 from pachart.logs import mask_accounts
 from pachart.market.ports import LinkState
 
@@ -88,7 +88,8 @@ def no_demo_account(accounts: Sequence[str]) -> None:
 
 
 class Link:
-    """`guard` gets the accounts of the login and raises `GuardError` when they are the wrong ones. `failure`
+    """`guard` gets the accounts of the login and raises `GuardError` when they are the wrong ones. With
+    `readonly` the IB object raises when somebody wants to send, change or cancel an order with it. `failure`
     is what `bounded` raises when IBKR refuses or does not answer: `FeedError` or `BrokerError`."""
 
     def __init__(
@@ -180,7 +181,10 @@ class Link:
     async def _attempt(self) -> float:
         """One connection from the first try to its end. Returns the pause before the next one."""
         self._epoch += 1
-        connection = Connection(self._make_ib(), self._clock, on_news=self._on_news, on_back=self._on_back)
+        ib = self._make_ib()
+        if self._readonly:
+            forbid_orders(ib)  # the library's own `readonly` only leaves out some requests at the start
+        connection = Connection(ib, self._clock, on_news=self._on_news, on_back=self._on_back)
         self._connection = connection
         if not self._is_retrying:
             self._report(LinkState.CONNECTING, "")
@@ -203,7 +207,6 @@ class Link:
             self._gateway.port,
             clientId=self._gateway.client_id,
             timeout=_CONNECT_STEP,
-            readonly=self._readonly,
             raiseSyncErrors=True,
             fetchFields=StartupFetchNONE,
         )

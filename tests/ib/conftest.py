@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 
 import pytest
-from ib_async import IB
+from ib_async import IB, StartupFetchNONE
 
 from pachart.errors import FeedError
 from pachart.ib.link import Link, no_demo_account
 from pachart.market.ports import LinkState
 from tests.fakes import FakeClock
 from tests.ib.fake_gateway import CONFIG, FakeGateway
+from tests.ib.order_gateway import CLIENT_ID, OrderGateway
 
 
 class Owner:
@@ -62,13 +63,14 @@ def owner() -> Owner:
 
 
 @pytest.fixture
-def link(gateway, owner, clock) -> Link:
+def link(request, gateway, owner, clock) -> Link:
+    """Read-only, unless a test says otherwise (`indirect`)."""
     return Link(
         CONFIG,
         guard=no_demo_account,
         owner=owner,
         clock=clock,
-        readonly=True,
+        readonly=getattr(request, "param", True),
         failure=FeedError,
         make_ib=gateway.make_ib,
     )
@@ -88,3 +90,18 @@ async def start(link, clock):
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
+
+
+@pytest.fixture
+def desk() -> OrderGateway:
+    """A gateway with IBKR's side of the orders."""
+    return OrderGateway()
+
+
+@pytest.fixture
+async def desk_ib(desk) -> AsyncIterator[IB]:
+    """Connected to `desk` without a link in between."""
+    ib = desk.make_ib()
+    await ib.connectAsync("127.0.0.1", 4002, clientId=CLIENT_ID, fetchFields=StartupFetchNONE)
+    yield ib
+    ib.disconnect()

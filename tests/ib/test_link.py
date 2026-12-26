@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from ib_async import Contract, LimitOrder
 
 from pachart.errors import BrokerError, GuardError
 from pachart.ib import link as link_module
@@ -73,6 +74,39 @@ async def test_the_library_asks_for_nothing_by_itself(start, gateway, clock):
 
     assert gateway.ib.client.clientId == 8771
     assert gateway.line.requests == [START_API]
+
+
+MES = Contract(secType="FUT", symbol="MES", exchange="CME", currency="USD")
+ORDER = LimitOrder("BUY", 1, 5000.0, orderId=1)
+ORDER_REQUESTS = {
+    "place": lambda ib: ib.placeOrder(MES, ORDER),
+    "cancel": lambda ib: ib.cancelOrder(ORDER),
+    "cancel all": lambda ib: ib.reqGlobalCancel(),
+    "exercise": lambda ib: ib.exerciseOptions(MES, 1, 1, REAL_ACCOUNT, 0),
+}
+
+
+@pytest.mark.parametrize("name", ORDER_REQUESTS)
+async def test_a_read_only_link_sends_nothing_about_orders(start, link, gateway, clock, name):
+    """The library's own `readonly` would let all of this out."""
+    await start()
+
+    with pytest.raises(RuntimeError, match="read-only"):
+        ORDER_REQUESTS[name](link.ib)
+    await clock.settle()
+
+    assert gateway.line.requests == [START_API]
+
+
+@pytest.mark.parametrize("link", [False], indirect=True)
+@pytest.mark.parametrize("name", ORDER_REQUESTS)
+async def test_any_other_link_sends_orders(start, link, gateway, clock, name):
+    await start()
+
+    ORDER_REQUESTS[name](link.ib)
+    await clock.settle()
+
+    assert len(gateway.line.requests) == 2
 
 
 # --- guards ----------------------------------------------------------------------------------------------

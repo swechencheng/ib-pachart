@@ -10,6 +10,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import Enum, auto
+from typing import NoReturn
 
 from ib_async import IB
 
@@ -157,6 +158,16 @@ class Connection:
             self.ibkr.set()
         else:
             self.ibkr.clear()
+
+
+def forbid_orders(ib: IB) -> None:
+    """Let this IB object send nothing about orders. All of its methods for them end in these four."""
+    for name in ("placeOrder", "cancelOrder", "reqGlobalCancel", "exerciseOptions"):
+        setattr(ib.client, name, _refuse_order)
+
+
+def _refuse_order(*_: object, **__: object) -> NoReturn:
+    raise RuntimeError("a read-only connection sends no orders")
 
 
 async def within[T](work: Awaitable[T], limit: float, clock: Clock) -> T:
