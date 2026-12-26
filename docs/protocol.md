@@ -1,0 +1,86 @@
+# Protocol between server and page
+
+The shapes of all messages are in [`web/src/protocol.ts`](../web/src/protocol.ts). `pachart/server/protocol.py` is the
+other end of that file; a test compares the two. This document says when a message is sent and what the
+receiver has to do. All messages are JSON objects with a field `t`. Prices are whole ticks.
+
+## 1. Transport
+
+`GET /ws` on the same host and port as the page. Only text frames. The server offers `permessage-deflate`.
+
+| Path | Method | Purpose |
+|---|---|---|
+| `/` | GET | the page |
+| `/assets/...` | GET | its files, named by content, cached for a year |
+| `/ws` | GET | the WebSocket |
+| `/api/drawings/{family}` | GET, PUT | drawings of ES (with MES) or NQ (with MNQ), only for clients that may trade |
+| `/health` | GET | state of the parts as JSON, without account data |
+
+A request is refused with 403 when its `Host` is not an address, a local name or listed in `server.allowed_hosts`, and a WebSocket
+or PUT also when its `Origin` does not match the `Host`.
+
+## 2. Opening
+
+1. The page connects. The server answers with `hello`.
+2. When `version` or `build` is not the page's own, the page reloads itself (once; if that does not help it says so).
+3. The page sends `watch` with the symbol it wants and its exit rule.
+4. The server sends `status`, then `snap`, then, to a page that may trade, `trade`.
+
+The snapshot and the registration for live messages happen in one step on the server: the first `live` after a `snap` continues
+exactly where the snapshot ended.
+
+## 3. Live data
+
+- `seq` counts the `snap` and `live` messages of one connection. When the page sees a gap, or a `live` of a symbol it does not
+  show, it ignores the message; on a gap it also sends `watch` with `fresh: true`.
+- `bars` holds complete bars. The page replaces the bar with the same start time or inserts it. More than one bar comes at a
+  change of bar and when history corrected something.
+- Older bars disappearing, a roll or a long outage are not described as a difference: the server sends a new `snap`.
+- `signal` is present when the prices of the signal pad changed, `null` when there are no bars.
+- The first change after a pause is sent at once, further ones are gathered for 25 ms. Only the newest state is sent.
+- A client that does not read fast enough loses the messages in between and gets a new `snap`.
+
+`status` is sent when it changes and at least every 5 s, so silence means that the connection is dead.
+
+The page sends `ping` right after `hello` and then every 5 s; `pong` returns its value and the server's time. The clock offset is the
+one of the ping with the shortest round trip of the last ten. When nothing at all arrives for 12 s the page closes the
+socket and connects again: after 0.25 s, then 0.5, 1, 2, and every 3 s from then on; at once when the device comes back online or
+the page becomes visible. The old chart stays on the screen, marked as old.
+
+## 4. Trading
+
+Only pages whose address is in `server.trading_clients` get `trade`, `ack` and `note`, and only their `cmd`, `account` and `roll` messages are
+accepted. For all others `signal` is always `null`.
+
+- `trade` is always the complete state of the active account. It is sent on every change, at most every 50 ms.
+- Every `cmd` is answered with one `ack`. `ok: true` means that the engine accepted it and has sent the orders, not that the broker did; what
+  comes later shows up in `trade` and as a `note`.
+- The page never sends a command twice by itself. When the connection breaks before the `ack`, the page says that the outcome is unknown and the
+  next `trade` shows what is true. The server remembers the last 500 command ids and answers a repeated one with its first `ack`.
+- `cmd.account` must be the active account, `cmd.atMs` at most 5 s old.
+- `account` switches all pages. The server answers with `ack` and sends every page a new `trade`.
+
+Codes of a refused command (`ack.code`):
+
+| Code | Meaning |
+|---|---|
+| `bad_request` | malformed, unknown symbol, price or quantity out of range |
+| `not_allowed` | this address may not trade |
+| `wrong_account` | another account is active now |
+| `too_old` | the command was on its way for more than 5 s |
+| `not_ready` | no connection to the gateway, or old prices |
+| `market_closed` | |
+| `stale_price` | the bar behind the button has changed |
+| `stale_position` | the position is not the one the page showed |
+| `wrong_contract` | the contract has rolled |
+| `limit` | contracts, losing trades or daily loss |
+| `duplicate` | the same entry again within a moment |
+| `not_found` | the order or group is no longer there |
+| `not_possible` | does not fit the state, for example a target below the market when long; `text` says why |
+
+## 5. Drawings
+
+`GET` returns `{"version": 1, "contractId": 1234, "drawings": [...]}`, with an empty list when nothing is stored. The server has then already shifted
+the prices when the contract rolled since they were saved. `PUT` takes the same object and replaces the document; it is refused with 409 when
+`contractId` is not the active contract of the family, and with 413 above 512 KiB. Prices in drawings are decimal prices, not
+ticks, because they belong to the drawing library.
