@@ -357,9 +357,7 @@ async def test_old_bars_are_forgotten_but_none_that_a_chart_needs(stage_at):
     stage = stage_at("2027-01-20 12:01", sessions=100)
     first = stage.feed.calendar("MES").trade_date(stage.clock.now())
     old, needed = at("2026-08-20 12:00"), at("2026-09-15 12:00")
-    bars = [stage.market.bar(U6, time) for time in (old, needed)]
-    stage.store.save_contracts([U6])
-    stage.store.save_bars(U6.con_id, bars, confirmed_until=needed + 300)
+    stage.remember(U6, [stage.market.bar(U6, time) for time in (old, needed)], confirmed_until=needed + 300)
 
     stage.open()
 

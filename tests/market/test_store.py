@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -34,6 +35,10 @@ def bar(index: int, close: int = 100, volume: int = 5) -> Bar:
     return Bar(T0 + 300 * index, 100, max(100, close), min(100, close), close, volume)
 
 
+def save(store: MarketStore, con_id: int, *bars: Bar, confirmed_until: int) -> None:
+    store.replace_bars(con_id, bars, start=bars[0].time, end=bars[-1].end, confirmed_until=confirmed_until)
+
+
 def test_a_new_database_is_empty(store):
     assert store.load_series(1, since=0, now=T0) == Series()
     assert store.contracts("MES") == ()
@@ -41,7 +46,7 @@ def test_a_new_database_is_empty(store):
 
 
 def test_bars_survive_a_restart(store, path):
-    store.save_bars(1, [bar(0), bar(1, 104)], confirmed_until=T0 + 600)
+    save(store, 1, bar(0), bar(1, 104), confirmed_until=T0 + 600)
     store.close()
 
     reopened = MarketStore(path)
@@ -53,7 +58,7 @@ def test_bars_survive_a_restart(store, path):
 def test_the_bar_in_progress_survives_a_restart(store):
     """A page reload or a restart in the middle of a bar must not lose its open, high and low."""
     running = Bar(T0 + 300, 100, 120, 90, 111)
-    store.save_bars(1, [bar(0), running], confirmed_until=T0 + 300)
+    save(store, 1, bar(0), running, confirmed_until=T0 + 300)
 
     loaded = store.load_series(1, since=0, now=T0 + 450)
 
@@ -62,7 +67,7 @@ def test_the_bar_in_progress_survives_a_restart(store):
 
 
 def test_a_bar_that_was_in_progress_long_ago_is_loaded_as_unconfirmed(store):
-    store.save_bars(1, [bar(0), Bar(T0 + 300, 100, 120, 90, 111)], confirmed_until=T0 + 300)
+    save(store, 1, bar(0), Bar(T0 + 300, 100, 120, 90, 111), confirmed_until=T0 + 300)
 
     loaded = store.load_series(1, since=0, now=T0 + 90_000)
 
@@ -72,21 +77,21 @@ def test_a_bar_that_was_in_progress_long_ago_is_loaded_as_unconfirmed(store):
 
 
 def test_saving_a_bar_again_replaces_it(store):
-    store.save_bars(1, [bar(0, 101)], confirmed_until=0)
-    store.save_bars(1, [bar(0, 109)], confirmed_until=T0 + 300)
+    save(store, 1, bar(0, 101), confirmed_until=0)
+    save(store, 1, bar(0, 109), confirmed_until=T0 + 300)
 
     assert store.load_series(1, since=0, now=T0 + 400).closed == (bar(0, 109),)
 
 
 def test_the_confirmed_moment_never_goes_back(store):
-    store.save_bars(1, [bar(0)], confirmed_until=T0 + 300)
-    store.save_bars(1, [bar(1)], confirmed_until=0)
+    save(store, 1, bar(0), confirmed_until=T0 + 300)
+    save(store, 1, bar(1), confirmed_until=0)
 
     assert store.load_series(1, since=0, now=T0 + 700).confirmed_until == T0 + 300
 
 
 def test_loading_starts_at_the_asked_moment(store):
-    store.save_bars(1, [bar(0), bar(1), bar(2)], confirmed_until=T0 + 900)
+    save(store, 1, bar(0), bar(1), bar(2), confirmed_until=T0 + 900)
 
     assert [item.time for item in store.load_series(1, since=T0 + 300, now=T0 + 900).closed] == [
         T0 + 300,
@@ -95,18 +100,34 @@ def test_loading_starts_at_the_asked_moment(store):
 
 
 def test_contracts_do_not_mix(store):
-    store.save_bars(1, [bar(0, 101)], confirmed_until=0)
-    store.save_bars(2, [bar(0, 109)], confirmed_until=0)
+    save(store, 1, bar(0, 101), confirmed_until=0)
+    save(store, 2, bar(0, 109), confirmed_until=0)
 
     assert store.load_series(1, since=0, now=T0 + 400).closed == (bar(0, 101),)
 
 
 def test_a_bar_can_be_removed(store):
-    store.save_bars(1, [bar(0), bar(1)], confirmed_until=0)
+    save(store, 1, bar(0), bar(1), confirmed_until=0)
 
     store.replace_bars(1, [bar(1, 107)], start=T0, end=T0 + 600, confirmed_until=T0 + 600)
 
     assert store.load_series(1, since=0, now=T0 + 700).closed == (bar(1, 107),)
+
+
+def test_a_write_that_fails_half_way_changes_nothing(store, path):
+    save(store, 1, bar(0), bar(1), confirmed_until=T0 + 600)
+    with closing(sqlite3.connect(path)) as other:
+        other.execute(
+            "CREATE TRIGGER full BEFORE INSERT ON bars WHEN NEW.close = 107 "
+            "BEGIN SELECT RAISE(FAIL, 'the disk is full'); END"
+        )
+
+    with pytest.raises(StoreError, match="the disk is full"):
+        save(store, 1, bar(0, 105), bar(1, 107), confirmed_until=T0 + 900)
+
+    assert store.load_series(1, since=0, now=T0 + 700) == Series((bar(0), bar(1)), None, T0 + 600)
+    save(store, 1, bar(0, 105), confirmed_until=T0 + 900)
+    assert store.load_series(1, since=0, now=T0 + 700).closed == (bar(0, 105), bar(1))
 
 
 def test_contracts_are_sorted_by_their_last_trade_date(store):
@@ -126,7 +147,7 @@ def test_a_roll_is_recorded_once(store):
 
 
 def test_old_bars_are_pruned(store):
-    store.save_bars(1, [bar(0), bar(1)], confirmed_until=T0 + 600)
+    save(store, 1, bar(0), bar(1), confirmed_until=T0 + 600)
 
     store.prune(before=T0 + 300)
 
@@ -142,9 +163,25 @@ def test_a_file_that_is_no_database_is_a_store_error(path):
 
 def test_a_database_of_a_newer_version_is_refused(store, path):
     store.close()
-    connection = sqlite3.connect(path)
-    connection.execute("PRAGMA user_version = 99")
-    connection.close()
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute("PRAGMA user_version = 99")
 
     with pytest.raises(StoreError, match="version 99"):
         MarketStore(path)
+
+
+def test_a_database_that_is_refused_is_closed(path, monkeypatch):
+    opened = []
+
+    def connect(*args, **options):
+        opened.append(sqlite3.Connection(*args, **options))
+        return opened[-1]
+
+    monkeypatch.setattr("pachart.market.store.sqlite3.connect", connect)
+    path.write_text("this is not a database, but it is long enough to be read as a header" * 20)
+
+    with pytest.raises(StoreError):
+        MarketStore(path)
+
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        opened[0].execute("SELECT 1")

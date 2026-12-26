@@ -28,7 +28,7 @@ def series() -> Series:
 
 
 def test_a_trade_in_the_current_bar_changes_only_that_bar(series):
-    update = series.with_trade(T1 + 30, 108)
+    update = series.with_print(T1 + 30, 108, moves_close=True)
 
     assert update.series.current == Bar(T1, 105, 108, 104, 108)
     assert update.series.closed == series.closed
@@ -37,14 +37,14 @@ def test_a_trade_in_the_current_bar_changes_only_that_bar(series):
 
 
 def test_a_trade_at_the_last_price_changes_nothing(series):
-    update = series.with_trade(T1 + 30, 106)
+    update = series.with_print(T1 + 30, 106, moves_close=True)
 
     assert update.changed == ()
     assert update.series is series
 
 
 def test_the_first_trade_after_the_boundary_completes_the_bar(series):
-    update = series.with_trade(T2, 109)
+    update = series.with_print(T2, 109, moves_close=True)
 
     assert update.completed == Bar(T1, 105, 107, 104, 106)
     assert update.series.closed[-1] == update.completed
@@ -53,9 +53,9 @@ def test_the_first_trade_after_the_boundary_completes_the_bar(series):
 
 
 def test_a_late_trade_still_counts_for_the_bar_it_belongs_to(series):
-    after_boundary = series.with_trade(T2, 109).series
+    after_boundary = series.with_print(T2, 109, moves_close=True).series
 
-    update = after_boundary.with_trade(T2 - 0.5, 111)
+    update = after_boundary.with_print(T2 - 0.5, 111, moves_close=True)
 
     assert update.series.closed[-1] == Bar(T1, 105, 111, 104, 111)
     assert update.series.current == Bar.first(T2, 109)
@@ -64,34 +64,27 @@ def test_a_late_trade_still_counts_for_the_bar_it_belongs_to(series):
 
 
 def test_a_late_trade_does_not_touch_a_bar_confirmed_by_history(series):
-    update = series.with_trade(T0 + 100, 500)
+    update = series.with_print(T0 + 100, 500, moves_close=True)
 
     assert update.series is series
     assert update.changed == ()
 
 
 def test_a_trade_after_a_quiet_time_leaves_no_invented_bars(series):
-    update = series.with_trade(T2 + 1500, 120)
+    update = series.with_print(T2 + 1500, 120, moves_close=True)
 
     assert [item.time for item in update.series.closed] == [T0, T1]
     assert update.series.current == Bar.first(T2 + 1500, 120)
 
 
 def test_the_first_trade_of_an_empty_series_starts_it():
-    update = Series().with_trade(T0 + 3, 100)
+    update = Series().with_print(T0 + 3, 100, moves_close=True)
 
     assert update.series.current == Bar.first(T0, 100)
     assert update.changed == (Bar.first(T0, 100),)
 
 
 # --- prints of two streams --------------------------------------------------------------------------------
-
-
-def test_a_print_that_moves_the_close_works_like_a_trade(series):
-    update = series.with_print(T1 + 30, 108, moves_close=True)
-
-    assert update.series.current == Bar(T1, 105, 108, 104, 108)
-    assert update.changed == (update.series.current,)
 
 
 def test_a_print_behind_the_newest_price_only_widens_the_range(series):
@@ -136,10 +129,6 @@ def test_a_print_can_widen_the_bar_that_has_just_ended_and_leave_its_close(serie
     assert update.series.closed[-1] == Bar(T1, 105, 120, 104, 106)
 
 
-def test_a_print_does_not_touch_a_bar_confirmed_by_history(series):
-    assert series.with_print(T0 + 100, 500, moves_close=True).series is series
-
-
 @pytest.mark.parametrize("moves_close", [True, False])
 def test_a_print_that_says_nothing_new_changes_nothing(series, moves_close):
     update = series.with_print(T1 + 30, 106, moves_close=moves_close)
@@ -165,7 +154,7 @@ def test_the_clock_does_nothing_inside_a_bar(series):
 
 
 def test_a_trade_of_a_bar_the_clock_completed_is_added_to_it(series):
-    update = series.with_time(T2).series.with_trade(T2 - 1, 112)
+    update = series.with_time(T2).series.with_print(T2 - 1, 112, moves_close=True)
 
     assert update.series.closed[-1].high == 112
     assert update.series.current is None
@@ -193,7 +182,7 @@ def test_a_five_second_bar_can_start_a_bar_when_no_trade_was_seen(series):
 
 
 def test_a_five_second_bar_from_before_the_boundary_repairs_the_completed_bar(series):
-    update = series.with_trade(T2, 109).series.with_piece(bar(T2 - 5, 106, 116, 106, 107))
+    update = series.with_print(T2, 109, moves_close=True).series.with_piece(bar(T2 - 5, 106, 116, 106, 107))
 
     assert update.series.closed[-1].high == 116
     assert update.series.closed[-1].close == 106
@@ -203,7 +192,7 @@ def test_a_five_second_bar_from_before_the_boundary_repairs_the_completed_bar(se
 
 
 def test_history_replaces_what_the_stream_saw(series):
-    completed = series.with_trade(T2, 109).series
+    completed = series.with_print(T2, 109, moves_close=True).series
 
     update = completed.with_history([bar(T0, 100, 110, 90, 105), bar(T1, 105, 112, 103, 107)], now=T2 + 8)
 
@@ -215,7 +204,7 @@ def test_history_replaces_what_the_stream_saw(series):
 
 
 def test_history_that_agrees_changes_nothing_to_send(series):
-    completed = series.with_trade(T2, 109).series
+    completed = series.with_print(T2, 109, moves_close=True).series
 
     update = completed.with_history([bar(T1, 105, 107, 104, 106, volume=55)], now=T2 + 8)
 
@@ -225,7 +214,7 @@ def test_history_that_agrees_changes_nothing_to_send(series):
 
 
 def test_a_bar_history_does_not_have_yet_is_kept(series):
-    completed = series.with_trade(T2, 109).series
+    completed = series.with_print(T2, 109, moves_close=True).series
 
     update = completed.with_history([bar(T0, 100, 110, 90, 105)], now=T2 + 8)
 
@@ -235,7 +224,7 @@ def test_a_bar_history_does_not_have_yet_is_kept(series):
 
 def test_history_fills_the_gap_of_an_outage(series):
     late = T0 + 3000
-    live = series.with_trade(late, 130).series
+    live = series.with_print(late, 130, moves_close=True).series
     times = range(T1, late, 300)
 
     update = live.with_history([bar(time, 105, 120, 104, 118) for time in times], now=late + 8)
@@ -247,7 +236,7 @@ def test_history_fills_the_gap_of_an_outage(series):
 
 def test_history_completes_the_beginning_of_the_bar_in_progress():
     """After a start in the middle of a bar the stream knows only its last part."""
-    live = Series().with_trade(T1 + 200, 108).series
+    live = Series().with_print(T1 + 200, 108, moves_close=True).series
 
     update = live.with_history([bar(T0, 100, 110, 90, 105), bar(T1, 105, 111, 102, 107)], now=T1 + 201)
 
@@ -295,7 +284,7 @@ def test_an_empty_answer_changes_nothing(series):
 
 def test_a_bar_that_ended_after_the_question_is_joined_with_ours(series):
     """The question left just before the bar ended, so its last trades are missing in the answer."""
-    ended = series.with_trade(T2, 109).series
+    ended = series.with_print(T2, 109, moves_close=True).series
 
     update = ended.with_history([bar(T0, 100, 110, 90, 105), bar(T1, 104, 112, 104, 111)], now=T2 - 1)
 
@@ -320,7 +309,7 @@ def test_an_answer_can_end_with_two_unfinished_bars(series):
 
 def test_an_unfinished_bar_we_have_already_left_behind_is_not_put_in_place(series):
     """Between two bars that exist nothing is inserted from half an answer; the next one brings it."""
-    ahead = series.with_trade(T2 + 300, 109).series
+    ahead = series.with_print(T2 + 300, 109, moves_close=True).series
 
     update = ahead.with_history([bar(T0, 100, 110, 90, 105), bar(T2, 1, 2, 1, 2)], now=T2 + 200)
 

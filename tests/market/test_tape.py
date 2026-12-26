@@ -66,7 +66,7 @@ def stored(store: MarketStore, now: float = FOREVER) -> Series:
 
 
 def trade(tape: Tape, moment: float, ticks: int) -> None:
-    tape.apply(tape.series.with_trade(moment, ticks))
+    tape.apply(tape.series.with_print(moment, ticks, moves_close=True))
 
 
 def answer(*bars: Bar, asked: float, start: int = T0, end: int | None = None) -> Answer:

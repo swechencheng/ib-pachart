@@ -212,12 +212,9 @@ async def test_a_desk_that_cannot_answer_holds_the_roll_but_not_the_bars(stage_a
         raise RuntimeError("the ledger is locked")
 
     stage.is_held = fail
-    stage.store.save_contracts([Z6, H7])
-    stage.store.save_bars(
-        Z6.con_id,
-        stage.market.bars(Z6, JUNCTION, at("2026-12-14 11:00")),
-        confirmed_until=at("2026-12-14 11:00"),
-    )
+    known_until = at("2026-12-14 11:00")
+    stage.store.save_contracts([H7])
+    stage.remember(Z6, stage.market.bars(Z6, JUNCTION, known_until), confirmed_until=known_until)
     stage.open()
 
     await stage.start()

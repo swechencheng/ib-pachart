@@ -370,7 +370,7 @@ def test_stored_bars_that_history_has_not_confirmed_are_not_final(archive):
     """They may lack everything that happened while the server was off."""
     before = Tape(MESH7, archive)
     before.absorb(answer(told(T0, 100, 101, 99, 100), asked=T1 + 6))
-    before.apply(before.series.with_trade(T1 + 7, 102))
+    before.apply(before.series.with_print(T1 + 7, 102, moves_close=True))
     before.save()
 
     live = LiveBars(Tape.load(MESH7, archive, since=0, now=T3))

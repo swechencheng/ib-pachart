@@ -62,14 +62,19 @@ class RollRecord:
 
 
 class MarketStore:
-    """Synchronous access; every call is a few small rows, so it may run on the event loop."""
+    """Synchronous access: even the bars of a whole chart are written in a few milliseconds, so every call may
+    run on the event loop."""
 
     def __init__(self, path: Path) -> None:
         self._path = Path(path)
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._errors():
             self._db = sqlite3.connect(self._path, isolation_level=None)
-            self._prepare()
+            try:
+                self._prepare()
+            except BaseException:
+                self._db.close()
+                raise
 
     def close(self) -> None:
         self._db.close()
@@ -92,19 +97,17 @@ class MarketStore:
         closed = bars if running is None else bars[:-1]
         return Series(closed, running, found[0] if found else 0)
 
-    def save_bars(self, con_id: int, bars: Iterable[Bar], *, confirmed_until: int) -> None:
-        with self._transaction():
-            self._write_bars(con_id, bars, confirmed_until)
-
     def replace_bars(
         self, con_id: int, bars: Iterable[Bar], *, start: int, end: int, confirmed_until: int
     ) -> None:
         """Save `bars` as the only ones between `start` (included) and `end` (excluded)."""
+        rows = [(con_id, b.time, b.open, b.high, b.low, b.close, b.volume) for b in bars]
         with self._transaction():
             self._db.execute(
                 "DELETE FROM bars WHERE con_id = ? AND time >= ? AND time < ?", (con_id, start, end)
             )
-            self._write_bars(con_id, bars, confirmed_until)
+            self._db.executemany(_SAVE_BAR, rows)
+            self._db.execute(_SAVE_CONFIRMED, (con_id, confirmed_until))
 
     def prune(self, *, before: int) -> None:
         """Forget bars that start before `before`."""
@@ -167,11 +170,6 @@ class MarketStore:
             raise StoreError(f"{self._path} was written by a newer pachart (version {version})")
         self._db.executescript(_SCHEMA)
         self._db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-
-    def _write_bars(self, con_id: int, bars: Iterable[Bar], confirmed_until: int) -> None:
-        rows = [(con_id, b.time, b.open, b.high, b.low, b.close, b.volume) for b in bars]
-        self._db.executemany(_SAVE_BAR, rows)
-        self._db.execute(_SAVE_CONFIRMED, (con_id, confirmed_until))
 
     @contextmanager
     def _transaction(self) -> Iterator[None]:

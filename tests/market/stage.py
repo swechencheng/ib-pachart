@@ -115,6 +115,16 @@ class Stage:
         self.page = Page(self)
         self.feed.add_listener(self.page)
 
+    def remember(
+        self, contract: FuturesContract, bars: Iterable[Bar | None], *, confirmed_until: int
+    ) -> None:
+        """The store has these bars of a contract from an earlier run."""
+        known = tuple(bar for bar in bars if bar is not None)
+        self.store.save_contracts([contract])
+        self.store.replace_bars(
+            contract.con_id, known, start=known[0].time, end=known[-1].end, confirmed_until=confirmed_until
+        )
+
     async def start(self, seconds: float = 0) -> None:
         self._task = asyncio.create_task(self.feed.run())
         await self.clock.advance(seconds)

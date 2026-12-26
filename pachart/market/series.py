@@ -58,19 +58,11 @@ class Series:
 
     # --- trades -----------------------------------------------------------------------------------------
 
-    def with_trade(self, moment: float, ticks: int) -> Update:
-        """One trade at `moment`. A late trade still counts, but only for the last completed bar."""
-        start = bar_start(moment)
-        if self.current is not None and start == self.current.time:
-            return self._with_current(self.current.with_trade(ticks))
-        if start > self._newest_time():
-            return self._with_new_bar(Bar.first(start, ticks))
-        return self._with_last_closed(start, lambda bar: bar.with_trade(ticks))
-
     def with_print(self, moment: float, ticks: int, *, moves_close: bool, is_first: bool = False) -> Update:
-        """One price of two competing streams (`StreamRace` knows which). It always widens the range of its
-        bar. `moves_close`: nothing newer is known of this bar. `is_first`: no trade of the bar came before
-        it, so it is the open, whatever opened the bar here. Late ones count for the last completed bar."""
+        """One trade, reported by one of two competing streams (`StreamRace` knows what it may do). It always
+        widens the range of its bar. `moves_close`: nothing newer is known of this bar. `is_first`: no trade
+        of the bar came before it, so it is the open, whatever opened the bar here. A late trade still counts,
+        but only for the last completed bar."""
         start = bar_start(moment)
         if start > self._newest_time():
             return self._with_new_bar(Bar.first(start, ticks))
