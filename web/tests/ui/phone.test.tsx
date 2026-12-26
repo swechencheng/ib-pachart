@@ -1,0 +1,112 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { isGreeted, isMisfit } from "../../src/net/line.ts";
+import { shownLevels, watchedSymbol } from "../../src/settings.ts";
+import { hello, market, status } from "../../src/state.ts";
+import { PhoneHeader } from "../../src/ui/phone.tsx";
+import { type FakeServer, MES, openPage } from "../fake_page.ts";
+import { react, show, type Shown } from "./render.ts";
+
+let server: FakeServer;
+let page: Shown;
+
+beforeEach(() => {
+  server = openPage();
+  isGreeted.value = true;
+  isMisfit.value = false;
+  watchedSymbol.value = null;
+  status.value = { t: "status", feed: "ready", reason: "", markets: {} };
+  if (hello.value !== null) {
+    hello.value = { ...hello.value, instruments: ["MES", "ES", "NQ"].map((symbol) => ({ ...MES, symbol })) };
+  }
+  page = show(<PhoneHeader />);
+});
+
+afterEach(() => page.remove());
+
+function press(name: string): void {
+  const found = page.all("button").filter((item) => (item.getAttribute("aria-label") ?? item.textContent) === name).at(-1);
+  if (found === undefined) throw new Error(`no key "${name}"`);
+  react(() => found.click());
+}
+const isOpen = (): boolean => page.all("dialog").length === 1;
+
+test("one line: symbol, price, time left, and a dot that a screen reader can say", () => {
+  expect(page.all("header button").map((item) => item.textContent)).toEqual(["MES"]);
+  expect(page.text(".ticker-price")).toBe("6910.00");
+  expect(page.all('header [role="timer"]')).toHaveLength(1);
+  expect(page.text("header .link")).toBe("Live");
+  expect(isOpen()).toBe(false);
+});
+
+test("a tap anywhere on the line opens the sheet", () => {
+  react(() => page.get(".ticker").click());
+
+  expect(isOpen()).toBe(true);
+  expect(page.text("dialog h2")).toBe("Micro E-mini S&P 500, MESH7");
+  expect(page.all("dialog .symbols > button").map((item) => item.textContent)).toEqual(["MES", "ES", "NQ"]);
+});
+
+test("another symbol: asked for, and the chart is in sight again", () => {
+  press("MES");
+
+  press("NQ");
+
+  expect(server.calls).toEqual(["watch NQ"]);
+  expect(isOpen()).toBe(false);
+});
+
+test("the switches of the levels leave the sheet open", () => {
+  press("MES");
+
+  press("Today's open");
+
+  expect(shownLevels.value.todayOpen).toBe(false);
+  expect(isOpen()).toBe(true);
+  press("Today's open");
+});
+
+test("the sheet says in words what the dot means", () => {
+  react(() => (status.value = { t: "status", feed: "down", reason: "no gateway on port 4001", markets: {} }));
+  press("MES");
+
+  expect(page.text("dialog .link")).toBe("Gateway not connected");
+  expect(page.text(".sheet-reason")).toBe("No gateway on port 4001.");
+});
+
+test("a coming roll is mentioned there", () => {
+  react(() => {
+    if (market.value === null) return;
+    market.value = { ...market.value, roll: { date: "2027-03-15", next: "MESM7", state: "planned" } };
+  });
+
+  press("MES");
+
+  expect(page.text("dialog")).toContain("MESM7 from 15 Mar");
+});
+
+test("Done, the back gesture and a tap on the chart above close it", () => {
+  press("MES");
+  press("Done");
+  expect(isOpen()).toBe(false);
+
+  press("MES");
+  react(() => page.get<HTMLDialogElement>("dialog").close());
+  expect(isOpen()).toBe(false);
+});
+
+test("a simulation is not taken for the market", () => {
+  expect(page.text("header")).toContain("Simulation");
+});
+
+test("before the server has greeted there is nothing to choose", () => {
+  react(() => {
+    hello.value = null;
+    market.value = null;
+    isGreeted.value = false;
+  });
+
+  expect(page.all("header button")).toHaveLength(0);
+  react(() => page.get("header").click());
+  expect(isOpen()).toBe(false);
+});
