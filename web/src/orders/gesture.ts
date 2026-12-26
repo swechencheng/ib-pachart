@@ -85,30 +85,16 @@ export function listenToHolds({ container, grab }: GestureOptions): Gesture {
     if (event.pointerId === active?.pointerId) finish(event.type === "pointerup");
   };
   const cancel = (): boolean => finish(false);
-  const hide = (event: Event): void => {
-    if (active !== null) event.stopPropagation();
-  };
-  const hideClick = (event: MouseEvent): void => {
-    const isFromKeyboard = event.detail === 0;
-    if (isClickOurs && !isFromKeyboard) event.stopPropagation();
-  };
-  /** An open menu would swallow the release, and the page must not scroll. */
-  const refuse = (event: Event): void => {
-    if (active !== null) event.preventDefault();
-  };
 
   const listeners = new AbortController();
   const options = { capture: true, signal: listeners.signal } as const;
   container.addEventListener("pointerdown", down, options);
-  for (const type of HIDDEN_FROM_OTHERS) container.addEventListener(type, hide, options);
-  for (const type of ["click", "dblclick"] as const) container.addEventListener(type, hideClick, options);
   window.addEventListener("pointermove", move, options);
   window.addEventListener("pointerup", end, options);
   window.addEventListener("pointercancel", end, options);
-  window.addEventListener("contextmenu", refuse, options);
-  window.addEventListener("wheel", refuse, { ...options, passive: false });
   // Not in the capture phase: a field that loses the focus by the press itself would be heard there too.
   window.addEventListener("blur", cancel, { signal: listeners.signal });
+  keepFromOthers(container, { isActive: () => active !== null, isClickOurs: () => isClickOurs, until: listeners.signal });
   return {
     isActive: () => active !== null,
     cancel,
@@ -117,4 +103,30 @@ export function listenToHolds({ container, grab }: GestureOptions): Gesture {
       listeners.abort();
     },
   };
+}
+
+interface Ours {
+  readonly isActive: () => boolean;
+  readonly isClickOurs: () => boolean;
+  readonly until: AbortSignal;
+}
+
+/** Whatever belongs to our press reaches neither the chart nor the drawings, and the page does nothing of its own. */
+function keepFromOthers(container: HTMLElement, { isActive, isClickOurs, until }: Ours): void {
+  const options = { capture: true, signal: until } as const;
+  const hide = (event: Event): void => {
+    if (isActive()) event.stopPropagation();
+  };
+  const hideClick = (event: MouseEvent): void => {
+    const isFromKeyboard = event.detail === 0;
+    if (isClickOurs() && !isFromKeyboard) event.stopPropagation();
+  };
+  /** An open menu would swallow the release, and the page must not scroll. */
+  const refuse = (event: Event): void => {
+    if (isActive()) event.preventDefault();
+  };
+  for (const type of HIDDEN_FROM_OTHERS) container.addEventListener(type, hide, options);
+  for (const type of ["click", "dblclick"] as const) container.addEventListener(type, hideClick, options);
+  window.addEventListener("contextmenu", refuse, options);
+  window.addEventListener("wheel", refuse, { ...options, passive: false });
 }
