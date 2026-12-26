@@ -228,13 +228,20 @@ def test_history_is_sorted_and_the_last_word_about_a_bar_counts():
     assert bars[-1].close == 27655
 
 
+def test_a_session_that_opens_between_two_bars_begins_with_the_bar_of_its_opening(caplog):
+    """Bitcoin futures open at 16:02 in Chicago every day, and IBKR gives their first bar that time."""
+    bars = convert.history_bars([row(-5), row(2), row(5)], MES)
+
+    assert [bar.time for bar in bars] == [START - 300, START, START + 300]
+    assert caplog.records == []
+
+
 @pytest.mark.parametrize(
     "broken",
     [
         pytest.param(row(5, high="6913.25"), id="close above the high"),
         pytest.param(row(5, low=None), id="no low"),
         pytest.param(row(5, open="0"), id="open of zero"),
-        pytest.param(row(7), id="time between two bars"),
         pytest.param(BarData(date=dt.date(2026, 12, 23), volume=Decimal(1)), id="a daily bar"),
         pytest.param(row(5, volume=Decimal("0.5")), id="half a contract"),
     ],

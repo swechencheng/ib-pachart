@@ -15,7 +15,7 @@ from typing import Final
 
 from ib_async import BarData, Contract, ContractDetails, Future, RealTimeBar
 
-from pachart.market.bars import BAR_SECONDS, Bar
+from pachart.market.bars import Bar, bar_start
 from pachart.market.contracts import FuturesContract
 from pachart.market.instruments import Instrument
 from pachart.market.ports import Listing
@@ -145,12 +145,14 @@ def history_bars(rows: Iterable[BarData], instrument: Instrument) -> tuple[Bar, 
     """The five-minute bars of a history answer, oldest first and one per time. Bars without volume are left
     out, because nothing was traded in them. Bars that make no sense are dropped with one warning.
 
-    A price beside the grid is a settlement price. It is rounded and told: a missing bar would be worse."""
+    A session that opens between two bars gives its first bar the time of the opening: it is the bar that
+    contains it. A price beside the grid is a settlement price. It is rounded and told: a missing bar would
+    be worse."""
     bars: dict[int, Bar] = {}
     odd: list[str] = []
     for row in rows:
         try:
-            bar = _bar(row.date, row, instrument, BAR_SECONDS, nearest_ticks)
+            bar = _bar(bar_start(_second(row.date, instrument)), row, instrument, nearest_ticks)
         except ValueError as error:
             odd.append(f"dropped: {error}")
             continue
@@ -164,25 +166,31 @@ def history_bars(rows: Iterable[BarData], instrument: Instrument) -> tuple[Bar, 
 
 def piece_bar(row: RealTimeBar, instrument: Instrument) -> Bar | None:
     """A five-second bar, None when nothing was traded in it. ValueError when it makes no sense."""
-    return _bar(row.time, row, instrument, PIECE_SECONDS, price_ticks)
+    start = _second(row.time, instrument)
+    if start % PIECE_SECONDS:
+        raise ValueError(f"{instrument.symbol}: no five-second bar starts at {row.time}")
+    return _bar(start, row, instrument, price_ticks)
+
+
+def _second(start: dt.datetime | dt.date, instrument: Instrument) -> int:
+    if not isinstance(start, dt.datetime):
+        raise ValueError(f"{instrument.symbol}: {start} is no time a bar can start at")
+    return int(epoch_seconds(start))
 
 
 def _bar(
-    start: dt.datetime,
+    start: int,
     row: BarData | RealTimeBar,
     instrument: Instrument,
-    seconds: int,
     to_ticks: Callable[[Number | None, Instrument], int | None],
 ) -> Bar | None:
     volume = whole(row.volume)
     if volume is None or volume <= 0:
         return None
-    if not isinstance(start, dt.datetime) or epoch_seconds(start) % seconds:
-        raise ValueError(f"{instrument.symbol}: no bar starts at {start}")
     prices = [to_ticks(price, instrument) for price in (row.open, row.high, row.low, row.close)]
     if None in prices:
         raise ValueError(f"{instrument.symbol}: the bar of {start} lacks a price")
-    return Bar(int(epoch_seconds(start)), *prices, volume=volume).checked()
+    return Bar(start, *prices, volume=volume).checked()
 
 
 def _rounded(row: BarData, instrument: Instrument) -> Iterator[str]:

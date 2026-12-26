@@ -120,7 +120,7 @@ async def test_bars_that_make_no_sense_do_not_say_that_nothing_was_traded(start,
     await start()
     asked = await ask(history.bars(MESH7, MES, days=1))
 
-    wire.questions[-1].answer_bars([(START + 7, 6900.0, 6900.0, 6900.0, 6900.0, 5)])
+    wire.questions[-1].answer_bars([(START, 6900.0, 6890.0, 6880.0, 6900.0, 5)])
 
     assert await failure(asked, clock) == "MESH7 history: not one of 1 bars makes sense"
 
