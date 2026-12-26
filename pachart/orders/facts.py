@@ -18,6 +18,7 @@ class Facts:
 
     now: float
     instrument: Instrument
+    is_ready: bool = True  # whether the broker takes orders and tells what happens to them
     is_open: bool = True  # whether the market trades
     quote: Quote | None = None
 

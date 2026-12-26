@@ -64,6 +64,8 @@ Action = Change | Withdraw | NewExits | MarketExit | Ask
 
 def plan(group: Group, facts: Facts) -> tuple[Action, ...]:
     """The requests that are due now. While something about the group is in doubt, only a question is."""
+    if not facts.is_ready:
+        return ()
     question = _question(group, facts.now)
     if group.is_in_doubt:
         return question

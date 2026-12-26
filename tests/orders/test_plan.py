@@ -62,6 +62,12 @@ def test_a_group_that_is_as_wished_needs_nothing(group):
     assert plan(group, facts()) == ()
 
 
+def test_nothing_is_sent_while_the_link_is_down():
+    group = changed(opened(bracket()), STOP_ID, wanted=985)
+
+    assert plan(group, facts(is_ready=False)) == ()
+
+
 @pytest.mark.parametrize(
     "doubt",
     [

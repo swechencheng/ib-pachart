@@ -1,0 +1,210 @@
+"""What the desk does by itself to protect a trade.
+
+`watch` looks at a group at every event and twice a second. It never sends anything: it measures how long
+something has been wrong, and when that has lasted, it wishes what a careful trader would wish. `plan` works
+the wishes off. While an order is in doubt or the link is down it only measures.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import replace
+from typing import Final
+
+from pachart.orders import words
+from pachart.orders.book import Closing, Group, Leg, LegState, Repair, Way
+from pachart.orders.facts import Facts
+from pachart.orders.model import OrderType, Role, Side
+from pachart.orders.plan import SETTLE_SECONDS
+from pachart.orders.setups import Exits
+from pachart.orders.view import Level, Note
+
+PATIENCE_SECONDS: Final = 3.0  # an entry that is filled in part holds its exits back
+OVERDUE_SECONDS: Final = 3.0  # how long the market may be beyond a stop without filling it
+_PASSED_QUOTE_SECONDS: Final = 3.0
+
+_Rule = Callable[[Group, Facts], tuple[Group, Note | None]]
+
+
+def watch(group: Group, facts: Facts) -> tuple[Group, tuple[Note, ...]]:
+    """The group with its times and wishes brought up to date, and what the trader should hear about it."""
+    now = facts.now
+    is_calm = facts.is_ready and not group.is_in_doubt
+    group = replace(
+        group,
+        bare_since=_since(group.covered < group.held, group.bare_since, now),
+        passed_since=_since(is_calm and _passed(group, facts) is not None, group.passed_since, now),
+    )
+    if not is_calm:
+        return group, ()
+    notes = []
+    for rule in _RULES:
+        group, note = rule(group, facts)
+        if note is not None:
+            notes.append(note)
+    return group, tuple(notes)
+
+
+def _since(is_so: bool, known: float | None, now: float) -> float | None:
+    if not is_so:
+        return None
+    return now if known is None else known
+
+
+def _passed(group: Group, facts: Facts) -> Leg | None:
+    """The working stop, entry or exit, that the last price is beyond."""
+    last = facts.last(_PASSED_QUOTE_SECONDS)
+    if last is None or not facts.is_open:
+        return None
+    stops = (leg for leg in group.living() if leg.type is OrderType.STOP and leg.state is LegState.WORKING)
+    return next(
+        (leg for leg in stops if leg.terms.price is not None and (last - leg.terms.price) * leg.side > 0),
+        None,
+    )
+
+
+# --- the trade itself -----------------------------------------------------------------------------------
+
+
+def _finish_close(group: Group, _: Facts) -> tuple[Group, Note | None]:
+    closing = group.closing
+    if closing is None or group.held > closing.keep or not group.entry.is_over or group.living(Role.EXIT):
+        return group, None
+    return replace(group, closing=None), None
+
+
+def _undo_oversell(group: Group, facts: Facts) -> tuple[Group, Note | None]:
+    """Two exits were filled at the same moment, before the broker could end one of them."""
+    is_closed_twice = group.held > 0 and group.direction is not group.side
+    if not is_closed_twice or group.closing is not None or group.repair is Repair.SPENT:
+        return group, None
+    sold, back = ("sold", "bought back") if group.side is Side.BUY else ("bought", "sold again")
+    text = f"{group.symbol}: {group.held} more was {sold} than was open, it is {back} at market"
+    return replace(group, closing=Closing(way=Way.MARKET, since=facts.now)), Note(Level.BAD, text)
+
+
+# --- entries --------------------------------------------------------------------------------------------
+
+
+def _give_up_rest(group: Group, facts: Facts) -> tuple[Group, Note | None]:
+    """The broker activates the exits only when the entry has ended."""
+    entry = group.entry
+    if not _is_waiting(entry) or entry.filled == 0 or facts.now - group.quiet_since < PATIENCE_SECONDS:
+        return group, None
+    done = "bought" if entry.side is Side.BUY else "sold"
+    text = (
+        f"{group.symbol}: only {entry.filled} of {entry.terms.quantity} {done}, "
+        "the rest is cancelled so that the stop can work"
+    )
+    return _without_entry(group), Note(Level.WARN, text)
+
+
+def _drop_bare_entry(group: Group, facts: Facts) -> tuple[Group, Note | None]:
+    """An entry never waits without a stop."""
+    is_bare = not group.living(Role.STOP) and facts.now - group.quiet_since >= SETTLE_SECONDS
+    if not _is_waiting(group.entry) or not is_bare:
+        return group, None
+    said = next((leg.note for leg in reversed(group.legs) if leg.role is Role.STOP and leg.note), "")
+    text = f"{words.name(facts.instrument, group.entry)} is cancelled, its stop is gone"
+    return _without_entry(group), Note(Level.BAD, f"{text}: {said}" if said else text)
+
+
+def _is_waiting(entry: Leg) -> bool:
+    return not entry.is_over and not entry.cancel_wanted
+
+
+def _without_entry(group: Group) -> Group:
+    return group.with_leg(replace(group.entry, cancel_wanted=True, wanted=None))
+
+
+# --- stops ----------------------------------------------------------------------------------------------
+
+
+def _end_overdue(group: Group, facts: Facts) -> tuple[Group, Note | None]:
+    """The market has been beyond a stop for a while and nothing was filled: do not hope that it returns."""
+    since = group.passed_since
+    if since is None or facts.now - max(since, group.quiet_since) < OVERDUE_SECONDS:
+        return group, None
+    if _is_waiting(group.entry):
+        text = f"{words.name(facts.instrument, group.entry)} is cancelled: the market jumped over it"
+        return _without_entry(group), Note(Level.WARN, text)
+    if group.held == 0 or group.is_overdue or group.closing is not None:
+        return group, None
+    return replace(group, is_overdue=True, closing=Closing(since=facts.now)), None
+
+
+def _repair(group: Group, facts: Facts) -> tuple[Group, Note | None]:
+    """Replace a stop that ended although nobody wished it: ask first whether that is true, then once."""
+    if group.living(Role.STOP):
+        is_open_question = group.repair in (Repair.ASKING, Repair.DUE)
+        return (replace(group, repair=Repair.READY) if is_open_question else group), None
+    is_settled = group.is_waived or group.closing is not None or group.mend is not None
+    if group.held == 0 or not group.entry.is_over or is_settled:
+        return group, None
+    if group.repair is Repair.READY:
+        return replace(group, repair=Repair.ASKING), None
+    return _with_new_stop(group, facts) if group.repair is Repair.DUE else (group, None)
+
+
+def _with_new_stop(group: Group, facts: Facts) -> tuple[Group, Note | None]:
+    stop = _newest(group, Role.STOP)
+    if stop is None or stop.terms.price is None:
+        return replace(group, repair=Repair.SPENT), None
+    group = replace(group, repair=Repair.SPENT)
+    gone = f"{words.name(facts.instrument, stop)} was gone"
+    last = facts.last()
+    if last is not None and (last - stop.terms.price) * stop.side >= 0:
+        text = f"{gone} and the market has reached it, the trade is being closed"
+        return replace(group, closing=Closing(since=facts.now)), Note(Level.BAD, text)
+    exits = Exits(stop.terms.price, _lasting_target(group))
+    return replace(group, mend=exits), Note(Level.WARN, f"{gone}, a new one is on its way")
+
+
+def _lasting_target(group: Group) -> int | None:
+    """The price of the target that lives, or that vanished together with the stop."""
+    target = _newest(group, Role.TARGET)
+    is_gone_for_good = {LegState.FILLED, LegState.REJECTED}
+    if target is None or target.cancel_wanted or target.state in is_gone_for_good:
+        return None
+    return target.aim
+
+
+def _newest(group: Group, role: Role) -> Leg | None:
+    return next((leg for leg in reversed(group.legs) if leg.role is role), None)
+
+
+# --- closing --------------------------------------------------------------------------------------------
+
+
+def _choose_way(group: Group, facts: Facts) -> tuple[Group, Note | None]:
+    """A close moves the target through the market. When that cannot work it takes a market order."""
+    closing = group.closing
+    if closing is None or closing.way is Way.MARKET or not group.entry.is_over:
+        return group, None
+    target = next(iter(group.living(Role.TARGET)), None)
+    if target is not None and _can_close(group, target, facts):
+        return group, None
+    return replace(group, closing=replace(closing, way=Way.MARKET)), None
+
+
+def _can_close(group: Group, target: Leg, facts: Facts) -> bool:
+    if target.cancel_wanted or target.cancel_sent:
+        return False
+    is_price_known = (group.closing is not None and group.closing.chased > 0) or (
+        facts.through(target.side) is not None
+    )
+    is_about_to_work = target.state is LegState.SENDING or (
+        target.state is LegState.HELD and facts.now - group.quiet_since < SETTLE_SECONDS
+    )
+    return is_price_known and (target.state is LegState.WORKING or is_about_to_work)
+
+
+_RULES: Final[tuple[_Rule, ...]] = (
+    _finish_close,
+    _undo_oversell,
+    _give_up_rest,
+    _drop_bare_entry,
+    _end_overdue,
+    _repair,
+    _choose_way,
+)
