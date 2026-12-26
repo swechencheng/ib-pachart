@@ -47,7 +47,7 @@ export function createFeed({ bars, writer, glide, pace: paceOf, onReset }: FeedO
       changed = Math.min(changed ?? from, from);
       if (document.hidden) return;
       // The other layers find a bar by its place on the chart, so a change of the places cannot wait.
-      if (writer.isAtEnd(from)) pace.ask();
+      if (writer.isInPlace()) pace.ask();
       else write(performance.now());
     },
   });

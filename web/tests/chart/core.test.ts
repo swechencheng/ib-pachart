@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { CandlestickData, Time } from "lightweight-charts";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { Average } from "../../src/data/averages.ts";
 import type { Bar } from "../../src/data/types.ts";
 import { bar, closes, OPEN } from "../data/build.ts";
 import { at, openScene, prices, type Scene, TICK } from "./scene.ts";
@@ -103,6 +104,27 @@ test("an average that is due just before a new candle is drawn waits for it", ()
   expect(newest().time).toBe(at(200));
 });
 
+test("a late trade of the bar that has just ended costs no more than a tick", () => {
+  const last = scene.last();
+  const running = bar(at(200), last.close, last.close + 2, last.close, last.close + 2);
+  scene.store.put([running]);
+  scene.settle();
+  const values = new Average(scene.store);
+  const update = vi.spyOn(scene.candles, "update");
+  const replacements = [vi.spyOn(scene.candles, "setData"), vi.spyOn(scene.average, "setData")];
+
+  const ended = { ...last, high: last.high + 6, close: last.high + 6 };
+  scene.store.put([ended, running]);
+  expect(update).not.toHaveBeenCalled();
+  scene.stage.frame();
+
+  for (const setData of replacements) expect(setData.mock.calls).toHaveLength(0);
+  expect(drawn().at(-2)).toMatchObject({ high: ended.high * TICK, close: ended.close * TICK });
+  expect(newest()).toEqual(running);
+  const ends = scene.average.data().slice(-2) as readonly { value: number }[];
+  expect(ends.map(({ value }) => value / TICK)).toEqual([values.at(199), values.at(200)]);
+});
+
 test("a correction in the past changes only that bar while the newest one runs on", () => {
   const last = scene.last();
   const old = scene.store.bars.at(-30) ?? last;
@@ -112,6 +134,7 @@ test("a correction in the past changes only that bar while the newest one runs o
   const rest = drawn().filter((_, index) => index !== 70 && index !== 99);
 
   scene.store.put([{ ...old, high: old.high + 3 }]);
+  scene.stage.frame();
 
   expect(drawn()[70]?.high).toBe((old.high + 3) * TICK);
   expect(drawn().filter((_, index) => index !== 70 && index !== 99)).toEqual(rest);

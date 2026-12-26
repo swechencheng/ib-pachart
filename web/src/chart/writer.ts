@@ -9,7 +9,7 @@ import type { WindowBars } from "./window.ts";
 
 /** An average moves by a tenth of what the price moves, so its end need not follow every tick. */
 const AVERAGES_EVERY_MS = 250;
-/** Each bar that is added costs as much as reading the whole series. From here on a new list is cheaper. */
+/** Each bar that is written costs as much as reading the whole series. For more than these a new list is cheaper. */
 const FEW_BARS = 4;
 
 export interface WriterOptions {
@@ -22,8 +22,8 @@ export interface WriterOptions {
 }
 
 export interface SeriesWriter {
-  /** Whether a change of the bars from this index on concerns only the newest bar of the chart and later ones. */
-  isAtEnd(from: number): boolean;
+  /** Whether all bars of the chart have kept their places. */
+  isInPlace(): boolean;
   /** Writes what has changed from this index on. The close of the newest bar is drawn at `close`. */
   write(from: number, close: number): void;
   /** Other bars altogether, or the same series after a reconnect: then the picture stays where it is. */
@@ -50,9 +50,12 @@ export function createSeriesWriter({ chart, bars, candles, lines, tickSize }: Wr
       return value === null ? [] : [{ time: timeOf(bar), value: value * tickSize() }];
     });
 
-  /** The candles go first: a point at a time without a candle makes an empty place, and the library then takes no older one. */
+  /** Before the newest bar of the chart the library changes nothing unless it is told that this is meant. */
+  const isPast = (time: UTCTimestamp): boolean => time < (held.at(-1)?.time ?? 0);
+
+  /** The candles go first: a point at a time without a candle makes an empty place. */
   function addPoints(from: number): void {
-    for (const { series, values } of lines) for (const point of pointsFrom(values, from)) series.update(point);
+    for (const { series, values } of lines) for (const point of pointsFrom(values, from)) series.update(point, isPast(point.time));
   }
 
   const replace = (close: number): void => {
@@ -62,26 +65,25 @@ export function createSeriesWriter({ chart, bars, candles, lines, tickSize }: Wr
     held = bars.bars;
   };
 
-  /** The newest bar of the chart is written again too: it must not keep a close that was still gliding when it ended. */
-  const add = (close: number): void => {
-    const from = Math.max(0, held.length - 1);
-    for (const candle of candlesFrom(from, close)) candles.update(candle);
-    const isLonger = bars.bars.length > held.length;
+  const add = (from: number, close: number): void => {
+    for (const candle of candlesFrom(from, close)) candles.update(candle, isPast(candle.time));
+    const isTick = bars.bars.length === held.length && from === held.length - 1;
+    if (isTick) averages.ask();
+    else {
+      averages.cancel();
+      addPoints(from);
+    }
     held = bars.bars;
-    if (!isLonger) return averages.ask();
-    averages.cancel();
-    addPoints(from);
   };
 
-  const isAtEnd = (from: number): boolean => {
-    const last = held.length - 1;
-    return from >= last && bars.bars[last]?.time === held[last]?.time;
-  };
+  const isInPlace = (): boolean => bars.bars[held.length - 1]?.time === held.at(-1)?.time;
 
   return {
-    isAtEnd,
-    write(from, close) {
-      if (isAtEnd(from) && bars.bars.length - held.length < FEW_BARS) add(close);
+    isInPlace,
+    write(changed, close) {
+      // The newest bar of the chart always: it must not keep a close that was still gliding when it ended.
+      const from = Math.max(0, Math.min(changed, held.length - 1));
+      if (isInPlace() && bars.bars.length - from <= FEW_BARS) add(from, close);
       else withStillPicture(chart, held, bars, () => replace(close));
     },
     reset(keepView) {
