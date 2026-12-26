@@ -1,7 +1,7 @@
 /** What the server has said about the desk of the trader on the present connection. */
 
 import type { AccountKind, Trade } from "../protocol.ts";
-import { notify, trade } from "../state.ts";
+import { notify, question, trade } from "../state.ts";
 import { lostEntries } from "./lost_entries.ts";
 
 export interface DeskNews {
@@ -23,11 +23,20 @@ export function createDeskNews(): DeskNews {
     take(message) {
       const before = trade.peek();
       if (newest === null && before !== null) tellWhatIsGone(before, message);
+      if (before !== null && before.account !== message.account) dropQuestion();
       newest = message;
       trade.value = message;
     },
     account: () => newest?.account ?? null,
   };
+}
+
+/** An open question is about the other account. Its yes would reach the new one, with the numbers of the old orders. */
+function dropQuestion(): void {
+  const asked = question.peek();
+  if (asked === null) return;
+  asked.answer(false);
+  notify("warn", "The account has changed. Nothing was sent.");
 }
 
 /** After a restart the server is on the paper account and has forgotten armed entries. */

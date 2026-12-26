@@ -2,9 +2,12 @@
 import { effect, type ReadonlySignal } from "@preact/signals";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { live } from "../../src/data/live.ts";
+import { connectServer } from "../../src/net/api.ts";
 import * as line from "../../src/net/line.ts";
 import * as state from "../../src/state.ts";
+import { cancelLine } from "../../src/trade/actions.ts";
 import { positionOf } from "../fake_page.ts";
+import { group, lineOf } from "../orders/build.ts";
 import { type OpenSession, openSession } from "./open_session.ts";
 import * as says from "./server_says.ts";
 
@@ -182,6 +185,24 @@ test("a command carries the account and the time of the server", async () => {
   expect(sent).toMatchObject({ account: "real", atMs: page.nowMs(), cmd: { c: "flatten", symbol: "MES" } });
   page.say({ t: "ack", id: sent?.id ?? "", ok: true, code: "", text: "" });
   await expect(answer).resolves.toMatchObject({ ok: true });
+});
+
+test("a question about an order of one account is not answered for the other one", async () => {
+  const leg = { orderId: 7, role: "stop", side: -1, type: "STP", price: 27_600, quantity: 1, filled: 0 } as const;
+  connectServer(page.session);
+  page.greet();
+  const agreed = cancelLine(lineOf([group("a", [{ ...leg, asked: null, status: "working", note: "" }])], "stop"));
+  const asked = state.question.value;
+
+  page.say(says.trade({ account: "real" }));
+  asked?.answer(true); // too late: the key that says yes has gone with the dialog
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(asked?.title).toBe("Remove the stop?");
+  expect(page.heard("cmd")).toEqual([]);
+  expect(state.question.value).toBeNull();
+  expect(texts()).toEqual(["The account has changed. Nothing was sent."]);
+  await expect(agreed).resolves.toBe(false);
 });
 
 test("switching the account and rolling are answered as well", async () => {
