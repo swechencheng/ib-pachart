@@ -204,6 +204,19 @@ def test_a_real_account_that_cannot_be_opened_at_the_start_is_reported(caplog):
     assert "the real account cannot be opened: real.db is damaged" in caplog.text
 
 
+def test_an_account_that_can_be_opened_after_all_is_like_any_other():
+    desks = FakeDesks(with_open_trades=(REAL,))
+    desks.refusals[REAL] = StoreError("real.db cannot be read")
+    found, _ = accounts(desks)
+    del desks.refusals[REAL]
+
+    found.switch(REAL)
+    found.switch(PAPER)
+
+    assert found.other() is None
+    assert not found.is_held("MES", 1)
+
+
 def test_what_the_other_desk_says_names_its_account():
     desks = FakeDesks(with_open_trades=(REAL,))
     _, page = accounts(desks)
@@ -300,6 +313,20 @@ async def test_a_desk_that_is_opened_later_starts_at_once():
         assert desks.desks[REAL].is_running
 
     assert not desks.desks[REAL].is_running
+
+
+async def test_after_the_stop_no_desk_starts_until_everything_runs_again():
+    clock, desks = FakeClock(), FakeDesks()
+    found, _ = accounts(desks, clock)
+    async with running(found, clock):
+        pass
+
+    found.switch(REAL)
+    await clock.advance(1)
+    assert desks.desks[REAL].starts == 0
+
+    async with running(found, clock):
+        assert [desk.is_running for desk in desks.desks.values()] == [True, True]
 
 
 async def test_a_failing_desk_does_not_touch_the_other_one(caplog):

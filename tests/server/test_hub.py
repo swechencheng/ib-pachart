@@ -261,6 +261,41 @@ async def test_a_final_bar_moves_the_signal_and_a_new_bar_follows(world):
     assert message["signal"]["close"] is None
 
 
+async def test_every_new_extreme_of_the_running_bar_moves_the_signal(world):
+    page = await world.page()
+    low = world.feed.charts["MES"].bars[-1].low
+
+    for ticks in (low - 5, low - 9):
+        world.feed.trade("MES", ticks)
+        await world.clock.advance(1)
+
+    sells = [message["signal"]["close"]["sell"] for message in page.socket.of("live")]
+    assert [entry for entry, _stop, _target in sells] == [low - 6, low - 10]
+
+
+async def test_the_end_of_a_bar_alone_moves_the_signal(world):
+    page = await world.page()
+    ended = world.feed.charts["MES"].bars[-1]
+
+    world.feed.finish("MES")
+    await world.clock.settle()
+
+    signal = page.socket.of("live")[0]["signal"]
+    assert (signal["now"]["time"], signal["close"]) == (ended.time, None)
+    assert signal["now"]["buy"][0] == ended.high + 1
+
+
+async def test_after_a_roll_the_signal_is_the_one_of_the_new_contract(world):
+    page = await world.page()
+    rolled = replace(samples.chart(), contract=samples.NEXT_CONTRACT, bars=samples.bars(30, price=27_900))
+
+    world.feed.show(rolled)
+    await world.clock.settle()
+
+    entry, _stop, _target = page.socket.of("snap")[0]["signal"]["now"]["buy"]
+    assert entry == rolled.bars[-2].high + 1
+
+
 async def test_corrections_by_history_arrive_oldest_first(world):
     page = await world.page()
     bars = world.feed.charts["MES"].bars
