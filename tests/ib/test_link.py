@@ -98,7 +98,13 @@ def test_the_real_guard_accepts_real_accounts(accounts):
     no_demo_account(accounts)
 
 
-@pytest.mark.parametrize("accounts", [[], [DEMO_ACCOUNT], [REAL_ACCOUNT, DEMO_ACCOUNT]])
+@pytest.mark.parametrize(
+    "accounts",
+    [
+        *([], [" "], [DEMO_ACCOUNT], [REAL_ACCOUNT, DEMO_ACCOUNT]),
+        *([DEMO_ACCOUNT.lower()], [REAL_ACCOUNT, f" {DEMO_ACCOUNT}"]),
+    ],
+)
 def test_the_real_guard_refuses_a_demo_account_without_naming_it(accounts):
     with pytest.raises(GuardError) as refusal:
         no_demo_account(accounts)

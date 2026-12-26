@@ -80,9 +80,10 @@ def demo_account_only(accounts: Sequence[str]) -> None:
 
 def no_demo_account(accounts: Sequence[str]) -> None:
     """The guard of the market data and of the real desk."""
-    if not accounts:
+    names = [account.strip().upper() for account in accounts]
+    if not any(names):
         raise GuardError("the gateway is not logged in to any account")
-    if any(account.startswith("D") for account in accounts):
+    if any(name.startswith("D") for name in names):
         raise GuardError("the gateway is logged in to a demo account")
 
 
