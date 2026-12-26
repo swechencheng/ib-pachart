@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { type Gesture, listenToHolds } from "../../src/orders/gesture.ts";
 import { createHand } from "./hand.ts";
 
@@ -11,7 +11,7 @@ let gesture: Gesture;
 let chart: HTMLElement;
 let isLoose: boolean;
 
-const EVENTS = ["pointerdown", "pointermove", "mousedown", "mousemove", "touchstart", "click", "dblclick"];
+const EVENTS = ["pointerdown", "pointermove", "mousedown", "mousemove", "touchstart", "wheel", "click", "dblclick"];
 
 beforeEach(() => {
   [told, passed, isLoose] = [[], [], false];
@@ -36,6 +36,7 @@ beforeEach(() => {
 afterEach(() => {
   gesture.dispose();
   document.body.replaceChildren();
+  vi.restoreAllMocks();
 });
 
 describe("a press that takes hold of something", () => {
@@ -69,6 +70,28 @@ describe("a press that takes hold of something", () => {
     hand.up(document.body);
 
     expect(told).toEqual(["move 30", "drop"]);
+  });
+
+  test("keeps the pointer, so that no key it passes on its way shows what it would do", () => {
+    const capture = vi.spyOn(HTMLElement.prototype, "setPointerCapture");
+
+    createHand({ pointerId: 7 }).down(chart, 100, 200);
+
+    expect(capture.mock.contexts).toEqual([chart.parentElement]);
+    expect(capture).toHaveBeenCalledWith(7);
+  });
+
+  test("the wheel neither zooms nor scrolls meanwhile", () => {
+    const hand = createHand();
+    const turn = (): boolean => chart.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 40 }));
+
+    hand.down(chart, 100, 200);
+    const isPageScrolled = turn();
+    hand.up(chart);
+    turn();
+
+    expect(isPageScrolled).toBe(false);
+    expect(passed).toEqual(["wheel"]);
   });
 
   test("a click does not move anything, although no hand is perfectly still", () => {

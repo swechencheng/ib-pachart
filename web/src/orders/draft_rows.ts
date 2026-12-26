@@ -7,6 +7,9 @@ import { riskOf } from "../trade/intent.ts";
 import { lineName } from "../trade/lines.ts";
 import type { ChipKey, Grip, Row, Stroke } from "./rows.ts";
 
+/** The key of the row with the single price. */
+export const DRAFT_ROW = "draft";
+
 type WaitingType = "STP" | "LMT";
 
 interface DraftFacts {
@@ -41,7 +44,7 @@ export function draftRow(price: number, facts: PriceDraftFacts): Row {
     return { text, title: facts.obstacle || `${text} at ${priceText(price, grid)}`, look: side === 1 ? "buy" : "sell", isOff: isOff(facts), press };
   };
   return {
-    ...planned("draft", price, null, facts),
+    ...planned(DRAFT_ROW, price, null, facts),
     // Without an order yet there is nothing to name but the price.
     name: priceText(price, grid),
     priceText: "",

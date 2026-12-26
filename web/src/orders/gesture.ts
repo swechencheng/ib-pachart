@@ -38,7 +38,7 @@ interface Active {
 const MOUSE_SLACK = 3;
 const FINGER_SLACK = 8;
 /** What the chart and the drawings would react to. */
-const HIDDEN_FROM_OTHERS = ["mousedown", "mousemove", "touchstart", "touchmove"] as const;
+const HIDDEN_FROM_OTHERS = ["mousedown", "mousemove", "touchstart", "touchmove", "wheel"] as const;
 
 const isStart = (event: PointerEvent): boolean =>
   // On a Mac the control key makes it the second button.
@@ -62,7 +62,10 @@ export function listenToHolds({ container, grab }: GestureOptions): Gesture {
     const hold = active === null && isStart(event) ? grab(event) : null;
     if (hold !== null) active = { hold, pointerId: event.pointerId, y: event.clientY, hasMoved: false };
     isClickOurs = active !== null;
-    if (isClickOurs) event.stopPropagation();
+    if (active === null) return;
+    event.stopPropagation();
+    // Otherwise a key of the panel that the pointer passes on its way would show what it does.
+    if (hold !== null) container.setPointerCapture(event.pointerId);
   };
   const move = (event: PointerEvent): void => {
     if (active === null) return;
@@ -89,8 +92,8 @@ export function listenToHolds({ container, grab }: GestureOptions): Gesture {
     const isFromKeyboard = event.detail === 0;
     if (isClickOurs && !isFromKeyboard) event.stopPropagation();
   };
-  /** An open menu would swallow the release. */
-  const refuseMenu = (event: Event): void => {
+  /** An open menu would swallow the release, and the page must not scroll. */
+  const refuse = (event: Event): void => {
     if (active !== null) event.preventDefault();
   };
 
@@ -102,7 +105,8 @@ export function listenToHolds({ container, grab }: GestureOptions): Gesture {
   window.addEventListener("pointermove", move, options);
   window.addEventListener("pointerup", end, options);
   window.addEventListener("pointercancel", end, options);
-  window.addEventListener("contextmenu", refuseMenu, options);
+  window.addEventListener("contextmenu", refuse, options);
+  window.addEventListener("wheel", refuse, { ...options, passive: false });
   window.addEventListener("blur", cancel, options);
   return {
     isActive: () => active !== null,
