@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from pachart.errors import LockHeld
+from pachart.errors import LockHeld, StartError
 
 _PRIVATE_FILE: Final = 0o600
 _PRIVATE_FOLDER: Final = 0o700
@@ -39,7 +39,8 @@ def data_lock(data_dir: Path) -> LockFile:
 
 @contextmanager
 def hold_locks(locks: Iterable[LockFile]) -> Iterator[None]:
-    """Hold all of them until the block ends. LockHeld when another process has one; then none is taken."""
+    """Hold all of them until the block ends. LockHeld when another process has one, StartError when a file
+    cannot be used; then none is taken."""
     held: list[int] = []
     try:
         for lock in locks:
@@ -51,8 +52,11 @@ def hold_locks(locks: Iterable[LockFile]) -> Iterator[None]:
 
 
 def _acquire(lock: LockFile) -> int:
-    lock.path.parent.mkdir(mode=_PRIVATE_FOLDER, parents=True, exist_ok=True)
-    descriptor = os.open(lock.path, os.O_RDWR | os.O_CREAT, _PRIVATE_FILE)
+    try:
+        lock.path.parent.mkdir(mode=_PRIVATE_FOLDER, parents=True, exist_ok=True)
+        descriptor = os.open(lock.path, os.O_RDWR | os.O_CREAT, _PRIVATE_FILE)
+    except OSError as error:
+        raise StartError(f"cannot use {lock.path}: {error.strerror}") from error
     try:
         fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:

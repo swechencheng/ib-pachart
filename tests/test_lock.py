@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from pachart.errors import LockHeld
+from pachart.errors import LockHeld, StartError
 from pachart.lock import client_lock, data_lock, hold_locks
 
 
@@ -73,6 +73,25 @@ def test_a_held_lock_without_a_process_number_is_still_explained(tmp_path):
         lock.path.write_text("")
         with pytest.raises(LockHeld, match=r"^another pachart already uses"), hold_locks([lock]):
             pass
+
+
+def test_a_folder_that_cannot_be_used_is_explained_and_frees_the_other_locks(tmp_path):
+    (tmp_path / "file").write_text("not a folder")
+    good, bad = client_lock(tmp_path, 8771), client_lock(tmp_path / "file", 8772)
+
+    with pytest.raises(StartError, match=rf"cannot use {bad.path}: \w+"), hold_locks([good, bad]):
+        pass
+
+    with hold_locks([good]):
+        pass
+
+
+def test_a_file_that_cannot_be_opened_is_explained(tmp_path):
+    lock = client_lock(tmp_path, 8771)
+    lock.path.mkdir()
+
+    with pytest.raises(StartError, match=rf"cannot use {lock.path}: Is a directory"), hold_locks([lock]):
+        pass
 
 
 def test_a_killed_process_leaves_no_lock_behind(tmp_path):

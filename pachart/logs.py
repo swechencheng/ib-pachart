@@ -16,6 +16,7 @@ from types import TracebackType
 from typing import Final
 
 from pachart.clock import Clock
+from pachart.errors import StartError
 
 MAX_BYTES: Final = 5_000_000
 BACKUPS: Final = 5
@@ -60,10 +61,14 @@ class Failures:
 
 @contextmanager
 def log_to(folder: Path, name: str) -> Iterator[Path]:
-    """Write the log to `folder/name.log` and to stderr until the block ends."""
-    folder.mkdir(mode=_PRIVATE_FOLDER, parents=True, exist_ok=True)
+    """Write the log to `folder/name.log` and to stderr until the block ends. StartError when the file cannot
+    be written."""
     path = folder / f"{name}.log"
-    handlers = (_file_handler(path), _stderr_handler())
+    try:
+        folder.mkdir(mode=_PRIVATE_FOLDER, parents=True, exist_ok=True)
+        handlers = (_file_handler(path), _stderr_handler())
+    except OSError as error:
+        raise StartError(f"cannot write the log {path}: {error.strerror}") from error
     root = logging.getLogger()
     levels = (root.level, _log.level)
     root.setLevel(logging.WARNING)  # libraries; ib_async prints account data at INFO

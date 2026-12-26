@@ -11,6 +11,7 @@ import threading
 import pytest
 
 from pachart import logs
+from pachart.errors import StartError
 from tests.fakes import FakeClock
 
 LOG = logging.getLogger("pachart.test")
@@ -120,6 +121,19 @@ def test_everything_is_as_before_afterwards(tmp_path):
         assert (list(root.handlers), root.level) != before[:2]
 
     assert (list(root.handlers), root.level, own.level, sys.excepthook, threading.excepthook) == before
+
+
+def test_a_folder_that_cannot_be_used_is_explained_and_changes_nothing(tmp_path):
+    before = list(logging.getLogger().handlers)
+    (tmp_path / "file").write_text("not a folder")
+
+    with (
+        pytest.raises(StartError, match=rf"cannot write the log {tmp_path}/file/pachart.log: \w+"),
+        logs.log_to(tmp_path / "file", "pachart"),
+    ):
+        pass
+
+    assert logging.getLogger().handlers == before
 
 
 # --- stderr ---------------------------------------------------------------------------------------------
