@@ -1,0 +1,62 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { notify, toasts } from "../../src/state.ts";
+import { Toasts } from "../../src/ui/toasts.tsx";
+import { react, show, type Shown } from "./render.ts";
+
+let page: Shown;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  toasts.value = [];
+  page = show(<Toasts />);
+});
+
+afterEach(() => {
+  page.remove();
+  vi.useRealTimers();
+});
+
+test("messages stand in the order in which they came, each in the colour of its weight", () => {
+  react(() => {
+    notify("good", "Bought 1 MES at 6908.25");
+    notify("bad", "The stop was refused");
+  });
+
+  expect(page.all(".toast").map((item) => [item.textContent, item.dataset["level"]])).toEqual([
+    ["Bought 1 MES at 6908.25", "good"],
+    ["The stop was refused", "bad"],
+  ]);
+});
+
+test("bad news interrupts a screen reader, good news waits", () => {
+  react(() => {
+    notify("info", "a");
+    notify("good", "b");
+    notify("warn", "c");
+    notify("bad", "d");
+  });
+
+  const roles = page.all("[role]").map((item) => `${item.textContent} ${item.getAttribute("role")}`);
+  expect(roles).toEqual(["a status", "b status", "c alert", "d alert"]);
+});
+
+test("a click takes one away, the others stay where they are", () => {
+  react(() => {
+    notify("info", "first");
+    notify("info", "second");
+  });
+  const second = page.all(".toast")[1];
+
+  react(() => page.get(".toast").click());
+
+  expect(page.all(".toast")).toEqual([second]);
+});
+
+test("they leave by themselves", () => {
+  react(() => notify("info", "first"));
+
+  react(() => void vi.advanceTimersByTime(60_000));
+
+  expect(page.all(".toast")).toHaveLength(0);
+});
