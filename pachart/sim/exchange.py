@@ -81,7 +81,7 @@ class Exchange:
         for spec in specs:
             if spec.quantity < 1 or (spec.price is None) is not (spec.type is OrderType.MARKET):
                 raise BrokerError(f"an impossible order: {spec}")
-        due = self._arrival(now)
+        due = self.arrival(now)
         for spec in specs:
             tape = self._tapes(spec.contract.con_id)
             slippage = 0 if tape is None else tape.contract.max_slippage
@@ -96,14 +96,14 @@ class Exchange:
             raise BrokerError(f"a change of order {spec.order_id} is still under way")
         order = self._books.orders.get(spec.order_id)
         refusal = self._ordered_refusal(Request.MODIFY) or refusals.of_change_when_sent(order, spec)
-        due = self._arrival(now)
+        due = self.arrival(now)
         self._books.add(Step(due, What.CHANGE, spec.order_id, spec.quantity, spec.price, refusal))
 
     def cancel(self, order_id: int, now: float) -> None:
         refusal = self._ordered_refusal(Request.CANCEL)
         if refusal is None:
             self._books.add(Step(now + self.latency / 2, What.ANNOUNCE, order_id))
-        self._books.add(Step(self._arrival(now), What.CANCEL, order_id, refusal=refusal))
+        self._books.add(Step(self.arrival(now), What.CANCEL, order_id, refusal=refusal))
 
     def refuse_next(self, request: Request, count: int) -> None:
         """Refuse so many requests of a kind; every order of a bracket is one."""
@@ -129,7 +129,7 @@ class Exchange:
         )
         self._books.steps = sorted(hurried, key=lambda step: step.due)
 
-    def _arrival(self, now: float) -> float:
+    def arrival(self, now: float) -> float:
         """When a request that is sent now will be answered. It does not overtake an earlier one."""
         return max([now + self.latency, *(it.due for it in self._books.steps if it.what in REQUESTS)])
 

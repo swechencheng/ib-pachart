@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from bisect import insort
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
 from operator import attrgetter
 from typing import Any, Final
@@ -85,6 +85,20 @@ class Books:
         }
         self.steps = [step for step in self.steps if step.order_id in self.orders or step.what in REQUESTS]
         self.fills = [fill for fill in self.fills if fill.moment >= filled_before]
+
+    def rewind(self, now: float) -> None:
+        """Make the books fit for a clock that may be behind the one of the last run: the orders meet the
+        trades from now on, and what was about to happen then happens now."""
+        if now >= self.seen_until:
+            return
+        self.seen_until = now
+        self.orders = {
+            order.order_id: replace(order, touched=None, paused_until=0.0) for order in self.orders.values()
+        }
+        at_once = (
+            step if step.what is What.EXPIRE else replace(step, due=min(step.due, now)) for step in self.steps
+        )
+        self.steps = sorted(at_once, key=_DUE)
 
     # --- the state file ---------------------------------------------------------------------------------
 
