@@ -13,14 +13,14 @@ from itertools import pairwise
 from typing import Final
 
 from pachart.clock import Clock
-from pachart.market.bars import Bar, bar_start
+from pachart.market.bars import BAR_SECONDS, Bar, bar_start
 from pachart.market.calendar import SessionCalendar
 from pachart.market.contracts import FuturesContract
 from pachart.market.ports import MarketSource
 from pachart.market.series import Series
 
 _DAY: Final = 86_400
-LONGEST_REQUEST: Final = 20 * _DAY
+LONGEST_REQUEST: Final = 20 * _DAY - 2 * BAR_SECONDS  # IBKR gives twenty days, and time goes on meanwhile
 LONGEST_PAUSE: Final = 5 * _DAY  # no holiday closes the market for so long
 HISTORY_LAG: Final = 3.0  # an answer may miss the trades of the last seconds before the question
 _OPEN_END: Final = 60.0
@@ -57,10 +57,11 @@ def reach(now: float) -> int:
 def missing(covered: Span | None, wanted: Span) -> Span | None:
     """The next piece to ask for, None when all of `wanted` is there. Where one piece ends and another
     begins there is always a new bar: history cuts the bar that contains the end of a question in two."""
-    if covered is None or covered.end < wanted.start:
-        return Span(max(wanted.start, bar_start(wanted.end - LONGEST_REQUEST)), wanted.end)
+    newest = Span(max(wanted.start, bar_start(wanted.end - LONGEST_REQUEST)), wanted.end)
+    if covered is None or covered.end < newest.start:
+        return newest
     if covered.end < wanted.end:
-        return Span(covered.end, min(wanted.end, bar_start(covered.end + LONGEST_REQUEST)))
+        return Span(covered.end, wanted.end)
     if wanted.start < covered.start:
         return Span(max(wanted.start, covered.start - LONGEST_REQUEST), covered.start)
     return None

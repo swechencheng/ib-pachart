@@ -10,7 +10,15 @@ from pachart.errors import FeedError
 from pachart.market.bars import Bar
 from pachart.market.calendar import NEW_YORK, SessionCalendar
 from pachart.market.contracts import FuturesContract
-from pachart.market.history import Answer, Span, ask, days_to_ask, missing, stored_span
+from pachart.market.history import (
+    LONGEST_REQUEST,
+    Answer,
+    Span,
+    ask,
+    days_to_ask,
+    missing,
+    stored_span,
+)
 from pachart.market.series import Series
 from tests.fakes import FakeClock
 
@@ -34,13 +42,20 @@ def bar(time: int) -> Bar:
 def test_the_newest_twenty_days_come_first():
     wanted = Span(T0 - 56 * DAY, T0)
 
-    assert missing(None, wanted) == Span(T0 - 20 * DAY, T0)
+    assert missing(None, wanted) == Span(T0 - LONGEST_REQUEST, T0)
+
+
+def test_no_piece_is_longer_than_ibkr_allows():
+    piece = missing(None, Span(T0 - 56 * DAY, T0 + 123))
+
+    assert days_to_ask(piece, CALENDAR) == 20
+    assert days_to_ask(Span(piece.start, piece.end + 60), CALENDAR) == 20  # when the question comes later
 
 
 def test_the_first_piece_begins_with_a_bar_because_the_second_one_ends_there():
     first = missing(None, Span(T0 - 56 * DAY, T0 + 123))
 
-    assert first == Span(T0 - 20 * DAY, T0 + 123)
+    assert first == Span(T0 - LONGEST_REQUEST, T0 + 123)
 
 
 def test_a_short_stretch_is_asked_in_one_piece():
@@ -50,11 +65,12 @@ def test_a_short_stretch_is_asked_in_one_piece():
 def test_then_the_chart_grows_backwards_without_a_hole():
     wanted = Span(T0 - 56 * DAY, T0)
 
-    second = missing(Span(T0 - 20 * DAY, T0), wanted)
-    third = missing(Span(T0 - 40 * DAY, T0), wanted)
+    first = missing(None, wanted)
+    second = missing(first, wanted)
+    third = missing(first.joined(second), wanted)
 
-    assert second == Span(T0 - 40 * DAY, T0 - 20 * DAY)
-    assert third == Span(T0 - 56 * DAY, T0 - 40 * DAY)
+    assert second == Span(T0 - 2 * LONGEST_REQUEST, first.start)
+    assert third == Span(wanted.start, second.start)
     assert missing(wanted, wanted) is None
 
 
@@ -64,18 +80,14 @@ def test_after_an_outage_the_end_comes_before_the_beginning():
     assert missing(covered, Span(T0 - 56 * DAY, T0)) == Span(T0 - 3 * DAY, T0)
 
 
-def test_a_long_outage_is_closed_from_its_old_end_on():
+def test_after_a_very_long_outage_the_newest_bars_come_first_too():
     covered = Span(T0 - 50 * DAY, T0 - 30 * DAY)
+    wanted = Span(T0 - 56 * DAY, T0)
 
-    assert missing(covered, Span(T0 - 56 * DAY, T0)) == Span(T0 - 30 * DAY, T0 - 10 * DAY)
+    newest = missing(covered, wanted)
 
-
-def test_the_pieces_of_a_long_outage_end_with_a_bar():
-    covered = Span(T0 - 50 * DAY, T0 - 30 * DAY + 123)
-
-    piece = missing(covered, Span(T0 - 56 * DAY, T0))
-
-    assert piece == Span(T0 - 30 * DAY + 123, T0 - 10 * DAY)
+    assert newest == Span(T0 - LONGEST_REQUEST, T0)
+    assert missing(newest, wanted) == Span(T0 - 2 * LONGEST_REQUEST, newest.start)
 
 
 def test_two_stretches_that_touch_are_one():
@@ -88,7 +100,9 @@ def test_two_stretches_that_touch_are_one():
 
 
 def test_bars_older_than_the_chart_are_no_beginning():
-    assert missing(Span(T0 - 90 * DAY, T0 - 60 * DAY), Span(T0 - 56 * DAY, T0)) == Span(T0 - 20 * DAY, T0)
+    wanted = Span(T0 - 10 * DAY, T0)
+
+    assert missing(Span(T0 - 90 * DAY, T0 - 60 * DAY), wanted) == wanted
 
 
 # --- days -----------------------------------------------------------------------------------------------
