@@ -56,6 +56,7 @@ export function createFakeChart(bars: readonly Bar[] = [], sessions: readonly Se
   const pane = document.createElement("canvas");
   element.append(pane);
   root.append(element);
+  document.body.append(root);
 
   const times = (): readonly number[] => shown.slice(shown.length - onChart).map((bar) => bar.time);
   const xOf = (index: number): number =>

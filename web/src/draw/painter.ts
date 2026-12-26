@@ -6,6 +6,7 @@ import { dress } from "./dress.ts";
 import type { Grid } from "./labels.ts";
 import { fromLibrary } from "./library.ts";
 import { positionLabels } from "./position_labels.ts";
+import type { Report } from "./report.ts";
 
 export interface PaintState {
   readonly drawings: readonly LibraryDrawing[];
@@ -24,7 +25,7 @@ export interface PaneSize {
 export interface PaintTools {
   readonly coords: Coords;
   readonly grid: Grid;
-  readonly report: (what: string, error: unknown) => void;
+  readonly report: Report;
 }
 
 const DOT_RADIUS = 3;
@@ -35,7 +36,7 @@ export function paintDrawings(state: PaintState, size: PaneSize, tools: PaintToo
     try {
       return paintOne(drawing, state, size, tools);
     } catch (error) {
-      tools.report(`painting a drawing (${drawing.kind})`, error);
+      tools.report(`painting a ${drawing.kind}`, error);
       return [];
     }
   });
