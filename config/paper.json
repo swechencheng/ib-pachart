@@ -1,0 +1,30 @@
+{
+  "account": {
+    "kind": "paper"
+  },
+  "gateway": {
+    "host": "127.0.0.1",
+    "port": 4002,
+    "client_id": 8772
+  },
+  "risk": {
+    "max_contracts": 5,
+    "max_losing_trades": 2,
+    "max_daily_loss_usd": "0",
+    "allow_override": true
+  },
+  "orders": {
+    "quantity": 1,
+    "stop_mode": "swing",
+    "stop_ticks": 20,
+    "target_r": 2.0,
+    "max_chase_ticks": 4,
+    "close_offset_ticks": 20,
+    "trail_swing_ticks": 3
+  },
+  "flatten": {
+    "enabled": true,
+    "minutes_before_close": 5,
+    "warn_minutes": 5
+  }
+}

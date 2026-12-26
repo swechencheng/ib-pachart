@@ -1,0 +1,28 @@
+{
+  "gateway": {
+    "host": "127.0.0.1",
+    "port": 4001,
+    "client_id": 8771
+  },
+  "instruments": {
+    "symbols": ["MES", "ES", "MNQ", "NQ"],
+    "default": "MES"
+  },
+  "history": {
+    "sessions": 40
+  },
+  "session": {
+    "rth_open": "09:30",
+    "rth_close": "16:15"
+  },
+  "roll": {
+    "window_days": 14,
+    "deadline_business_days": 2
+  },
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8777,
+    "trading_clients": ["127.0.0.1", "::1"],
+    "allowed_hosts": []
+  }
+}
