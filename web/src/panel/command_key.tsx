@@ -1,7 +1,8 @@
 /** A key that sends a command and is no entry: closing, cancelling, answering an alert. */
 
-import { type ReadonlySignal, useComputed } from "@preact/signals";
+import { type ReadonlySignal, signal, useComputed } from "@preact/signals";
 import type { ComponentChildren, JSX } from "preact";
+import { useFresh } from "./fresh.ts";
 import { type ReadDeed, usePress } from "./press.ts";
 
 export interface CommandKeyProps {
@@ -11,17 +12,25 @@ export interface CommandKeyProps {
   readonly read: ReadDeed;
   readonly class?: string;
   readonly isMain?: boolean;
-  /** For a switch: whether it is the one that counts now. */
+  /** For one choice out of a few: whether it is the one that counts now. */
   readonly isChosen?: ReadonlySignal<boolean>;
   /** Its name for a screen reader when the text alone does not say enough. */
   readonly label?: string | ReadonlySignal<string>;
+  /** What the text cannot say, shown while the pointer rests on the key. */
+  readonly hint?: string | ReadonlySignal<string>;
+  /** When this changes, the key does something else than a moment ago and does not take a press that was meant for it. */
+  readonly meaning?: ReadonlySignal<string>;
   readonly children: ComponentChildren;
 }
 
+const ALWAYS_THE_SAME = signal("");
+
 export function CommandKey(props: CommandKeyProps): JSX.Element {
-  const { obstacle, read, isChosen, label, children } = props;
+  const { obstacle, read, isChosen, label, hint = "", meaning = ALWAYS_THE_SAME, children } = props;
   const isOff = useComputed(() => obstacle.value !== "");
-  const { isWaiting, handlers } = usePress(() => (obstacle.peek() === "" ? read() : null));
+  const title = useComputed(() => obstacle.value || (typeof hint === "string" ? hint : hint.value));
+  const isFresh = useFresh(meaning);
+  const { isWaiting, handlers } = usePress(() => (isOff.peek() || isFresh.peek() ? null : read()));
   return (
     <button
       type="button"
@@ -31,7 +40,7 @@ export function CommandKey(props: CommandKeyProps): JSX.Element {
       aria-pressed={isChosen}
       aria-busy={isWaiting}
       disabled={isOff}
-      title={obstacle}
+      title={title}
       {...handlers}
     >
       {children}

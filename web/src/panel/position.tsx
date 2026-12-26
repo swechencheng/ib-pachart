@@ -1,0 +1,115 @@
+/** The open position: what it brings, and everything that can be done with it as a whole. */
+
+import { computed, useComputed } from "@preact/signals";
+import type { JSX } from "preact";
+import type { Side, Trail } from "../protocol.ts";
+import { isReversing } from "../settings.ts";
+import { breakEven, closePosition, enterMarket, setTrail } from "../trade/actions.ts";
+import { CommandKey } from "./command_key.tsx";
+import { entryObstacle } from "./faces.ts";
+import { positionObstacle } from "./obstacles.ts";
+import * as open from "./open_position.ts";
+import { painted, shownOnPanel } from "./painted.ts";
+import type { Deed } from "./press.ts";
+import { isClosing } from "./shown_contract.ts";
+
+const TRAILS: readonly { readonly mode: Trail; readonly name: string; readonly hint: string }[] = [
+  { mode: "off", name: "Stop stays", hint: "The stop stays where it is" },
+  { mode: "bar", name: "Trail bars", hint: "After every bar the stop goes one tick beyond it" },
+  { mode: "swing", name: "Trail swings", hint: "The stop follows the turning points of the market" },
+];
+
+const side = computed(() => Math.sign(painted.position.value?.quantity ?? 0));
+const reverseHint = computed(() => `Closes the position and ${side.value > 0 ? "sells" : "buys"} ${painted.quantity.value} at the market`);
+
+export function PositionCard(): JSX.Element | null {
+  return open.isOpen.value ? <Card /> : null;
+}
+
+/** Its keys are always there and in the same places. */
+function Card(): JSX.Element {
+  return (
+    <section class="position" aria-label="Position">
+      <div class="position-line">
+        <b>{open.title}</b>
+        <span class={open.resultClass}>{open.resultWords}</span>
+      </div>
+      <div class="position-exits">
+        <span data-missing={open.isStopMissing}>{open.stopWords}</span>
+        <span>{open.targetWords}</span>
+      </div>
+      <Keys />
+      <div class="choice" role="group" aria-label="Trailing">
+        {TRAILS.map((choice) => (
+          <TrailKey key={choice.mode} {...choice} />
+        ))}
+      </div>
+      <OppositeEntry />
+      {open.accountWords.value !== "" && (
+        <p class="position-account" title="Other programs or orders by hand have traded this contract too">
+          {open.accountWords}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Keys(): JSX.Element {
+  return (
+    <div class="position-keys">
+      <CommandKey isMain obstacle={positionObstacle} read={() => toClose(null)}>
+        {isClosing.value ? "Closing" : "Close"}
+      </CommandKey>
+      <CommandKey obstacle={open.halfObstacle} hint={open.halfHint} read={() => toClose(open.half.peek())}>
+        Close half
+      </CommandKey>
+      <CommandKey obstacle={open.breakEvenObstacle} hint={open.breakEvenHint} read={() => breakEven}>
+        Break even
+      </CommandKey>
+      <CommandKey obstacle={entryObstacle} hint={reverseHint} meaning={reverseHint} read={toReverse}>
+        Reverse
+      </CommandKey>
+    </div>
+  );
+}
+
+function TrailKey({ mode, name, hint }: { readonly mode: Trail; readonly name: string; readonly hint: string }): JSX.Element {
+  const isChosen = useComputed(() => open.trail.value === mode);
+  return (
+    <CommandKey class="" obstacle={positionObstacle} hint={hint} isChosen={isChosen} read={() => (isChosen.peek() ? null : () => setTrail(mode))}>
+      {name}
+    </CommandKey>
+  );
+}
+
+/** What the order keys against the position do. */
+function OppositeEntry(): JSX.Element {
+  const choice = (reverses: boolean): { "aria-pressed": boolean; onClick: () => void } => ({
+    "aria-pressed": isReversing.value === reverses,
+    onClick: () => (isReversing.value = reverses),
+  });
+  return (
+    <div class="position-opposite">
+      <span>An opposite entry</span>
+      <div class="choice" role="group" aria-label="An opposite entry">
+        <button type="button" title="It closes the position" {...choice(false)}>
+          Exits
+        </button>
+        <button type="button" title="It closes the position and opens the opposite one" {...choice(true)}>
+          Reverses
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function toClose(quantity: number | null): Deed {
+  const shown = shownOnPanel();
+  return () => closePosition(quantity, shown);
+}
+
+function toReverse(): Deed {
+  const shown = { ...shownOnPanel(), isReversing: true };
+  const away: Side = side.peek() > 0 ? -1 : 1;
+  return () => enterMarket(away, shown);
+}

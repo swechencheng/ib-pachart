@@ -10,7 +10,6 @@ import { riskOf } from "../trade/intent.ts";
 import { CommandKey } from "./command_key.tsx";
 import { entryObstacle } from "./faces.ts";
 import { Field } from "./field.tsx";
-import { useFresh } from "./fresh.ts";
 import { pairProblem } from "./inputs.ts";
 import { painted, shownOnPanel } from "./painted.ts";
 import type { Deed } from "./press.ts";
@@ -71,7 +70,6 @@ export function Breakout(): JSX.Element {
   useSignalEffect(() => {
     if (isBarred.value) draftPair.value = null;
   });
-  const isFresh = useFresh(name);
   return (
     <>
       <span>Breakout</span>
@@ -81,7 +79,7 @@ export function Breakout(): JSX.Element {
       </div>
       <div class="breakout-line">
         <p class="ticket-hint">{hint}</p>
-        <CommandKey class="plain-key breakout-key" obstacle={obstacle} read={() => (isFresh.peek() ? null : deed())}>
+        <CommandKey class="plain-key breakout-key" obstacle={obstacle} meaning={name} read={deed}>
           {name}
         </CommandKey>
       </div>

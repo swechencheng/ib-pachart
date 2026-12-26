@@ -472,22 +472,34 @@
 .position-exits {
   display: flex;
   justify-content: space-between;
+  gap: 8px;
   color: var(--ink-soft);
   font-family: var(--figures);
-}
-
-.position-keys {
-  display: flex;
-  gap: 6px;
-}
-
-.position-keys > .plain-key {
-  flex: 1 1 auto;
   white-space: nowrap;
 }
 
-.position-keys > .plain-key[data-weight="main"] {
-  flex-grow: 3;
+.position-exits > span[data-missing="true"] {
+  color: var(--stop);
+}
+
+.position-keys {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 6px;
+}
+
+.position-opposite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink-soft);
+}
+
+.position-account {
+  margin: 0;
+  color: var(--warn);
+  font-size: 12px;
 }
 
 .position .plain-key {

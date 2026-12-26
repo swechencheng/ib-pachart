@@ -6,12 +6,18 @@ import { resultAt } from "../trade/lines.ts";
 
 export type ExitRole = "stop" | "target";
 
+/** An order that waits for its entry, is about to go or is lost ends no position. */
+const IDLE: readonly Leg["status"][] = ["held", "cancelling", "unknown"];
+
 /** The orders that end the position when nobody does anything. */
 export function workingExits(groups: readonly Group[], role: ExitRole): readonly Leg[] {
-  const works = ({ status }: Leg): boolean => status !== "held" && status !== "unknown";
-  return groups
-    .filter((group) => group.open > 0)
-    .flatMap((group) => group.legs.filter((leg) => leg.role === role && works(leg) && leg.quantity > leg.filled));
+  const works = (leg: Leg): boolean => leg.role === role && !IDLE.includes(leg.status) && leg.quantity > leg.filled;
+  return groups.filter((group) => group.open > 0).flatMap((group) => group.legs.filter(works));
+}
+
+/** Whether every contract of the position has a stop. */
+export function isProtected({ quantity }: Position, groups: readonly Group[]): boolean {
+  return pricedExits(workingExits(groups, "stop")).reduce((sum, exit) => sum + exit.quantity, 0) >= Math.abs(quantity);
 }
 
 /** "stop 6903.50, −$23.75", "2 stops, −$47.50", "no stop"; "stop for 1 of 2" when some contracts have none. */

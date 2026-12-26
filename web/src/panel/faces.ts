@@ -6,6 +6,7 @@ import type { Armed, Side } from "../protocol.ts";
 import type { Preview } from "../state.ts";
 import { type Intent, intentOf, orderTypeAt } from "../trade/intent.ts";
 import { armedName, entryName, type Way } from "./names.ts";
+import { CLOSING } from "./obstacles.ts";
 import { painted } from "./painted.ts";
 import { riskOfSetup, type Setup, setupOf } from "./setups.ts";
 import { isClosing, shownGroups, shownInstrument } from "./shown_contract.ts";
@@ -30,7 +31,6 @@ export interface Face {
 }
 
 const NOTHING = "–";
-const CLOSING = "The position is being closed.";
 /** From here on cents only take room. */
 const LARGE_RISK = 100;
 const NONE: readonly Armed[] = [];

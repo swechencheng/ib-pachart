@@ -1,0 +1,86 @@
+/** What the card of the position says and why its keys are off. All of it follows from what is painted. */
+
+import { computed } from "@preact/signals";
+import { priceText, resultText } from "../format.ts";
+import type { Group, InstrumentInfo, Position, Trail } from "../protocol.ts";
+import { resultAt } from "../trade/lines.ts";
+import { breakEvenPrice, type ExitRole, exitText, isProtected, workingExits } from "./exits.ts";
+import { positionName } from "./names.ts";
+import { positionObstacle } from "./obstacles.ts";
+import { painted } from "./painted.ts";
+import { shownGroups, shownInstrument } from "./shown_contract.ts";
+
+interface Facts {
+  readonly position: Position;
+  readonly instrument: InstrumentInfo;
+  readonly groups: readonly Group[];
+}
+
+/** Null while nothing is open in the contract on the charts. */
+const facts = computed<Facts | null>(() => {
+  const [position, instrument] = [painted.position.value, shownInstrument.value];
+  return position === null || instrument === null ? null : { position, instrument, groups: shownGroups.value };
+});
+
+/** A text that is empty without a position. */
+const textOf = (read: (facts: Facts) => string) => computed(() => (facts.value === null ? "" : read(facts.value)));
+
+export const isOpen = computed(() => facts.value !== null);
+export const title = textOf(({ position, instrument }) => `${positionName(position.quantity)} at ${priceText(position.average, instrument)}`);
+
+// --- what it brings -------------------------------------------------------------------------------------
+
+/** Dollars at the last price, before commission. */
+const result = computed<number | null>(() => {
+  const [known, last] = [facts.value, painted.lastPrice.value];
+  return known === null || last === null ? null : resultAt(known.position, last, known.instrument.tickValue);
+});
+export const resultWords = computed(() => (result.value === null ? "" : resultText(result.value)));
+export const resultClass = computed(() => {
+  const tone = result.value === null || result.value === 0 ? "" : result.value > 0 ? " gain" : " loss";
+  return `position-result${tone}`;
+});
+
+const exitWords = (role: ExitRole) => textOf(({ position, groups, instrument }) => exitText(role, position, groups, instrument));
+export const stopWords = exitWords("stop");
+export const targetWords = exitWords("target");
+export const isStopMissing = computed(() => facts.value !== null && !isProtected(facts.value.position, facts.value.groups));
+
+/** Other programs and orders by hand trade in the same account. */
+export const accountWords = textOf(({ position: { atBroker, quantity } }) => {
+  if (atBroker === null || atBroker === quantity) return "";
+  return `The account holds ${atBroker === 0 ? "nothing" : positionName(atBroker).toLowerCase()} in this contract.`;
+});
+
+// --- its keys -------------------------------------------------------------------------------------------
+
+/** Contracts that "Close half" closes. */
+export const half = computed(() => Math.floor(Math.abs(facts.value?.position.quantity ?? 0) / 2));
+export const halfObstacle = computed(() => positionObstacle.value || (half.value === 0 ? "There is only one contract." : ""));
+export const halfHint = textOf(({ position }) => `Closes ${half.value} of ${Math.abs(position.quantity)} contracts`);
+
+const stops = computed(() => workingExits(shownGroups.value, "stop"));
+
+export const breakEvenObstacle = computed(() => positionObstacle.value || (facts.value === null ? "" : objectionToBreakEven(facts.value)));
+export const breakEvenHint = textOf(
+  ({ position, instrument }) => `The ${stops.value.length > 1 ? "stops go" : "stop goes"} to ${priceText(breakEvenPrice(position), instrument)}.`,
+);
+
+function objectionToBreakEven({ position, instrument }: Facts): string {
+  const [price, last] = [breakEvenPrice(position), painted.lastPrice.value];
+  const isBeyond = (other: number): boolean => (other - price) * position.quantity > 0;
+  if (stops.value.length === 0) return "There is no stop to move.";
+  if (stops.value.every(({ price: at, asked }) => !isLoose(asked ?? at, price, position))) {
+    return `The stop is already at ${priceText(price, instrument)} or better.`;
+  }
+  return last === null || !isBeyond(last) ? `The market is not beyond ${priceText(price, instrument)} yet.` : "";
+}
+
+const isLoose = (stop: number | null, price: number, { quantity }: Position): boolean => stop === null || (price - stop) * quantity > 0;
+
+/** How the stops of the open trades follow the market; null when they do not agree. */
+export const trail = computed<Trail | null>(() => {
+  const modes = new Set(shownGroups.value.filter(({ open }) => open > 0).map((group) => group.trail));
+  const [mode] = modes;
+  return modes.size === 1 ? (mode ?? null) : null;
+});

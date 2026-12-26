@@ -6,6 +6,7 @@ import { reason } from "./faces.ts";
 import { SignalPad } from "./pad.tsx";
 import { paintWithFrames } from "./painted.ts";
 import { followPointer } from "./pointing.ts";
+import { PositionCard } from "./position.tsx";
 import { watchPlaces } from "./steady.ts";
 import { Ticket } from "./ticket.tsx";
 
@@ -30,6 +31,7 @@ export function TradingPanel(): JSX.Element {
           {reason}
         </p>
         <Ticket />
+        <PositionCard />
       </div>
     </div>
   );
