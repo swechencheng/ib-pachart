@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 
 from pachart.errors import CommandRejected
 from pachart.orders import words
-from pachart.orders.book import Group, Leg
+from pachart.orders.book import Group, Leg, Repair
 from pachart.orders.commands import (
     BreakEven,
     Cancel,
@@ -216,14 +216,20 @@ def _flatten(state: State, command: Flatten, outlook: Outlook) -> Outcome:
     return flattened(state, command.symbol, outlook.now)
 
 
-def flattened(state: State, symbol: str, now: float) -> Outcome:
-    """Out of everything in this symbol: no entry waits any longer, every trade is closed."""
+def flattened(state: State, symbol: str, now: float, *, pause: float = 0.0) -> Outcome:
+    """Out of everything in this symbol: no entry waits any longer, every trade is closed. A close that the
+    broker has made impossible is started again only after `pause` seconds."""
     state, notes = _without_sequels(state, symbol)
     armed = tuple(item for item in state.armed if item.command.symbol != symbol)
     if armed != state.armed:
         state = replace(state, armed=armed)
-    groups = close_all((give_up(group) for group in state.of(symbol)), now)
-    return Outcome(state.with_groups(groups), notes=notes)
+    state = state.with_groups(give_up(group) for group in state.of(symbol))
+    due = (item for item in state.of(symbol) if now - item.quiet_since >= pause or not _was_given_up(item))
+    return Outcome(state.with_groups(close_all(due, now)), notes=notes)
+
+
+def _was_given_up(group: Group) -> bool:
+    return group.closing is None and group.repair in (Repair.BACK, Repair.SPENT)
 
 
 def _without_sequels(state: State, symbol: str) -> tuple[State, tuple[Note, ...]]:

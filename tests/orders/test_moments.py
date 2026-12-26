@@ -5,7 +5,7 @@ import pytest
 from pachart.config import AccountKind, StopMode, TradingConfig
 from pachart.market.bars import Bar
 from pachart.market.instruments import CATALOGUE
-from pachart.orders.book import Closing, Group
+from pachart.orders.book import Closing, Group, Repair
 from pachart.orders.commands import EnterSignal, When
 from pachart.orders.model import Side, Trail
 from pachart.orders.moments import ODD_SECONDS, at_final_bar, at_tick
@@ -169,6 +169,17 @@ def test_the_desk_closes_before_the_break(outlook, bar):
     assert outcome.state.armed == ()
     assert texts(outcome) == ["MES is closed before the break at 17:00 New York time"]
     assert at_tick(outcome.state, late).state is outcome.state
+
+
+@pytest.mark.parametrize(("ago", "is_closing"), [(59, False), (60, True)])
+@pytest.mark.parametrize("repair", [Repair.BACK, Repair.SPENT])
+def test_a_close_that_was_given_up_is_tried_again_after_a_minute(outlook, repair, ago, is_closing):
+    now = CLOSE_AT - 200
+    failed = replace(LONG, repair=repair, quiet_since=now - ago)
+
+    outcome = at_tick(state_of(failed), replace(outlook, now=now))
+
+    assert (outcome.state.groups["g1"].closing is not None) is is_closing
 
 
 def test_the_desk_does_not_close_a_moment_earlier(outlook):

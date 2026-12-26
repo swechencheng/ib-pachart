@@ -18,6 +18,7 @@ from pachart.orders.state import Armed, State
 from pachart.orders.view import Level, Note
 
 FINAL_SECONDS: Final = 10.0  # how long after its end a bar may become final
+RETRY_SECONDS: Final = 60.0  # until the desk starts a close again that the broker did not let happen
 ODD_SECONDS: Final = 5.0  # how long the account may differ: executions and positions arrive one by one
 
 
@@ -67,7 +68,7 @@ def at_tick(state: State, outlook: Outlook) -> Outcome:
         ending = outlook.ending(state, symbol)
         if ending is None or not ending.is_due:
             continue
-        outcome = flattened(state, symbol, outlook.now)
+        outcome = flattened(state, symbol, outlook.now, pause=RETRY_SECONDS)
         if outcome.state is not state:
             end = dt.datetime.fromtimestamp(ending.end, NEW_YORK)
             text = f"{symbol} is closed before the break at {end:%H:%M} New York time"
