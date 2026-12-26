@@ -120,7 +120,7 @@ def test_a_refused_cancel_says_nothing_about_other_requests(code):
 
 
 @pytest.mark.parametrize("asked", ANY_REQUEST)
-@pytest.mark.parametrize("code", [103, 135, 10147, 10311, 10329, 10331, 10999])
+@pytest.mark.parametrize("code", [103, 135, 2200, 10147, 10311, 10329, 10331, 10999])
 def test_a_code_without_a_known_effect_never_ends_an_order(code, asked):
     assert codes.order_answer(code, asked) is OrderAnswer.UNSURE
 
@@ -177,16 +177,22 @@ def test_a_farm_that_is_told_twice_is_down_once():
 
 
 @pytest.mark.parametrize(
-    ("code", "text"),
+    ("down", "code", "text"),
     [
-        (2104, "Market data farm connection is OK:usfarm"),
-        (2108, "Market data farm connection is inactive but should be available upon demand.usfarm"),
+        (QUOTES_DOWN, 2104, "Market data farm connection is OK:usfarm"),
+        (HISTORY_DOWN, 2106, "HMDS data farm connection is OK:ushmds"),
+        (CONTRACTS_DOWN, 2158, "Sec-def data farm connection is OK:secdefeu"),
+        (HISTORY_DOWN, 2107, "HMDS data farm connection is inactive but available upon demand.ushmds"),
+        (QUOTES_DOWN, 2108, "Market data farm connection is inactive but available upon demand.usfarm"),
+        (CONTRACTS_DOWN, 2159, "Sec-def data farm connection is inactive but available upon demand.secdefeu"),
     ],
 )
-def test_a_farm_is_up_again_when_it_is_ok_or_idle(code, text):
-    farms = broken(QUOTES_DOWN, HISTORY_DOWN, (code, text))
+def test_a_farm_is_up_again_when_it_is_ok_or_idle(down, code, text):
+    others = {QUOTES_DOWN, HISTORY_DOWN, CONTRACTS_DOWN} - {down}
 
-    assert farms.reason == "IBKR data farm down: ushmds (history)"
+    farms = broken(*others, down, (code, text))
+
+    assert farms == broken(*others)
 
 
 @pytest.mark.parametrize(

@@ -89,7 +89,6 @@ _STREAM_REFUSALS: Final[Mapping[int, str]] = MappingProxyType(
 )
 
 _HISTORY: Final = 162  # everything that can go wrong with a history request, told apart only by its text
-_REAL_TIME_QUERY: Final = 420
 _TOO_MANY_MESSAGES: Final = 100
 
 
@@ -111,9 +110,7 @@ def is_no_data(code: int, text: str) -> bool:
 
 def is_pacing(code: int, text: str) -> bool:
     """The request was right but came too early: ask the same again after a pause."""
-    if code == _TOO_MANY_MESSAGES:
-        return True
-    return code in (_HISTORY, _REAL_TIME_QUERY) and "pacing violation" in text
+    return code == _TOO_MANY_MESSAGES or "pacing violation" in text
 
 
 # --- orders ----------------------------------------------------------------------------------------------

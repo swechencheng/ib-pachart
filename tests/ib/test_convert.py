@@ -132,10 +132,10 @@ def test_contract_details_become_a_listing():
 def test_the_real_expiration_date_counts_more_than_the_date_of_the_contract():
     """A setting of the gateway decides in which form and time zone the contract writes its date."""
     given = details(
-        lastTradeDateOrContractMonth="20270618 00:30:00 Asia/Tokyo", realExpirationDate="20270617"
+        lastTradeDateOrContractMonth="20271218 00:30:00 Asia/Tokyo", realExpirationDate="20271217"
     )
 
-    assert convert.listing(given, MES).contract.last_trade_date == dt.date(2027, 6, 17)
+    assert convert.listing(given, MES).contract.last_trade_date == dt.date(2027, 12, 17)
 
 
 def test_the_date_of_the_contract_helps_out_and_a_time_behind_it_is_ignored():
