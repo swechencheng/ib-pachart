@@ -25,7 +25,7 @@ from pachart.config import GatewayConfig
 from pachart.errors import GuardError, NotConnected, PachartError
 from pachart.ib import codes
 from pachart.ib.connection import Connection, End, Phase, within
-from pachart.ib.logs import protect_logs
+from pachart.logs import mask_accounts
 from pachart.market.ports import LinkState
 
 logger = logging.getLogger("pachart.ib")
@@ -139,7 +139,8 @@ class Link:
 
     async def run(self) -> None:
         """Connect, and stay connected until cancelled."""
-        protect_logs()
+        # The library logs some lines for every single try. `_log_failure` tells the same now and then.
+        logging.getLogger("ib_async.client").setLevel(logging.CRITICAL)
         self._is_retrying = False
         try:
             while True:
@@ -172,7 +173,7 @@ class Link:
         except OSError as error:
             raise NotConnected(f"{what}: the connection to the gateway broke") from error
         except RequestError as error:
-            raise self._failure(f"{what}: {codes.masked(error.message)} (IBKR {error.code})") from error
+            raise self._failure(f"{what}: {mask_accounts(error.message)} (IBKR {error.code})") from error
 
     # --- one connection ----------------------------------------------------------------------------------
 
@@ -260,9 +261,9 @@ class Link:
         while isinstance(error, BaseExceptionGroup):
             error = error.exceptions[0]
         if isinstance(error, GuardError):
-            return End(codes.masked(str(error)), pause=_AFTER_WRONG_GATEWAY)
+            return End(mask_accounts(str(error)), pause=_AFTER_WRONG_GATEWAY)
         if isinstance(error, PachartError):
-            return End(codes.masked(str(error)))
+            return End(mask_accounts(str(error)))
         if isinstance(error, OSError) and connection.phase is Phase.OPENING:
             return self._refused(connection.refusal, error)
         if isinstance(error, TimeoutError):

@@ -169,17 +169,10 @@ def order_answer(code: int, asked: Request | None) -> OrderAnswer:
     return OrderAnswer.UNSURE
 
 
-# --- texts -----------------------------------------------------------------------------------------------
-
-_ACCOUNT_NUMBER: Final = re.compile(r"\b[A-Z]{1,3}\d{5,}\b")
+# --- requests --------------------------------------------------------------------------------------------
 
 
 def refusal_behind(error: BaseException) -> RequestError | None:
     """IBKR's own answer (`code` and `message`) behind a request that failed, None when there was none."""
     cause = error.__cause__
     return cause if isinstance(cause, RequestError) else None
-
-
-def masked(text: str) -> str:
-    """`text` without account numbers: IBKR writes them into some of its messages."""
-    return _ACCOUNT_NUMBER.sub("(account)", text)

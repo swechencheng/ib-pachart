@@ -8,7 +8,7 @@ import logging
 import pytest
 
 from pachart.market.ports import LinkState
-from tests.ib.fake_gateway import REAL_ACCOUNT, REQ_CURRENT_TIME, START_API, refuse
+from tests.ib.fake_gateway import REQ_CURRENT_TIME, START_API, refuse
 
 LOST = "Connectivity between IBKR and Trader Workstation has been lost."
 BACK = "Connectivity between IBKR and Trader Workstation has been restored"
@@ -281,22 +281,15 @@ async def test_a_stop_is_not_a_warning(start, clock, caplog):
     assert lines(caplog, logging.WARNING) == []
 
 
-async def test_the_library_writes_no_account_number_and_no_line_per_attempt(start, gateway, clock, caplog):
+async def test_the_library_writes_no_lines_for_every_single_try(start, gateway, clock, caplog):
+    caplog.set_level(logging.NOTSET, logger="ib_async.client")
     gateway.openings.extend([refuse] * 10)
 
-    def broken_handler(*_args):
-        raise ValueError(f"cannot digest {REAL_ACCOUNT}")
+    await start()
+    await clock.advance(50)
 
-    with caplog.at_level(logging.WARNING):
-        await start()
-        await clock.advance(50)
-        gateway.ib.errorEvent += broken_handler
-        gateway.line.error(435, f"You must specify an account, not '{REAL_ACCOUNT}'", request=5)
-
-    library = [record for record in caplog.records if record.name.startswith(("ib_async", "eventkit"))]
-    assert {record.name for record in library} == {"ib_async.wrapper", "eventkit.event"}
-    assert "(account)" in caplog.text
-    assert REAL_ACCOUNT not in caplog.text
+    assert len(gateway.tries) == 11
+    assert [record.name for record in caplog.records] == ["pachart.ib"]
 
 
 async def test_an_owner_that_fails_to_listen_does_not_break_the_link(

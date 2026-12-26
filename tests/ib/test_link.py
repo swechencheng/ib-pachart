@@ -253,6 +253,17 @@ async def test_a_failed_restore_fails_the_attempt(start, link, owner, gateway, c
     assert owner.states[2:] == ["connecting", "ready"]
 
 
+@pytest.mark.parametrize("failure", [BrokerError, GuardError])
+async def test_no_reason_names_an_account(start, owner, failure):
+    async def work(_ib):
+        raise failure(f"{REAL_ACCOUNT} is refused")
+
+    owner.work = work
+    await start()
+
+    assert owner.states[-1] == "down: [account] is refused"
+
+
 async def test_a_restore_that_never_ends_is_given_up_after_a_minute(start, owner, clock):
     owner.work = forever
     await start()

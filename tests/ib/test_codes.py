@@ -230,7 +230,7 @@ def test_a_farm_without_a_name_is_told_all_the_same():
     assert farms.after(2104, "Market data farm connection is OK") == Farms()
 
 
-# --- texts -----------------------------------------------------------------------------------------------
+# --- requests --------------------------------------------------------------------------------------------
 
 
 def test_the_refusal_behind_a_failed_request_is_found():
@@ -249,16 +249,3 @@ def test_a_request_that_failed_without_an_answer_has_no_refusal():
 
     assert codes.refusal_behind(failed) is None
     assert codes.refusal_behind(FeedError("no cause")) is None
-
-
-@pytest.mark.parametrize("account", ["U0000001", "DU0000001", "DUM000001", "F00000001"])
-def test_account_numbers_are_masked(account):
-    text = f"Invalid account code '{account}' for {account}."
-
-    assert codes.masked(text) == "Invalid account code '(account)' for (account)."
-
-
-def test_other_words_and_numbers_are_not_masked():
-    text = "BUY 2 MESH7 @ 6912.25, conId 730283094, order 1201, option SPY 261218C00450000"
-
-    assert codes.masked(text) == text

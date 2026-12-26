@@ -71,7 +71,7 @@ async def test_a_refusal_carries_ibkrs_words_but_no_account_number(start, link, 
         await ask(link)
 
     assert str(failed.value) == (
-        "contracts of MES: No security definition has been found for (account) (IBKR 200)"
+        "contracts of MES: No security definition has been found for [account] (IBKR 200)"
     )
     assert refusal_behind(failed.value).code == 200
 
