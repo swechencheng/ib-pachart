@@ -122,7 +122,9 @@ class MarketView(Protocol):
     def final_bars(self, symbol: str) -> tuple[Bar, ...]:
         """The bars that are final for trading, oldest first."""
 
-    def running_bar(self, symbol: str) -> Bar | None: ...
+    def running_bar(self, symbol: str) -> Bar | None:
+        """The bar after the last one of `final_bars`: the one in progress, or for a moment after its end the
+        one that has just ended and is not final yet. So the two together never miss a bar."""
 
     def calendar(self, symbol: str) -> SessionCalendar: ...
 
@@ -203,11 +205,12 @@ class Feed(MarketView, Protocol):
     def status(self) -> FeedStatus: ...
 
     def roll_now(self, symbol: str) -> None:
-        """Carry out a waiting roll. ValueError when none is waiting or something still holds it back."""
+        """Carry out a waiting roll. ValueError when none is waiting or something still holds it back. The
+        switch follows as soon as the next contract's newest bars are loaded; `on_reset` tells."""
 
     def spread_since(self, symbol: str, month: str) -> int | None:
         """How many ticks to add to prices of the contract of `month` ("YYYYMM") to get to the active one's
         level: 0 for the active one, None for a contract this symbol never rolled out of."""
 
     async def run(self) -> None:
-        """Load, stream and roll until cancelled."""
+        """Load, stream and roll until cancelled. This runs the `MarketSource` too; nobody else does."""
