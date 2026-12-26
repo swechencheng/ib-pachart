@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { expect, test } from "vitest";
 import { readMessage } from "../../src/net/messages.ts";
 import * as says from "./server_says.ts";
