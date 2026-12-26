@@ -24,7 +24,8 @@ or PUT also when its `Origin` does not match the `Host`.
 1. The page connects. The server answers with `hello`.
 2. When `version` or `build` is not the page's own, the page reloads itself (once; if that does not help it says so).
 3. The page sends `watch` with the symbol it wants and its exit rule.
-4. The server sends `status`, then `snap`, then, to a page that may trade, `trade`.
+4. The server sends `status`, then `snap`, then, to a page that may trade, `trade`. While the first bars are still being loaded the `snap` comes
+   later, and `trade` does not wait for it.
 
 The snapshot and the registration for live messages happen in one step on the server: the first `live` after a `snap` continues
 exactly where the snapshot ended.
@@ -54,7 +55,7 @@ accepted. For all others `signal` is always `null`.
 
 - `trade` is always the complete state of the active account. It is sent on every change, at most every 50 ms.
 - Every `cmd` is answered with one `ack`. `ok: true` means that the engine accepted it and has sent the orders, not that the broker did; what
-  comes later shows up in `trade` and as a `note`.
+  comes later shows up in `trade` and as a `note`. The `trade` that shows what the command itself has changed comes before the `ack`.
 - The page never sends a command twice by itself. When the connection breaks before the `ack`, the page says that the outcome is unknown and the
   next `trade` shows what is true. The server remembers the last 500 command ids and answers a repeated one with its first `ack`.
 - `cmd.account` must be the active account, `cmd.atMs` at most 5 s old.
