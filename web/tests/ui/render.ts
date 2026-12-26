@@ -34,7 +34,9 @@ export function show(content: ComponentChild): Shown {
   };
 }
 
-/** Lets the page react to what `change` does. */
+/** Lets the page react to what `change` does. What it returns is dropped, or a promise would make this wait for it. */
 export function react(change: () => void): void {
-  act(change);
+  act(() => {
+    change();
+  });
 }
