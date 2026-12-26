@@ -56,12 +56,12 @@ class FakeLine:
 
     def write(self, data: bytes) -> None:
         self._unread = (self._unread + data).removeprefix(b"API\0")
-        while len(self._unread) >= 4 and len(self._unread) >= 4 + (size := self._size()):
-            body, self._unread = self._unread[4 : 4 + size], self._unread[4 + size :]
+        while len(self._unread) >= 4:
+            end = 4 + struct.unpack(">I", self._unread[:4])[0]
+            if len(self._unread) < end:
+                return
+            body, self._unread = self._unread[4:end], self._unread[end:]
             asyncio.get_running_loop().call_soon(self._gateway.hear, self, body)
-
-    def _size(self) -> int:
-        return struct.unpack(">I", self._unread[:4])[0]
 
     def write_eof(self) -> None:
         if self.eof_error and not self.closed_by:

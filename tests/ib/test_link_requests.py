@@ -23,6 +23,10 @@ def ask(link, limit: float = 10, *, vital: bool = False) -> asyncio.Task:
     return asyncio.ensure_future(call)
 
 
+async def open_orders(link) -> list:
+    return await link.bounded(lambda ib: ib.reqOpenOrdersAsync(), 10, "open orders", vital=True)
+
+
 async def test_an_answer_is_passed_on(start, link, gateway):
     gateway.replies[REQ_CONTRACT_DATA] = lambda line, _: line.say(CONTRACT_DATA_END, ContractDataEnd(reqId=1))
     await start()
@@ -44,7 +48,7 @@ async def test_requests_can_be_made_while_loading(start, link, owner, gateway):
     answers = []
 
     async def work(_ib):
-        answers.append(await link.bounded(lambda ib: ib.reqOpenOrdersAsync(), 10, "open orders", vital=True))
+        answers.append(await open_orders(link))
 
     owner.work = work
     await start()
@@ -92,6 +96,20 @@ async def test_a_missing_answer_to_a_vital_request_ends_the_connection(start, li
     assert gateway.line.closed_by == "abort"
     await clock.advance(3)
     assert owner.states[-1] == "ready"
+
+
+async def test_a_vital_request_gets_its_answer_from_the_next_connection(start, link, gateway, clock):
+    """On the old connection ib_async would throw that answer away, in place of the missing one."""
+    await start()
+    unanswered = asyncio.ensure_future(open_orders(link))
+    await clock.advance(10)
+    with pytest.raises(FeedError):
+        await unanswered
+
+    gateway.replies[REQ_OPEN_ORDERS] = lambda line, _: line.say(OPEN_ORDERS_END, OpenOrdersEnd())
+    await clock.advance(3)
+
+    assert await open_orders(link) == []
 
 
 async def test_a_loss_ends_a_request_at_once(start, link, gateway, clock):
@@ -155,7 +173,7 @@ async def test_a_time_limit_inside_of_the_request_is_a_missing_answer(start, lin
     async def impatient(_ib):
         raise TimeoutError
 
-    with pytest.raises(FeedError, match="^bars: no answer$"):
+    with pytest.raises(FeedError, match=r"^bars: no answer$"):
         await link.bounded(impatient, 10, "bars")
 
 
