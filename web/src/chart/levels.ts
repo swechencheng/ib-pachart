@@ -14,9 +14,10 @@ import { paneView } from "./primitives.ts";
 const NEAR = 5;
 const FONT = `13px ${FIGURES}`;
 const ROW = 18;
-/** From the line to the names, and from the names to the right edge. */
+/** From the line to the names. */
 const GAP = 4;
-const MARGIN = 8;
+/** From the names to the right edge of the pane, where the orders have their keys. */
+const MARGIN = 20;
 const PADDING = 5;
 
 interface Look {

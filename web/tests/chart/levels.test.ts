@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test } from "vitest";
 import { showLevels } from "../../src/chart/levels.ts";
 import { createTickScale } from "../../src/chart/scale.ts";
 import { LEVEL_NAMES, type Level, type LevelName } from "../../src/data/levels.ts";
+import { CHIP_MARGIN } from "../../src/orders/measures.ts";
 import type { LevelChoice } from "../../src/settings.ts";
 import { theme } from "../../src/theme.ts";
 import { at, openScene, type Scene } from "./scene.ts";
@@ -107,7 +108,10 @@ test("a level tells its name and price only while the crosshair is near it", () 
   const [text] = textsIn(scene.stage.frame());
   expect(text?.args[0]).toBe("Yesterday high 7007.50");
   expect(text?.fill).toBe(theme.yesterday);
-  expect(Number(text?.args[1])).toBeGreaterThan(scene.chart.paneSize().width - 20);
+  // It ends just before the keys of the orders, which lie beside the axis.
+  const room = scene.chart.paneSize().width - Number(text?.args[1]);
+  expect(room).toBeGreaterThanOrEqual(CHIP_MARGIN);
+  expect(room).toBeLessThan(CHIP_MARGIN + 10);
   expect(Number(text?.args[2])).toBeLessThan(yOf(28_030));
 
   scene.point(300, yOf(28_030) + 7);
