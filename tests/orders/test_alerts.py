@@ -12,6 +12,7 @@ from pachart.orders.moments import ODD_SECONDS
 from pachart.orders.outlook import KEEP, Books, Outlook
 from pachart.orders.setups import ExitRule
 from pachart.orders.state import Armed, State
+from pachart.orders.surroundings import Surroundings
 from pachart.orders.view import Level
 from pachart.orders.watch import PATIENCE_SECONDS
 from tests.fakes import FakeClock
@@ -188,6 +189,20 @@ def test_the_remains_of_an_entry_do_not_hold_back_a_roll(outlook, market):
     ended = changed(bracket(), ENTRY_ID, state=LegState.CANCELLED)
 
     assert told(state_of(ended), outlook) == []
+
+
+def test_a_trade_in_a_symbol_that_is_not_configured_any_more_is_told(market):
+    around = Surroundings(market, {"MNQ": CATALOGUE["MNQ"]})
+    around.include(["MES"])
+    known = around.instruments
+    late = Outlook(
+        START, TradingConfig(AccountKind.PAPER), known, around, Books(known), True, retired=around.retired
+    )
+
+    assert text(state_of(LONG), late) == (
+        "MES is not set up here any more, but a trade in it is still open: look after it in TWS"
+    )
+    assert told(State(), late) == []
 
 
 def test_the_worst_comes_first(outlook, market):

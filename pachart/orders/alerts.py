@@ -25,6 +25,7 @@ def alerts(state: State, outlook: Outlook) -> tuple[Alert, ...]:
         *_mismatches(state, outlook),
         *_endings(state, outlook),
         *_rolls(state, outlook),
+        *_retired(state, outlook),
     ]
     return tuple(sorted(found, key=lambda alert: alert.level is not Level.BAD))
 
@@ -124,3 +125,12 @@ def _rolls(state: State, outlook: Outlook) -> Iterator[Alert]:
         elif held and contract is not None and outlook.market.is_reduce_only(symbol):
             text = f"{contract.local_symbol} expires soon: the roll waits until your trades in it are closed"
             yield Alert("roll", symbol, Level.WARN, text)
+
+
+def _retired(state: State, outlook: Outlook) -> Iterator[Alert]:
+    for symbol in outlook.retired:
+        if state.is_busy(symbol):
+            text = (
+                f"{symbol} is not set up here any more, but a trade in it is still open: look after it in TWS"
+            )
+            yield Alert("mismatch", symbol, Level.WARN, text)

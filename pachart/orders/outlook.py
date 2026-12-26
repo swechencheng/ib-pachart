@@ -91,6 +91,7 @@ class Outlook:
     market: MarketView
     books: Books
     is_ready: bool
+    retired: tuple[str, ...] = ()  # symbols that are not configured any more, but that the ledger knows
 
     # --- one symbol -------------------------------------------------------------------------------------
 
