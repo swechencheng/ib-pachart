@@ -184,6 +184,19 @@ describe("a drag ends without a result", () => {
     expect(told).toEqual(["move 20", "cancel"]);
   });
 
+  test("but not when the press only takes the focus out of a field", () => {
+    const field = document.createElement("input");
+    document.body.append(field);
+    const hand = createHand();
+
+    hand.down(chart, 100, 200);
+    field.dispatchEvent(new FocusEvent("blur"));
+    hand.move(100, 220, chart);
+    hand.up(chart);
+
+    expect(told).toEqual(["move 20", "drop"]);
+  });
+
   test("when the button was let go without the page hearing of it", () => {
     createHand().down(chart, 100, 200);
 

@@ -107,7 +107,8 @@ export function listenToHolds({ container, grab }: GestureOptions): Gesture {
   window.addEventListener("pointercancel", end, options);
   window.addEventListener("contextmenu", refuse, options);
   window.addEventListener("wheel", refuse, { ...options, passive: false });
-  window.addEventListener("blur", cancel, options);
+  // Not in the capture phase: a field that loses the focus by the press itself would be heard there too.
+  window.addEventListener("blur", cancel, { signal: listeners.signal });
   return {
     isActive: () => active !== null,
     cancel,
