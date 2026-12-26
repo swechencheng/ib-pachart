@@ -1,0 +1,164 @@
+from dataclasses import replace
+
+import pytest
+
+from pachart.market.instruments import CATALOGUE
+from pachart.orders.book import Closing, Group, LegState, Way
+from pachart.orders.links import link
+from pachart.orders.model import Side
+from tests.orders.samples import ENTRY_ID, STOP_ID, TARGET_ID, bracket, fill_of, opened
+
+
+def changed(group: Group, order_id: int, /, **changes) -> Group:
+    return group.with_leg(replace(group.leg(order_id), **changes))
+
+
+def linked(*groups: Group) -> dict[str, Group]:
+    """All groups after `link`, by id."""
+    found, _ = link(groups, CATALOGUE)
+    return {group.group_id: group for group in (*groups, *found)}
+
+
+def said(*groups: Group) -> list[str]:
+    return [note.text for note in link(groups, CATALOGUE)[1]]
+
+
+# --- a breakout pair ------------------------------------------------------------------------------------
+
+
+def pair() -> tuple[Group, Group]:
+    upper = bracket(entry=1010, stop=990, target=1030)
+    lower = bracket(entry=990, stop=1010, target=970, side=Side.SELL, group_id="g2", first_id=21)
+    return replace(upper, pair="p"), replace(lower, pair="p")
+
+
+def test_a_pair_waits_undisturbed():
+    assert link(pair(), CATALOGUE) == ((), ())
+
+
+@pytest.mark.parametrize(
+    "news",
+    [{"filled": 1}, {"reported": 1}, {"cancel_wanted": True}, {"state": LegState.CANCELLED}],
+    ids=["filled", "reported as filled", "unwanted", "ended"],
+)
+def test_what_happens_to_one_entry_of_a_pair_ends_the_other(news):
+    upper, lower = pair()
+
+    after = linked(changed(upper, ENTRY_ID, **news), lower)
+
+    assert after["g2"].entry.cancel_wanted
+
+
+def test_an_entry_whose_partner_is_not_known_any_more_ends():
+    upper, _ = pair()
+
+    assert linked(upper)["g1"].entry.cancel_wanted
+
+
+def test_two_filled_entries_of_a_pair_are_both_left_alone():
+    upper, lower = pair()
+
+    assert link((opened(upper), opened(lower)), CATALOGUE) == ((), ())
+
+
+# --- an entry that reverses the position ------------------------------------------------------------------
+
+
+def reversing(price: int = 980, *, tied_to: tuple[str, ...] = ("g1",)) -> Group:
+    entry = bracket(entry=price, stop=1000, target=940, side=Side.SELL, group_id="g9", first_id=91)
+    return replace(entry, tied_to=tied_to)
+
+
+def closed(group: Group, order_id: int, *, price: int) -> Group:
+    group = group.with_fill(fill_of(group, order_id, price=price))
+    return group.with_legs(replace(leg, state=LegState.CANCELLED) for leg in group.living())
+
+
+def test_a_reversing_entry_waits_as_long_as_the_position_and_its_stop():
+    assert link((opened(bracket()), reversing()), CATALOGUE) == ((), ())
+
+
+def test_a_reversing_entry_stays_when_the_position_ends_by_its_stop():
+    after = linked(closed(opened(bracket()), STOP_ID, price=978), reversing())
+
+    assert after["g9"].tied_to == ()
+    assert not after["g9"].entry.cancel_wanted
+
+
+@pytest.mark.parametrize(
+    "position",
+    [
+        closed(opened(bracket()), TARGET_ID, price=1040),
+        closed(changed(opened(bracket()), STOP_ID, cancel_wanted=True), TARGET_ID, price=1040),
+        closed(opened(bracket(stop=970)), STOP_ID, price=970),
+        replace(opened(bracket()), closing=Closing()),
+        replace(changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED), is_waived=True),
+        changed(bracket(), ENTRY_ID, state=LegState.CANCELLED),
+    ],
+    ids=["target", "target, stop cancelled", "stop elsewhere", "closing", "no stop wanted", "never opened"],
+)
+def test_a_reversing_entry_is_cancelled_when_the_position_ends_in_another_way(position):
+    after = linked(position, reversing())
+
+    assert after["g9"].entry.cancel_wanted
+    assert said(position, reversing()) == [
+        "MES sell stop 245.00 is cancelled: the position it was to reverse ends in another way"
+    ]
+
+
+def test_a_reversing_entry_is_cancelled_when_nobody_knows_its_position():
+    assert linked(reversing())["g9"].entry.cancel_wanted
+
+
+def test_a_partial_close_leaves_the_reversing_entry_alone():
+    position = replace(opened(bracket(quantity=3)), closing=Closing(keep=1, way=Way.MARKET))
+
+    assert link((position, reversing()), CATALOGUE) == ((), ())
+
+
+def test_a_reversing_entry_moves_with_the_stop():
+    position = changed(opened(bracket()), STOP_ID, wanted=985)
+
+    after = linked(position, reversing())
+
+    assert after["g9"].entry.wanted == 985
+    assert not after["g9"].entry.cancel_wanted
+
+
+def test_of_several_stops_the_last_one_to_be_hit_counts():
+    near = changed(opened(bracket()), STOP_ID, wanted=990)
+    far = opened(bracket(group_id="g2", first_id=21, stop=975))
+
+    after = linked(near, far, reversing(tied_to=("g1", "g2")))
+
+    assert after["g9"].entry.wanted == 975
+
+
+@pytest.mark.parametrize("price", [940, 1000])
+def test_a_reversing_entry_that_cannot_follow_beyond_its_own_exits_is_cancelled(price):
+    position = changed(opened(bracket()), STOP_ID, wanted=price)
+
+    after = linked(position, reversing())
+
+    assert after["g9"].entry.cancel_wanted
+    assert said(position, reversing()) == [
+        "MES sell stop 245.00 is cancelled: it cannot follow the stop beyond its own exits"
+    ]
+
+
+def test_a_reversing_entry_waits_while_the_stop_is_being_replaced():
+    position = changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED)
+
+    assert link((position, reversing()), CATALOGUE) == ((), ())
+
+
+def test_a_position_whose_last_fill_is_missing_has_not_ended_yet():
+    position = changed(opened(bracket()), TARGET_ID, state=LegState.FILLED, reported=1)
+
+    assert link((position, reversing()), CATALOGUE) == ((), ())
+
+
+def test_an_entry_that_has_ended_is_not_linked_any_more():
+    ended = changed(reversing(), 91, state=LegState.CANCELLED)
+
+    assert link((ended,), CATALOGUE) == ((), ())
