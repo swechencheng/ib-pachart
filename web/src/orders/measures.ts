@@ -1,0 +1,7 @@
+/** Sizes that the elements and the canvas have in common, in CSS pixels. The style sheet gets them as properties. */
+
+/** Between a chip and the price axis: room for what leads to its line, and for the plus. */
+export const CHIP_MARGIN = 26;
+
+/** A finger needs more than a mouse. */
+export const chipHeight = (isTouched: boolean): number => (isTouched ? 32 : 22);

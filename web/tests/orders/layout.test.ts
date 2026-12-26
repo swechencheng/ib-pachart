@@ -32,6 +32,12 @@ test("chips of equal prices line up away from their line", () => {
   expect(yOf(places, "b")).toBeCloseTo(311 + NEXT, 0);
 });
 
+test("only a chip that had to move away from its line is apart from it", () => {
+  const places = placeChips([row("beside", 300), row("pushed", 300), row("at the edge", 900), row("on its line", 4, -1)], pane(), NOTHING);
+
+  expect([...places].filter(([, place]) => place.isApart).map(([key]) => key)).toEqual(["pushed"]);
+});
+
 test("chips keep the order of their lines, so that none lies on the line of another one", () => {
   const places = placeChips([row("lower line", 215, -1), row("upper line", 200, 1)], pane(), NOTHING);
 

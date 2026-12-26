@@ -1,5 +1,6 @@
 /** Orders for the tests of this folder. MES in ticks of 0.25: 27640 is 6910.00. */
 
+import type { Row, Stroke } from "../../src/orders/rows.ts";
 import type { Fill, Group, Leg, Role, Side, Trade } from "../../src/protocol.ts";
 import { type OrderLine, orderLines } from "../../src/trade/lines.ts";
 import { CONTRACT, EMPTY_TRADE, positionOf } from "../fake_page.ts";
@@ -80,3 +81,30 @@ export function lineOf(groups: readonly Group[], role: Role): OrderLine {
   if (line === undefined || others.length > 0) throw new Error(`not exactly one line with the role ${role}`);
   return line;
 }
+
+export const stroke = (price: number, values: Partial<Stroke> = {}): Stroke => ({
+  price,
+  dash: "solid",
+  isThin: false,
+  label: "full",
+  ...values,
+});
+
+/** The row of a stop at 27614 that nobody touches. */
+export const row = (values: Partial<Row> = {}): Row => ({
+  key: "stop-12",
+  kind: "order",
+  tone: "stop",
+  price: 27614,
+  side: 1,
+  strokes: [stroke(values.price ?? 27614)],
+  name: "Stop 2",
+  priceText: "6903.50",
+  isPriceShown: false,
+  amount: "\u2212$47.50",
+  state: "calm",
+  hint: "",
+  keys: [],
+  grip: null,
+  ...values,
+});

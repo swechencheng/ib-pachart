@@ -25,6 +25,8 @@ export interface Place {
   readonly side: 1 | -1;
   /** Where the line is when its price is not visible. */
   readonly edge: "up" | "down" | null;
+  /** It had to make room: something has to show which line it belongs to. */
+  readonly isApart: boolean;
   readonly isAboveLast: boolean;
 }
 
@@ -32,6 +34,8 @@ export type Places = ReadonlyMap<string, Place>;
 
 /** Between a line and its chip. */
 const TOUCH = 1;
+/** A chip that is farther away from its line than this does not seem to touch it any more. */
+const NEARLY = 4;
 /** Above and below the last price. */
 const AIR = 4;
 /** So much more room than needed must there be before a chip returns to a side that was too full. */
@@ -146,12 +150,10 @@ function nearestFree(wished: number, places: Places, pane: PaneFrame): number {
   return candidates.filter(isFree).sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0] ?? y;
 }
 
-const placeOf = ({ lineY, side }: Wish, y: number, isAbove: boolean, { height }: PaneFrame): Place => ({
-  lineY,
-  y,
-  side,
-  edge: lineY < 0 ? "up" : lineY > height ? "down" : null,
-  isAboveLast: isAbove,
-});
+function placeOf({ lineY, side }: Wish, y: number, isAbove: boolean, { height, chipHeight }: PaneFrame): Place {
+  const edge = lineY < 0 ? "up" : lineY > height ? "down" : null;
+  const isApart = edge === null && Math.abs(y - lineY) > chipHeight / 2 + TOUCH + NEARLY;
+  return { lineY, y, side, edge, isApart, isAboveLast: isAbove };
+}
 
 const isInside = (y: number | null, { height }: PaneFrame): y is number => y !== null && y >= 0 && y <= height;
