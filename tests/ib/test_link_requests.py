@@ -34,8 +34,8 @@ async def forever(_ib) -> None:
     await asyncio.get_running_loop().create_future()
 
 
-async def open_orders(link) -> list:
-    return await link.bounded(lambda ib: ib.reqOpenOrdersAsync(), 10, "open orders", vital=True)
+async def open_orders(link, *, vital: bool = True) -> list:
+    return await link.bounded(lambda ib: ib.reqOpenOrdersAsync(), 10, "open orders", vital=vital)
 
 
 async def test_an_answer_is_passed_on(start, link, gateway):
@@ -125,8 +125,21 @@ async def test_a_missing_answer_to_a_vital_request_ends_the_connection(start, li
     assert owner.states[-1] == "ready"
 
 
+async def test_the_library_takes_the_next_answer_for_the_missing_one(start, link, gateway, clock):
+    """This is what `vital` is for."""
+    await start()
+    unanswered = asyncio.ensure_future(open_orders(link, vital=False))
+    await clock.advance(10)
+    gateway.replies[REQ_OPEN_ORDERS] = lambda line, _: line.say(OPEN_ORDERS_END, OpenOrdersEnd())
+    answered = asyncio.ensure_future(open_orders(link, vital=False))
+    await clock.advance(10)
+
+    for asked in (unanswered, answered):
+        with pytest.raises(FeedError, match="no answer within 10 s"):
+            await asked
+
+
 async def test_a_vital_request_gets_its_answer_from_the_next_connection(start, link, gateway, clock):
-    """On the old connection ib_async would throw that answer away, in place of the missing one."""
     await start()
     unanswered = asyncio.ensure_future(open_orders(link))
     await clock.advance(10)

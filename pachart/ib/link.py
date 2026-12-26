@@ -62,7 +62,7 @@ class LinkOwner(Protocol):
 
     async def restore(self, ib: IB) -> None:
         """Connected, checked, and IBKR is there: load the state. The link is READY when this returns. An
-        exception fails the attempt, and a loss cancels this; the next connection calls it again."""
+        exception fails the attempt. A loss cancels this, and the next connection waits until it has ended."""
 
     def on_state(self, state: LinkState, reason: str) -> None:
         """The state or its reason is a new one. `reason` is for people, empty when all is well."""
@@ -156,9 +156,10 @@ class Link:
         connection or when it breaks. The link's `failure` when IBKR refuses (`codes.refusal_behind` has its
         answer) or does not answer within `limit` seconds.
 
-        `vital` requests are those that the connection is worth nothing without: a missing answer ends it, and
-        everything starts afresh. Requests without an id (open orders, completed orders, positions) have to be
-        vital: ib_async throws the next answer away in place of a missing one, so asking again fails for ever.
+        When a `vital` request gets no answer the connection ends, and everything starts afresh. A request
+        for open orders has to be vital: for a minute after a missing answer ib_async takes live news of
+        orders for a part of it, and tells nobody. The next answer about completed orders or positions gets
+        lost in the same way, so ask for these again only after more than a minute.
 
         Keep `limit` below the library's own, which can turn a missing answer into an empty one."""
         connection = self._connection
