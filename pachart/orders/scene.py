@@ -1,0 +1,65 @@
+"""One symbol at one moment, as far as a decision about a new entry needs it."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from pachart.config import TradingConfig
+from pachart.market.bars import Bar
+from pachart.market.contracts import FuturesContract
+from pachart.orders.book import Group
+from pachart.orders.facts import Facts
+from pachart.orders.model import Side
+from pachart.orders.position import opened
+from pachart.orders.setups import ExitRule, Exits
+
+
+@dataclass(frozen=True, slots=True)
+class Sequel:
+    """A market entry that waits until the groups in `after` are out of its way. A reversal has a `rule` for
+    its exits; an entry that goes to the market instead of waiting for its price keeps the `exits` it had,
+    and its group is the first of `after`."""
+
+    symbol: str
+    contract: FuturesContract
+    side: Side
+    quantity: int
+    rule: ExitRule | None
+    exits: Exits | None
+    after: tuple[str, ...]
+    since: float
+
+
+@dataclass(frozen=True, slots=True)
+class Scene:
+    """One symbol at one moment. `groups` are those of all its contracts."""
+
+    config: TradingConfig
+    facts: Facts  # about the active contract
+    contract: FuturesContract | None  # the active one
+    bars: tuple[Bar, ...]  # the final ones
+    running: Bar | None = None
+    groups: tuple[Group, ...] = ()
+    is_market_ready: bool = True
+    is_reduce_only: bool = False
+    is_ending: bool = False  # the desk closes its positions before the break
+    blocked: str = ""  # why the day allows no more entries
+    armed: tuple[Side, ...] = ()
+    sequels: tuple[Sequel, ...] = ()
+    last_entry: float = -math.inf  # when the same button was pressed before
+
+    @property
+    def here(self) -> tuple[Group, ...]:
+        """The groups of the active contract."""
+        con_id = None if self.contract is None else self.contract.con_id
+        return tuple(group for group in self.groups if group.contract.con_id == con_id)
+
+    @property
+    def position(self) -> int:
+        return sum(group.balance for group in self.here)
+
+    @property
+    def trades(self) -> tuple[Group, ...]:
+        """The open groups that make up the position."""
+        return tuple(group for group in opened(self.here) if group.direction * self.position > 0)

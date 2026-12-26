@@ -1,0 +1,306 @@
+"""New entries: what exactly is sent for a command of the trader.
+
+Everything here is a pure function of a `Scene`. `decide` answers a command; `sequels.py` does the same for
+entries that wait for the end of something else. What comes back is a `Decision`: nothing is sent and nothing
+is remembered here.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
+
+from pachart.errors import CommandRejected
+from pachart.market.contracts import FuturesContract
+from pachart.orders.book import Group, Leg, LegState, Terms
+from pachart.orders.commands import EnterAt, EnterMarket, EnterPair, EnterSignal, When
+from pachart.orders.gate import (
+    Entry,
+    SidedEntry,
+    active,
+    check_allowed,
+    check_broker,
+    check_contract,
+    check_double_click,
+    check_position,
+    check_request,
+)
+from pachart.orders.model import OrderType, Role, Side, Tif, Trail
+from pachart.orders.position import close_all, exit_at, opened, shared_exits
+from pachart.orders.scene import Scene, Sequel
+from pachart.orders.sense import check_bracket, check_entry
+from pachart.orders.setups import ExitRule, Exits, Setup, exits_for, stop_entry, target_price
+
+
+@dataclass(frozen=True, slots=True)
+class Draft:
+    """A bracket that has passed every check, before it gets its numbers."""
+
+    contract: FuturesContract
+    side: Side
+    type: OrderType
+    price: int | None
+    quantity: int
+    exits: Exits
+    origin: str
+    trail: Trail = Trail.OFF
+    tied_to: tuple[str, ...] = ()
+    is_paired: bool = False
+
+    @property
+    def size(self) -> int:
+        """How many orders it has."""
+        return 2 if self.exits.target is None else 3
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    """What to do: the groups with new wishes, brackets to send, an entry that has to wait for another group,
+    or a signal that waits for the end of its bar."""
+
+    groups: tuple[Group, ...] = ()
+    drafts: tuple[Draft, ...] = ()
+    sequel: Sequel | None = None
+    is_armed: bool = False
+
+
+def decide(scene: Scene, command: Entry, *, is_fired: bool = False) -> Decision:
+    """The answer to an entry command; `is_fired` when it is an armed one whose bar has ended.
+    CommandRejected when nothing shall happen."""
+    check_request(scene, command)
+    if isinstance(command, EnterPair):
+        return _pair(scene, command)
+    if scene.position * command.side >= 0:
+        return _enter(scene, command, is_fired)
+    return _reverse(scene, command, is_fired) if command.reverse else _leave(scene, command, is_fired)
+
+
+def bracket_of(draft: Draft, group_id: str, ids: tuple[int, ...], now: float, *, pair: str = "") -> Group:
+    """The group of a draft. `ids` rise in the order of sending: entry, target, stop."""
+    entry_id, *exit_ids = ids
+    size, way_out = draft.quantity, draft.side.opposite
+    exits = [Leg(exit_ids[-1], Role.STOP, way_out, OrderType.STOP, Tif.GTC, Terms(size, draft.exits.stop))]
+    if draft.exits.target is not None:
+        terms = Terms(size, draft.exits.target)
+        exits.insert(0, Leg(exit_ids[0], Role.TARGET, way_out, OrderType.LIMIT, Tif.GTC, terms))
+    entry = Leg(entry_id, Role.ENTRY, draft.side, draft.type, Tif.DAY, Terms(size, draft.price), oca=pair)
+    legs = (entry, *(replace(leg, parent_id=entry_id) for leg in exits))
+    return Group(
+        group_id=group_id,
+        contract=draft.contract,
+        side=draft.side,
+        created=now,
+        origin=draft.origin,
+        legs=tuple(replace(leg, state=LegState.SENDING, since=now) for leg in legs),
+        trail=draft.trail,
+        pair=pair,
+        tied_to=draft.tied_to,
+    )
+
+
+# --- the kinds of entries -------------------------------------------------------------------------------
+
+
+def _enter(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
+    """A new trade, or one more in the direction of the position."""
+    check_allowed(scene, {command.side: command.quantity}, command)
+    check_double_click(scene, is_fired)
+    if any(group.closing is not None for group in scene.trades):
+        raise _impossible("the position is being closed")
+    if _waits_for_its_bar(scene, command, is_fired):
+        return Decision(is_armed=True)
+    is_added = bool(scene.trades)
+    return Decision(drafts=(_draft(scene, command, is_exact=not is_added),))
+
+
+def _leave(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
+    """An order against the position that shall only end it."""
+    check_broker(scene)
+    is_market = isinstance(command, EnterMarket)
+    if is_market and not scene.facts.is_open:
+        raise CommandRejected("market_closed", "the market is closed")
+    check_contract(scene, command.con_id)
+    check_position(scene, command.position)
+    if isinstance(command, EnterMarket):
+        return Decision(groups=close_all(opened(scene.here), scene.facts.now))
+    _check_no_limit(command)
+    if any(group.closing is not None for group in scene.trades):
+        raise _impossible("the position is being closed")
+    if _waits_for_its_bar(scene, command, is_fired):
+        return Decision(is_armed=True)
+    price = _entry_price(scene, command)
+    groups = exit_at(scene.trades, price, scene.facts)
+    _check_button(scene, command, is_exact=False)
+    return Decision(groups=groups)
+
+
+def _reverse(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
+    """An order against the position that shall end it and open one in the other direction."""
+    check_allowed(scene, {command.side: command.quantity}, command)
+    check_double_click(scene, is_fired)
+    _check_no_limit(command)
+    if any(group.is_in_doubt for group in scene.trades):
+        raise _impossible("first it has to be settled what became of the orders of the position")
+    if scene.sequels or any(group.tied_to and not group.entry.is_over for group in scene.here):
+        raise CommandRejected("duplicate", "a reversal is already waiting")
+    trades, now = opened(scene.here), scene.facts.now
+    if isinstance(command, EnterMarket):
+        names = tuple(group.group_id for group in trades)
+        sequel = Sequel(
+            command.symbol, active(scene), command.side, command.quantity, command.rule, None, names, now
+        )
+        return Decision(groups=close_all(trades, now), sequel=sequel)
+    if any(group.closing is not None for group in trades):
+        raise _impossible("the position is being closed")
+    if _waits_for_its_bar(scene, command, is_fired):
+        return Decision(is_armed=True)
+    draft = _draft(scene, command, is_exact=True)
+    groups = _with_stops_at(scene, _entry_price(scene, command))
+    return Decision(groups=groups, drafts=(replace(draft, tied_to=tuple(g.group_id for g in groups)),))
+
+
+def _pair(scene: Scene, command: EnterPair) -> Decision:
+    """A buy stop above and a sell stop below; each is the stop of the other."""
+    both = {Side.BUY: command.quantity, Side.SELL: command.quantity}
+    check_allowed(scene, both, command)
+    check_double_click(scene, is_fired=False)
+    is_waiting = any(not group.entry.is_over for group in scene.here)
+    if is_waiting or opened(scene.here) or scene.armed or scene.sequels:
+        raise _impossible("a pair needs a flat position and no other entry that waits")
+    size = command.upper - command.lower
+    chase = scene.config.orders.max_chase_ticks
+    drafts = []
+    for side, entry, stop in (
+        (Side.BUY, command.upper, command.lower),
+        (Side.SELL, command.lower, command.upper),
+    ):
+        check_entry(OrderType.STOP, side, entry, scene.facts, max_chase=chase)
+        exits = Exits(stop, entry + side * size)
+        draft = Draft(active(scene), side, OrderType.STOP, entry, command.quantity, exits, "pair")
+        drafts.append(replace(draft, is_paired=True))
+    return Decision(drafts=tuple(drafts))
+
+
+# --- prices ---------------------------------------------------------------------------------------------
+
+
+def _draft(scene: Scene, command: SidedEntry, *, is_exact: bool) -> Draft:
+    """The bracket of a command, with its prices checked. An added trade starts with the exits of the others;
+    otherwise the command is about exactly the stop it names."""
+    side, trades = command.side, () if is_exact else scene.trades
+    if isinstance(command, EnterMarket):
+        type, price, entry = OrderType.MARKET, None, market_price(scene, side)
+    else:
+        type = command.type if isinstance(command, EnterAt) else OrderType.STOP
+        price = entry = _entry_price(scene, command)
+        check_entry(type, side, price, scene.facts, max_chase=scene.config.orders.max_chase_ticks)
+        _check_button(scene, command, is_exact=is_exact)
+    own = (command.stop, command.target) if isinstance(command, EnterAt) else (None, None)
+    exits = _exits(scene, side, entry, command.rule, own, trades)
+    check_bracket(scene.facts.instrument, side, entry, exits)
+    trail = max(trades, key=lambda group: group.created).trail if trades else Trail.OFF
+    return Draft(active(scene), side, type, price, command.quantity, exits, _origin(command), trail=trail)
+
+
+def _origin(command: SidedEntry) -> str:
+    """Where a trade came from, for the record."""
+    if isinstance(command, EnterAt):
+        return "stop" if command.type is OrderType.STOP else "limit"
+    return "signal" if isinstance(command, EnterSignal) else "market"
+
+
+def _exits(
+    scene: Scene,
+    side: Side,
+    entry: int,
+    rule: ExitRule,
+    own: tuple[int | None, int | None],
+    trades: Iterable[Group],
+) -> Exits:
+    """What the trader names comes first, then what the open trades have, then the rule. A position with a
+    stop and without a target stays without one."""
+    shared_stop, shared_target = shared_exits(trades, side)
+    stop = own[0] if own[0] is not None else shared_stop
+    if stop is None:
+        stop = exits_for(scene.bars, side, entry, rule).stop
+    target = own[1] if own[1] is not None else shared_target
+    if target is None and shared_stop is None:
+        target = target_price(side, entry=entry, stop=stop, target_r=rule.target_r)
+    return Exits(stop, target)
+
+
+def _entry_price(scene: Scene, command: EnterSignal | EnterAt) -> int:
+    """The price on the button, or what the bar gives for a signal that waited for its end."""
+    if isinstance(command, EnterAt):
+        return command.price
+    return command.entry if command.when is When.NOW else _setup(scene, command).entry
+
+
+def _setup(scene: Scene, command: EnterSignal) -> Setup:
+    setup = stop_entry(scene.bars, command.side, command.rule)
+    if setup is None:
+        raise CommandRejected("not_ready", "there is no finished bar yet")
+    return setup
+
+
+def _with_stops_at(scene: Scene, price: int) -> tuple[Group, ...]:
+    """The position with every stop at `price`, where the reversing entry waits."""
+    trades = scene.trades
+    stops = [leg for group in trades for leg in group.living(Role.STOP)]
+    side = trades[0].direction
+    if any(leg.aim is not None and (leg.aim - price) * side > 0 for leg in stops):
+        raise _impossible("a stop of the position is nearer: it would be flat before the reversal")
+    if len(stops) >= len(trades) and all(leg.aim == price for leg in stops):
+        return trades
+    return exit_at(trades, price, scene.facts)
+
+
+def market_price(scene: Scene, side: Side) -> int:
+    """What an order at market will roughly pay."""
+    quote = scene.facts.fresh()
+    price = None if quote is None else quote.last
+    if quote is not None and price is None:
+        price = quote.ask if side is Side.BUY else quote.bid
+    if price is None:
+        raise CommandRejected("not_ready", "there is no price yet")
+    return price
+
+
+# --- signals and their bars -----------------------------------------------------------------------------
+
+
+def _waits_for_its_bar(scene: Scene, command: SidedEntry, is_fired: bool) -> bool:
+    """Whether a signal still has to wait for the end of its bar."""
+    if is_fired or not isinstance(command, EnterSignal) or command.when is When.NOW:
+        return False
+    if scene.running is not None and scene.running.time == command.bar_time:
+        if command.side in scene.armed:
+            raise CommandRejected("duplicate", f"a {command.side.word} at the close is already waiting")
+        return True
+    if scene.bars and scene.bars[-1].time == command.bar_time:
+        return False
+    raise CommandRejected("stale_price", "this bar is not the running one any more")
+
+
+def _check_button(scene: Scene, command: SidedEntry, *, is_exact: bool) -> None:
+    """Whether a signal still is what the button said. Its stop matters only when it is used."""
+    if not isinstance(command, EnterSignal):
+        return
+    setup = _setup(scene, command)
+    is_same = command.bar_time == setup.bar_time
+    if command.when is When.NOW:
+        is_same = is_same and command.entry == setup.entry and (not is_exact or command.stop == setup.stop)
+    if not is_same:
+        raise CommandRejected("stale_price", "a new bar has changed the prices of this signal")
+
+
+def _check_no_limit(command: SidedEntry) -> None:
+    if isinstance(command, EnterAt) and command.type is OrderType.LIMIT:
+        raise _impossible("a limit against the position is its target: move the target instead")
+
+
+# --- helpers --------------------------------------------------------------------------------------------
+
+
+def _impossible(reason: str) -> CommandRejected:
+    return CommandRejected("not_possible", reason)

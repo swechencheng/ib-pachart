@@ -60,7 +60,7 @@ def close_part(groups: Iterable[Group], quantity: int, now: float) -> Groups:
 def break_even(groups: Iterable[Group], average: float, facts: Facts) -> Groups:
     """Every stop one tick on the winning side of the average entry price. All groups face one way."""
     groups = tuple(groups)
-    side = groups[0].side
+    side = groups[0].direction
     price = math.ceil(average * side) * side + side
     last = facts.last()
     if last is None or (last - price) * side <= 0:
@@ -72,7 +72,7 @@ def break_even(groups: Iterable[Group], average: float, facts: Facts) -> Groups:
 def exit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:
     """Leave the position with a stop at `price`: looser stops move there, missing ones are placed there."""
     groups = tuple(groups)
-    check_exit(Role.STOP, groups[0].side.opposite, price, facts)
+    check_exit(Role.STOP, groups[0].exit_side, price, facts)
     protected = tuple(_protected_at(group, price) for group in groups)
     return (
         _tightened(protected, price, facts)
