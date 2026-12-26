@@ -124,7 +124,7 @@ class RollBook:
         if upcoming_trade_date(calendar, now) < old.last_trade_date - _SHOWN_BEFORE:
             return None
         date = roll_date(old.last_trade_date, calendar=calendar)
-        return RollView(date, is_estimate=False, next_contract=new.local_symbol, is_waiting=is_waiting)
+        return RollView(date, next_contract=new.local_symbol, is_waiting=is_waiting)
 
     # --- the bars of several contracts ------------------------------------------------------------------
 

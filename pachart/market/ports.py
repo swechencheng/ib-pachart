@@ -136,11 +136,10 @@ class MarketView(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class RollView:
-    """The coming roll. `date` is the first trade date of the next contract by the calendar (`market.roll`),
-    so `is_estimate` is always False. `is_waiting`: due, but a position or a working order holds it back."""
+    """The coming roll. `date` is the first trade date of the next contract by the calendar (`market.roll`).
+    `is_waiting`: due, but a position or a working order holds it back."""
 
     date: dt.date
-    is_estimate: bool
     next_contract: str
     is_waiting: bool
 

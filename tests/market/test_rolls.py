@@ -156,7 +156,7 @@ def test_a_contract_has_expired_after_its_last_session(moment, is_expired):
 def test_the_coming_roll_is_shown_for_two_weeks():
     assert book(Z6).view(CALENDAR, at("2026-12-03 10:00"), is_waiting=False) is None
     assert book(Z6).view(CALENDAR, at("2026-12-04 10:00"), is_waiting=False) == RollView(
-        day("2026-12-14"), is_estimate=False, next_contract="MESH7", is_waiting=False
+        day("2026-12-14"), next_contract="MESH7", is_waiting=False
     )
 
 

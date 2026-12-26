@@ -81,9 +81,8 @@ export interface ContractInfo {
 }
 
 export interface RollInfo {
-  /** The first trade date of the next contract, "YYYY-MM-DD"; an estimate until the volumes have decided. */
+  /** The first trade date of the next contract, "YYYY-MM-DD". */
   readonly date: string;
-  readonly isEstimate: boolean;
   readonly next: string;
   /** `planned`: some days away. `waiting`: due, but a position or an order holds it back. */
   readonly state: "planned" | "waiting";

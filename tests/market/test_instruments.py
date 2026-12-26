@@ -10,7 +10,7 @@ from pachart.market.instruments import CATALOGUE, instrument
 
 
 @pytest.mark.parametrize(
-    ("symbol", "multiplier", "tick_value", "leader"),
+    ("symbol", "multiplier", "tick_value", "family"),
     [
         ("ES", 50, "12.50", "ES"),
         ("MES", 5, "1.25", "ES"),
@@ -18,7 +18,7 @@ from pachart.market.instruments import CATALOGUE, instrument
         ("MNQ", 2, "0.50", "NQ"),
     ],
 )
-def test_catalogue_describes_the_four_index_futures(symbol, multiplier, tick_value, leader):
+def test_catalogue_describes_the_four_index_futures(symbol, multiplier, tick_value, family):
     item = instrument(symbol)
 
     assert item.symbol == symbol
@@ -27,7 +27,7 @@ def test_catalogue_describes_the_four_index_futures(symbol, multiplier, tick_val
     assert item.multiplier == multiplier
     assert item.tick_size == Decimal("0.25")
     assert item.tick_value == Decimal(tick_value)
-    assert item.roll_leader == leader
+    assert item.family == family
 
 
 def test_unknown_symbol_is_refused_with_the_known_ones():

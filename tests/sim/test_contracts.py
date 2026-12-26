@@ -170,4 +170,4 @@ def test_an_expired_contract_has_no_hours():
 
 
 def test_every_instrument_of_the_catalogue_can_be_simulated():
-    assert {item.roll_leader for item in CATALOGUE.values()} <= set(FAMILIES)
+    assert {item.family for item in CATALOGUE.values()} <= set(FAMILIES)

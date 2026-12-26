@@ -163,11 +163,11 @@ def test_an_empty_market_has_no_prices():
 
 @pytest.mark.parametrize(("is_waiting", "state"), [(False, "planned"), (True, "waiting")])
 def test_the_coming_roll_is_announced(is_waiting, state):
-    roll = RollView(dt.date(2027, 3, 15), is_estimate=True, next_contract="MESM7", is_waiting=is_waiting)
+    roll = RollView(dt.date(2027, 3, 15), next_contract="MESM7", is_waiting=is_waiting)
 
     message = snap(samples.chart(roll=roll))
 
-    assert message["roll"] == {"date": "2027-03-15", "isEstimate": True, "next": "MESM7", "state": state}
+    assert message["roll"] == {"date": "2027-03-15", "next": "MESM7", "state": state}
 
 
 def test_a_session_is_a_row_and_a_day_without_regular_hours_has_zeros():

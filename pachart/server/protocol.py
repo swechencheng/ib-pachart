@@ -170,7 +170,7 @@ def _instrument(item: Instrument) -> Json:
         "tickSize": _number(item.tick_size),
         "decimals": item.decimals,
         "tickValue": _number(item.tick_value),
-        "family": item.roll_leader,
+        "family": item.family,
     }
 
 
@@ -186,7 +186,6 @@ def _contract(contract: FuturesContract) -> Json:
 def _roll(roll: RollView) -> Json:
     return {
         "date": roll.date.isoformat(),
-        "isEstimate": roll.is_estimate,
         "next": roll.next_contract,
         "state": "waiting" if roll.is_waiting else "planned",
     }

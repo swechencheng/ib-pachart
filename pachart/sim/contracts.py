@@ -93,7 +93,7 @@ class ContractBook:
 
 
 def _build(instrument: Instrument, number: int) -> SimContract:
-    family = FAMILIES[instrument.roll_leader]
+    family = FAMILIES[instrument.family]
     year, month = _month(instrument, number)
     last_trade_date = _last_trade_date(instrument, number)
     contract = FuturesContract(
@@ -125,7 +125,7 @@ def _last_trade_date(instrument: Instrument, number: int) -> dt.date:
     first = dt.date(*_month(instrument, number), 1)
     days = (first + ONE_DAY * offset for offset in range(31))
     fridays = [day for day in days if day.month == first.month and day.weekday() == _FRIDAY]
-    day = fridays[FAMILIES[instrument.roll_leader].expiry_friday]
+    day = fridays[FAMILIES[instrument.family].expiry_friday]
     while not is_business_day(day):
         day -= ONE_DAY
     return day

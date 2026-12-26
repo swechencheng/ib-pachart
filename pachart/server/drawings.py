@@ -44,7 +44,7 @@ def families(instruments: Iterable[Instrument]) -> dict[str, tuple[str, ...]]:
     """The symbols of each family, its leader first."""
     found: dict[str, list[str]] = defaultdict(list)
     for item in instruments:
-        found[item.roll_leader].append(item.symbol)
+        found[item.family].append(item.symbol)
     return {leader: tuple(sorted(symbols, key=lambda s: s != leader)) for leader, symbols in found.items()}
 
 

@@ -18,13 +18,13 @@ EVERY_MONTH: Final = tuple(range(1, 13))
 
 @dataclass(frozen=True, slots=True)
 class Instrument:
-    """One futures product. `roll_leader` is the product whose volume decides when this one rolls."""
+    """One futures product. Products of one `family` follow the same index, so they share their drawings."""
 
     symbol: str
     name: str
     multiplier: Decimal
     tick_size: Decimal
-    roll_leader: str
+    family: str
     exchange: str = "CME"
     currency: str = "USD"
     calendar: str = "cme_equity"
@@ -60,13 +60,13 @@ def _decimal(price: Decimal | float | str) -> Decimal:
     return price if isinstance(price, Decimal) else Decimal(str(price))
 
 
-def _index_future(symbol: str, name: str, multiplier: int, leader: str) -> Instrument:
+def _index_future(symbol: str, name: str, multiplier: int, family: str) -> Instrument:
     return Instrument(
         symbol=symbol,
         name=name,
         multiplier=Decimal(multiplier),
         tick_size=Decimal("0.25"),
-        roll_leader=leader,
+        family=family,
     )
 
 
@@ -83,7 +83,7 @@ CATALOGUE: Final[Mapping[str, Instrument]] = MappingProxyType(
             name="Micro Bitcoin",
             multiplier=Decimal("0.1"),
             tick_size=Decimal(5),
-            roll_leader="MBT",
+            family="MBT",
             calendar="always",
             months=EVERY_MONTH,
         ),

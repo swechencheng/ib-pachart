@@ -351,7 +351,7 @@ async def test_news_that_only_a_snapshot_can_tell_bring_one(world):
     """A roll that comes into sight and the sessions of a new week."""
     page = await world.page()
     chart = world.feed.charts["MES"]
-    roll = RollView(dt.date(2027, 3, 15), is_estimate=False, next_contract="MESM7", is_waiting=False)
+    roll = RollView(dt.date(2027, 3, 15), next_contract="MESM7", is_waiting=False)
 
     world.feed.charts["MES"] = replace(chart, roll=roll)
     await world.clock.advance(5)
