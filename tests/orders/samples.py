@@ -1,0 +1,78 @@
+"""Ready-made contracts, orders and groups for the tests of the order engine."""
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import replace
+
+from pachart.market.contracts import FuturesContract
+from pachart.orders.book import Fill, Group, Leg, LegState, Terms
+from pachart.orders.model import OrderType, Role, Side, Tif
+
+MES = FuturesContract(101, "MES", "MESH7", dt.date(2027, 3, 19))
+MES_OLD = FuturesContract(100, "MES", "MESZ6", dt.date(2026, 12, 18))
+MNQ = FuturesContract(201, "MNQ", "MNQH7", dt.date(2027, 3, 19))
+START = 1_798_000_000.0
+
+ENTRY_ID, TARGET_ID, STOP_ID = 11, 12, 13
+
+
+def bracket(
+    *,
+    side: Side = Side.BUY,
+    quantity: int = 1,
+    entry: int | None = 1000,
+    stop: int = 980,
+    target: int | None = 1040,
+    type: OrderType = OrderType.STOP,
+    state: LegState = LegState.WORKING,
+    first_id: int = ENTRY_ID,
+    group_id: str = "g1",
+    contract: FuturesContract = MES,
+) -> Group:
+    """An entry that waits at the broker with its exits; the ids are entry, target, stop."""
+    held = LegState.HELD if state is LegState.WORKING else state
+    exits = [Leg(first_id + 2, Role.STOP, side.opposite, OrderType.STOP, Tif.GTC, Terms(quantity, stop))]
+    if target is not None:
+        limit = Leg(
+            first_id + 1, Role.TARGET, side.opposite, OrderType.LIMIT, Tif.GTC, Terms(quantity, target)
+        )
+        exits.insert(0, limit)
+    children = tuple(replace(leg, parent_id=first_id, state=held, since=START) for leg in exits)
+    parent = Leg(first_id, Role.ENTRY, side, type, Tif.DAY, Terms(quantity, entry), state=state, since=START)
+    return Group(group_id, contract, side, START, "stop", (parent, *children))
+
+
+def fill_of(
+    group: Group,
+    order_id: int,
+    *,
+    quantity: int = 1,
+    price: int = 1000,
+    exec_id: str = "",
+    moment: float = START,
+) -> Fill:
+    """An execution of one order of `group`."""
+    leg = group.leg(order_id)
+    assert leg is not None
+    number = len(group.fills) + 1
+    return Fill(
+        exec_id=exec_id or f"{group.group_id}.{order_id}.{number}.01",
+        group_id=group.group_id,
+        order_id=order_id,
+        role=leg.role,
+        symbol=group.symbol,
+        con_id=group.contract.con_id,
+        side=leg.side,
+        quantity=quantity,
+        price=price,
+        moment=moment,
+    )
+
+
+def opened(group: Group, *, quantity: int | None = None, price: int = 1000) -> Group:
+    """`group` after its entry was filled and its exits became active."""
+    size = quantity or group.entry.terms.quantity
+    filled = group.with_fill(fill_of(group, group.entry.order_id, quantity=size, price=price))
+    exits = (replace(leg, state=LegState.WORKING) for leg in filled.legs if leg.role is not Role.ENTRY)
+    return filled.with_legs(exits)
