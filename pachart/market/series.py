@@ -45,11 +45,11 @@ class Series:
         return self.closed if self.current is None else (*self.closed, self.current)
 
     @property
-    def last(self) -> int | None:
-        """The newest price in ticks."""
+    def newest(self) -> Bar | None:
+        """The last bar, in progress or not."""
         if self.current is not None:
-            return self.current.close
-        return self.closed[-1].close if self.closed else None
+            return self.current
+        return self.closed[-1] if self.closed else None
 
     def since(self, moment: int) -> Series:
         """The series without the completed bars that start before `moment`."""
@@ -130,9 +130,7 @@ class Series:
     # --- building blocks --------------------------------------------------------------------------------
 
     def _newest_time(self) -> int:
-        if self.current is not None:
-            return self.current.time
-        return self.closed[-1].time if self.closed else -1
+        return -1 if self.newest is None else self.newest.time
 
     def _with_current(self, bar: Bar) -> Update:
         if bar is self.current:

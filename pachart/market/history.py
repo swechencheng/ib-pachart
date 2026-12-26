@@ -48,6 +48,11 @@ class Answer:
     bars: tuple[Bar, ...]
     span: Span
 
+    def since(self, moment: int) -> Answer:
+        """The same without the time before `moment`."""
+        bars = tuple(bar for bar in self.bars if bar.time >= moment)
+        return Answer(bars, Span(max(self.span.start, moment), self.span.end))
+
 
 def reach(now: float) -> int:
     """Up to when history knows every trade, when it is asked at `now`."""

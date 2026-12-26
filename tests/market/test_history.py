@@ -90,6 +90,15 @@ def test_after_a_very_long_outage_the_newest_bars_come_first_too():
     assert missing(newest, wanted) == Span(T0 - 2 * LONGEST_REQUEST, newest.start)
 
 
+def test_an_answer_can_be_cut_where_a_contract_begins():
+    bars = tuple(Bar(T0 + index * 300, 100, 101, 99, 100, 7) for index in range(3))
+
+    cut = Answer(bars, Span(T0, T0 + 900)).since(T0 + 300)
+
+    assert cut == Answer(bars[1:], Span(T0 + 300, T0 + 900))
+    assert cut.since(T0) == cut
+
+
 def test_two_stretches_that_touch_are_one():
     left, right = Span(T0, T0 + 300), Span(T0 + 300, T0 + 900)
 

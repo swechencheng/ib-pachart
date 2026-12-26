@@ -330,10 +330,10 @@ def test_an_unfinished_bar_we_have_already_left_behind_is_not_put_in_place(serie
 # --- views ----------------------------------------------------------------------------------------------
 
 
-def test_last_is_the_newest_known_price(series):
-    assert series.last == 106
-    assert series.with_time(T2).series.last == 106
-    assert Series().last is None
+def test_the_newest_bar_may_be_in_progress_or_finished(series):
+    assert series.newest == series.current
+    assert series.with_time(T2).series.newest == series.current
+    assert Series().newest is None
 
 
 def test_bars_are_the_closed_ones_and_the_current_one(series):
