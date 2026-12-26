@@ -2,6 +2,7 @@
  * Colour has a meaning here, one hue per kind of thing:
  *   cyan to blue  the averages      violet  yesterday      amber  today
  *   blue          entries           red     stops, sells   green  targets, buys
+ *   lemon, lime, orchid, pink       what the trader draws, as he likes
  * Everything else is black, white or grey. src/theme.ts holds the same values for the canvas.
  */
 :root {
@@ -36,6 +37,11 @@
   --warn: #ffb020;
   --alarm: #ff4d47;
   --focus: #9ecbff;
+
+  --draw-lemon: #f0eb7a;
+  --draw-lime: #9fce3a;
+  --draw-orchid: #d96fe0;
+  --draw-pink: #ffb3d1;
 
   /* DIN comes with macOS and iOS; its digits are equally wide, so prices and seconds do not jump. */
   --figures: "DIN Alternate", Bahnschrift, "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", sans-serif;

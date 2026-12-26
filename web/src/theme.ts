@@ -18,6 +18,10 @@ export const theme = {
   target: "#3ed598",
   warn: "#ffb020",
   alarm: "#ff4d47",
+  drawLemon: "#f0eb7a",
+  drawLime: "#9fce3a",
+  drawOrchid: "#d96fe0",
+  drawPink: "#ffb3d1",
 } as const;
 
 /** The digits of these fonts are equally wide, so numbers do not jump while they change. */
