@@ -1,0 +1,201 @@
+from dataclasses import replace
+
+import pytest
+
+from pachart.market.instruments import CATALOGUE
+from pachart.orders.book import Closing, Group, LegState, Terms
+from pachart.orders.model import OrderType, Side
+from pachart.orders.state import State
+from pachart.orders.tidings import tidings
+from pachart.orders.view import Level
+from tests.orders.samples import (
+    ENTRY_ID,
+    EXIT_ID,
+    STOP_ID,
+    TARGET_ID,
+    bracket,
+    fill_of,
+    opened,
+    with_exit,
+)
+
+INSTRUMENTS = {"MES": CATALOGUE["MES"]}
+LONG = opened(bracket())  # 1 at 1000, stop 980, target 1040
+
+
+def changed(group: Group, order_id: int, /, **changes) -> Group:
+    return group.with_leg(replace(group.leg(order_id), **changes))
+
+
+def told(before: Group, after: Group, *more: Group) -> list[tuple[Level, str]]:
+    old = State().with_groups([before, *more])
+    notes = tidings(old, old.with_groups([after]), INSTRUMENTS, lambda _: None)
+    return [(note.level, note.text) for note in notes]
+
+
+# --- fills ----------------------------------------------------------------------------------------------
+
+
+def test_a_filled_entry_is_good_news():
+    group = bracket()
+
+    after = group.with_fill(fill_of(group, ENTRY_ID, price=1002))
+
+    assert told(group, after) == [(Level.GOOD, "MES buy stop 250.00 filled at 250.50")]
+
+
+def test_a_filled_target_is_good_news_and_a_stop_is_not():
+    target = LONG.with_fill(fill_of(LONG, TARGET_ID, price=1040))
+    stop = LONG.with_fill(fill_of(LONG, STOP_ID, price=979))
+
+    assert told(LONG, target) == [(Level.GOOD, "MES target 260.00 filled at 260.00")]
+    assert told(LONG, stop) == [(Level.INFO, "MES stop 245.00 filled at 244.75")]
+
+
+def test_several_contracts_are_told_once_with_their_average():
+    group = bracket(quantity=3)
+    part = group.with_fill(fill_of(group, ENTRY_ID, quantity=1, price=1000))
+    full = part.with_fill(fill_of(part, ENTRY_ID, quantity=2, price=1003))
+
+    assert told(group, part) == []
+    assert told(part, full) == [(Level.GOOD, "MES buy stop 250.00: 3 filled at 250.50")]
+    assert told(full, full) == []
+
+
+def test_an_order_that_ends_partly_filled_tells_how_much():
+    group = bracket(quantity=3)
+    part = group.with_fill(fill_of(group, ENTRY_ID, quantity=1, price=1000))
+    ended = changed(part, ENTRY_ID, state=LegState.CANCELLED, cancel_wanted=True)
+
+    assert told(part, ended) == [(Level.GOOD, "MES buy stop 250.00: 1 of 3 filled at 250.00")]
+
+
+def test_an_order_is_not_told_before_its_execution_is_known():
+    group = bracket()
+    reported = changed(group, ENTRY_ID, state=LegState.FILLED, reported=1)
+
+    assert told(group, reported) == []
+    assert told(reported, reported.with_fill(fill_of(group, ENTRY_ID))) == [
+        (Level.GOOD, "MES buy stop 250.00 filled at 250.00")
+    ]
+
+
+def test_a_closed_trade_is_told_without_the_price_that_closed_it():
+    closing = replace(changed(LONG, TARGET_ID, terms=Terms(1, 986)), closing=Closing(chased=1.0))
+    by_target = closing.with_fill(fill_of(closing, TARGET_ID, price=1005))
+    leaving = with_exit(LONG)
+    by_market = leaving.with_fill(fill_of(leaving, EXIT_ID, price=1004))
+
+    assert told(closing, by_target) == [(Level.GOOD, "MES closed at 251.25")]
+    assert told(leaving, by_market) == [(Level.INFO, "MES closed at 251.00")]
+
+
+# --- refusals -------------------------------------------------------------------------------------------
+
+
+def test_a_refused_entry_is_told_with_the_words_of_the_broker():
+    group = bracket(state=LegState.SENDING)
+    after = changed(group, ENTRY_ID, state=LegState.REJECTED, note="outside the price limits")
+
+    assert told(group, after) == [(Level.WARN, "MES buy stop 250.00 refused: outside the price limits")]
+
+
+def test_a_refused_stop_of_an_open_trade_is_bad_news():
+    after = changed(LONG, STOP_ID, state=LegState.REJECTED, note="no")
+
+    assert told(LONG, after) == [(Level.BAD, "MES stop 245.00 refused: no")]
+
+
+def test_a_refusal_without_words_is_told_all_the_same():
+    after = changed(LONG, STOP_ID, state=LegState.REJECTED)
+
+    assert told(LONG, after) == [(Level.BAD, "MES stop 245.00 refused")]
+
+
+@pytest.mark.parametrize(
+    ("refused", "text"),
+    [
+        (Terms(1, 990), "MES stop 245.00 stays, 247.50 was refused: too near"),
+        (Terms(2, 980), "MES stop 245.00 stays at 1 contract, 2 were refused: too near"),
+    ],
+)
+def test_a_refused_change_is_told_once(refused, text):
+    after = changed(LONG, STOP_ID, refused=refused, note="too near")
+
+    assert told(LONG, after) == [(Level.WARN, text)]
+    assert told(after, replace(after, quiet_since=5.0)) == []
+
+
+def test_a_refused_cancel_is_told():
+    before = changed(LONG, TARGET_ID, cancel_wanted=True, cancel_sent=True)
+    after = changed(before, TARGET_ID, cancel_sent=False, state=LegState.UNSURE, not_before=9.0, note="late")
+
+    assert told(before, after) == [(Level.WARN, "MES target 260.00 could not be cancelled: late")]
+
+
+# --- ends -----------------------------------------------------------------------------------------------
+
+
+def test_an_entry_that_ends_by_itself_is_told():
+    group = bracket()
+    after = changed(group, ENTRY_ID, state=LegState.CANCELLED, note="expired")
+
+    assert told(group, after) == [(Level.INFO, "MES buy stop 250.00 has ended without a fill: expired")]
+
+
+def test_an_entry_that_never_arrived_is_told():
+    group = changed(bracket(), ENTRY_ID, state=LegState.ABSENT)
+    after = changed(group, ENTRY_ID, state=LegState.LOST, cancel_wanted=True)
+
+    assert told(group, after) == [(Level.WARN, "MES buy stop 250.00 never reached the broker")]
+
+
+@pytest.mark.parametrize("wish", [{"cancel_wanted": True}, {"cancel_sent": True}])
+def test_an_end_that_was_wished_is_no_news(wish):
+    group = changed(bracket(), ENTRY_ID, **wish)
+
+    assert told(group, changed(group, ENTRY_ID, state=LegState.CANCELLED)) == []
+
+
+def test_the_other_entry_of_a_pair_ends_without_words():
+    group = replace(bracket(), pair="p")
+
+    assert told(group, changed(group, ENTRY_ID, state=LegState.CANCELLED)) == []
+
+
+# --- groups ---------------------------------------------------------------------------------------------
+
+
+def test_both_entries_of_a_pair_filled_is_worth_a_warning():
+    upper = replace(LONG, pair="p")
+    lower = replace(bracket(side=Side.SELL, stop=1000, target=None, group_id="g2", first_id=21), pair="p")
+    after = lower.with_fill(fill_of(lower, 21, price=999))
+
+    notes = told(lower, after, upper)
+
+    assert (Level.WARN, "MES: both entries of the pair were filled, so two trades are open") in notes
+    assert told(after, replace(after, quiet_since=1.0), upper) == []
+
+
+def test_a_new_group_is_no_news():
+    notes = tidings(State(), State().with_groups([LONG]), INSTRUMENTS, lambda _: None)
+
+    assert notes == ()
+
+
+def test_a_group_that_comes_back_is_compared_with_the_ledger():
+    group = bracket()
+    lost = group.with_legs(replace(leg, state=LegState.LOST) for leg in group.legs)
+    back = lost.with_fill(fill_of(lost, ENTRY_ID, price=1001))
+
+    notes = tidings(State(), State().with_groups([back]), INSTRUMENTS, {"g1": lost}.get)
+
+    assert [note.text for note in notes] == ["MES buy stop 250.00 filled at 250.25"]
+
+
+def test_a_market_entry_is_called_what_it_is():
+    group = bracket(type=OrderType.MARKET, entry=None)
+
+    after = group.with_fill(fill_of(group, ENTRY_ID, price=1002))
+
+    assert told(group, after) == [(Level.GOOD, "MES buy at market filled at 250.50")]
