@@ -19,6 +19,7 @@ web/playwright-report/
 # Runtime data: databases, logs and state never enter git
 data/live/*
 !data/live/.gitkeep
+data/sim/
 *.sqlite*
 
 # The launchd job file is written from its sample and names a folder of this machine
