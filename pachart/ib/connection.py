@@ -88,7 +88,7 @@ class Connection:
 
     def finish(self, end: End) -> None:
         """The connection is over and gets cut off: a dead socket would never get rid of its last messages.
-        Only the first reason counts. What follows from it is no news, and neither is anything after `close`."""
+        Only the first reason counts. What follows from it is no news, nor is anything after `close`."""
         if self.phase is Phase.OVER:
             return
         self.end = end
