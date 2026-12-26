@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import datetime as dt
+from decimal import Decimal
 from itertools import pairwise
 
 import pytest
 
 from pachart.market.calendar import NEW_YORK, SessionCalendar, parse_trading_hours
 from pachart.market.instruments import CATALOGUE
-from pachart.sim.contracts import ContractBook
+from pachart.sim.contracts import ContractBook, commission
 from pachart.sim.families import FAMILIES
 
 NOW = dt.datetime(2026, 12, 26, 12, 0, tzinfo=NEW_YORK).timestamp()
@@ -74,6 +75,20 @@ def test_every_contract_has_its_own_id_far_away_from_real_ones():
 
     assert len(ids) == len(set(ids))
     assert min(ids) >= 9_000_000
+
+
+def test_a_fill_costs_what_ibkr_takes_for_the_symbol():
+    costs = {symbol: commission(listed(symbol)[0].con_id, 2) for symbol in CATALOGUE}
+
+    assert costs["ES"] == costs["NQ"] == Decimal("4.50")
+    assert costs["MES"] == costs["MNQ"] == Decimal("1.24")
+    assert costs["MBT"] > 0
+
+
+def test_a_contract_knows_how_far_beyond_its_price_a_stop_may_be_filled():
+    item = BOOK.find(listed("MNQ")[0].con_id)
+
+    assert item.max_slippage == CATALOGUE["MNQ"].max_slippage
 
 
 def test_ids_do_not_depend_on_what_else_is_configured():

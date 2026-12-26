@@ -90,6 +90,17 @@ def test_a_jump_passes_through_the_prices_between(tape):
     assert max(after - before for before, after in pairwise(steps)) <= 5
 
 
+def test_it_is_known_when_a_jump_will_be_over(tape):
+    before = tape.calm_from(NOW - 1)
+    tape.jump(NOW, 40)
+    tape.jump(NOW + 0.5, 40)
+
+    assert before == NOW - 1
+    assert tape.calm_from(NOW + 0.2) == NOW + 0.8
+    assert tape.calm_from(NOW + 0.6) == NOW + 0.5 + 0.8
+    assert tape.calm_from(NOW + 2) == NOW + 2
+
+
 def test_bars_after_a_jump_are_moved_and_the_one_it_happened_in_is_mixed(tape):
     tape.jump(NOW, 40)
 

@@ -88,6 +88,10 @@ class Tape:
         """The newest trade at `moment`."""
         return _last(self._trades, moment)
 
+    def calm_from(self, moment: float) -> float:
+        """When the jump that is under way at `moment` will be over; `moment` itself when there is none."""
+        return max(moment, self._change_at(moment).calm_from)
+
     def bar(self, time: int, until: float | None = None) -> Bar | None:
         """The bar that starts at `time`, or what had traded of it just before `until`; None when that is
         nothing."""

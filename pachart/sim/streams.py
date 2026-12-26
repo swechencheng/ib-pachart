@@ -39,6 +39,10 @@ class ContractTape:
         traded, ticks, side = self.tape.last(min(moment, self.contract.ends))
         return Trade(traded, ticks + self.contract.spread, side)
 
+    def calm_from(self, moment: float) -> float:
+        """When the jump that is under way at `moment` will be over; `moment` itself when there is none."""
+        return self.tape.calm_from(moment)
+
     def quote(self, moment: float) -> Quote | None:
         """Bid, ask and last at `moment`; None when the contract does not trade any more."""
         return quote_after(self.last(moment)) if moment < self.contract.ends else None

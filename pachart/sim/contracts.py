@@ -5,7 +5,9 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from itertools import count
+from types import MappingProxyType
 from typing import Final
 from zoneinfo import ZoneInfo
 
@@ -36,6 +38,17 @@ _SYMBOLS: Final = tuple(CATALOGUE)
 _BUSIEST_SHARE: Final = 0.9
 _OTHER_SHARE: Final = 0.1
 
+# Per contract and side in dollars, with the fees of the exchange. The one of MBT is a guess.
+_COMMISSIONS: Final[Mapping[str, Decimal]] = MappingProxyType(
+    {
+        "ES": Decimal("2.25"),
+        "NQ": Decimal("2.25"),
+        "MES": Decimal("0.62"),
+        "MNQ": Decimal("0.62"),
+        "MBT": Decimal("2.50"),
+    }
+)
+
 
 @dataclass(frozen=True, slots=True)
 class SimContract:
@@ -44,6 +57,7 @@ class SimContract:
 
     contract: FuturesContract
     family: Family
+    max_slippage: int
     spread: int
     ends: int
     busy_from: int
@@ -92,6 +106,11 @@ class ContractBook:
         return self._known[key]
 
 
+def commission(con_id: int, quantity: int) -> Decimal:
+    """What a fill in a simulated contract costs, whether its symbol is configured or not."""
+    return _COMMISSIONS[_SYMBOLS[(con_id - FIRST_CON_ID) // _IDS_PER_SYMBOL]] * quantity
+
+
 def _build(instrument: Instrument, number: int) -> SimContract:
     family = FAMILIES[instrument.family]
     year, month = _month(instrument, number)
@@ -105,6 +124,7 @@ def _build(instrument: Instrument, number: int) -> SimContract:
     return SimContract(
         contract=contract,
         family=family,
+        max_slippage=instrument.max_slippage,
         spread=family.carry * (number - _number(instrument, *_LEVEL_MONTH)),
         ends=_epoch(last_trade_date, RTH_OPEN),
         busy_from=_volume_moves(_last_trade_date(instrument, number - 1)),
