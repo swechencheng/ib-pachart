@@ -1,0 +1,230 @@
+from dataclasses import replace
+
+import pytest
+
+from pachart.config import AccountKind, StopMode, TradingConfig
+from pachart.market.bars import Bar
+from pachart.market.instruments import CATALOGUE
+from pachart.orders.book import Closing, Group
+from pachart.orders.commands import EnterSignal, When
+from pachart.orders.model import Side, Trail
+from pachart.orders.moments import ODD_SECONDS, at_final_bar, at_tick
+from pachart.orders.outlook import KEEP, Books, Outlook
+from pachart.orders.setups import ExitRule
+from pachart.orders.state import Armed, State
+from pachart.orders.view import Level
+from tests.fakes import FakeClock
+from tests.orders.fake_market import FakeMarket
+from tests.orders.samples import MES, MES_OLD, MNQ, START, STOP_ID, bracket, fill_of, opened
+
+INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
+RULE = ExitRule(StopMode.BAR, 20, 2.0)
+CLOSE_AT = START + 17 * 3600 + 33 * 60 + 20  # 17:00 in New York
+BUY, SELL = Side.BUY, Side.SELL
+
+
+@pytest.fixture
+def market():
+    return FakeMarket(FakeClock(START))
+
+
+@pytest.fixture
+def outlook(market):
+    config = TradingConfig(AccountKind.PAPER)
+    return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), is_ready=True)
+
+
+@pytest.fixture
+def bar(market) -> int:
+    """The start of the running bar."""
+    return market.running["MES"].time
+
+
+def armed(bar: int, side: Side = BUY, **changes) -> Armed:
+    command = EnterSignal("MES", MES.con_id, 0, side, 1, When.CLOSE, bar, 1, 1, RULE)
+    return Armed(replace(command, **changes))
+
+
+def state_of(*groups: Group, **changes) -> State:
+    return replace(State().with_groups(groups), **changes)
+
+
+def texts(outcome) -> list[str]:
+    return [note.text for note in outcome.notes]
+
+
+LONG = opened(bracket())
+
+# --- a final bar ----------------------------------------------------------------------------------------
+
+
+def test_an_armed_entry_fires_when_its_bar_is_final(outlook, market, bar):
+    market.finish(Bar(bar, 1005, 1012, 1003, 1009))
+
+    outcome = at_final_bar(State(armed=(armed(bar),)), "MES", outlook)
+
+    (draft,) = outcome.drafts
+    assert (draft.price, draft.exits.stop) == (1013, 1002)
+    assert outcome.state.armed == ()
+    assert outcome.notes == ()
+
+
+def test_both_sides_of_a_bar_can_fire(outlook, market, bar):
+    market.finish(Bar(bar, 1005, 1012, 1003, 1009))
+
+    outcome = at_final_bar(State(armed=(armed(bar), armed(bar, SELL))), "MES", outlook)
+
+    assert [(draft.side, draft.price) for draft in outcome.drafts] == [(BUY, 1013), (SELL, 1002)]
+
+
+def test_an_armed_exit_moves_the_stop_when_its_bar_is_final(outlook, market, bar):
+    market.finish(Bar(bar, 1005, 1012, 1003, 1009))
+    state = state_of(LONG, armed=(armed(bar, SELL, position=1),))
+
+    outcome = at_final_bar(state, "MES", outlook)
+
+    assert outcome.state.groups["g1"].leg(STOP_ID).wanted == 1002
+    assert outcome.drafts == ()
+
+
+def test_an_armed_entry_that_is_not_allowed_any_more_is_dropped_with_the_reason(outlook, market, bar):
+    market.finish(Bar(bar, 1005, 1012, 1003, 1009))
+
+    outcome = at_final_bar(state_of(LONG, armed=(armed(bar),)), "MES", outlook)
+
+    assert (outcome.state.armed, outcome.drafts) == ((), ())
+    assert [note.level for note in outcome.notes] == [Level.WARN]
+    assert texts(outcome) == [
+        "MES buy at the close is dropped: the position is 1 now, the page showed 0",
+    ]
+
+
+def test_other_bars_and_symbols_do_not_fire(outlook, market, bar):
+    market.finish(Bar(bar, 1005, 1012, 1003, 1009))
+    later, other = armed(bar + 300), armed(bar, symbol="MNQ", con_id=MNQ.con_id)
+
+    outcome = at_final_bar(State(armed=(later, other)), "MES", outlook)
+
+    assert outcome.state.armed == (later, other)
+
+
+def test_an_entry_whose_bar_was_skipped_is_dropped(outlook, market, bar):
+    market.finish(Bar(bar, 1005, 1012, 1003, 1009))
+
+    outcome = at_final_bar(State(armed=(armed(bar - 300),)), "MES", outlook)
+
+    assert outcome.state.armed == ()
+    assert texts(outcome) == ["MES buy at the close is dropped: its bar has passed"]
+
+
+def test_a_final_bar_moves_the_trailing_stops_of_the_active_contract(outlook, market, bar):
+    market.finish(Bar(bar, 1005, 1012, 1003, 1009))
+    market.trade(1009)
+    trailing = replace(LONG, trail=Trail.BAR)
+    old = replace(opened(bracket(contract=MES_OLD, group_id="old", first_id=31)), trail=Trail.BAR)
+
+    state = at_final_bar(state_of(trailing, old), "MES", outlook).state
+
+    assert state.groups["g1"].leg(STOP_ID).wanted == 1002
+    assert state.groups["old"] == old
+
+
+# --- armed entries that cannot fire ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("late", "is_waiting"), [(9.0, True), (10.5, False)])
+def test_a_bar_that_never_becomes_final_does_not_keep_an_entry_waiting(outlook, bar, late, is_waiting):
+    outcome = at_tick(State(armed=(armed(bar),)), replace(outlook, now=bar + 300 + late))
+
+    assert bool(outcome.state.armed) is is_waiting
+    if not is_waiting:
+        assert texts(outcome) == ["MES buy at the close is dropped: its bar did not become final in time"]
+
+
+def test_a_roll_drops_what_was_armed_before(outlook, market, bar):
+    market.contracts["MES"] = replace(MES, con_id=102)
+
+    outcome = at_tick(State(armed=(armed(bar),)), outlook)
+
+    assert outcome.state.armed == ()
+    assert "contract" in texts(outcome)[0]
+
+
+# --- the end of a session -------------------------------------------------------------------------------
+
+
+def busy(bar: int) -> State:
+    waiting = bracket(group_id="w", first_id=41)
+    return state_of(LONG, waiting, armed=(armed(bar),))
+
+
+def test_the_desk_closes_before_the_break(outlook, bar):
+    now = CLOSE_AT - 300
+    late = replace(outlook, now=now)
+
+    outcome = at_tick(busy(int(now) // 300 * 300), late)
+
+    assert outcome.state.groups["g1"].closing == Closing(since=now)
+    assert outcome.state.groups["w"].entry.cancel_wanted
+    assert outcome.state.armed == ()
+    assert texts(outcome) == ["MES is closed before the break at 17:00 New York time"]
+    assert at_tick(outcome.state, late).state is outcome.state
+
+
+def test_the_desk_does_not_close_a_moment_earlier(outlook):
+    state = state_of(LONG)
+
+    assert at_tick(state, replace(outlook, now=CLOSE_AT - 301)).state is state
+
+
+def test_a_position_that_is_kept_stays(outlook):
+    state = state_of(LONG, marks=frozenset({("2026-12-23", KEEP)}))
+
+    assert at_tick(state, replace(outlook, now=CLOSE_AT - 30)).state is state
+
+
+def test_an_idle_desk_does_nothing_at_the_end(outlook):
+    outcome = at_tick(State(), replace(outlook, now=CLOSE_AT - 30))
+
+    assert (outcome.state, outcome.notes) == (State(), ())
+
+
+# --- the position of the account ------------------------------------------------------------------------
+
+
+def test_a_difference_to_the_account_is_noticed_and_forgotten(outlook):
+    state = state_of(LONG, account={MES.con_id: 3})
+
+    noticed = at_tick(state, outlook).state
+    later = at_tick(noticed, replace(outlook, now=START + ODD_SECONDS)).state
+    solved = at_tick(replace(later, account={MES.con_id: 1}), replace(outlook, now=START + 60)).state
+
+    assert noticed.odd_since == {MES.con_id: START}
+    assert later is noticed
+    assert solved.odd_since == {}
+
+
+def test_a_contract_that_was_closed_today_is_still_compared(outlook):
+    flat = LONG.with_fill(fill_of(LONG, STOP_ID, price=980))
+
+    assert at_tick(state_of(flat, account={MES.con_id: 1}), outlook).state.odd_since == {MES.con_id: START}
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        State(account={MES.con_id: 3}),
+        state_of(LONG),
+        state_of(LONG, account={MES.con_id: 1, 999: 5}),
+        state_of(bracket(), account={MES.con_id: 2}),
+    ],
+    ids=["not ours", "not told yet", "the same", "only a waiting entry"],
+)
+def test_the_account_is_compared_only_where_we_trade(outlook, state):
+    assert at_tick(state, outlook).state.odd_since == {}
+
+
+def test_nothing_is_compared_while_the_broker_is_away(outlook):
+    state = state_of(LONG, account={MES.con_id: 3}, odd_since={MES.con_id: START - 60})
+
+    assert at_tick(state, replace(outlook, is_ready=False)).state.odd_since == {}

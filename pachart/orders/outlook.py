@@ -173,3 +173,8 @@ class Outlook:
     def recent(self, state: State) -> tuple[Fill, ...]:
         """The executions worth showing."""
         return self.books.recent(state, self.dates, self.market)
+
+    def is_today(self, fill: Fill) -> bool:
+        """Whether an execution belongs to the running trade date."""
+        calendar = self.market.calendar(fill.symbol)
+        return calendar.trade_date(fill.moment) == calendar.trade_date(self.now)
