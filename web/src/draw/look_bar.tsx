@@ -57,10 +57,12 @@ function Bar({ chart, layer, drawings, commands, pressX }: BarProps): JSX.Elemen
   return (
     <div class="look-bar" role="group" aria-label="Selected drawing" ref={bar} onMouseDown={freeKeyboard}>
       <LookKeys drawings={drawings} setLook={commands.setLook} />
-      {isOpenText && <Key name="Change the text" icon="write" onPress={() => layer.startWriting(first.id)} />}
-      <Key name="Lock" icon={isLocked ? "locked" : "open"} isPressed={isLocked} onPress={commands.toggleLock} />
-      <Key name="Copy" icon="copy" onPress={commands.duplicateSelected} />
-      <Key name="Delete" icon="delete" isOff={isLocked} onPress={commands.removeSelected} />
+      <div class="look-group">
+        {isOpenText && <Key name="Change the text" icon="write" onPress={() => layer.startWriting(first.id)} />}
+        <Key name="Lock" icon={isLocked ? "locked" : "open"} isPressed={isLocked} onPress={commands.toggleLock} />
+        <Key name="Copy" icon="copy" onPress={commands.duplicateSelected} />
+        <Key name="Delete" icon="delete" isOff={isLocked} onPress={commands.removeSelected} />
+      </div>
     </div>
   );
 }
@@ -71,16 +73,21 @@ function LookKeys({ drawings, setLook }: Pick<BarProps, "drawings"> & Pick<Comma
   const isDashed = drawings.every(({ look }) => look.isDashed);
   return (
     <>
-      {COLORS.map((color) => (
-        <Key key={color} name={COLOR_NAMES[color]} isPressed={drawings.every(({ look }) => look.color === color)} onPress={() => setLook({ color })}>
-          <span class="swatch" data-color={color} />
-        </Key>
-      ))}
-      {hasLines &&
-        WIDTHS.map((width) => (
-          <Key key={width} {...LINES[width]} isPressed={drawings.every(({ look }) => look.width === width)} onPress={() => setLook({ width })} />
+      <div class="look-group">
+        {COLORS.map((color) => (
+          <Key key={color} name={COLOR_NAMES[color]} isPressed={drawings.every(({ look }) => look.color === color)} onPress={() => setLook({ color })}>
+            <span class="swatch" data-color={color} />
+          </Key>
         ))}
-      {hasLines && <Key name="Dashed line" icon="dashed" isPressed={isDashed} onPress={() => setLook({ isDashed: !isDashed })} />}
+      </div>
+      {hasLines && (
+        <div class="look-group">
+          {WIDTHS.map((width) => (
+            <Key key={width} {...LINES[width]} isPressed={drawings.every(({ look }) => look.width === width)} onPress={() => setLook({ width })} />
+          ))}
+          <Key name="Dashed line" icon="dashed" isPressed={isDashed} onPress={() => setLook({ isDashed: !isDashed })} />
+        </div>
+      )}
     </>
   );
 }

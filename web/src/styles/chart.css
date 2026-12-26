@@ -440,12 +440,17 @@
   top: 0;
   left: 0;
   display: flex;
+  gap: 8px;
   align-items: center;
   height: 32px;
   padding: 0 3px;
   border-radius: 6px;
   background: #1c2128;
   transform: translate(var(--x, 0), var(--y, -100px));
+}
+
+.look-group {
+  display: flex;
 }
 
 .look-key {
