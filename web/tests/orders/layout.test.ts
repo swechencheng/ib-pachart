@@ -3,6 +3,7 @@ import { type PaneFrame, placeChips, type Placeable, type Places } from "../../s
 
 /** Chips of 20 px in a pane of 400 px in which a price is its own y coordinate. */
 const pane = (values: Partial<PaneFrame> = {}): PaneFrame => ({
+  top: 0,
   height: 400,
   chipHeight: 20,
   lastY: null,
@@ -57,6 +58,26 @@ test("a line outside of the visible prices has its chip at the edge, the farthes
 
 test("a line just inside of the pane is not at the edge, but its chip stays inside", () => {
   expect(placeChips([row("a", 4, -1)], pane(), NOTHING).get("a")).toMatchObject({ y: 10, edge: null });
+});
+
+test("no chip hides the readout at the top of the pane", () => {
+  const rows = [row("beyond", -50, -1), row("inside", 5, -1), row("preview", -300, -1, "preview")];
+
+  const places = placeChips(rows, pane({ top: 30 }), NOTHING);
+
+  expect(["beyond", "inside", "preview"].map((key) => yOf(places, key))).toEqual([40, 40 + NEXT, 40 + 2 * NEXT]);
+  expect(places.get("inside")).toMatchObject({ edge: null });
+});
+
+test("the room above the last price ends at the readout", () => {
+  const rows = [row("a", 50, -1)];
+
+  expect(yOf(placeChips(rows, pane({ top: 30, lastY: 58 }), NOTHING), "a")).toBeLessThan(58);
+  expect(yOf(placeChips(rows, pane({ top: 30, lastY: 52 }), NOTHING), "a")).toBeCloseTo(52 + 16, 1);
+});
+
+test("a last price beside the readout pushes nobody away", () => {
+  expect(yOf(placeChips([row("a", 12, 1)], pane({ top: 30, lastY: 10 }), NOTHING), "a")).toBe(40);
 });
 
 test("an empty chart has no places", () => {

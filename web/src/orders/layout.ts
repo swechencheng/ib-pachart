@@ -9,6 +9,8 @@ import { type Block, GAP, stack } from "./stack.ts";
 export type Placeable = Pick<Row, "key" | "kind" | "price" | "side">;
 
 export interface PaneFrame {
+  /** Above it no chip may lie: something else is there. */
+  readonly top: number;
   readonly height: number;
   readonly chipHeight: number;
   /** Null while there is no last price. */
@@ -94,13 +96,13 @@ function isAboveLast(y: number, isSteady: boolean, { lastY, chipHeight }: PaneFr
 }
 
 function placeLasting(wishes: readonly Wish[], pane: PaneFrame): Places {
-  const { lastY, height, chipHeight } = pane;
+  const { lastY, top, height, chipHeight } = pane;
   const [above, below] = sharedOut(wishes, pane);
   const last: readonly Block[] = isInside(lastY, pane)
     ? [{ key: LAST_PRICE, y: lastY, height: AIR * 2, up: LAST_PRICE_COST, down: LAST_PRICE_COST }]
     : [];
   const blockOf = (wish: Wish): Block => ({ key: wish.key, y: wish.y, height: chipHeight, ...costOf(wish) });
-  const ys = stack([...above.map(blockOf), ...last, ...below.map(blockOf)], 0, height);
+  const ys = stack([...above.map(blockOf), ...last, ...below.map(blockOf)], top, height);
   const placed = (isAbove: boolean) => (wish: Wish) => [wish.key, placeOf(wish, ys.get(wish.key) ?? wish.y, isAbove, pane)] as const;
   return new Map([...above.map(placed(true)), ...below.map(placed(false))]);
 }
@@ -112,11 +114,11 @@ const costOf = ({ side, isSteady }: Wish): Pick<Block, "up" | "down"> =>
 function sharedOut(wishes: readonly Wish[], pane: PaneFrame): readonly [readonly Wish[], readonly Wish[]] {
   const above = wishes.filter((wish) => wish.isAboveLast);
   const below = wishes.filter((wish) => !wish.isAboveLast);
-  const { lastY, height, chipHeight } = pane;
+  const { lastY, top, height, chipHeight } = pane;
   if (!isInside(lastY, pane)) return [above, below];
   const placesIn = (room: number, nearest: Wish | undefined): number =>
     Math.max(0, Math.floor((room - AIR - (isReturning(nearest) ? SLACK : 0)) / (chipHeight + GAP)));
-  const upper = placesIn(lastY, above.at(-1));
+  const upper = placesIn(lastY - top, above.at(-1));
   const lower = placesIn(height - lastY, below[0]);
   const down = Math.min(Math.max(0, above.length - upper), Math.max(0, lower - below.length));
   const up = Math.min(Math.max(0, below.length - lower), Math.max(0, upper - above.length));
@@ -140,12 +142,13 @@ function placePreview(wishes: readonly Wish[], lasting: Places, pane: PaneFrame)
 }
 
 function nearestFree(wished: number, places: Places, pane: PaneFrame): number {
-  const { height, chipHeight, lastY } = pane;
-  const y = Math.min(Math.max(wished, chipHeight / 2), height - chipHeight / 2);
+  const { chipHeight, lastY } = pane;
+  const [highest, lowest] = [pane.top + chipHeight / 2, pane.height - chipHeight / 2];
+  const y = Math.min(Math.max(wished, highest), lowest);
   const taken = [...places.values()].map((place) => ({ y: place.y, reach: chipHeight + GAP }));
   if (isInside(lastY, pane)) taken.push({ y: lastY, reach: chipHeight / 2 + GAP + AIR });
   const isFree = (at: number): boolean =>
-    at >= chipHeight / 2 && at <= height - chipHeight / 2 && taken.every((block) => Math.abs(at - block.y) > block.reach - 0.01);
+    at >= highest && at <= lowest && taken.every((block) => Math.abs(at - block.y) > block.reach - 0.01);
   const candidates = [y, ...taken.flatMap((block) => [block.y - block.reach, block.y + block.reach])];
   return candidates.filter(isFree).sort((a, b) => Math.abs(a - y) - Math.abs(b - y))[0] ?? y;
 }
@@ -156,4 +159,5 @@ function placeOf({ lineY, side }: Wish, y: number, isAbove: boolean, { height, c
   return { lineY, y, side, edge, isApart, isAboveLast: isAbove };
 }
 
-const isInside = (y: number | null, { height }: PaneFrame): y is number => y !== null && y >= 0 && y <= height;
+/** Whether the last price is where chips can be. */
+const isInside = (y: number | null, { top, height }: PaneFrame): y is number => y !== null && y >= top && y <= height;

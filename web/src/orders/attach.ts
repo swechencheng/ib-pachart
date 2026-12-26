@@ -10,7 +10,7 @@ import { createFillPainter } from "./fill_painter.ts";
 import { fillMarks } from "./fills.ts";
 import { createLayer } from "./layer.tsx";
 import { placeChips, type Places } from "./layout.ts";
-import { CHIP_MARGIN, chipHeight } from "./measures.ts";
+import { CHIP_MARGIN, chipHeight, READOUT_HEIGHT } from "./measures.ts";
 import { createPainter } from "./painter.ts";
 import { createPointer, type Pointer } from "./pointer.ts";
 import { isReady } from "./readiness.ts";
@@ -89,6 +89,7 @@ interface Placing {
 function placeNow({ chart, yOf }: PriceChart, { rows, before, pointer, isTouched }: Placing): Places {
   const last = lastPrice.peek();
   const pane = {
+    top: READOUT_HEIGHT,
     height: chart.paneSize().height,
     chipHeight: chipHeight(isTouched),
     lastY: last === null ? null : yOf(last),
