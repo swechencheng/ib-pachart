@@ -16,6 +16,7 @@ from pachart.sim.path import PricePath, Trade
 MOVE_SECONDS: Final = 0.8
 _MOVE_STEPS: Final = 8
 _KEPT_BARS: Final = 16  # bars whose trades are remembered
+_LONGEST_PAUSE: Final = 2.0  # between two trades of the path, which has one in every second
 _MOMENT: Final = attrgetter("moment")
 _START: Final = attrgetter("start")
 
@@ -158,10 +159,13 @@ class Tape:
 
 
 def rewound(changes: tuple[Change, ...], *, saved_at: float, now: float) -> tuple[Change, ...]:
-    """The changes for a run that starts at an earlier time than the last one ended: what had happened by
-    then stays, instead of happening once more."""
+    """The changes for a run whose clock may be behind that of the last one. What had happened by then has
+    happened at the new start already, instead of happening once more."""
+    if now >= saved_at:
+        return changes
+    past = now - _LONGEST_PAUSE
     return tuple(
-        replace(change, start=now, move=None) if now < change.start <= saved_at else change
+        replace(change, start=past, move=None) if past < change.start <= saved_at else change
         for change in changes
     )
 

@@ -243,7 +243,19 @@ def test_changes_of_a_past_that_the_clock_has_not_reached_again_are_over(tape):
     assert len(set(prices(again, NOW + 140, NOW + 200))) > 1
 
 
-def test_a_clock_that_runs_on_changes_nothing(tape):
-    tape.jump(NOW, 40)
+def test_after_a_rewind_the_price_starts_where_it_was_last_seen(tape):
+    tape.jump(NOW + 10, 400)
+    tape.jump(NOW + 20, 100)
 
-    assert rewound(tape.changes, saved_at=NOW + 60, now=NOW + 90) == tape.changes
+    again = Tape(PATH, rewound(tape.changes, saved_at=NOW + 60, now=NOW))
+
+    path = Tape(PATH)
+    assert again.last(NOW).ticks == path.last(NOW).ticks + 500
+    assert again.last(NOW - 10) == path.last(NOW - 10)
+
+
+@pytest.mark.parametrize("later", [60, 60.5, 90])
+def test_a_clock_that_runs_on_changes_nothing(tape, later):
+    tape.jump(NOW + 59.5, 40)
+
+    assert rewound(tape.changes, saved_at=NOW + 60, now=NOW + later) == tape.changes
