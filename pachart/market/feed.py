@@ -3,14 +3,17 @@
 `LiveFeed` passes on what the source tells, lets the keepers act when time has gone on, keeps the streams of
 the active contracts open, and tells the listeners. What a chart consists of and what is still missing in it
 is known to the keepers (`keeper.py`), how to ask for it to the errands (`errands.py`).
+
+At a start all symbols ask for their newest bars together, so that every chart is there after a second. Then
+the older bars are loaded, the default symbol first.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Callable, Collection, Iterator, Mapping
+from contextlib import AbstractAsyncContextManager, contextmanager, nullcontext
 from functools import partial
 from typing import Final
 
@@ -20,9 +23,9 @@ from pachart.logs import Failures
 from pachart.market.bars import BAR_SECONDS, Bar
 from pachart.market.calendar import SessionCalendar
 from pachart.market.contracts import FuturesContract
-from pachart.market.errands import Errands
+from pachart.market.errands import PAST, PRESENT, Errands
 from pachart.market.instruments import Instrument
-from pachart.market.keeper import Keeper
+from pachart.market.keeper import Keeper, Topic
 from pachart.market.live import News
 from pachart.market.ports import (
     ChartView,
@@ -38,7 +41,8 @@ from pachart.market.store import MarketStore
 from pachart.market.tape import Archive
 from pachart.supervision import keep_running
 
-STAGGER: Final = 0.5  # the symbols ask one after the other
+STAGGER: Final = 0.5  # after a bar the symbols ask one after the other
+PASTS_AT_ONCE: Final = 2  # a slow answer blocks one of the three places IBKR gives us for questions
 KEPT_SECONDS: Final = 90 * 86_400
 _BUSY_SECONDS: Final = 10  # so long after the end of a bar its last trades and its history arrive
 _BUSY_STEP: Final = 0.5
@@ -71,6 +75,8 @@ class LiveFeed:
         self._link_reason = ""
         self._streams: dict[int, Keeper] = {}  # the contracts whose streams are open
         now = clock.now()
+        self._symbols = config.instruments.symbols
+        default = config.instruments.default
         self._keepers = {
             symbol: Keeper(
                 instruments[symbol],
@@ -80,10 +86,16 @@ class LiveFeed:
                 now=now,
                 refresh_delay=REFRESH_DELAY + STAGGER * index,
             )
-            for index, symbol in enumerate(config.instruments.symbols)
+            for index, symbol in enumerate((default, *(item for item in self._symbols if item != default)))
         }
-        self._errands = {symbol: self._errands_for(keeper) for symbol, keeper in self._keepers.items()}
-        self._default = config.instruments.default
+        pasts = asyncio.Semaphore(PASTS_AT_ONCE)
+        self._errands = {
+            symbol: (
+                self._errands_for(keeper, PRESENT, nullcontext()),
+                self._errands_for(keeper, PAST, pasts),
+            )
+            for symbol, keeper in self._keepers.items()
+        }
         self._prune(now)
         self._status = self._current_status(now)
         source.listen(self)
@@ -99,8 +111,9 @@ class LiveFeed:
             async with asyncio.TaskGroup() as tasks:
                 tasks.create_task(self._keep_connected(), name="market source")
                 tasks.create_task(self._beat(), name="market beat")
-                for symbol, errands in self._errands.items():
-                    tasks.create_task(self._run_errands(symbol, errands), name=f"errands of {symbol}")
+                for symbol, (present, past) in self._errands.items():
+                    tasks.create_task(present.run(), name=f"errands of {symbol}")
+                    tasks.create_task(self._load_past(past), name=f"past of {symbol}")
         finally:
             for symbol, keeper in self._keepers.items():
                 with self._careful(symbol):
@@ -110,7 +123,7 @@ class LiveFeed:
 
     @property
     def symbols(self) -> tuple[str, ...]:
-        return tuple(self._keepers)
+        return self._symbols
 
     def add_listener(self, listener: FeedListener) -> None:
         self._listeners = (*self._listeners, listener)
@@ -178,7 +191,8 @@ class LiveFeed:
             with self._careful(symbol):
                 if is_ready and not was_ready:
                     keeper.on_ready(self._clock.now())
-                    self._errands[symbol].start_over()
+                    for errands in self._errands[symbol]:
+                        errands.start_over()
                 elif was_ready and not is_ready:
                     keeper.interrupt()
         self._update_status()
@@ -202,11 +216,11 @@ class LiveFeed:
 
         await keep_running("the source of prices", connect, self._clock)
 
-    async def _run_errands(self, symbol: str, errands: Errands) -> None:
-        """The others wait until everything about the default symbol was asked once."""
-        if symbol != self._default:
-            await self._errands[self._default].had_a_turn.wait()
-        await errands.run()
+    async def _load_past(self, past: Errands) -> None:
+        """The newest bars of every symbol go before the older ones of any."""
+        for present, _ in self._errands.values():
+            await present.had_a_turn.wait()
+        await past.run()
 
     async def _beat(self) -> None:
         """Everything that only the clock can tell. The steps meet the end of every bar exactly, and half
@@ -240,7 +254,8 @@ class LiveFeed:
             self._tell(symbol, keeper.try_roll(now))
         with self._careful(symbol):
             self._follow_contract(keeper)
-        self._errands[symbol].ring()
+        for errands in self._errands[symbol]:
+            errands.ring()
 
     def _follow_contract(self, keeper: Keeper) -> None:
         """Keep the streams of the active contract open and close others first: IBKR allows only a few."""
@@ -253,12 +268,16 @@ class LiveFeed:
         self._source.open_streams(contract)
         self._streams[contract.con_id] = keeper
 
-    def _errands_for(self, keeper: Keeper) -> Errands:
+    def _errands_for(
+        self, keeper: Keeper, topics: Collection[Topic], turns: AbstractAsyncContextManager[object]
+    ) -> Errands:
         def tell(news: News) -> None:
             self._tell(keeper.symbol, news)
             self._advance(keeper.symbol)
 
-        return Errands(keeper, self._source, self._clock, is_ready=self._is_ready, tell=tell)
+        return Errands(
+            keeper, self._source, self._clock, topics, turns=turns, is_ready=self._is_ready, tell=tell
+        )
 
     def _listening(self, con_id: int) -> Keeper | None:
         """Who wants to know about this contract. Prices are live only while the connection is READY."""
@@ -277,7 +296,7 @@ class LiveFeed:
         troubles = (
             self._link_reason,
             self._archive.trouble,
-            *(item.trouble for item in self._errands.values()),
+            *(errands.trouble for both in self._errands.values() for errands in both),
         )
         return FeedStatus(self._link, next(filter(None, troubles), ""), markets)
 

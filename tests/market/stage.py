@@ -19,6 +19,20 @@ from tests.fakes import FakeClock
 from tests.market.fake_source import FakeMarket, at, clock_time
 
 SYMBOL: Final = "MES"
+_MOST_TURNS: Final = 1000
+
+
+class StageClock(FakeClock):
+    """Goes on as soon as no task is ready any more. `FakeClock` gives every step 25 turns of the event loop;
+    in tests that play whole days nearly all the time would go into them."""
+
+    async def settle(self) -> None:
+        ready = asyncio.get_running_loop()._ready
+        for _ in range(_MOST_TURNS):
+            await asyncio.sleep(0)
+            if not ready:
+                return
+        raise AssertionError("a task does not wait for anything")
 
 
 class Page:
@@ -81,7 +95,7 @@ class Stage:
         sessions: int = 3,
         instruments: Mapping[str, Instrument] = CATALOGUE,
     ) -> None:
-        self.clock = FakeClock(float(at(moment)))
+        self.clock = StageClock(float(at(moment)))
         self.market = FakeMarket(self.clock)
         self.config = AppConfig(
             instruments=InstrumentsConfig(symbols, SYMBOL), history=HistoryConfig(sessions)

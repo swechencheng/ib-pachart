@@ -3,6 +3,8 @@
 What has been loaded of a contract is always one stretch without a hole, its `Span`. The newest bars come
 first, because the chart can already be used with them; after that the stretch only grows at its ends. So one
 number at each end is enough to know what is missing, also after a restart.
+
+IBKR has the newest ten days at hand and answers within a second. Whatever is older takes it up to a minute.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from pachart.market.ports import MarketSource
 from pachart.market.series import Series
 
 _DAY: Final = 86_400
-LONGEST_REQUEST: Final = 20 * _DAY - 2 * BAR_SECONDS  # IBKR gives twenty days, and time goes on meanwhile
+LONGEST_REQUEST: Final = 10 * _DAY - 2 * BAR_SECONDS  # a little less, because time goes on meanwhile
 LONGEST_PAUSE: Final = 5 * _DAY  # no holiday closes the market for so long
 HISTORY_LAG: Final = 3.0  # an answer may miss the trades of the last seconds before the question
 _OPEN_END: Final = 60.0

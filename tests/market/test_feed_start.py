@@ -44,22 +44,68 @@ async def test_nothing_is_shown_before_the_first_bars_are_loaded(stage_at):
     assert len(stage.chart().bars) > 500
 
 
-async def test_long_histories_come_in_pieces_of_twenty_days_with_the_newest_first(stage_at):
+async def test_a_long_past_comes_in_pieces_of_ten_days_and_is_shown_at_once(stage_at):
     stage = stage_at("2027-02-25 12:01", sessions=40)
-    lengths = []
 
     await stage.start(1.2)
-    for _ in range(8):
-        lengths.append(len(stage.chart().bars))
-        await stage.clock.advance(0.5)
+    newest = len(stage.chart().bars)
+    await stage.clock.advance(1.5)
+    assert len(stage.chart().bars) - newest < 2
+    await stage.clock.advance(5)
 
-    assert sorted(lengths) == lengths
-    assert len(set(lengths)) == 3
-    assert stage.page.log.count("reset MES") == 3
     asked = stage.market.asked("MESH7")
-    assert [question.until is None for question in asked[:3]] == [True, False, False]
-    assert max(question.days for question in asked) == 20
+    assert [question.until is None for question in asked[:6]] == [True, *[False] * 5]
+    assert max(question.days for question in asked) == 10
+    assert stage.page.log.count("reset MES") == 2
     assert prices(stage.chart().bars[:-1]) == stage.truth(H7, "2026-12-27 18:00")[:-1]
+
+
+async def test_slow_old_bars_hold_up_neither_the_first_picture_nor_the_present(stage_at):
+    """IBKR needs up to 47 seconds for bars that are older than ten days."""
+    stage = stage_at("2027-02-25 12:01", symbols=("ES", "MES", "MNQ"), sessions=40)
+    stage.market.past_seconds = 45
+
+    await stage.start(3)
+    assert [len(stage.chart(symbol).bars) > 1500 for symbol in stage.feed.symbols] == [True] * 3
+    assert stage.market.streams == ["open MESH7", "open ESH7", "open MNQH7"]
+    asked = [(question.what, question.until is None) for question in stage.market.questions]
+    assert asked[:3] == [("MES", True), ("ES", True), ("MNQ", True)]
+    assert asked[3:6] == [("MESH7", True), ("ESH7", True), ("MNQH7", True)]
+    assert asked[6:] == [("MESH7", False), ("ESH7", False)]
+
+    await stage.until("2027-02-25 12:05", 8)
+    for symbol in stage.feed.symbols:
+        assert stage.page.finals[symbol] == [("12:00", 0.5)]
+        assert stage.feed.final_bars(symbol)[-1].volume > 0, "history has not confirmed it"
+
+    await stage.until("2027-02-25 12:11")
+    for symbol in stage.feed.symbols:
+        chart = stage.chart(symbol)
+        assert prices(chart.bars) == stage.truth(chart.contract, "2026-12-27 18:00")
+        assert stage.page.log.count(f"reset {symbol}") == 2
+    assert stage.market.most_pasts == 2
+
+
+async def test_an_old_piece_that_fails_is_asked_for_later_and_the_others_are_shown(stage_at):
+    stage = stage_at("2027-02-25 12:01", sessions=40)
+    gone = at("2027-02-10 12:00")
+    stage.market.trouble = lambda question: "too slow" if (question.until or gone) < gone else None
+
+    await stage.start(10)
+
+    refused = stage.market.questions[-1]
+    assert refused.until < gone
+    assert refused.until <= stage.chart().bars[0].time < refused.until + 86_400
+    assert stage.page.log.count("reset MES") == 2
+    await stage.until("2027-02-25 12:03", 20)
+    asked = [
+        question.at - refused.at for question in stage.market.questions if question.until == refused.until
+    ]
+    assert [round(seconds) for seconds in asked] == [0, 30, 92]
+
+    stage.market.trouble = lambda question: None
+    await stage.until("2027-02-25 12:06")
+    assert prices(stage.chart().bars) == stage.truth(H7, "2026-12-27 18:00")
 
 
 async def test_a_first_start_shortly_after_a_roll_shows_both_contracts_on_one_level(stage_at):
@@ -99,15 +145,14 @@ async def test_a_first_start_can_reach_over_two_rolls(stage_at):
     assert stage.feed.spread_since("MES", "202706") is None
 
 
-async def test_the_default_symbol_is_loaded_first(stage_at):
-    stage = stage_at("2026-12-22 12:01", symbols=("ES", "MES"), sessions=12)
+async def test_the_past_of_the_default_symbol_is_loaded_first(stage_at):
+    """Two symbols at a time, and each one keeps its turn until its chart is complete."""
+    stage = stage_at("2027-02-25 12:01", symbols=("MNQ", "ES", "MES"), sessions=40)
 
-    await stage.start(10)
+    await stage.start(12)
 
-    asked = [question.what for question in stage.market.questions]
-    assert asked[:3] == ["MES", "MESH7", "MESZ6"]
-    assert asked[3:6] == ["ES", "ESH7", "ESZ6"]
-    assert stage.chart("ES").contract.local_symbol == "ESH7"
+    pasts = [question.what for question in stage.market.questions if question.until is not None]
+    assert pasts == ["MESH7", "MNQH7"] * 5 + ["ESH7"] * 5
 
 
 # --- a restart ------------------------------------------------------------------------------------------

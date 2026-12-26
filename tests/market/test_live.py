@@ -439,10 +439,38 @@ def test_bars_of_older_contracts_come_before_the_own_ones(live):
     older = (Bar(T0 - 900, 1, 2, 0, 1), Bar(T0 - 600, 1, 2, 0, 1))
     play(live, fast(T0 + 10, 100))
 
-    live.set_older(older)
+    live.show_from(T0 - 900, older)
 
     assert live.bars[:2] == older
     assert live.final_bars == (*older, told(T0 - 300, 90, 95, 85, 92))
+
+
+def test_bars_from_before_the_beginning_of_the_chart_are_known_but_not_shown(live):
+    """The past comes in pieces, and a chart somebody looks at must not change with every one of them."""
+    play(live, fast(T0 + 10, 100))
+    live.show_from(T0 - 300)
+    shown, final = live.bars, live.final_bars
+    past = (told(T0 - 900, 80, 85, 75, 82), told(T0 - 600, 82, 91, 82, 90))
+
+    news = live.absorb(Answer(past, Span(T0 - 900, T0 - 300)), T0 + 11)
+
+    assert news == News()
+    assert live.bars == shown
+    assert live.final_bars is final
+    live.show_from(T0 - 900)
+    assert live.bars == (*past, *shown)
+    assert live.final_bars == (*past, *final)
+
+
+def test_an_answer_that_tells_more_than_it_was_asked_for_is_no_news_about_hidden_bars(live):
+    live.show_from(T0 - 300)
+    corrected = told(T0 - 300, 90, 95, 85, 93)
+
+    news = live.absorb(
+        answer(told(T0 - 600, 82, 91, 82, 90), corrected, asked=T0 + 30, start=T0 - 300), T0 + 31
+    )
+
+    assert news == News(changed=(corrected,))
 
 
 def test_news_add_up_with_the_newest_version_of_a_bar():

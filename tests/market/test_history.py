@@ -39,17 +39,17 @@ def bar(time: int) -> Bar:
 # --- what is missing ------------------------------------------------------------------------------------
 
 
-def test_the_newest_twenty_days_come_first():
+def test_the_newest_ten_days_come_first():
     wanted = Span(T0 - 56 * DAY, T0)
 
     assert missing(None, wanted) == Span(T0 - LONGEST_REQUEST, T0)
 
 
-def test_no_piece_is_longer_than_ibkr_allows():
+def test_no_piece_is_longer_than_what_ibkr_has_at_hand():
     piece = missing(None, Span(T0 - 56 * DAY, T0 + 123))
 
-    assert days_to_ask(piece, CALENDAR) == 20
-    assert days_to_ask(Span(piece.start, piece.end + 60), CALENDAR) == 20  # when the question comes later
+    assert days_to_ask(piece, CALENDAR) == 10
+    assert days_to_ask(Span(piece.start, piece.end + 60), CALENDAR) == 10  # when the question comes later
 
 
 def test_the_first_piece_begins_with_a_bar_because_the_second_one_ends_there():
@@ -65,23 +65,24 @@ def test_a_short_stretch_is_asked_in_one_piece():
 def test_then_the_chart_grows_backwards_without_a_hole():
     wanted = Span(T0 - 56 * DAY, T0)
 
-    first = missing(None, wanted)
-    second = missing(first, wanted)
-    third = missing(first.joined(second), wanted)
+    pieces = [missing(None, wanted)]
+    while (piece := missing(Span(pieces[-1].start, T0), wanted)) is not None:
+        pieces.append(piece)
 
-    assert second == Span(T0 - 2 * LONGEST_REQUEST, first.start)
-    assert third == Span(wanted.start, second.start)
-    assert missing(wanted, wanted) is None
+    assert [piece.end for piece in pieces[1:]] == [piece.start for piece in pieces[:-1]]
+    assert pieces[1] == Span(T0 - 2 * LONGEST_REQUEST, T0 - LONGEST_REQUEST)
+    assert pieces[-1].start == wanted.start
+    assert len(pieces) == 6
 
 
 def test_after_an_outage_the_end_comes_before_the_beginning():
-    covered = Span(T0 - 10 * DAY, T0 - 3 * DAY)
+    covered = Span(T0 - 9 * DAY, T0 - 3 * DAY)
 
     assert missing(covered, Span(T0 - 56 * DAY, T0)) == Span(T0 - 3 * DAY, T0)
 
 
 def test_after_a_very_long_outage_the_newest_bars_come_first_too():
-    covered = Span(T0 - 50 * DAY, T0 - 30 * DAY)
+    covered = Span(T0 - 50 * DAY, T0 - 12 * DAY)
     wanted = Span(T0 - 56 * DAY, T0)
 
     newest = missing(covered, wanted)
@@ -109,7 +110,7 @@ def test_two_stretches_that_touch_are_one():
 
 
 def test_bars_older_than_the_chart_are_no_beginning():
-    wanted = Span(T0 - 10 * DAY, T0)
+    wanted = Span(T0 - 9 * DAY, T0)
 
     assert missing(Span(T0 - 90 * DAY, T0 - 60 * DAY), wanted) == wanted
 

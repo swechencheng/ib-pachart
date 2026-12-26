@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 from bisect import bisect_left
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final
 
 from pachart.market.bars import Bar, bar_start
@@ -62,6 +62,7 @@ class LiveBars:
 
     def __init__(self, tape: Tape) -> None:
         self.tape = tape
+        self._begin = 0
         self._older: tuple[Bar, ...] = ()
         self._final_until = tape.series.confirmed_until
         self._final_bars: tuple[Bar, ...] | None = None
@@ -75,14 +76,16 @@ class LiveBars:
 
     @property
     def bars(self) -> tuple[Bar, ...]:
-        return (*self._older, *self.tape.series.bars)
+        own = self.tape.series.bars
+        return (*self._older, *own[_index(own, self._begin) :])
 
     @property
     def final_bars(self) -> tuple[Bar, ...]:
         """Built once per change; as long as nothing changes it is the same object."""
         if self._final_bars is None:
             closed = self.tape.series.closed
-            self._final_bars = (*self._older, *closed[: _index(closed, self._final_until)])
+            own = closed[_index(closed, self._begin) : _index(closed, self._final_until)]
+            self._final_bars = (*self._older, *own)
         return self._final_bars
 
     @property
@@ -105,9 +108,11 @@ class LiveBars:
 
     # --- what happens -----------------------------------------------------------------------------------
 
-    def set_older(self, bars: tuple[Bar, ...]) -> None:
-        """The bars of the contracts before this one, already on its price level."""
-        self._older = bars
+    def show_from(self, moment: int, older: tuple[Bar, ...] = ()) -> None:
+        """The chart begins at `moment`; what the tape knows from before is not shown. `older` are the bars of
+        the contracts before this one, already on its price level."""
+        self._begin = moment
+        self._older = older
         self._final_bars = None
 
     def feel(self, now: float, opened: float = 0.0) -> StreamRace:
@@ -155,10 +160,13 @@ class LiveBars:
         return self._keep(self.tape.series.with_piece(piece))
 
     def absorb(self, answer: Answer, now: float) -> News:
-        """History replaces what it knows better."""
+        """History replaces what it knows better. About bars that are not shown there is no news."""
         update = self.tape.absorb(answer)
+        if answer.span.end <= self._begin:
+            return self.settle(now)
         self._final_bars = None
-        return _told(update).then(self.settle(now))
+        shown = tuple(bar for bar in update.changed if bar.time >= self._begin)
+        return _told(replace(update, changed=shown)).then(self.settle(now))
 
     def settle(self, now: float) -> News:
         """Make the bars final whose time has come. May be called at any moment."""

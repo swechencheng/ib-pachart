@@ -46,6 +46,7 @@ class Topic(StrEnum):
     """What a question is about, in the words of the log."""
 
     CONTRACTS = "contracts"
+    OLD_CONTRACT = "last bars of the old contract"
     NEXT_CONTRACT = "bars of the next contract"
     NEWEST = "newest bars"
     REFRESH = "confirmation of the newest bars"
@@ -67,6 +68,7 @@ class BarsWish:
 
 
 Wish = ContractsWish | BarsWish
+_CAN_BE_EMPTY: Final = (Topic.OLD_CONTRACT, Topic.PAST)  # there may have been no trades
 
 
 class Keeper:
@@ -83,14 +85,14 @@ class Keeper:
         """Begins with what the store knows. `is_held` tells whether a desk has something open in a
         contract."""
         self.instrument = instrument
-        self.calendar = SessionCalendar(
-            kind=instrument.calendar, rth_open=config.session.rth_open, rth_close=config.session.rth_close
-        )
         self.quote: Quote | None = None
         self._session_count = config.history.sessions
-        self._phase = phase_at(self.calendar, now)
-        start = chart_start(self.calendar, now, self._session_count)
-        self._chart = ContinuousChart(instrument.symbol, archive, start=start, now=now)
+        calendar = SessionCalendar(
+            kind=instrument.calendar, rth_open=config.session.rth_open, rth_close=config.session.rth_close
+        )
+        self._phase = phase_at(calendar, now)
+        start = chart_start(calendar, now, self._session_count)
+        self._chart = ContinuousChart(instrument.symbol, archive, calendar, start=start, now=now)
         self._handover = Handover(is_held, deadline=config.roll.deadline_business_days)
         self._refresh_delay = refresh_delay
         self._refresh = RefreshPlan(refresh_delay)
@@ -110,8 +112,12 @@ class Keeper:
         return self.instrument.symbol
 
     @property
+    def calendar(self) -> SessionCalendar:
+        return self._chart.calendar
+
+    @property
     def start(self) -> int:
-        """Where the chart begins."""
+        """Where the chart shall begin once everything is loaded."""
         return self._chart.start
 
     @property
@@ -208,11 +214,11 @@ class Keeper:
         """Let the next contract take over when it is time, when nothing holds the old one, and when the bars
         for it are there."""
         chart = self._chart
-        self._handover.look(chart.book, self.calendar, now, chart.last_used(self.calendar))
+        self._handover.look(chart.book, self.calendar, now, chart.last_used())
         plan = self._handover.plan
-        if plan is None or chart.piece_for(plan, self.calendar, now) is not None:
+        if plan is None or chart.piece_for(plan, now) is not None:
             return NOTHING
-        news = chart.roll(plan)
+        news = chart.roll(plan, now)
         self._handover.finish()
         self._begin(now)
         self._contracts_at = now  # the old one's hours end with its expiry, on a Friday morning
@@ -235,15 +241,16 @@ class Keeper:
             return
         yield from self._wishes_for_the_roll(now)
         yield from self._wishes_for_the_newest(self._chart.live, now)
-        older = self._chart.older_piece(self.calendar, now)
+        older = self._chart.older_piece(now)
         if older is not None:
             yield BarsWish(Topic.PAST, older)
 
     def _wishes_for_the_roll(self, now: float) -> Iterator[Wish]:
         plan = self._handover.plan
-        piece = None if plan is None else self._chart.piece_for(plan, self.calendar, now)
+        piece = None if plan is None else self._chart.piece_for(plan, now)
         if plan is not None and piece is not None:
-            yield BarsWish(Topic.NEXT_CONTRACT if piece.contract == plan.new else Topic.PAST, piece)
+            topic = Topic.NEXT_CONTRACT if piece.contract == plan.new else Topic.OLD_CONTRACT
+            yield BarsWish(topic, piece)
 
     def _wishes_for_the_newest(self, live: LiveBars, now: float) -> Iterator[Wish]:
         """After every bar, and when prices of this stretch of trading were missed. The end of an earlier one
@@ -252,7 +259,7 @@ class Keeper:
         has_gap = phase.is_open and live.missing_until > phase.since
         if not self._refresh.is_due(now, missing_until=live.missing_until if has_gap else 0.0):
             return
-        piece = self._chart.newest_piece(self.calendar, now)
+        piece = self._chart.newest_piece(now)
         if piece is not None:
             yield BarsWish(Topic.REFRESH if self._refresh.is_routine else Topic.NEWEST, piece)
 
@@ -274,7 +281,7 @@ class Keeper:
     def hear_bars(self, wish: BarsWish, answer: Answer, now: float) -> News:
         """FeedError when an answer about the present is empty: that is trouble, not a silent market."""
         contract = wish.piece.contract
-        if not answer.bars and wish.topic is not Topic.PAST:
+        if not answer.bars and wish.topic not in _CAN_BE_EMPTY:
             raise FeedError(f"no bars of {contract.local_symbol}")
         news = self._chart.absorb(contract, answer, now)
         if wish.topic in (Topic.NEWEST, Topic.REFRESH) and contract == self.contract:
@@ -282,13 +289,14 @@ class Keeper:
                 self.calendar, answer.span.end, now, is_late=self._is_behind(answer.span.end, now)
             )
             self._was_asked = True
-        return self._seen(news.then(self._chart.find_past_rolls(self.calendar)))
+        return self._seen(news)
 
-    def hear_nothing(self, wish: Wish) -> News:
-        """There was no answer. A chart without a past begins with the live bars then."""
+    def hear_nothing(self, wish: Wish, now: float) -> News:
+        """There was no answer. A chart without any past begins with the live bars then, and one that waits
+        for its older bars shows those that have come."""
         if wish.topic is Topic.NEWEST:
             self._was_asked = True
-        return self._seen(NOTHING)
+        return self._seen(self._chart.show(now) if wish.topic is Topic.PAST else NOTHING)
 
     # --- small steps ------------------------------------------------------------------------------------
 
@@ -337,7 +345,7 @@ class Keeper:
         if first is None:
             return NOTHING
         _log.info("%s: the chart begins with %s", self.symbol, first.local_symbol)
-        news = self._chart.begin_with(first)
+        news = self._chart.begin_with(first, now)
         self._begin(now)
         was_shown, self._is_shown = self._is_shown, self._has_past()
         return news if was_shown or self._is_shown else NOTHING
@@ -363,7 +371,7 @@ class Keeper:
         except (ValueError, KeyError):
             _log.exception("%s: IBKR's trading hours cannot be read", self.symbol)
             return
-        self.calendar = self.calendar.with_told_hours(told)
+        self._chart.calendar = self.calendar.with_told_hours(told)
         self._phase = phase_at(self.calendar, now)
 
     def _sessions_shown(self, now: float) -> tuple[Session, ...]:

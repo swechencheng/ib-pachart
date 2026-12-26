@@ -4,6 +4,9 @@ In front are the live bars of the active contract, behind them those of the cont
 its price level. The `RollBook` says which contracts these are and by how much they are shifted; here are
 their bars, one `Tape` for each, and what history still has to tell about them. When to ask and when to roll
 is for the keeper to decide (`keeper.py`).
+
+A chart never has a hole, it begins behind it. And it does not grow with every old piece that arrives, because
+somebody is looking at it: loading the past takes minutes, so what comes is collected and shown at once.
 """
 
 from __future__ import annotations
@@ -38,12 +41,17 @@ class Piece:
 
 
 class ContinuousChart:
-    """`start`, `book` and `live` change only here. `live` is None as long as no contract is active."""
+    """`calendar` may be replaced by one that knows more. `start` is where the chart shall begin; `start`,
+    `book` and `live` change only here. `live` is None as long as no contract is active."""
 
-    def __init__(self, symbol: str, archive: Archive, *, start: int, now: float) -> None:
+    def __init__(
+        self, symbol: str, archive: Archive, calendar: SessionCalendar, *, start: int, now: float
+    ) -> None:
         """What the store knows of the time from `start` on."""
+        self.calendar = calendar
         self.start = start
         self.live: LiveBars | None = None
+        self._begin = start  # where the chart does begin: later as long as older bars are missing
         self._earliest = 0  # the chart cannot begin before this
         self._archive = archive
         contracts = archive.read(lambda store: store.contracts(symbol), ())
@@ -53,12 +61,12 @@ class ContinuousChart:
             con_id: tape.series.newest.time for con_id, tape in self._tapes.items() if tape.series.newest
         }
         self.book = RollBook(contracts, rolls, contract_in_use(contracts, rolls, newest))
-        self._open()
+        self._open(now)
 
-    def last_used(self, calendar: SessionCalendar) -> dt.date | None:
+    def last_used(self) -> dt.date | None:
         """The last trade date with bars of the active contract."""
         newest = None if self.live is None else self.live.tape.series.newest
-        return None if newest is None else calendar.trade_date(newest.time)
+        return None if newest is None else self.calendar.trade_date(newest.time)
 
     # --- contracts --------------------------------------------------------------------------------------
 
@@ -68,37 +76,26 @@ class ContinuousChart:
         self.book = self.book.with_contracts(contracts)
         self._archive.write(lambda store: store.save_contracts(contracts))
 
-    def begin_with(self, contract: FuturesContract) -> News:
+    def begin_with(self, contract: FuturesContract, now: float) -> News:
         """Start over with this contract as the active one."""
         self.book = replace(self.book, active=contract)
-        return self._open()
+        return self._open(now)
 
-    def roll(self, plan: RollPlan) -> News:
+    def roll(self, plan: RollPlan, now: float) -> News:
         """The new contract is the active one from now on."""
         self._record(plan)
-        return self._open()
-
-    def find_past_rolls(self, calendar: SessionCalendar) -> News:
-        """Record the rolls before the active contract whose bars have arrived."""
-        news = NOTHING
-        while (plan := self.book.past_roll(calendar, self.start)) is not None:
-            told = Span(overlap_start(calendar, plan.junction), trading_end(calendar, plan.junction))
-            if any(self._first_missing(contract, told) for contract in (plan.old, plan.new)):
-                break
-            self._record(plan)
-            news = self._redraw()
-        return news
+        return self._open(now)
 
     # --- what is missing --------------------------------------------------------------------------------
 
-    def newest_piece(self, calendar: SessionCalendar, now: float) -> Piece | None:
+    def newest_piece(self, now: float) -> Piece | None:
         """The bars of the active contract that history has not told up to now."""
-        contract, wanted = next(self._stretches(calendar, now))
+        contract, wanted = next(self._stretches(now))
         return self._first_missing(contract, wanted)
 
-    def older_piece(self, calendar: SessionCalendar, now: float) -> Piece | None:
+    def older_piece(self, now: float) -> Piece | None:
         """The next piece of the past, the newest first; None before the newest bars are there."""
-        for contract, wanted in self._stretches(calendar, now):
+        for contract, wanted in self._stretches(now):
             if contract == self.book.active:
                 covered = self._tape(contract).covered
                 if covered is None:
@@ -109,33 +106,33 @@ class ContinuousChart:
                 return piece
         return None
 
-    def piece_for(self, plan: RollPlan, calendar: SessionCalendar, now: float) -> Piece | None:
+    def piece_for(self, plan: RollPlan, now: float) -> Piece | None:
         """What is missing for this roll: the old contract up to the junction and then the new one up to now,
         from the session before the junction on, in which the prices of the two are compared."""
-        end = trading_end(calendar, plan.junction)
+        end = trading_end(self.calendar, plan.junction)
         told = self._tape(plan.old).covered
         if told is None or told.end < end:
             return self._first_missing(plan.old, Span(self.start, end))
-        start = overlap_start(calendar, plan.junction)
+        start = overlap_start(self.calendar, plan.junction)
         if self._first_missing(plan.new, Span(start, int(now) - FRESH)) is None:
             return None
         return self._first_missing(plan.new, Span(start, int(now)))
 
-    def _stretches(self, calendar: SessionCalendar, now: float) -> Iterator[tuple[FuturesContract, Span]]:
+    def _stretches(self, now: float) -> Iterator[tuple[FuturesContract, Span]]:
         """Which bars of which contract belong to the chart, the newest first. Where a past roll has not been
         recorded yet, both of its contracts are needed in the session before the junction."""
         segments = self.book.segments(self.start)
-        past = self.book.past_roll(calendar, self.start)
+        past = self.book.past_roll(self.calendar, self.start)
         for segment in reversed(segments):
             contract = self.book.find(segment.con_id)
             if contract is None:
                 continue
             is_oldest = segment is segments[0]
-            start = overlap_start(calendar, past.junction) if past and is_oldest else segment.start
-            end = int(now) if segment.end is None else trading_end(calendar, segment.end)
+            start = overlap_start(self.calendar, past.junction) if past and is_oldest else segment.start
+            end = int(now) if segment.end is None else trading_end(self.calendar, segment.end)
             yield contract, Span(start, end)
         if past is not None:
-            yield past.old, Span(self.start, trading_end(calendar, past.junction))
+            yield past.old, Span(self.start, trading_end(self.calendar, past.junction))
 
     def _first_missing(self, contract: FuturesContract, wanted: Span) -> Piece | None:
         span = missing(self._tape(contract).covered, wanted)
@@ -144,14 +141,20 @@ class ContinuousChart:
     # --- what arrives -----------------------------------------------------------------------------------
 
     def absorb(self, contract: FuturesContract, answer: Answer, now: float) -> News:
-        """What history told about a contract. IBKR tells more than it was asked for, and bars from before the
-        contract's part of the chart must not get into it."""
-        tape, segments = self._tape(contract), self.book.segments(self.start)
-        if self.live is not None and self.live.tape is tape:
-            return self.live.absorb(answer.since(segments[-1].start), now)
-        tape.absorb(answer.since(self.start))
-        is_shown = any(segment.con_id == contract.con_id for segment in segments)
-        return self._redraw() if is_shown else NOTHING
+        """What history told about a contract. The newest bars are shown at once, older ones as soon as
+        nothing is missing any more."""
+        news = self._take(contract, answer, now)
+        self._find_past_rolls()
+        begin = self._known_from(now)
+        is_complete = begin == self.start
+        if begin > self._begin or (is_complete and begin < self._begin):
+            return news.then(self._draw(begin))
+        return news
+
+    def show(self, now: float) -> News:
+        """Show what has been collected of the past so far."""
+        begin = self._known_from(now)
+        return self._draw(begin) if begin < self._begin else NOTHING
 
     def start_at(self, moment: int) -> None:
         """The chart begins at `moment` from now on. The store keeps what is older."""
@@ -159,7 +162,24 @@ class ContinuousChart:
         for tape in self._tapes.values():
             tape.start_at(self.start)
         if self.live is not None:
-            self._redraw()
+            self._draw(max(self._begin, self.start))
+
+    def _take(self, contract: FuturesContract, answer: Answer, now: float) -> News:
+        """IBKR tells more than it was asked for, and bars from before the contract's part of the chart must
+        not get into it."""
+        tape = self._tape(contract)
+        if self.live is not None and self.live.tape is tape:
+            own = self.book.segments(self.start)[-1]
+            return self.live.absorb(answer.since(own.start), now)
+        tape.absorb(answer.since(self.start))
+        return NOTHING
+
+    def _known_from(self, now: float) -> int:
+        """Since when the bars are known without a hole. Those from before a roll that has no record yet do
+        not count, because nobody knows by how much they are shifted."""
+        piece, past = self.older_piece(now), self.book.past_roll(self.calendar, self.start)
+        begin = self.start if piece is None else piece.span.end
+        return begin if past is None else max(begin, past.junction)
 
     # --- saving -----------------------------------------------------------------------------------------
 
@@ -178,21 +198,33 @@ class ContinuousChart:
             self._tapes[contract.con_id] = Tape(contract, self._archive)
         return self._tapes[contract.con_id]
 
-    def _open(self) -> News:
+    def _open(self, now: float) -> News:
         """Go on with the bars of the active contract."""
         if self.book.active is None:
             return NOTHING
         self.live = LiveBars(self._tape(self.book.active))
-        return self._redraw()
+        return self._draw(self._known_from(now))
 
-    def _redraw(self) -> News:
-        """Put the bars of the older contracts behind those of the active one."""
+    def _draw(self, begin: int) -> News:
+        """Put the chart together from `begin` on: the bars of the older contracts before those of the active
+        one."""
         assert self.live is not None, "there is no active contract"
-        *older, own = self.book.segments(self.start)
+        self._begin = begin
+        self.live.tape.start_at(self.book.segments(self.start)[-1].start)
+        older = self.book.segments(begin)[:-1]
         bars = {con_id: tape.series.bars for con_id, tape in self._tapes.items()}
-        self.live.tape.start_at(own.start)
-        self.live.set_older(continuous(older, bars))
+        self.live.show_from(begin, continuous(older, bars))
         return RESET
+
+    def _find_past_rolls(self) -> None:
+        """Record the rolls before the active contract whose bars have arrived."""
+        while (plan := self.book.past_roll(self.calendar, self.start)) is not None:
+            told = Span(
+                overlap_start(self.calendar, plan.junction), trading_end(self.calendar, plan.junction)
+            )
+            if any(self._first_missing(contract, told) for contract in (plan.old, plan.new)):
+                return
+            self._record(plan)
 
     def _record(self, plan: RollPlan) -> None:
         """Write down a roll with the price difference of its contracts. Without bars to compare them the

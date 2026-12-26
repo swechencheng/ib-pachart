@@ -7,6 +7,7 @@ and compared with the chart. A sample of a trade arrives 0.2 s after it, the tra
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -27,6 +28,8 @@ SAMPLE_LAG: Final = 0.2
 EXACT_LAG: Final = 0.5
 CONNECT_SECONDS: Final = 0.3
 HISTORY_MISSES: Final = 2.0  # history does not know the trades of the last two seconds
+QUESTIONS_AT_ONCE: Final = 3
+MOST_DAYS: Final = 11  # ten days of a market around the clock touch eleven sessions
 _DAY: Final = 86_400
 _TRADES: Final = BAR_SECONDS // TRADE_EVERY
 _WAVE: Final = 40
@@ -103,6 +106,7 @@ class FakeMarket:
     contracts: Sequence[FuturesContract] = LISTED
     calendar: SessionCalendar = field(default_factory=SessionCalendar)
     answer_seconds: float = 0.4
+    past_seconds: float | None = None  # for bars that are not the newest, when they take longer
     is_unreachable: bool = False
     is_silent: bool = False  # connected, but without prices
     late_by: float = 0.0  # history does not know bars that ended less than so many seconds ago
@@ -117,6 +121,9 @@ class FakeMarket:
 
     def __post_init__(self) -> None:
         self.state = LinkState.DOWN
+        self.most_pasts = 0  # so many questions about older bars were open at the same time
+        self._pasts = 0
+        self._places = asyncio.Semaphore(QUESTIONS_AT_ONCE)
         self._listener: MarketListener | None = None
         self._open: dict[int, FuturesContract] = {}
         self._extra: defaultdict[tuple[int, int], list[Trade]] = defaultdict(list)
@@ -236,7 +243,7 @@ class FakeMarket:
     ) -> tuple[Bar, ...]:
         """Like IBKR it counts sessions: one day, asked just after an open, begins with that open."""
         asked = self.clock.now()
-        assert 1 <= days <= 20, "IBKR gives twenty days at once"
+        assert 1 <= days <= MOST_DAYS, "IBKR takes long for more than ten days"
         question = Question(asked, contract.local_symbol, days=days, until=until)
         await self._answer(question)
         if self.empty(question):
@@ -288,7 +295,15 @@ class FakeMarket:
         self.questions.append(question)
         if self.state is not LinkState.READY:
             raise FeedError("not connected")
-        await self.clock.sleep(self.answer_seconds)
+        is_past = question.until is not None
+        self._pasts += is_past
+        self.most_pasts = max(self.most_pasts, self._pasts)
+        try:
+            async with self._places:
+                is_slow = is_past and self.past_seconds is not None
+                await self.clock.sleep(self.past_seconds if is_slow else self.answer_seconds)
+        finally:
+            self._pasts -= is_past
         text = self.trouble(question)
         if text is not None or self.state is not LinkState.READY:
             raise FeedError(text or "connection lost")
