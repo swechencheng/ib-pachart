@@ -278,6 +278,7 @@
 }
 
 .charts {
+  position: relative;
   display: grid;
   grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 2fr);
   gap: 1px;
@@ -289,6 +290,30 @@
 
 .charts[data-alone="true"] {
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.charts[data-empty="true"] {
+  background: var(--ground);
+}
+
+/* Lies where the charts will be, or over empty ones. */
+.waiting {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  gap: 4px;
+  place-content: center;
+  margin: 0;
+  padding: 24px;
+  color: var(--ink-soft);
+  text-align: center;
+  pointer-events: none;
+}
+
+.waiting > b {
+  color: var(--ink);
+  font-size: 16px;
 }
 
 .chart {
@@ -385,7 +410,6 @@
 }
 
 .readout[data-phone="true"] > dl {
-  flex-basis: 100%;
   gap: 6px;
   font-size: 12px;
 }
