@@ -43,6 +43,8 @@ test("new level lines are shown until they are switched off", () => {
 test.each([
   [{ mode: "swing", ticks: 20, r: 2 }, true],
   [{ mode: "ticks", ticks: 8, r: 0 }, true],
+  [{ mode: "ticks", ticks: 1000, r: 20 }, true],
+  [{ mode: "ticks", ticks: 1001, r: 2 }, false],
   [{ mode: "atr", ticks: 20, r: 2 }, false],
   [{ mode: "swing", ticks: 0, r: 2 }, false],
   [{ mode: "swing", ticks: 20, r: -1 }, false],

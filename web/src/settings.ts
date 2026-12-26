@@ -13,7 +13,8 @@ export type LevelChoice = Readonly<Record<LevelName, boolean>>;
 
 const PREFIX = "pachart.";
 const STOP_MODES: readonly StopMode[] = ["swing", "bar", "ticks"];
-const MAX_TICKS = 4000;
+/** The limits of the server: it does not even answer a page with a rule beyond them. */
+const MAX_TICKS = 1000;
 const MAX_R = 20;
 
 /** A signal that is written to `storage` whenever it changes. What is not valid counts as missing. */
