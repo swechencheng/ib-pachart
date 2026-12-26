@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import type { SceneItem } from "lightweight-charts-drawing";
 import { expect, test } from "vitest";
 import { positionLabels } from "../../src/draw/position_labels.ts";

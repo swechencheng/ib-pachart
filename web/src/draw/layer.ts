@@ -5,6 +5,7 @@ import type { Scene } from "lightweight-charts-drawing";
 import type { PriceChart } from "../chart/api.ts";
 import type { Hours } from "../data/sessions.ts";
 import { activeTool } from "../state.ts";
+import { selectByArea } from "./areas.ts";
 import type { Book } from "./book.ts";
 import type { Drawing } from "./drawing.ts";
 import { watchInterruptions } from "./interruptions.ts";
@@ -85,6 +86,7 @@ export function createLayer(chart: PriceChart, book: Book, { hours, grid, report
   manager.on("gestureEnd", guarded(report, "keeping a change", commit));
   const stopShowing = sync.onChange(() => void (cancel() || sync.show()));
   const stopWatching = watchInterruptions(chart.root, { heldBy: surface.heldBy, cancel, finish, putToolAway });
+  const stopSelecting = selectByArea(chart, surface);
   return {
     axis: surface.axis,
     selection: sync.selection,
@@ -99,6 +101,7 @@ export function createLayer(chart: PriceChart, book: Book, { hours, grid, report
     dispose() {
       stopShowing();
       stopWatching();
+      stopSelecting();
       arm(null);
       writing.end(null);
       surface.dispose();

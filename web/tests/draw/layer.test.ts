@@ -106,6 +106,77 @@ test("the selection stays through a drag and is cleared by a click beside the dr
   expect(layer.selection.value).toEqual([]);
 });
 
+const PLAN = drawingOf("long-position", [at(5, 27_640), at(20, 27_640)], { id: "plan", exits: { stop: 16, target: 32 } });
+
+test("a click into the area of a drawing selects it, not only one on its lines", () => {
+  book.open([PLAN, line("one")]);
+
+  click(chart, x(16), y(27_660));
+
+  expect(layer.selection.value).toEqual(["plan"]);
+  expect(chart.isFree()).toBe(true);
+});
+
+test("a press into the area that moves is for the chart, also when it comes back", () => {
+  book.open([PLAN]);
+
+  press(chart, x(16), y(27_660));
+  expect(chart.isFree()).toBe(true);
+  drag(chart, x(10), y(27_660));
+  drag(chart, x(16), y(27_660));
+  lift(chart, x(16), y(27_660));
+
+  expect(layer.selection.value).toEqual([]);
+  expect(drawings()).toEqual([PLAN]);
+});
+
+test("a hand that trembles still clicks", () => {
+  book.open([PLAN]);
+
+  press(chart, x(16), y(27_660));
+  drag(chart, x(16) + 2, y(27_660) - 1);
+  lift(chart, x(16) + 2, y(27_660) - 1);
+
+  expect(layer.selection.value).toEqual(["plan"]);
+});
+
+test("the right button selects no area", () => {
+  book.open([PLAN]);
+
+  press(chart, x(16), y(27_660), { button: 2 });
+  lift(chart, x(16), y(27_660), { button: 2 });
+
+  expect(layer.selection.value).toEqual([]);
+});
+
+test("a line that crosses the area comes first", () => {
+  book.open([line("one"), PLAN]);
+
+  click(chart, x(9), y(27_655));
+
+  expect(layer.selection.value).toEqual(["one"]);
+});
+
+test("a click that places a drawing in the area does not select the one below", () => {
+  book.open([PLAN]);
+  layer.arm("horizontal-line");
+
+  click(chart, x(16), y(27_660));
+
+  expect(layer.selection.value).toEqual([drawings()[1]?.id]);
+});
+
+test("command and a click add an area to the selection, and take it out again", () => {
+  book.open([PLAN, line("one", 27_600)]);
+  layer.select(["one"]);
+
+  click(chart, x(16), y(27_660), { metaKey: true });
+  expect(layer.selection.value).toEqual(["one", "plan"]);
+
+  click(chart, x(16), y(27_660), { metaKey: true });
+  expect(layer.selection.value).toEqual(["one"]);
+});
+
 test("a drawing that is gone is not selected any more", () => {
   book.open([line("one"), line("two", 27_600)]);
   layer.select(["one", "two"]);

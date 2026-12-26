@@ -74,6 +74,19 @@ test("a planned trade carries its numbers, and none of the library", () => {
   expect(paint([trade], { selection: [trade.id] }).texts).toEqual(["6919.50  +9.50", "6910.00  2R", "6905.25  \u22124.75"]);
 });
 
+test.each([
+  ["with room every level has its price", 40, ["0", "0.5", "1", "1.5", "2"]],
+  ["where the lines are too close the half levels go without", 10, ["0", "1", "2"]],
+  ["and in a tiny one only the ends have a price", 5, ["0", "2"]],
+])("of fib levels: %s", (_what, ticks, expected) => {
+  const levels = drawingOf("fib-retracement", [at(0, 27_600), at(10, 27_600 + ticks)]);
+
+  const { texts, items } = paint([levels]);
+
+  expect(texts.map((text) => text.split(" ")[0])).toEqual(expected);
+  expect(items.filter((item) => item.t === "line")).toHaveLength(5);
+});
+
 test("while a planned trade is dragged its numbers are on the tick where it would land", () => {
   const trade = toLibrary(drawingOf("short-position", [at(2, 27_640), at(20, 27_640)], { exits: { stop: 8, target: 8 } }), TICK);
   const dragged = { ...trade, style: { ...trade.style, profitLevel: 4.13 } };

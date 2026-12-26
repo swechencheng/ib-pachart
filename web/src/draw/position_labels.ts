@@ -5,6 +5,7 @@ import { changeText, priceText } from "../format.ts";
 import { FIGURES, theme } from "../theme.ts";
 import type { Drawing } from "./drawing.ts";
 import type { Grid } from "./labels.ts";
+import { figuresWidth } from "./measure.ts";
 
 /** Where the box of the position lies in the pane, in pixels. */
 export interface PositionPlace {
@@ -17,8 +18,6 @@ export interface PositionPlace {
 }
 
 const SIZE = 12;
-/** The digits of our fonts are about so wide, in parts of the size. */
-const GLYPH = 0.52;
 const PADDING = 4;
 const HEIGHT = SIZE + 4;
 /** Room for a handle between a label and the end of its line. */
@@ -50,7 +49,7 @@ function entryLabel(text: string, { right, yEntry, paneWidth }: PositionPlace): 
   return label(text, theme.ink, Math.min(right, paneWidth) - GAP - width, yEntry - HEIGHT / 2 - 2);
 }
 
-const widthOf = (text: string): number => text.length * SIZE * GLYPH + 2 * PADDING;
+const widthOf = (text: string): number => figuresWidth(text, SIZE) + 2 * PADDING;
 
 /** `x` is its left edge, `y` its middle. */
 function label(text: string, fill: string, x: number, y: number): SceneItem {

@@ -3,6 +3,7 @@
 import { type Coords, type Drawing as LibraryDrawing, type Pt, type Scene, type SceneItem, sceneOf } from "lightweight-charts-drawing";
 import { theme } from "../theme.ts";
 import { dress } from "./dress.ts";
+import { withClearLabels } from "./fib_labels.ts";
 import type { Grid } from "./labels.ts";
 import { fromLibrary } from "./library.ts";
 import { positionLabels } from "./position_labels.ts";
@@ -56,13 +57,14 @@ function paintOne(drawing: LibraryDrawing, state: PaintState, size: PaneSize, { 
     textSelected: isSelected,
   });
   return [
-    ...dress(scene, { isSelected, hoveredHandle: hovered?.anchor ?? -1, pixelRatio: devicePixelRatio }),
+    ...dress(drawing.kind === "fib-retracement" ? withClearLabels(scene) : scene, { isSelected, hoveredHandle: hovered?.anchor ?? -1, pixelRatio: devicePixelRatio }),
     ...tradeLabels(drawing, points, size, { coords, grid }),
     ...(isSelected && drawing.locked === true ? points.map(dot) : []),
   ];
 }
 
-function project(drawing: LibraryDrawing, coords: Coords): Pt[] | null {
+/** Null when a point has no place on the chart. */
+export function project(drawing: LibraryDrawing, coords: Coords): Pt[] | null {
   const points: Pt[] = [];
   for (const { time, price } of drawing.points) {
     const [x, y] = [coords.timeToX(time), coords.priceToY(price)];

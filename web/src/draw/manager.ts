@@ -9,7 +9,9 @@ import {
   type Coords,
   type DataPoint,
   DrawingManager,
+  hitTestKind,
   type Pt,
+  pickTopmostHit,
   type Scene,
   setDefaultStyleOverride,
 } from "lightweight-charts-drawing";
@@ -20,7 +22,7 @@ import { dress } from "./dress.ts";
 import { type Grid, labelText } from "./labels.ts";
 import { libraryStyle } from "./library.ts";
 import { lookFor } from "./looks.ts";
-import { type PaneSize, paintDrawings } from "./painter.ts";
+import { type PaneSize, paintDrawings, project } from "./painter.ts";
 import type { Report } from "./report.ts";
 import { createTimeAxis, type TimeAxis } from "./time_axis.ts";
 import { findTool } from "./tools.ts";
@@ -95,6 +97,8 @@ export interface Surface {
   forgetHover(): void;
   /** What is painted of these drawings, without the tool or the pointer. */
   paintedOf(ids: readonly string[]): Scene;
+  /** The id of the topmost drawing with a line or a filled area there. */
+  drawingAt(place: Pt): string | null;
   dispose(): void;
 }
 
@@ -150,6 +154,14 @@ export function createSurface(chart: PriceChart, { hours, grid, report }: Surfac
       const drawings = manager.drawings().filter(({ id }) => ids.includes(id));
       const state = { drawings, selection: ids, hovered: null, isArmed: false };
       return paintDrawings(state, chart.chart.paneSize(), { coords: inner.coords, grid: grid(), report });
+    },
+    drawingAt(place) {
+      const { width, height } = chart.chart.paneSize();
+      const top = pickTopmostHit(manager.drawings(), (drawing) => {
+        const points = project(drawing, inner.coords);
+        return points === null ? null : hitTestKind(drawing, points, place, width, height, inner.coords);
+      });
+      return top?.item.id ?? null;
     },
     dispose() {
       release();
