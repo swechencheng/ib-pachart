@@ -96,17 +96,22 @@ function stubFrames(): { run(): void; count(): number } {
   };
 }
 
+/** An element is as large as its style says, all others are as large as the stage. */
 function stubSize(size: { width: number; height: number }): Set<() => void> {
-  const rect = (): DOMRect => new DOMRect(0, 0, size.width, size.height);
+  const rectOf = ({ style }: HTMLElement): DOMRect =>
+    new DOMRect(0, 0, Number.parseFloat(style.width) || size.width, Number.parseFloat(style.height) || size.height);
   const observers = new Set<() => void>();
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(rect);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return rectOf(this);
+  });
   vi.stubGlobal(
     "ResizeObserver",
     class {
       readonly #callback: ResizeObserverCallback;
       readonly #targets: Element[] = [];
       readonly #tell = (): void => {
-        const entries = this.#targets.map((target) => ({ target, contentRect: rect() }) as unknown as ResizeObserverEntry);
+        const contentRect = new DOMRect(0, 0, size.width, size.height);
+        const entries = this.#targets.map((target) => ({ target, contentRect }) as unknown as ResizeObserverEntry);
         this.#callback(entries, this as unknown as ResizeObserver);
       };
       constructor(callback: ResizeObserverCallback) {

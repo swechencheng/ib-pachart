@@ -30,6 +30,8 @@ export interface ChartCore {
   readonly chart: IChartApi;
   readonly candles: ISeriesApi<"Candlestick">;
   readonly bars: WindowBars;
+  /** Paints in the next frame, although nothing in the series has changed. */
+  repaint(): void;
   onPaint(hook: () => void): () => void;
   /** Back to the newest bar. */
   showLatest(): void;
@@ -49,12 +51,13 @@ export function createCore(canvas: HTMLElement, { role, source, size, averages, 
   const showLatest = (): void => {
     chart.timeScale().scrollToPosition(chart.timeScale().options().rightOffset, false);
   };
+  const repaint = repainterOf(candles);
   const stillness = matchMedia("(prefers-reduced-motion: reduce)");
   const feed = createFeed({
     bars,
     writer,
     glide: createGlide({ isOff: () => !role.isMain || stillness.matches || !isFollowing(chart), pixels: pixelsOf(candles, grid) }),
-    pace: role.isMain ? (run) => everyFrame(run, wakerOf(candles)) : (run) => atMostEvery(CALM_MS, run),
+    pace: role.isMain ? (run) => everyFrame(run, repaint) : (run) => atMostEvery(CALM_MS, run),
     onReset(keepView) {
       candles.applyOptions({ priceFormat: priceFormat(grid()) });
       if (keepView) return;
@@ -70,6 +73,7 @@ export function createCore(canvas: HTMLElement, { role, source, size, averages, 
     chart,
     candles,
     bars,
+    repaint,
     onPaint: hooks.add,
     showLatest,
     dispose() {
@@ -90,8 +94,8 @@ function pixelsOf(candles: ISeriesApi<"Candlestick">, grid: () => Grid): (from: 
   };
 }
 
-/** Makes the library paint in the next frame. Of all its functions a change of a price line does the least besides. */
-function wakerOf(candles: ISeriesApi<"Candlestick">): () => void {
+/** Of all functions of the library that lead to a paint, a change of a price line does the least besides. */
+function repainterOf(candles: ISeriesApi<"Candlestick">): () => void {
   const line = candles.createPriceLine({ price: 0, lineVisible: false, axisLabelVisible: false });
   return () => line.applyOptions({});
 }
