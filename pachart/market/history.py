@@ -1,0 +1,88 @@
+"""Which history a contract still needs, in which pieces, and asking for it.
+
+What has been loaded of a contract is always one stretch without a hole, its `Span`. The newest bars come
+first, because the chart can already be used with them; after that the stretch only grows at its ends. So one
+number at each end is enough to know what is missing, also after a restart.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from itertools import pairwise
+from typing import Final
+
+from pachart.clock import Clock
+from pachart.market.bars import Bar, bar_start
+from pachart.market.calendar import SessionCalendar
+from pachart.market.contracts import FuturesContract
+from pachart.market.ports import MarketSource
+from pachart.market.series import Series
+
+_DAY: Final = 86_400
+LONGEST_REQUEST: Final = 20 * _DAY
+LONGEST_PAUSE: Final = 5 * _DAY  # no holiday closes the market for so long
+
+
+@dataclass(frozen=True, slots=True)
+class Span:
+    """A stretch of time, `end` not included."""
+
+    start: int
+    end: int
+
+    def touches(self, other: Span) -> bool:
+        return self.start <= other.end and other.start <= self.end
+
+    def joined(self, other: Span) -> Span:
+        return Span(min(self.start, other.start), max(self.end, other.end))
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    """The bars history told for `span`, asked at the moment `asked`."""
+
+    bars: tuple[Bar, ...]
+    span: Span
+    asked: float
+
+
+def missing(covered: Span | None, wanted: Span) -> Span | None:
+    """The next piece to ask for, None when all of `wanted` is there. Where one piece ends and another
+    begins there is always a new bar: history cuts the bar that contains the end of a question in two."""
+    if covered is None or covered.end < wanted.start:
+        return Span(max(wanted.start, bar_start(wanted.end - LONGEST_REQUEST)), wanted.end)
+    if covered.end < wanted.end:
+        return Span(covered.end, min(wanted.end, bar_start(covered.end + LONGEST_REQUEST)))
+    if wanted.start < covered.start:
+        return Span(max(wanted.start, covered.start - LONGEST_REQUEST), covered.start)
+    return None
+
+
+def days_to_ask(span: Span, calendar: SessionCalendar) -> int:
+    """So many days back from its end reach the start of `span`. IBKR counts sessions rather than calendar
+    days: one day, asked just after an open, would not reach the session before."""
+    days = math.ceil((span.end - span.start) / _DAY)
+    return max(1, days, len(calendar.sessions_between(span.start, span.end)))
+
+
+def stored_span(series: Series) -> Span | None:
+    """What the bars of a stored series cover: up to where history confirmed them, and back to the last hole
+    that no holiday explains."""
+    if not series.closed:
+        return None
+    start = series.closed[0].time
+    for older, newer in pairwise(series.closed):
+        if newer.time - older.end > LONGEST_PAUSE:
+            start = newer.time
+    return Span(start, series.confirmed_until) if series.confirmed_until > start else None
+
+
+async def ask(
+    source: MarketSource, clock: Clock, contract: FuturesContract, span: Span, calendar: SessionCalendar
+) -> Answer:
+    """FeedError when there is no answer."""
+    asked = clock.now()
+    until = None if span.end >= int(asked) else span.end
+    bars = await source.history(contract, days=days_to_ask(span, calendar), until=until)
+    return Answer(tuple(bars), span, asked)

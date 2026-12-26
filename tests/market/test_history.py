@@ -1,0 +1,173 @@
+"""Which history is asked for, in which pieces."""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import pytest
+
+from pachart.errors import FeedError
+from pachart.market.bars import Bar
+from pachart.market.calendar import NEW_YORK, SessionCalendar
+from pachart.market.contracts import FuturesContract
+from pachart.market.history import Answer, Span, ask, days_to_ask, missing, stored_span
+from pachart.market.series import Series
+from tests.fakes import FakeClock
+
+DAY = 86_400
+T0 = 1_798_000_200
+CALENDAR = SessionCalendar()
+MESH7 = FuturesContract(1, "MES", "MESH7", dt.date(2027, 3, 19))
+
+
+def at(text: str) -> int:
+    return int(dt.datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=NEW_YORK).timestamp())
+
+
+def bar(time: int) -> Bar:
+    return Bar(time, 100, 101, 99, 100, 7)
+
+
+# --- what is missing ------------------------------------------------------------------------------------
+
+
+def test_the_newest_twenty_days_come_first():
+    wanted = Span(T0 - 56 * DAY, T0)
+
+    assert missing(None, wanted) == Span(T0 - 20 * DAY, T0)
+
+
+def test_the_first_piece_begins_with_a_bar_because_the_second_one_ends_there():
+    first = missing(None, Span(T0 - 56 * DAY, T0 + 123))
+
+    assert first == Span(T0 - 20 * DAY, T0 + 123)
+
+
+def test_a_short_stretch_is_asked_in_one_piece():
+    assert missing(None, Span(T0 - DAY, T0)) == Span(T0 - DAY, T0)
+
+
+def test_then_the_chart_grows_backwards_without_a_hole():
+    wanted = Span(T0 - 56 * DAY, T0)
+
+    second = missing(Span(T0 - 20 * DAY, T0), wanted)
+    third = missing(Span(T0 - 40 * DAY, T0), wanted)
+
+    assert second == Span(T0 - 40 * DAY, T0 - 20 * DAY)
+    assert third == Span(T0 - 56 * DAY, T0 - 40 * DAY)
+    assert missing(wanted, wanted) is None
+
+
+def test_after_an_outage_the_end_comes_before_the_beginning():
+    covered = Span(T0 - 10 * DAY, T0 - 3 * DAY)
+
+    assert missing(covered, Span(T0 - 56 * DAY, T0)) == Span(T0 - 3 * DAY, T0)
+
+
+def test_a_long_outage_is_closed_from_its_old_end_on():
+    covered = Span(T0 - 50 * DAY, T0 - 30 * DAY)
+
+    assert missing(covered, Span(T0 - 56 * DAY, T0)) == Span(T0 - 30 * DAY, T0 - 10 * DAY)
+
+
+def test_the_pieces_of_a_long_outage_end_with_a_bar():
+    covered = Span(T0 - 50 * DAY, T0 - 30 * DAY + 123)
+
+    piece = missing(covered, Span(T0 - 56 * DAY, T0))
+
+    assert piece == Span(T0 - 30 * DAY + 123, T0 - 10 * DAY)
+
+
+def test_two_stretches_that_touch_are_one():
+    left, right = Span(T0, T0 + 300), Span(T0 + 300, T0 + 900)
+
+    assert left.touches(right)
+    assert right.touches(left)
+    assert left.joined(right) == Span(T0, T0 + 900)
+    assert not left.touches(Span(T0 + 301, T0 + 900))
+
+
+def test_bars_older_than_the_chart_are_no_beginning():
+    assert missing(Span(T0 - 90 * DAY, T0 - 60 * DAY), Span(T0 - 56 * DAY, T0)) == Span(T0 - 20 * DAY, T0)
+
+
+# --- days -----------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "expected"),
+    [
+        ("2026-12-15 10:00", "2026-12-15 10:05", 1),
+        ("2026-12-15 17:00", "2026-12-15 18:05", 1),
+        ("2026-12-15 16:30", "2026-12-15 18:05", 2),  # IBKR's one day would only be the new session
+        ("2026-12-11 16:30", "2026-12-13 18:05", 3),
+        ("2026-12-01 18:00", "2026-12-15 10:00", 14),
+    ],
+)
+def test_so_many_days_reach_back_however_ibkr_counts_them(start, end, expected):
+    assert days_to_ask(Span(at(start), at(end)), CALENDAR) == expected
+
+
+# --- what the store has ---------------------------------------------------------------------------------
+
+
+def test_stored_bars_cover_the_time_up_to_where_history_confirmed_them():
+    series = Series(closed=(bar(T0), bar(T0 + 300), bar(T0 + 600)), confirmed_until=T0 + 600)
+
+    assert stored_span(series) == Span(T0, T0 + 600)
+
+
+def test_a_hole_that_no_holiday_explains_is_not_covered():
+    late = T0 + 6 * DAY
+    series = Series(closed=(bar(T0), bar(late), bar(late + 300)), confirmed_until=late + 600)
+
+    assert stored_span(series) == Span(late, late + 600)
+
+
+@pytest.mark.parametrize("series", [Series(), Series(closed=(bar(T0),), confirmed_until=0)])
+def test_bars_that_history_never_confirmed_cover_nothing(series):
+    assert stored_span(series) is None
+
+
+# --- asking ---------------------------------------------------------------------------------------------
+
+
+class Source:
+    def __init__(self, bars=(), error=None) -> None:
+        self.calls = []
+        self._bars = bars
+        self._error = error
+
+    async def history(self, contract, *, days, until=None):
+        self.calls.append((contract, days, until))
+        if self._error is not None:
+            raise self._error
+        return self._bars
+
+
+async def test_the_newest_bars_are_asked_without_an_end():
+    clock = FakeClock(at("2026-12-15 10:02"))
+    source = Source([bar(at("2026-12-15 10:00"))])
+    span = Span(at("2026-12-15 09:00"), at("2026-12-15 10:02"))
+
+    answer = await ask(source, clock, MESH7, span, CALENDAR)
+
+    assert answer == Answer((bar(at("2026-12-15 10:00")),), span, clock.now())
+    assert source.calls == [(MESH7, 1, None)]
+
+
+async def test_older_bars_are_asked_with_their_end():
+    source = Source()
+    span = Span(at("2026-12-01 18:00"), at("2026-12-10 18:00"))
+
+    answer = await ask(source, FakeClock(at("2026-12-15 10:02")), MESH7, span, CALENDAR)
+
+    assert answer.bars == ()
+    assert source.calls == [(MESH7, 9, span.end)]
+
+
+async def test_a_refused_question_is_an_error_for_the_caller():
+    source = Source(error=FeedError("no data farm"))
+
+    with pytest.raises(FeedError, match="no data farm"):
+        await ask(source, FakeClock(), MESH7, Span(T0, T0 + 300), CALENDAR)
