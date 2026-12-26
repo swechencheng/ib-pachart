@@ -184,10 +184,29 @@
   color: var(--warn);
 }
 
-/* Long and never urgent: its beginning says enough. */
+/* Gets the room that the others leave, and says as much as fits into it. */
 .view-only {
-  flex: 1 1 110px;
-  max-width: max-content;
+  display: grid;
+  flex: 1 1 60px;
+  justify-content: safe end;
+  max-width: none;
+  container-type: inline-size;
+}
+
+.view-only-hint {
+  display: none;
+  font-size: 12px;
+  line-height: 15px;
+}
+
+@container (min-width: 256px) {
+  .view-only-hint {
+    display: inline;
+  }
+
+  .view-only-mark {
+    display: none;
+  }
 }
 
 .note-key {
@@ -658,16 +677,6 @@
 
 .short {
   display: none;
-}
-
-@media (max-width: 1659px) {
-  .view-only > .long {
-    display: none;
-  }
-
-  .view-only > .short {
-    display: inline;
-  }
 }
 
 @media (max-width: 1439px) {

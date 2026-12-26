@@ -6,7 +6,6 @@ import { AccountKey, OtherAccount, SimulationMark } from "./account.tsx";
 import { PhoneClock } from "./countdown.tsx";
 import { LinkLamp } from "./link_lamp.tsx";
 import { RollNote } from "./roll_note.tsx";
-import { Short } from "./short.tsx";
 import { HoursChoice, LevelSwitches } from "./switches.tsx";
 import { SymbolKeys } from "./symbol_keys.tsx";
 import { Ticker } from "./ticker.tsx";
@@ -38,12 +37,17 @@ export function Header(): JSX.Element {
   );
 }
 
+/** Says what to do about it, or just the fact where there is no room for that; the style sheet chooses. */
 function ViewOnly(): JSX.Element {
-  const hint = (where: string): string =>
-    `View only. To trade ${where} add ${hello.value?.address} to server.trading_clients.`;
+  const first = `View only. To trade here add ${hello.value?.address}`;
+  const second = "to server.trading_clients in config/app.json.";
   return (
-    <span class="note view-only" title={hint("from this address")}>
-      <Short text={hint("from this address")} rest={hint("here")} />
+    <span class="note view-only" title={`${first} ${second}`}>
+      <span class="view-only-hint">
+        {first} <br />
+        {second}
+      </span>
+      <span class="view-only-mark">View only</span>
     </span>
   );
 }

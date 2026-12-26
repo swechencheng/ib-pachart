@@ -200,10 +200,10 @@ test("a page that may not trade says how that can be changed, and has no account
     roll("waiting");
   });
 
-  const hint = "View only. To trade from this address add 192.168.1.20 to server.trading_clients.";
-  expect(wide(".view-only")).toBe(hint);
+  const hint = "View only. To trade here add 192.168.1.20 to server.trading_clients in config/app.json.";
+  expect(page.text(".view-only-hint")).toBe(hint);
+  expect(page.text(".view-only-mark")).toBe("View only");
   expect(page.get(".view-only").title).toBe(hint);
-  expect(page.text(".view-only .short")).toBe("View only. To trade here add 192.168.1.20 to server.trading_clients.");
   expect(page.all(".account-key")).toHaveLength(0);
   expect(page.root.textContent).toContain("The roll to MESM7 waits");
   expect(page.all("button").map(nameOf)).not.toContain("Roll to MESM7 now");
