@@ -1,0 +1,78 @@
+import { expect, test } from "vitest";
+import { objectionTo } from "../../src/orders/objection.ts";
+import { bracketsOf } from "../../src/orders/worth.ts";
+import type { Group, Role } from "../../src/protocol.ts";
+import { group, leg, lineOf, openGroup, waitingGroup } from "./build.ts";
+
+const MARKET = { last: 27640, bid: 27640, ask: 27641 };
+
+const at = (groups: readonly Group[], role: Role, price: number, market: Parameters<typeof objectionTo>[2] = MARKET): string => {
+  const line = lineOf(groups, role);
+  return objectionTo(line, price, market, bracketsOf(line, groups));
+};
+
+const shortGroup = group("s", [leg(1, "target", 27600, { side: 1 }), leg(2, "stop", 27660, { side: 1 })], { side: -1 });
+
+test("the stop of a long stays below the market", () => {
+  expect(at([openGroup()], "stop", 27639)).toBe("");
+  expect(at([openGroup()], "stop", 27640)).toBe("The stop must stay below the market. To get out now, use Close.");
+});
+
+test("the stop of a short stays above the market, the ask included", () => {
+  expect(at([shortGroup], "stop", 27642)).toBe("");
+  expect(at([shortGroup], "stop", 27641)).toBe("The stop must stay above the market. To get out now, use Close.");
+});
+
+test("a target may rest at the other side of the spread but not trade at once", () => {
+  expect(at([openGroup()], "target", 27641)).toBe("");
+  expect(at([openGroup()], "target", 27640)).toBe("The target must stay above the market. To get out now, use Close.");
+  expect(at([shortGroup], "target", 27640)).toBe("");
+  expect(at([shortGroup], "target", 27641)).toBe("The target must stay below the market. To get out now, use Close.");
+});
+
+test("exits that wait are measured from their entry, wherever the market is", () => {
+  expect(at([waitingGroup()], "stop", 27645)).toBe("");
+  expect(at([waitingGroup()], "stop", 27648)).toBe("The stop must stay below its entry.");
+  expect(at([waitingGroup()], "target", 27649)).toBe("");
+  expect(at([waitingGroup()], "target", 27648)).toBe("The target must stay above its entry.");
+});
+
+test("an entry stays between its stop and its target", () => {
+  const wide = { last: 27000, bid: 27000, ask: 27001 };
+
+  expect(at([waitingGroup()], "entry", 27632, wide)).toBe("");
+  expect(at([waitingGroup()], "entry", 27631, wide)).toBe("The entry must stay above its stop.");
+  expect(at([waitingGroup()], "entry", 27681, wide)).toBe("");
+  expect(at([waitingGroup()], "entry", 27682, wide)).toBe("The entry must stay below its target.");
+});
+
+test("an entry that would be filled at once is not a waiting order any more", () => {
+  expect(at([waitingGroup()], "entry", 27642)).toBe("");
+  expect(at([waitingGroup()], "entry", 27641)).toBe("A buy stop must stay above the market. To get in now, use Fill now.");
+});
+
+test("a limit to sell stays above the market", () => {
+  const groups = [group("l", [leg(1, "entry", 27650, { side: -1, type: "LMT" })], { side: -1 })];
+
+  expect(at(groups, "entry", 27641)).toBe("");
+  expect(at(groups, "entry", 27640)).toBe("A sell limit must stay above the market. To get in now, use Fill now.");
+});
+
+test("a stop is measured from the last price when that is worse than the quote", () => {
+  expect(at([openGroup()], "stop", 27638, { last: 27638, bid: 27640, ask: 27641 })).not.toBe("");
+  expect(at([shortGroup], "stop", 27644, { last: 27644, bid: 27640, ask: 27641 })).not.toBe("");
+});
+
+test("the last price has to do when there is no quote", () => {
+  const quiet = { last: 27640, bid: null, ask: null };
+
+  expect(at([openGroup()], "target", 27640, quiet)).not.toBe("");
+  expect(at([openGroup()], "target", 27641, quiet)).toBe("");
+});
+
+test("without any price nothing can be said against a move", () => {
+  const nothing = { last: null, bid: null, ask: null };
+
+  expect(at([openGroup()], "stop", 99_999, nothing)).toBe("");
+  expect(at([openGroup()], "target", 1, nothing)).toBe("");
+});
