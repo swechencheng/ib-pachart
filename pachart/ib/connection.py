@@ -79,7 +79,7 @@ class Connection:
 
     def enter(self, phase: Phase) -> bool:
         """Go on to the next phase. False when the connection has ended meanwhile."""
-        if self.end is not None:
+        if self.phase is Phase.OVER:
             return False
         self.phase = phase
         self.was_live = phase is Phase.LIVE
@@ -87,8 +87,9 @@ class Connection:
         return True
 
     def finish(self, end: End) -> None:
-        """The connection is over. Only the first reason counts; what follows from it is no news."""
-        if self.end is not None:
+        """The connection is over. Only the first reason counts; what follows from it is no news, and after
+        `close` nobody wants to hear any."""
+        if self.phase is Phase.OVER:
             return
         self.end = end
         self.phase = Phase.OVER

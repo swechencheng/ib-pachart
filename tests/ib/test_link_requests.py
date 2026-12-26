@@ -23,6 +23,10 @@ def ask(link, limit: float = 10, *, vital: bool = False) -> asyncio.Task:
     return asyncio.ensure_future(call)
 
 
+async def forever(_ib) -> None:
+    await asyncio.get_running_loop().create_future()
+
+
 async def open_orders(link) -> list:
     return await link.bounded(lambda ib: ib.reqOpenOrdersAsync(), 10, "open orders", vital=True)
 
@@ -123,23 +127,38 @@ async def test_a_loss_ends_a_request_at_once(start, link, gateway, clock):
         await asked
 
 
-async def test_a_request_that_dies_with_an_old_connection_leaves_the_new_one_alone(
-    start, link, owner, gateway, clock
+@pytest.mark.parametrize("end", ["loss", "stop"])
+async def test_a_request_that_outlives_its_connection_leaves_the_next_one_alone(
+    start, link, owner, gateway, clock, end
 ):
-    await start()
-
-    async def slow(_ib):
-        await asyncio.get_running_loop().create_future()
-
-    asked = asyncio.ensure_future(link.bounded(slow, 4, "something slow", vital=True))
+    task = await start()
+    asked = asyncio.ensure_future(link.bounded(forever, 4, "something slow", vital=True))
     await clock.settle()
-    gateway.line.hang_up()
+    if end == "loss":
+        gateway.line.hang_up()
+    else:
+        task.cancel()
+        await clock.settle()
+        await start()
     await clock.advance(4)
 
     with pytest.raises(FeedError):
         await asked
     assert owner.states[-1] == "ready"
     assert link.epoch == 2
+
+
+async def test_a_request_that_outlives_the_link_says_nothing_after_the_end(start, link, owner, clock, caplog):
+    task = await start()
+    asked = asyncio.ensure_future(link.bounded(forever, 4, "something slow", vital=True))
+    await clock.settle()
+    task.cancel()
+    await clock.advance(4)
+
+    with pytest.raises(FeedError):
+        await asked
+    assert owner.states[-1] == "down: stopped"
+    assert caplog.records == []
 
 
 async def test_a_caller_that_is_cancelled_takes_its_request_with_it(start, link, gateway, clock):
