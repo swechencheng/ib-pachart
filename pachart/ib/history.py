@@ -11,6 +11,7 @@ import asyncio
 import datetime as dt
 import logging
 from collections.abc import Awaitable, Callable
+from contextlib import nullcontext
 from typing import Final
 
 from ib_async import IB, BarDataList, Future
@@ -27,20 +28,28 @@ from pachart.market.ports import LinkState, Listing
 
 logger = logging.getLogger("pachart.ib")
 
-MOST_DAYS: Final = 22  # twenty calendar days of a market around the clock can touch so many sessions
+MOST_DAYS: Final = 22  # one request for so many has taken 47 seconds
 _AT_A_TIME: Final = 3  # IBKR answers those slowly who ask for much at once
-_HISTORY_LIMIT: Final = 30.0
+_DAY: Final = 86_400
+
+# Limits, in seconds. IBKR gives the bars of the last ten days within one second. Older ones come from
+# somewhere slow, at least when they are asked for the first time.
+_AT_HAND: Final = 10  # days
+_BARS_LIMIT: Final = 15.0
+_OLD_BARS_LIMIT: Final = 90.0
 _LISTINGS_LIMIT: Final = 20.0
 _PACING_PAUSE: Final = 10.0
 
 
 class BarHistory:
-    """Asks for bars. Only a few requests run at the same time, the others wait for their turn."""
+    """Asks for bars. Only a few requests run at the same time, the others wait for their turn. One turn is
+    never given to the past, so that the newest bars do not wait for the slow answers about old ones."""
 
     def __init__(self, link: Link, clock: Clock) -> None:
         self._link = link
         self._clock = clock
         self._turns = asyncio.Semaphore(_AT_A_TIME)
+        self._turns_for_the_past = asyncio.Semaphore(_AT_A_TIME - 1)
 
     async def bars(
         self, contract: FuturesContract, instrument: Instrument, *, days: int, until: int | None = None
@@ -50,9 +59,10 @@ class BarHistory:
         if not 1 <= days <= MOST_DAYS:
             raise ValueError(f"{days} days of bars in one request, 1 to {MOST_DAYS} are possible")
         what = f"{contract.local_symbol} history"
-        async with self._turns:
+        question = _question(contract, instrument, days, until)
+        async with nullcontext() if until is None else self._turns_for_the_past, self._turns:
             try:
-                rows = await self._rows(_question(contract, instrument, days, until), what)
+                rows = await self._rows(question, self._limit(days, until), what)
             except FeedError as error:
                 if _says(error, is_no_data):
                     return ()
@@ -64,16 +74,23 @@ class BarHistory:
             raise FeedError(f"{what}: not one of {len(rows)} bars makes sense")
         return bars
 
-    async def _rows(self, question: Callable[[IB], Awaitable[BarDataList]], what: str) -> BarDataList:
+    def _limit(self, days: int, until: int | None) -> float:
+        """How long an answer may take."""
+        ended = 0.0 if until is None else (self._clock.now() - until) / _DAY
+        return _BARS_LIMIT if ended + days <= _AT_HAND else _OLD_BARS_LIMIT
+
+    async def _rows(
+        self, question: Callable[[IB], Awaitable[BarDataList]], limit: float, what: str
+    ) -> BarDataList:
         """The answer, at the second try when IBKR says that the first one came too early."""
         try:
-            return await _answer(self._link, question, _HISTORY_LIMIT, what)
+            return await _answer(self._link, question, limit, what)
         except FeedError as error:
             if not _says(error, is_pacing):
                 raise
             logger.info("%s, once more in %g s", error, _PACING_PAUSE)
         await self._clock.sleep(_PACING_PAUSE)
-        return await _answer(self._link, question, _HISTORY_LIMIT, what)
+        return await _answer(self._link, question, limit, what)
 
 
 async def listings(link: Link, instrument: Instrument, *, since: dt.date) -> tuple[Listing, ...]:

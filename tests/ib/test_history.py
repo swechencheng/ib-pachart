@@ -20,6 +20,8 @@ START = 1_797_999_900  # a multiple of five minutes
 ROWS = [(START, 6900.25, 6901.0, 6899.5, 6900.0, 321), (START + 300, 6900.0, 6900.25, 6898.0, 6898.25, 40)]
 BARS = (Bar(START, 27601, 27604, 27598, 27600, 321), Bar(START + 300, 27600, 27601, 27592, 27593, 40))
 
+DAY = 86_400
+
 SERVICE = "Historical Market Data Service error message:"
 NO_DATA = SERVICE + "HMDS query returned no data: MESH7@CME Trades"
 TOO_FAST = SERVICE + "Historical data request pacing violation"
@@ -135,25 +137,38 @@ async def test_an_empty_answer_does_not_say_that_nothing_was_traded(start, histo
     assert await failure(asked, clock) == "MESH7 history: an empty answer"
 
 
-async def test_silence_is_a_failure_after_thirty_seconds_and_the_request_is_withdrawn(
-    start, history, wire, ask, clock
+@pytest.mark.parametrize(
+    ("days", "ago", "limit"),
+    [
+        (1, None, 15),
+        (10, None, 15),
+        (11, None, 90),
+        (7, 3 * DAY, 15),
+        (7, 3 * DAY + 300, 90),
+        (1, 50 * DAY, 90),
+    ],
+)
+async def test_silence_is_a_failure_soon_only_for_the_bars_that_ibkr_has_at_hand(
+    start, history, wire, ask, clock, days, ago, limit
 ):
+    """Those of the last ten days come within a second, older ones have taken up to 47 seconds."""
     await start()
-    asked = await ask(history.bars(MESH7, MES, days=5))
+    until = None if ago is None else int(clock.now()) - ago
+    asked = await ask(history.bars(MESH7, MES, days=days, until=until))
 
-    await clock.advance(29)
+    await clock.advance(limit - 1)
     was_waiting = not asked.done()
     await clock.advance(1)
 
     assert was_waiting
-    assert await failure(asked, clock) == "MESH7 history: no answer within 30 s"
+    assert await failure(asked, clock) == f"MESH7 history: no answer within {limit} s"
     assert wire.cancelled == [wire.questions[-1].body.reqId]
 
 
 async def test_an_answer_that_comes_too_late_does_no_harm(start, link, history, wire, ask, clock):
     await start()
     asked = await ask(history.bars(MESH7, MES, days=5))
-    await clock.advance(30)
+    await clock.advance(15)
     late = wire.questions[-1]
     again = await ask(history.bars(MESH7, MES, days=4))
 
@@ -256,6 +271,33 @@ async def test_only_three_requests_run_at_the_same_time(start, history, wire, as
     assert [task.done() for task in asked] == [False, True, False, False, False]
 
 
+async def test_the_newest_bars_never_wait_for_old_ones(start, history, wire, ask, clock):
+    await start()
+    until = int(clock.now()) - 10 * DAY
+    past = [await ask(history.bars(MESH7, MES, days=day, until=until)) for day in range(1, 5)]
+
+    newest = await ask(history.bars(MESH7, MES, days=9))
+    wire.questions[-1].answer_bars(ROWS)
+    await clock.settle()
+
+    assert [question.body.duration for question in wire.questions] == ["1 D", "2 D", "9 D"]
+    assert newest.result() == BARS
+    assert not any(task.done() for task in past)
+
+
+async def test_old_bars_come_one_after_the_other_in_the_end(start, history, wire, ask, clock):
+    await start()
+    until = int(clock.now()) - 10 * DAY
+    past = [await ask(history.bars(MESH7, MES, days=day, until=until)) for day in range(1, 5)]
+
+    for place in range(4):
+        wire.questions[place].answer_bars(ROWS)
+        await clock.settle()
+
+    assert [question.body.duration for question in wire.questions] == ["1 D", "2 D", "3 D", "4 D"]
+    assert [task.result() for task in past] == [BARS] * 4
+
+
 async def test_requests_in_the_queue_fail_too_when_the_connection_breaks(start, history, gateway, ask, clock):
     await start()
     asked = [await ask(history.bars(MESH7, MES, days=day)) for day in range(1, 6)]
@@ -286,7 +328,7 @@ async def test_a_request_for_too_many_days_is_a_mistake_of_the_caller(start, his
     assert isinstance(asked.exception(), ValueError)
 
 
-async def test_twenty_days_around_the_clock_can_touch_22_sessions(start, history, wire, ask):
+async def test_22_days_can_be_asked_for_at_once(start, history, wire, ask):
     await start()
 
     await ask(history.bars(MBTF7, MBT, days=22))
@@ -296,12 +338,12 @@ async def test_twenty_days_around_the_clock_can_touch_22_sessions(start, history
 
 # --- contracts -------------------------------------------------------------------------------------------
 
-DAY = dt.date(2026, 12, 1)
+FIRST_DAY = dt.date(2026, 12, 1)
 
 
 async def test_the_contracts_of_the_catalogues_months_are_listed_nearest_first(start, link, wire, ask, clock):
     await start()
-    asked = await ask(listings(link, MES, since=DAY))
+    asked = await ask(listings(link, MES, since=FIRST_DAY))
     serial = contract_data(_contract(3, "MESF7", dt.date(2027, 1, 15)))
     december = contract_data(_contract(4, "MESZ6", dt.date(2026, 12, 18)))
     long_gone = contract_data(_contract(5, "MESU6", dt.date(2026, 9, 18)))
@@ -330,7 +372,7 @@ async def test_the_day_that_was_asked_for_belongs_to_the_answer(start, link, wir
 async def test_the_question_for_contracts_includes_the_expired_ones(start, link, wire, ask):
     await start()
 
-    await ask(listings(link, MES, since=DAY))
+    await ask(listings(link, MES, since=FIRST_DAY))
 
     wanted = wire.questions[-1].body.contract
     assert (wanted.symbol, wanted.secType, wanted.exchange, wanted.currency) == ("MES", "FUT", "CME", "USD")
@@ -341,7 +383,7 @@ async def test_a_contract_that_does_not_fit_the_catalogue_is_left_out_and_told(
     start, link, wire, ask, clock, caplog
 ):
     await start()
-    asked = await ask(listings(link, MES, since=DAY))
+    asked = await ask(listings(link, MES, since=FIRST_DAY))
 
     with caplog.at_level(logging.WARNING, "pachart"):
         wire.questions[-1].answer_contracts(contract_data(MESM7, multiplier="50"), contract_data(MESH7))
@@ -353,7 +395,7 @@ async def test_a_contract_that_does_not_fit_the_catalogue_is_left_out_and_told(
 
 async def test_it_is_a_failure_when_no_contract_fits_the_catalogue(start, link, wire, ask, clock):
     await start()
-    asked = await ask(listings(link, MES, since=DAY))
+    asked = await ask(listings(link, MES, since=FIRST_DAY))
 
     wire.questions[-1].answer_contracts(contract_data(MESH7, tick="0.5"))
 
@@ -362,7 +404,7 @@ async def test_it_is_a_failure_when_no_contract_fits_the_catalogue(start, link, 
 
 async def test_an_answer_without_any_contract_is_a_failure(start, link, wire, ask, clock):
     await start()
-    asked = await ask(listings(link, MES, since=DAY))
+    asked = await ask(listings(link, MES, since=FIRST_DAY))
 
     wire.questions[-1].answer_contracts()
 
@@ -371,7 +413,7 @@ async def test_an_answer_without_any_contract_is_a_failure(start, link, wire, as
 
 async def test_contracts_that_ibkr_does_not_find_are_a_failure(start, link, wire, ask, clock):
     await start()
-    asked = await ask(listings(link, MES, since=DAY))
+    asked = await ask(listings(link, MES, since=FIRST_DAY))
 
     wire.questions[-1].refuse(200, "No security definition has been found for the request")
 
@@ -380,7 +422,7 @@ async def test_contracts_that_ibkr_does_not_find_are_a_failure(start, link, wire
 
 async def test_silence_about_the_contracts_is_a_failure_after_twenty_seconds(start, link, wire, ask, clock):
     await start()
-    asked = await ask(listings(link, MES, since=DAY))
+    asked = await ask(listings(link, MES, since=FIRST_DAY))
 
     await clock.advance(19)
     was_waiting = not asked.done()
@@ -392,10 +434,10 @@ async def test_silence_about_the_contracts_is_a_failure_after_twenty_seconds(sta
 
 async def test_contracts_that_come_too_late_do_no_harm(start, link, wire, ask, clock):
     await start()
-    asked = await ask(listings(link, MES, since=DAY))
+    asked = await ask(listings(link, MES, since=FIRST_DAY))
     await clock.advance(20)
     late = wire.questions[-1]
-    again = await ask(listings(link, MES, since=DAY))
+    again = await ask(listings(link, MES, since=FIRST_DAY))
 
     late.answer_contracts(contract_data(MESM7))
     wire.questions[-1].answer_contracts(contract_data(MESH7))
