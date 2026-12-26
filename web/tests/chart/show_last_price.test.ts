@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { showLastPrice } from "../../src/chart/last_price.ts";
 import { createTickScale } from "../../src/chart/scale.ts";
 import { BarStore } from "../../src/data/bars.ts";
+import { live } from "../../src/data/live.ts";
+import { SessionIndex } from "../../src/data/sessions.ts";
 import type { BarSource } from "../../src/data/types.ts";
 import { connectServer } from "../../src/net/api.ts";
 import { status } from "../../src/state.ts";
@@ -11,16 +13,26 @@ import { openPage } from "../fake_page.ts";
 import { at, openScene, type Scene } from "./scene.ts";
 import { closeStage, type Stroke } from "./stage.ts";
 
+/** The clock of the server begins one minute after this bar has. */
+const START = 300 * 6_000_000;
+const NOW = START + 60;
+const HOUR = 3600;
+
 let scene: Scene;
 beforeEach(() => {
   scene = openScene({ isStill: true });
   openPage();
-  const offset = 300_000 * 6_000_000 + 60_000 - Date.now();
+  const offset = NOW * 1000 - Date.now();
   const api = { nowMs: () => Date.now() + offset };
   connectServer(api as unknown as Parameters<typeof connectServer>[0]);
-  status.value = { t: "status", feed: "ready", reason: "", markets: { MES: { isOpen: true, until: 0, isStale: false } } };
+  live.sessions.value = SessionIndex.empty;
+  tellHours(true, NOW + HOUR);
 });
 afterEach(closeStage);
+
+function tellHours(isOpen: boolean, until: number): void {
+  status.value = { t: "status", feed: "ready", reason: "", markets: { MES: { isOpen, until, isStale: false } } };
+}
 
 function show(options: { readonly market?: BarSource; readonly hasCountdown?: boolean } = {}): () => void {
   const { yOf } = createTickScale(scene.candles, () => 0.25);
@@ -38,6 +50,22 @@ test("the time that is left changes every second although nothing else does", ()
   expect(textsOf(scene.stage.frame())).toContain("4:00");
   expect(textsOf(scene.stage.frame(1000))).toContain("3:59");
   expect(textsOf(scene.stage.frame(1000))).toContain("3:58");
+  stop();
+});
+
+test("the countdown ends and begins with the session, also when the server is not heard any more", () => {
+  live.sessions.value = new SessionIndex([
+    ["today", START - 22 * HOUR, START + 300, START - 7 * HOUR, START],
+    ["tomorrow", START + 600, START + 23 * HOUR, START + 15 * HOUR, START + 22 * HOUR],
+  ]);
+  tellHours(true, START + 300);
+  const stop = show();
+  const timesIn = (strokes: readonly Stroke[]): string[] => textsOf(strokes).filter((text) => /^\d:\d\d$/.test(text));
+
+  expect(timesIn(scene.stage.frame(239_000))).toEqual(["0:01"]);
+  expect(timesIn(scene.stage.frame(1000))).toEqual([]);
+  expect(timesIn(scene.stage.frame(299_000))).toEqual([]);
+  expect(timesIn(scene.stage.frame(1000))).toEqual(["5:00"]);
   stop();
 });
 

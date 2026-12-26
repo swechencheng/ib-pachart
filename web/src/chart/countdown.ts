@@ -1,41 +1,25 @@
-/** Counts the seconds until the running bar closes, by the server's clock. */
+/** The time until the running bar closes, as it stands under the last price. It is the clock of the panel, so they never disagree. */
 
-import { computed, effect, untracked } from "@preact/signals";
-import { BAR_SECONDS } from "../data/types.ts";
-import { server } from "../net/api.ts";
+import { computed, type ReadonlySignal } from "@preact/signals";
+import { live } from "../data/live.ts";
+import { clockText } from "../format.ts";
 import { market, status } from "../state.ts";
+import { theme } from "../theme.ts";
+import { clockFace } from "../ui/bar_clock.ts";
+import { serverSecond } from "../ui/second.ts";
 
-const SECOND = 1000;
-
-/**
- * Calls `show` on every full second, with null while the market is closed. Nothing runs while the page is hidden.
- * Returns the function that stops it.
- */
-export function startCountdown(show: (left: number | null) => void): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const isOpen = computed(() => {
-    const symbol = market.value?.symbol;
-    return symbol !== undefined && (status.value?.markets[symbol]?.isOpen ?? false);
-  });
-  const count = (): void => {
-    const now = server().nowMs();
-    show(Math.ceil(BAR_SECONDS - ((now / SECOND) % BAR_SECONDS)));
-    timer = setTimeout(count, SECOND - (now % SECOND));
-  };
-  const restart = (): void => {
-    clearTimeout(timer);
-    if (document.hidden) return;
-    if (isOpen.peek()) count();
-    else show(null);
-  };
-  const stopWatching = effect(() => {
-    void isOpen.value;
-    untracked(restart);
-  });
-  document.addEventListener("visibilitychange", restart);
-  return () => {
-    stopWatching();
-    document.removeEventListener("visibilitychange", restart);
-    clearTimeout(timer);
-  };
+export interface Countdown {
+  readonly text: string;
+  readonly colour: string;
 }
+
+const COLOURS = { calm: theme.ink, soon: theme.warn, last: theme.alarm } as const;
+
+/** Null while no bar is running. */
+export const countdown: ReadonlySignal<Countdown | null> = computed(() => {
+  const symbol = market.value?.symbol;
+  const hours = symbol === undefined ? undefined : status.value?.markets[symbol];
+  const face = clockFace(serverSecond.value, hours, live.sessions.value);
+  if (face === null || face.phase === "closed") return null;
+  return { text: clockText(face.left), colour: COLOURS[face.phase] };
+});

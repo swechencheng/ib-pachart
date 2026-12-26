@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { ISeriesPrimitiveAxisView } from "lightweight-charts";
+import type { Countdown } from "../../src/chart/countdown.ts";
 import { createLastPrice } from "../../src/chart/last_price.ts";
 import { createTickScale } from "../../src/chart/scale.ts";
 import type { Bar } from "../../src/data/types.ts";
@@ -9,11 +10,11 @@ import { openScene, type Scene } from "./scene.ts";
 import { closeStage, type Stroke } from "./stage.ts";
 
 let scene: Scene;
-let left: number | null = null;
+let left: Countdown | null = null;
 /** The newest bar of the market when it is not on the chart. */
 let elsewhere: Bar | undefined;
 beforeEach(() => {
-  left = 247;
+  left = { text: "4:07", colour: theme.ink };
   elsewhere = undefined;
   scene = openScene();
   const { yOf } = createTickScale(scene.candles, () => 0.25);
@@ -131,17 +132,10 @@ test("near the edge of the pane both labels stay inside, beyond it there are non
   expect(textIn(scene.stage.frame(), "4:07")).toBeUndefined();
 });
 
-test("the last half minute is amber and the last ten seconds are red", () => {
-  const colourAt = (seconds: number, text: string): string | undefined => {
-    left = seconds;
-    return textIn(draw(28_000, 28_000 + (seconds % 9)), text)?.fill;
-  };
+test("the time has the colour it is given", () => {
+  left = { text: "0:10", colour: theme.alarm };
 
-  expect(colourAt(31, "0:31")).toBe(theme.ink);
-  expect(colourAt(30, "0:30")).toBe(theme.warn);
-  expect(colourAt(11, "0:11")).toBe(theme.warn);
-  expect(colourAt(10, "0:10")).toBe(theme.alarm);
-  expect(colourAt(1, "0:01")).toBe(theme.alarm);
+  expect(textIn(draw(28_000, 28_010), "0:10")?.fill).toBe(theme.alarm);
 });
 
 test("while the market is closed only the price is there", () => {

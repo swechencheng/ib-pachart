@@ -58,8 +58,10 @@ export function openChartPage(last = 3 * DAY + REGULAR + 9): Page {
   };
 }
 
+/** What the server says about the hours counts until the end of the test. */
 export function openMarket(isOpen: boolean): void {
-  status.value = { t: "status", feed: "ready", reason: "", markets: { MES: { isOpen, until: 0, isStale: false } } };
+  const until = Number.MAX_SAFE_INTEGER;
+  status.value = { t: "status", feed: "ready", reason: "", markets: { MES: { isOpen, until, isStale: false } } };
 }
 
 /** Another symbol, or the same one with another contract. */

@@ -1,17 +1,15 @@
 /** The last price: a hairline behind the candles, a label on the axis and, right under it, the time until the bar closes. */
 
+import { effect, untracked } from "@preact/signals";
 import type { CanvasRenderingTarget2D } from "fancy-canvas";
 import type { ISeriesPrimitive, ISeriesPrimitiveAxisView, SeriesAttachedParameter, Time } from "lightweight-charts";
 import type { Bar, BarSource } from "../data/types.ts";
-import { clockText } from "../format.ts";
 import { theme } from "../theme.ts";
 import type { ChartCore } from "./core.ts";
-import { startCountdown } from "./countdown.ts";
+import { type Countdown, countdown } from "./countdown.ts";
 import { atMostEvery } from "./pace.ts";
 import { paneView } from "./primitives.ts";
 
-const SOON = 30;
-const NOW = 10;
 /** The library gives a label 17 px in a font of 12 px. */
 const HEIGHT = 17 / 12;
 /** As wide as a digit, so that the box of the time gets as wide as the one of the price. */
@@ -34,8 +32,8 @@ export interface LastPriceOptions extends Units {
   readonly bars: BarSource;
   /** The newest bar of the market. When the chart has the regular hours only, it may not be on it. */
   readonly newest: () => Bar | undefined;
-  /** Seconds until the bar closes; null when there is no countdown. */
-  readonly left: () => number | null;
+  /** The time until the bar closes, when it is to be shown. */
+  readonly left: () => Countdown | null;
 }
 
 /** Shows the last price of `market`, the bars of all hours, until the result is called. */
@@ -43,21 +41,18 @@ export function showLastPrice(
   { candles, bars, repaint }: Pick<ChartCore, "candles" | "bars" | "repaint">,
   { market, hasCountdown, ...texts }: ShowOptions,
 ): () => void {
-  let left: number | null = null;
   const newest = (): Bar | undefined => market.bars.at(-1);
-  const primitive = createLastPrice({ ...texts, bars, newest, left: () => left });
+  const left = (): Countdown | null => (hasCountdown ? countdown.peek() : null);
+  const primitive = createLastPrice({ ...texts, bars, newest, left });
   const refresh = (): void => {
     primitive.updateAllViews?.();
     repaint();
   };
   candles.attachPrimitive(primitive);
-  refresh();
-  const stopCountdown = hasCountdown
-    ? startCountdown((seconds) => {
-        left = seconds;
-        refresh();
-      })
-    : undefined;
+  const stopCountdown = effect(() => {
+    if (hasCountdown) void countdown.value;
+    untracked(refresh);
+  });
   // A price whose bar is not on the chart does not change the candles, so nothing else makes the chart paint.
   const pace = atMostEvery(CALM_MS, refresh);
   const unsubscribe = market.subscribe({
@@ -67,7 +62,7 @@ export function showLastPrice(
     },
   });
   return () => {
-    stopCountdown?.();
+    stopCountdown();
     unsubscribe();
     pace.cancel();
     candles.detachPrimitive(primitive);
@@ -125,7 +120,7 @@ export function createLastPrice(options: LastPriceOptions): ISeriesPrimitive<Tim
 }
 
 function pictureOf({ chart, series }: SeriesAttachedParameter<Time>, options: LastPriceOptions): Picture | null {
-  const { bars, newest, yOf, textOf, left } = options;
+  const { bars, newest, yOf, textOf } = options;
   const [own, market] = [bars.bars.at(-1), newest()];
   if (own === undefined || market === undefined) return null;
   const isOwn = isOnChart(own, market);
@@ -133,15 +128,15 @@ function pictureOf({ chart, series }: SeriesAttachedParameter<Time>, options: La
   const y = yOf(close);
   const pane = chart.paneSize().height;
   if (y === null || y < 0 || y > pane) return null;
-  const seconds = left();
+  const left = options.left();
   const height = chart.options().layout.fontSize * HEIGHT;
-  const lowest = pane - height * (seconds === null ? 0.5 : 1.5);
+  const lowest = pane - height * (left === null ? 0.5 : 1.5);
   const labelY = Math.min(Math.max(y, height / 2), lowest);
   const text = textOf(close);
   return {
     y,
     price: { text, y: labelY, back: close < open ? theme.down : theme.up, front: theme.ground },
-    time: seconds === null ? null : timeLabel(seconds, labelY + height, text.length),
+    time: left === null ? null : timeLabel(left, labelY + height, text.length),
     drawnY: (isOwn ? endOfCandle(series, bars.bars.length - 1) : null) ?? y,
   };
 }
@@ -151,9 +146,8 @@ function endOfCandle(series: SeriesAttachedParameter<Time>["series"], index: num
   return candle !== null && "close" in candle ? series.priceToCoordinate(candle.close) : null;
 }
 
-function timeLabel(left: number, y: number, length: number): Label {
-  const front = left <= NOW ? theme.alarm : left <= SOON ? theme.warn : theme.ink;
-  return { text: clockText(left).padEnd(length, FIGURE_SPACE), y, back: theme.key, front };
+function timeLabel({ text, colour }: Countdown, y: number, length: number): Label {
+  return { text: text.padEnd(length, FIGURE_SPACE), y, back: theme.key, front: colour };
 }
 
 function fixedView(label: () => Label | null | undefined): ISeriesPrimitiveAxisView {

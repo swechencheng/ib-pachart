@@ -1,33 +1,33 @@
 // @vitest-environment happy-dom
+import { effect } from "@preact/signals";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { startCountdown } from "../../src/chart/countdown.ts";
+import { countdown } from "../../src/chart/countdown.ts";
+import { live } from "../../src/data/live.ts";
+import { SessionIndex } from "../../src/data/sessions.ts";
 import { connectServer } from "../../src/net/api.ts";
-import { market, status } from "../../src/state.ts";
+import { market } from "../../src/state.ts";
+import { theme } from "../../src/theme.ts";
 import { openPage } from "../fake_page.ts";
+import { openMarket } from "./page.ts";
 import { closeStage, openStage, type Stage } from "./stage.ts";
 
-const BAR_MS = 300_000;
 let stage: Stage;
-let clock = 0;
 let stop = (): void => {};
-const shown: (number | null)[] = [];
+const shown: (string | undefined)[] = [];
 
-/** The server's clock starts `ms` after the beginning of a bar and runs with the clock of the test. */
-function start(ms: number): void {
-  const offset = BAR_MS * 6_000_000 + ms - Date.now();
-  clock = 0;
-  const api = { nowMs: () => Date.now() + offset + clock };
+/** The server's clock shows so many seconds after the beginning of a bar and runs with the clock of the test. */
+function watchFrom(seconds: number): void {
+  const offset = (300 * 6_000_000 + seconds) * 1000 - Date.now();
+  const api = { nowMs: () => Date.now() + offset };
   connectServer(api as unknown as Parameters<typeof connectServer>[0]);
   shown.length = 0;
-  stop = startCountdown((left) => shown.push(left));
+  stop = effect(() => void shown.push(countdown.value?.text));
 }
-const openMarket = (isOpen: boolean): void => {
-  status.value = { t: "status", feed: "ready", reason: "", markets: { MES: { isOpen, until: 0, isStale: false } } };
-};
 
 beforeEach(() => {
   stage = openStage();
   openPage();
+  live.sessions.value = SessionIndex.empty;
   openMarket(true);
 });
 afterEach(() => {
@@ -35,82 +35,50 @@ afterEach(() => {
   closeStage();
 });
 
-test("the seconds change when those of the server do", () => {
-  start(52_300);
+test("the time changes with the seconds of the server, and a new bar begins with five minutes", () => {
+  watchFrom(297.3);
 
-  expect(shown).toEqual([248]);
-  stage.frame(699);
-  expect(shown).toEqual([248]);
-  stage.frame(2);
-  expect(shown.at(-1)).toBe(247);
-  stage.frame(3000);
-  expect(shown.at(-1)).toBe(244);
+  stage.frame(3700);
+
+  expect(shown).toEqual(["0:03", "0:02", "0:01", "5:00", "4:59"]);
 });
 
-test("a new bar begins with five minutes", () => {
-  start(299_500);
+test("the last half minute is amber and the last ten seconds are red", () => {
+  const colourAt = (left: number): string | undefined => {
+    watchFrom(300 - left);
+    const colour = countdown.value?.colour;
+    stop();
+    return colour;
+  };
 
-  expect(shown).toEqual([1]);
-  stage.frame(500);
-  expect(shown.at(-1)).toBe(300);
+  expect([31, 30, 11, 10, 1].map(colourAt)).toEqual([theme.ink, theme.warn, theme.warn, theme.alarm, theme.alarm]);
 });
 
 test("while the market is closed there is nothing to wait for", () => {
   openMarket(false);
-  start(1000);
-  expect(shown).toEqual([null]);
-  stage.frame(5000);
-  expect(shown).toEqual([null]);
+  watchFrom(1);
+  expect(shown).toEqual([undefined]);
 
   openMarket(true);
-  expect(shown.at(-1)).toBe(294);
+  expect(shown.at(-1)).toBe("4:59");
 
   openMarket(false);
-  expect(shown.at(-1)).toBeNull();
+  expect(shown.at(-1)).toBeUndefined();
 });
 
-test("without a symbol or a word about its market there is no countdown", () => {
+test("without a symbol or its hours there is no countdown", () => {
   market.value = null;
-  start(1000);
-  expect(shown).toEqual([null]);
+
+  watchFrom(1);
+
+  expect(shown).toEqual([undefined]);
+});
+
+test("nothing runs when nobody looks", () => {
+  watchFrom(10);
+  expect(vi.getTimerCount()).toBe(1);
 
   stop();
-  openPage();
-  status.value = null;
-  start(1000);
-  expect(shown).toEqual([null]);
-});
 
-test("a correction of the clock is followed", () => {
-  start(100_000);
-  expect(shown).toEqual([200]);
-
-  clock = 2500;
-  stage.frame(1000);
-
-  expect(shown.at(-1)).toBe(197);
-});
-
-test("a hidden page does not count and is right again at once when it is shown", () => {
-  start(10_000);
-  stage.hide(true);
-  const before = shown.length;
-  stage.frame(60_000);
-  expect(shown).toHaveLength(before);
-  expect(vi.getTimerCount()).toBe(0);
-
-  stage.hide(false);
-
-  expect(shown.at(-1)).toBe(230);
-});
-
-test("after the end nothing runs any more", () => {
-  start(10_000);
-
-  stop();
-  stage.hide(false);
-  openMarket(false);
-
-  expect(shown).toEqual([290]);
   expect(vi.getTimerCount()).toBe(0);
 });
