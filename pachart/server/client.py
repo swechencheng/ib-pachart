@@ -237,8 +237,6 @@ class Client:
         if found is None:  # the feed tells when the first bars are there
             return None
         text, self._shown = found
-        self._bars.clear()
-        self._live.is_pending = False
         self.seq += 1
         return text
 
