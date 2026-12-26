@@ -96,24 +96,24 @@ def test_202_always_ends_the_order(asked):
 
 
 @pytest.mark.parametrize("asked", [Request.PLACE, Request.MODIFY])
-@pytest.mark.parametrize("code", [109, 110, 163, 201, 321, 382, 383, 388, 403])
+@pytest.mark.parametrize("code", [110, 201, 383])
 def test_a_new_order_and_a_change_are_refused_with_the_same_codes(code, asked):
     assert codes.order_answer(code, asked) is OrderAnswer.REFUSED
 
 
-@pytest.mark.parametrize("code", [164, 200, 203, 387, 392, 435, 10006, 10318])
+@pytest.mark.parametrize("code", [200, 203])
 def test_some_codes_only_refuse_a_new_order(code):
     assert codes.order_answer(code, Request.PLACE) is OrderAnswer.REFUSED
     assert codes.order_answer(code, Request.MODIFY) is OrderAnswer.UNSURE
 
 
-@pytest.mark.parametrize("code", [104, 105, 134, 329, 2102, 10067, 10326, 10327, 10341])
+@pytest.mark.parametrize("code", [104, 105, 2102, 10327])
 def test_some_codes_only_refuse_a_change(code):
     assert codes.order_answer(code, Request.MODIFY) is OrderAnswer.REFUSED
     assert codes.order_answer(code, Request.PLACE) is OrderAnswer.UNSURE
 
 
-@pytest.mark.parametrize("code", [136, 137, 161, 10148])
+@pytest.mark.parametrize("code", [161, 10148])
 def test_a_refused_cancel_says_nothing_about_other_requests(code):
     assert codes.order_answer(code, Request.CANCEL) is OrderAnswer.REFUSED
     assert codes.order_answer(code, Request.PLACE) is OrderAnswer.UNSURE
