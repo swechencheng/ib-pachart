@@ -1,7 +1,7 @@
 /** The look of the next drawing of each kind: what the trader chose last for this kind. */
 
 import { stored } from "../settings.ts";
-import { readLook } from "./document.ts";
+import { isFields, readLook } from "./document.ts";
 import type { Look } from "./drawing.ts";
 import { TOOLS, type ToolKind } from "./tools.ts";
 
@@ -31,8 +31,4 @@ function readLooks(raw: unknown): Looks | null {
       return isFields(look) ? [[kind, readLook({ ...look, dashed: look["isDashed"] })]] : [];
     }),
   );
-}
-
-function isFields(raw: unknown): raw is Readonly<Record<string, unknown>> {
-  return typeof raw === "object" && raw !== null && !Array.isArray(raw);
 }

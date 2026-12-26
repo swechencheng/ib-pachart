@@ -42,7 +42,7 @@ interface Entry {
   readonly target?: number;
 }
 
-type Fields = Readonly<Record<string, unknown>>;
+export type Fields = Readonly<Record<string, unknown>>;
 
 export function writeDocument(month: string, drawings: readonly Drawing[], tickSize: number): DrawingsDocument {
   return { version: VERSION, month, drawings: drawings.map((drawing) => entryOf(drawing, tickSize)) };
@@ -114,6 +114,9 @@ export function readLook({ color, width, dashed }: Fields): Look {
   };
 }
 
-const isFields = (raw: unknown): raw is Fields => typeof raw === "object" && raw !== null && !Array.isArray(raw);
+export function isFields(raw: unknown): raw is Fields {
+  return typeof raw === "object" && raw !== null && !Array.isArray(raw);
+}
+
 const isNumber = (raw: unknown): raw is number => Number.isFinite(raw);
 const isWhole = (raw: unknown): raw is number => Number.isInteger(raw);

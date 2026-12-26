@@ -1,0 +1,67 @@
+/** What becomes of the drawings of the page when the server has answered. */
+
+import type { Book } from "./book.ts";
+import { takeSteps } from "./carry.ts";
+import type { StoredDrawings } from "./document.ts";
+import { type Drawing, shifted } from "./drawing.ts";
+
+/** What the page knows about the document on the server. */
+export interface Known {
+  /** The prices of the book belong to the contract of this delivery month. */
+  readonly month: string;
+  /** What the server has, in these prices; null when it has to be written again in any case. */
+  readonly drawings: readonly Drawing[] | null;
+}
+
+export interface Received {
+  readonly known: Known;
+  /** What the trader has to be told, often nothing. */
+  readonly warnings: readonly string[];
+}
+
+export interface ReceiveOptions {
+  readonly family: string;
+  readonly tickSize: number;
+  /** Null for the first answer. */
+  readonly before: Known | null;
+  /** The book holds a change that the server does not have. */
+  readonly isUnsaved: boolean;
+}
+
+export function receive(book: Book, stored: StoredDrawings, options: ReceiveOptions): Received {
+  const { month, damaged } = stored;
+  const shift = stored.shift ?? 0;
+  const drawings = shifted(stored.drawings, shift);
+  const hasRolled = options.before !== null && options.before.month !== month;
+  const isMoved = hasRolled && options.isUnsaved && stored.shift === 0 && drawings.length > 0;
+  if (options.before === null) openFirst(book, month, drawings, options);
+  else if (hasRolled && !isMoved) book.shift(shift);
+  // The newest change of the trader wins, but not when nobody knows any more by how much its prices are off.
+  if (options.before !== null && (!options.isUnsaved || isMoved)) book.open(drawings);
+  const isUnshifted = stored.shift === null && options.before?.month !== month;
+  return {
+    known: { month, drawings: shift === 0 ? drawings : null },
+    warnings: [
+      ...(isUnshifted ? [UNSHIFTED] : []),
+      ...(isMoved ? [MOVED_BY_OTHERS] : []),
+      ...(damaged > 0 ? [damagedText(damaged)] : []),
+    ],
+  };
+}
+
+/** What the trader has drawn before the server answered comes on top. */
+function openFirst(book: Book, month: string, drawings: readonly Drawing[], { family, tickSize }: ReceiveOptions): void {
+  const early = book.drawings.peek();
+  const steps = early.length === 0 ? takeSteps(family, month, drawings, tickSize) : null;
+  if (steps !== null) return book.restore(steps);
+  book.open(drawings);
+  if (early.length > 0) book.record([...drawings, ...early]);
+}
+
+const UNSHIFTED = "The contract has rolled, but nobody knows the price difference. The drawings stay at their old prices.";
+const MOVED_BY_OTHERS = "The contract rolled before your last change was saved. Check the drawings.";
+
+const damagedText = (count: number): string =>
+  count === 1
+    ? "1 of the saved drawings is damaged and left out."
+    : `${count} of the saved drawings are damaged and left out.`;
