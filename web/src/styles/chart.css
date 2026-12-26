@@ -107,6 +107,24 @@
   gap: 8px;
 }
 
+.dialog-keys > .plain-key {
+  height: 34px;
+  padding: 0 16px;
+  background: var(--key-over);
+}
+
+.danger-key {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 6px;
+  background: var(--down-key-over);
+  font-weight: 600;
+}
+
+.danger-key:hover {
+  background: var(--down);
+}
+
 /* Holding it for a second fills it; letting go earlier does nothing. */
 .hold-key {
   position: relative;
@@ -116,6 +134,10 @@
   border-radius: 6px;
   background: #5a1f1c;
   font-weight: 600;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
 }
 
 .hold-key::before {
@@ -134,4 +156,205 @@
 
 .hold-key > span {
   position: relative;
+}
+
+/*
+ * Orders on the chart. The canvases of the chart have the z-index 1 and 2, its logo 3. The sizes of the chart come
+ * as --axis, --margin and --chip from orders/attach.ts, the places of the chips as --y from orders/chips.tsx.
+ */
+.order-layer {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  overflow: hidden;
+  container-type: inline-size;
+  font: 12px/1 var(--figures);
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.order-layer[data-pale="true"] {
+  opacity: 0.55;
+}
+
+.order-chip {
+  --tone: var(--ink);
+  position: absolute;
+  top: 0;
+  right: calc(var(--axis) + var(--margin));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--chip);
+  padding: 0 8px 0 7px;
+  border-left: 3px solid var(--tone);
+  border-radius: 0 5px 5px 0;
+  background: var(--key);
+  /* Above the edge until the chart has painted and it has a place. */
+  transform: translateY(var(--y, -100px));
+  white-space: nowrap;
+  touch-action: none;
+}
+
+.order-chip[data-tone="entry"] {
+  --tone: var(--entry);
+}
+
+.order-chip[data-tone="stop"] {
+  --tone: var(--stop);
+}
+
+.order-chip[data-tone="target"] {
+  --tone: var(--target);
+}
+
+.order-chip[data-state="unknown"] {
+  --tone: var(--warn);
+}
+
+.order-chip > b {
+  font-family: var(--words);
+  font-weight: 600;
+}
+
+.order-chip > span:empty,
+.order-chip-price {
+  display: none;
+}
+
+.order-chip-price[data-shown="true"],
+.order-chip[data-edge] > .order-chip-price {
+  display: inline;
+}
+
+.order-layer[data-through="false"] > .order-chip:is([data-kind="order"], [data-kind="draft"]) {
+  pointer-events: auto;
+}
+
+.order-chip[data-movable="true"] {
+  cursor: ns-resize;
+}
+
+.order-chip[data-state="pending"] > :is(b, span),
+.order-chip[data-state="unknown"] > :is(b, span) {
+  color: var(--ink-soft);
+}
+
+.order-chip[data-strong="true"] {
+  z-index: 1;
+  background: var(--key-over);
+}
+
+.order-chip[data-state="wrong"] {
+  background: var(--alarm);
+  color: var(--ground);
+}
+
+/* The line is not visible: it is up or down there. */
+.order-chip[data-edge]::before {
+  color: var(--tone);
+}
+
+.order-chip[data-edge="up"]::before {
+  content: "\2191";
+}
+
+.order-chip[data-edge="down"]::before {
+  content: "\2193";
+}
+
+.order-chip-key {
+  align-self: stretch;
+  padding: 0 8px;
+  background: #39424e;
+  text-align: center;
+}
+
+.order-chip-key + .order-chip-key {
+  margin-left: -5px;
+}
+
+.order-chip-key:hover:not(:disabled) {
+  background: #4a5563;
+}
+
+/* The end of the chip. */
+.order-chip-key[data-look="close"] {
+  width: var(--chip);
+  margin-right: -8px;
+  padding: 0 0 2px;
+  border-radius: 0 5px 5px 0;
+  background: none;
+  color: var(--ink-soft);
+  font: 15px/1 var(--words);
+}
+
+.order-chip-key[data-look="close"]:hover:not(:disabled) {
+  background: #39424e;
+  color: var(--ink);
+}
+
+.order-chip-key[data-look="buy"] {
+  background: var(--up-key);
+  color: var(--target);
+}
+
+.order-chip-key[data-look="sell"] {
+  background: var(--down-key);
+  color: var(--stop);
+}
+
+.order-chip-key[data-look="buy"]:hover:not(:disabled) {
+  background: var(--up-key-over);
+}
+
+.order-chip-key[data-look="sell"]:hover:not(:disabled) {
+  background: var(--down-key-over);
+}
+
+.order-chip-key:disabled {
+  opacity: 0.5;
+}
+
+[data-pull="possible"] canvas,
+[data-pull="active"],
+[data-pull="active"] canvas,
+[data-pull="active"] .order-chip {
+  cursor: ns-resize;
+}
+
+[data-pull="new"] canvas {
+  cursor: pointer;
+}
+
+.order-plus {
+  position: absolute;
+  top: 0;
+  right: calc(var(--axis) + 2px);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background:
+    linear-gradient(var(--ink), var(--ink)) center / 8px 2px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) center / 2px 8px no-repeat,
+    #39424e;
+  transform: translateY(calc(var(--y) - 50%));
+}
+
+.order-hint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 6px 9px;
+  border-radius: 5px;
+  background: #1c2128;
+  line-height: 1.5;
+  white-space: nowrap;
+  transform: translate(clamp(4px, var(--x) - 50%, 100cqw - var(--axis) - 100% - 4px), calc(var(--y) + 18px));
+}
+
+.order-hint[data-side="sell"] {
+  transform: translate(clamp(4px, var(--x) - 50%, 100cqw - var(--axis) - 100% - 4px), calc(var(--y) - 18px - 100%));
 }

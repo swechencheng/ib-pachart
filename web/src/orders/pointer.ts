@@ -6,9 +6,9 @@
 import { effect, type ReadonlySignal, signal } from "@preact/signals";
 import type { PriceChart } from "../chart/api.ts";
 import { addKeyHandler, KeyOrder } from "../keys.ts";
-import { isPriceTicketOpen } from "../settings.ts";
-import { activeTool, draftPrice } from "../state.ts";
+import { activeTool } from "../state.ts";
 import { DRAFT_ROW } from "./draft_rows.ts";
+import { choosePrice } from "./drafts.ts";
 import type { PlacedMark } from "./fill_painter.ts";
 import { type Hold, listenToHolds } from "./gesture.ts";
 import { PLUS_WIDTH } from "./measures.ts";
@@ -107,8 +107,7 @@ export function createPointer({ chart, rows, fillAt }: PointerOptions): Pointer 
   const holdNewPrice = (y: number): Hold | null => {
     const price = chart.ticksAt(y);
     if (price === null) return null;
-    draftPrice.value = price;
-    isPriceTicketOpen.value = true;
+    choosePrice(price);
     const row = rowOf(DRAFT_ROW);
     return row === null ? null : hold({ row, price });
   };

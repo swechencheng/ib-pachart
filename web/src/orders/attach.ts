@@ -1,0 +1,113 @@
+/** Brings the orders, the position, drafts, the preview and the fills onto the five-minute chart. */
+
+import { computed, effect } from "@preact/signals";
+import { type ISeriesApi, LineSeries } from "lightweight-charts";
+import type { PriceChart } from "../chart/api.ts";
+import { priceText } from "../format.ts";
+import { lastPrice, market, trade } from "../state.ts";
+import { moveChips } from "./chips.tsx";
+import { createFillPainter } from "./fill_painter.ts";
+import { fillMarks } from "./fills.ts";
+import { createLayer } from "./layer.tsx";
+import { placeChips, type Places } from "./layout.ts";
+import { CHIP_MARGIN, chipHeight } from "./measures.ts";
+import { createPainter } from "./painter.ts";
+import { createPointer, type Pointer } from "./pointer.ts";
+import { isReady } from "./readiness.ts";
+import type { Row } from "./rows.ts";
+import { createScene } from "./scene.ts";
+
+/** Has no data and shows nothing, only carries what is drawn here. The library skips a series that is not visible. */
+const CARRIER = {
+  lineVisible: false,
+  pointMarkersVisible: false,
+  crosshairMarkerVisible: false,
+  lastValueVisible: false,
+  priceLineVisible: false,
+  autoscaleInfoProvider: () => null,
+} as const;
+
+/** Call the result before the chart is removed: it takes everything away again. */
+export function attachOrders(chart: PriceChart): () => void {
+  const scene = createScene();
+  const marks = computed(() => {
+    const shown = market.value;
+    return shown === null ? [] : fillMarks(trade.value?.fills ?? [], shown.contract.id, shown.instrument);
+  });
+  const fills = createFillPainter({ chart, marks: () => marks.peek() });
+  const pointer = createPointer({ chart, rows: scene.rows, fillAt: fills.at });
+  const layer = createLayer({ chart, rows: scene.rows, pointer });
+  const touch = matchMedia("(pointer: coarse)");
+  let places: Places = new Map();
+
+  // The last series: what it carries lies above the drawings.
+  const carrier = chart.chart.addSeries(LineSeries, CARRIER);
+  carrier.attachPrimitive(fills.primitive);
+  carrier.attachPrimitive(
+    createPainter({
+      chart,
+      picture: () => ({ rows: scene.rows.peek(), tints: scene.tints.peek(), places, strong: pointer.strong.peek(), isPale: !isReady.peek() }),
+      textOf: priceNow,
+    }),
+  );
+  const stopPlacing = chart.onPaint(() => {
+    pointer.refresh();
+    places = placeNow(chart, { rows: scene.rows.peek(), before: places, pointer, isTouched: touch.matches });
+    moveChips(layer.element, places, { height: chipHeight(touch.matches), ratio: devicePixelRatio, strong: pointer.strong.peek() });
+    fit(layer.element, chart, touch.matches);
+  });
+  const repaint = repainterOf(carrier);
+  const stopRepainting = effect(() => {
+    for (const shown of [scene.rows, scene.tints, marks, pointer.strong, isReady]) void shown.value;
+    repaint();
+  });
+  touch.addEventListener("change", repaint);
+
+  return () => {
+    stopRepainting();
+    stopPlacing();
+    touch.removeEventListener("change", repaint);
+    pointer.dispose();
+    layer.dispose();
+    scene.dispose();
+    chart.chart.removeSeries(carrier);
+  };
+}
+
+const priceNow = (ticks: number): string => {
+  const grid = market.peek()?.instrument;
+  return grid === undefined ? "" : priceText(ticks, grid);
+};
+
+interface Placing {
+  readonly rows: readonly Row[];
+  readonly before: Places;
+  readonly pointer: Pointer;
+  readonly isTouched: boolean;
+}
+
+function placeNow({ chart, yOf }: PriceChart, { rows, before, pointer, isTouched }: Placing): Places {
+  const last = lastPrice.peek();
+  const pane = {
+    height: chart.paneSize().height,
+    chipHeight: chipHeight(isTouched),
+    lastY: last === null ? null : yOf(last),
+    yOf,
+    steady: pointer.strong.peek(),
+  };
+  return placeChips(rows, pane, before);
+}
+
+/** Tells the style sheet what only the chart knows. */
+function fit({ style }: HTMLElement, { chart }: PriceChart, isTouched: boolean): void {
+  const sizes = { "--axis": chart.priceScale("right").width(), "--margin": CHIP_MARGIN, "--chip": chipHeight(isTouched) };
+  for (const [name, size] of Object.entries(sizes)) {
+    if (style.getPropertyValue(name) !== `${size}px`) style.setProperty(name, `${size}px`);
+  }
+}
+
+/** Of all functions of the library that lead to a paint, a change of a price line does the least besides. */
+function repainterOf(series: ISeriesApi<"Line">): () => void {
+  const line = series.createPriceLine({ price: 0, lineVisible: false, axisLabelVisible: false });
+  return () => line.applyOptions({});
+}

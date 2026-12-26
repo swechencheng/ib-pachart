@@ -2,7 +2,7 @@
 
 import { computed, type ReadonlySignal } from "@preact/signals";
 import type { Side } from "../protocol.ts";
-import { isReversing } from "../settings.ts";
+import { isPriceTicketOpen, isReversing } from "../settings.ts";
 import { draftPair, draftPrice, lastPrice, market, type PairDraft, position } from "../state.ts";
 import { enterAt, enterPair, quantityNow, ruleNow, type Shown } from "../trade/actions.ts";
 import { orderTypeAt } from "../trade/intent.ts";
@@ -36,6 +36,12 @@ const shown = computed<Shown>(() => ({
   rule: ruleNow(),
   isReversing: isReversing.value,
 }));
+
+/** Starts an order at this price: the trader goes on with the line on the chart or with the ticket of the panel. */
+export function choosePrice(price: number): void {
+  draftPrice.value = price;
+  isPriceTicketOpen.value = true;
+}
 
 export function createDrafts(busy: Busy): ReadonlySignal<readonly Row[]> {
   const single = computed(() => {
