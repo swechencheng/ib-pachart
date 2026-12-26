@@ -149,6 +149,16 @@ async def test_a_request_that_the_library_gives_up_is_no_cancellation_of_the_cal
         await asked
 
 
+async def test_a_time_limit_inside_of_the_request_is_a_missing_answer(start, link):
+    await start()
+
+    async def impatient(_ib):
+        raise TimeoutError
+
+    with pytest.raises(FeedError, match="^bars: no answer$"):
+        await link.bounded(impatient, 10, "bars")
+
+
 async def test_a_mistake_in_the_request_is_not_dressed_up(start, link):
     await start()
 

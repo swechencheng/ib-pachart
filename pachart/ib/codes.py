@@ -30,8 +30,8 @@ GATEWAY_STARTING: Final = 10141  # "paper trading disclaimer": sent for a while 
 # The gateway still talks to us but has lost IBKR. It repeats 1100 with each failed try to get back; a new
 # connection during the outage hears 2110 instead.
 IBKR_LOST: Final = frozenset({1100, 2110})
-IBKR_BACK_STREAMS_LOST: Final = 1101
-IBKR_BACK: Final = 1102
+STREAMS_LOST: Final = 1101
+IBKR_BACK: Final = frozenset({STREAMS_LOST, 1102})
 
 # IBKR's data farms: broken ones with what they are for; fine ones, and idle ones that nobody needs just now.
 _FARMS_BROKEN: Final[Mapping[int, str]] = MappingProxyType(
@@ -51,7 +51,7 @@ class Farms:
 
     def after(self, code: int, text: str) -> Farms:
         """The farms after one more message of the gateway."""
-        if code in (IBKR_BACK, IBKR_BACK_STREAMS_LOST):
+        if code in IBKR_BACK:
             missing = {name.strip(" .") for name in text.partition(_FARMS_MISSING)[2].split(";")}
             return Farms(tuple(farm for farm in self.down if farm[0] in missing))
         found = _FARM_NAME.search(text)

@@ -256,6 +256,17 @@ async def test_a_restore_that_never_ends_is_given_up_after_a_minute(start, owner
     assert owner.states[-1] == "down: loading: no answer within 60 s"
 
 
+async def test_a_time_limit_of_the_owners_own_is_an_ordinary_failure(start, owner, caplog):
+    async def work(_ib):
+        raise TimeoutError
+
+    owner.work = work
+    await start()
+
+    assert owner.states[-1] == "down: loading: no answer"
+    assert "Traceback" not in caplog.text
+
+
 @pytest.mark.parametrize("place", ["attach", "restore"])
 async def test_a_bug_in_the_owner_is_logged_with_its_trace_and_tried_again(
     start, owner, clock, caplog, monkeypatch, place
