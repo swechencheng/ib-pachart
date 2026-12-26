@@ -1,0 +1,75 @@
+"""Brings all groups of a desk up to date after a change: the desk's own decisions, what groups owe each
+other, and entries whose waiting is over."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import replace
+from typing import Final
+
+from pachart.errors import CommandRejected
+from pachart.orders import words
+from pachart.orders.acts import Outcome, decided
+from pachart.orders.book import Group
+from pachart.orders.entries import Draft
+from pachart.orders.links import link
+from pachart.orders.model import OrderType
+from pachart.orders.outlook import Outlook
+from pachart.orders.scene import Sequel
+from pachart.orders.sequels import resume
+from pachart.orders.state import State
+from pachart.orders.view import Level, Note
+from pachart.orders.watch import watch
+
+_ROUNDS: Final = 4  # a decision about one group can lead to one about another
+
+_log = logging.getLogger("pachart.orders")
+
+
+def settled(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
+    """The state in which nothing more follows from what is known. Groups that have just ended must still be
+    in it, because others may have waited for them."""
+    notes: tuple[Note, ...] = ()
+    for _ in range(_ROUNDS):
+        before = state
+        for group in state.living:
+            after, heard = _watched(group, outlook)
+            state, notes = state.with_groups([after]), (*notes, *heard)
+        linked, heard = link(tuple(state.groups.values()), outlook.instruments)
+        state, notes = state.with_groups(linked), (*notes, *heard)
+        if state is before:
+            break
+    return state, notes
+
+
+def _watched(group: Group, outlook: Outlook) -> tuple[Group, tuple[Note, ...]]:
+    try:
+        return watch(group, outlook.facts_of(group))
+    except Exception:
+        _log.exception("cannot look after the trade %s", group.group_id)
+        return group, ()
+
+
+def resumed(state: State, outlook: Outlook) -> Outcome:
+    """Entries that waited for the end of another group, as far as it has come."""
+    if not outlook.is_ready:
+        return Outcome(state)
+    drafts: tuple[Draft, ...] = ()
+    notes: tuple[Note, ...] = ()
+    for sequel in state.sequels:
+        rest = replace(state, sequels=tuple(item for item in state.sequels if item != sequel))
+        try:
+            decision = resume(outlook.scene(state, sequel.symbol), sequel)
+        except CommandRejected as error:
+            state, notes = rest, (*notes, not_sent(sequel, str(error)))
+            continue
+        if decision is not None:
+            outcome = decided(rest, decision)
+            state, drafts = outcome.state, (*drafts, *outcome.drafts)
+    return Outcome(state, drafts, notes)
+
+
+def not_sent(sequel: Sequel, reason: str) -> Note:
+    """Tells that an entry that waited will not come."""
+    what = f"{sequel.symbol} {sequel.side.word} {words.kind(OrderType.MARKET)}"
+    return Note(Level.WARN, f"{what} is not sent: {reason}")
