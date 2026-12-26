@@ -1,0 +1,174 @@
+"""What the trader wants of a trade that exists: a wish, written into the group. `plan` carries it out.
+
+Each function takes a group and returns it with the wish, or raises `CommandRejected` with the reason why it
+cannot be done. Nothing is sent here, so a wish may come in any state of the orders and simply waits.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from pachart.errors import CommandRejected
+from pachart.orders.book import Closing, Fill, Group, Leg, LegState, Repair, Way
+from pachart.orders.facts import Facts
+from pachart.orders.model import OrderType, Role
+from pachart.orders.news import without_dead_exits
+from pachart.orders.sense import check_bracket, check_entry, check_exit
+from pachart.orders.setups import Exits
+
+
+def move(group: Group, leg: Leg, price: int, facts: Facts, *, max_chase: int) -> Group:
+    """Give an order another price."""
+    _check_free(group, leg)
+    if leg.terms.price is None:
+        raise _impossible("a market order has no price")
+    if group.mend is not None:
+        raise _impossible("the exits are being replaced, try again in a moment")
+    if leg.role is Role.ENTRY:
+        check_entry(leg.type, leg.side, price, facts, max_chase=max_chase)
+    elif group.held:
+        check_exit(leg.role, leg.side, price, facts)
+    if not group.entry.is_over:
+        _check_order(group, leg, price, facts)
+    is_known = price == leg.terms.price and leg.asked is None
+    return group.with_leg(replace(leg, wanted=None if is_known else price, refused=None))
+
+
+def cancel(group: Group, leg: Leg, *, is_sure: bool) -> Group:
+    """Withdraw an order. The stop of an open trade goes only when the trader `is_sure`."""
+    if leg.cancel_wanted and not leg.is_over:
+        return group
+    _check_free(group, leg)
+    if leg.role is Role.EXIT:
+        raise _impossible("the order that closes the trade cannot be cancelled")
+    if leg.role is not Role.STOP:
+        return group.with_leg(_unwanted(leg))
+    if group.held == 0:
+        raise _impossible("an entry never waits without a stop: cancel the entry")
+    if not is_sure:
+        raise _impossible("without this stop nothing limits the loss: confirm that it shall go")
+    return replace(group.with_leg(_unwanted(leg)), is_waived=True)
+
+
+def close(group: Group, now: float, *, keep: int = 0) -> Group:
+    """Reduce the trade to `keep` contracts. The way with the target is the better one, because the broker
+    links target and stop, but it needs a trade whose contracts are not being sold already."""
+    closing = group.closing
+    if closing is not None and closing.keep <= keep:
+        return group
+    way = Way.MARKET if keep or group.living(Role.EXIT) else Way.TARGET
+    legs = (
+        replace(leg, refused=None, wanted=None if leg.role is Role.TARGET else leg.wanted)
+        for leg in group.living()
+    )
+    return replace(group.with_legs(legs), closing=Closing(keep=keep, way=way, since=now), mend=None)
+
+
+def tighten(group: Group, price: int) -> Group:
+    """Move every stop to `price` that is further away from the market."""
+    looser = (
+        leg
+        for leg in group.living(Role.STOP)
+        if leg.aim is not None and (price - leg.aim) * group.side > 0 and not _is_ending(leg)
+    )
+    return group.with_legs(replace(leg, wanted=price, refused=None) for leg in looser)
+
+
+def protect(group: Group, exits: Exits) -> Group:
+    """Give an open trade without a working stop new exits in place of what is left of the old ones."""
+    if group.held == 0 or group.covered >= group.held:
+        raise _impossible("nothing is open without a stop")
+    if group.closing is not None:
+        raise _impossible("the trade is being closed")
+    if group.is_in_doubt:
+        raise _impossible("first it has to be settled what became of its orders")
+    return replace(group, mend=exits, is_waived=False, repair=Repair.SPENT)
+
+
+def settle(group: Group, order_id: int | None, price: int | None, now: float) -> Group:
+    """Take the trader's word for what the broker cannot tell: `order_id` was filled at `price`, or, without
+    an `order_id`, none of the unknown orders was filled."""
+    if order_id is None:
+        return _settled_unfilled(group, now)
+    leg = group.leg(order_id)
+    if leg is None:
+        raise CommandRejected("not_found", "this order does not exist any more")
+    if not leg.is_unknown:
+        raise _impossible("the broker knows this order")
+    if price is None:
+        raise CommandRejected("bad_request", "the price of the fill is missing")
+    return _settled_filled(group, leg, price, now)
+
+
+# --- helpers --------------------------------------------------------------------------------------------
+
+
+def _check_free(group: Group, leg: Leg) -> None:
+    """Whether the trader can still decide about this order."""
+    if leg.is_over:
+        raise CommandRejected("not_found", "this order does not exist any more")
+    if leg.is_in_doubt or leg.state is LegState.ABSENT:
+        raise _impossible("it is not known what became of this order")
+    if _is_ending(leg):
+        raise _impossible("this order is being cancelled")
+    if group.closing is not None:
+        raise _impossible("the trade is being closed")
+
+
+def _is_ending(leg: Leg) -> bool:
+    is_doubtful = leg.is_in_doubt or leg.state is LegState.ABSENT
+    return is_doubtful or leg.cancel_wanted or leg.cancel_sent or leg.state is LegState.CANCELLING
+
+
+def _unwanted(leg: Leg) -> Leg:
+    return replace(leg, cancel_wanted=True, wanted=None)
+
+
+def _check_order(group: Group, leg: Leg, price: int, facts: Facts) -> None:
+    """The entry stays between its own stop and target."""
+    prices = {item.role: item.aim for item in group.living() if item.type is not OrderType.MARKET}
+    prices[leg.role] = price
+    entry, stop = prices.get(Role.ENTRY), prices.get(Role.STOP)
+    if entry is not None and stop is not None:
+        check_bracket(facts.instrument, group.side, entry, Exits(stop, prices.get(Role.TARGET)))
+
+
+def _settled_filled(group: Group, leg: Leg, price: int, now: float) -> Group:
+    quantity = leg.missing if leg.is_over else leg.terms.quantity - leg.filled
+    number = 1 + sum(1 for fill in group.fills if fill.is_word)
+    word = Fill(
+        exec_id=Fill.word_id(group.group_id, leg.order_id, number),
+        group_id=group.group_id,
+        order_id=leg.order_id,
+        role=leg.role,
+        symbol=group.symbol,
+        con_id=group.contract.con_id,
+        side=leg.side,
+        quantity=quantity,
+        price=price,
+        moment=now,
+    )
+    # The broker "reported" what the trader says: if fewer real executions turn up, the rest is missed again.
+    known = replace(leg, reported=max(leg.reported, leg.filled + quantity), is_unexplained=False)
+    group = replace(group.with_leg(known).with_fill(word), quiet_since=now, repair=Repair.READY)
+    return without_dead_exits(group)
+
+
+def _settled_unfilled(group: Group, now: float) -> Group:
+    unknown = [leg for leg in group.legs if leg.is_unknown]
+    if not unknown:
+        raise _impossible("the broker knows all orders of this trade")
+    legs = (
+        replace(
+            leg,
+            state=LegState.CANCELLED if leg.state is LegState.UNKNOWN else leg.state,
+            reported=leg.filled,
+            is_unexplained=False,
+        )
+        for leg in unknown
+    )
+    return replace(group.with_legs(legs), quiet_since=now, repair=Repair.READY)
+
+
+def _impossible(reason: str) -> CommandRejected:
+    return CommandRejected("not_possible", reason)

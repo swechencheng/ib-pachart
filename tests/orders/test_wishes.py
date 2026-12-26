@@ -1,0 +1,356 @@
+from dataclasses import replace
+
+import pytest
+
+from pachart.errors import CommandRejected
+from pachart.market.instruments import instrument
+from pachart.market.ports import Quote
+from pachart.orders import wishes
+from pachart.orders.book import Closing, Fill, Group, LegState, Repair, Terms, Way
+from pachart.orders.facts import Facts
+from pachart.orders.model import OrderType, Role, Side
+from pachart.orders.setups import Exits
+from tests.orders.samples import (
+    ENTRY_ID,
+    EXIT_ID,
+    START,
+    STOP_ID,
+    TARGET_ID,
+    bracket,
+    fill_of,
+    opened,
+    with_exit,
+)
+
+NOW = START + 100
+CHASE = 4
+
+
+def facts(bid: int | None = 1010, ask: int | None = 1011, **changes) -> Facts:
+    known = Facts(now=NOW, instrument=instrument("MES"), quote=Quote(bid, ask, bid, arrived=NOW))
+    return replace(known, **changes)
+
+
+def changed(group: Group, order_id: int, /, **changes) -> Group:
+    return group.with_leg(replace(group.leg(order_id), **changes))
+
+
+def moved(group: Group, order_id: int, price: int, known: Facts | None = None) -> Group:
+    return wishes.move(group, group.leg(order_id), price, known or facts(), max_chase=CHASE)
+
+
+def refusal(call, *args, **options) -> tuple[str, str]:
+    with pytest.raises(CommandRejected) as caught:
+        call(*args, **options)
+    return caught.value.code, str(caught.value)
+
+
+# --- moving ---------------------------------------------------------------------------------------------
+
+
+def test_a_moved_order_wishes_the_new_price():
+    after = moved(changed(opened(bracket()), STOP_ID, refused=Terms(1, 985)), STOP_ID, 985)
+
+    assert (after.leg(STOP_ID).wanted, after.leg(STOP_ID).refused) == (985, None)
+
+
+def test_a_newer_wish_replaces_an_older_one():
+    group = moved(moved(opened(bracket()), STOP_ID, 985), STOP_ID, 990)
+
+    assert group.leg(STOP_ID).wanted == 990
+
+
+def test_a_move_back_forgets_the_wish_unless_a_change_is_on_its_way():
+    group = moved(opened(bracket()), STOP_ID, 985)
+    in_flight = changed(group, STOP_ID, asked=Terms(1, 985))
+
+    assert moved(group, STOP_ID, 980).leg(STOP_ID).wanted is None
+    assert moved(in_flight, STOP_ID, 980).leg(STOP_ID).wanted == 980
+
+
+@pytest.mark.parametrize(
+    ("order_id", "price", "text"),
+    [
+        (STOP_ID, 1010, "stop 252.50 is not below the market at 252.50: use Close"),
+        (STOP_ID, 1020, "stop 255.00 is not below the market at 252.50: use Close"),
+        (TARGET_ID, 1010, "target 252.50 is not above the market at 252.50: use Close"),
+    ],
+)
+def test_exits_of_an_open_trade_stay_on_their_side_of_the_market(order_id, price, text):
+    assert refusal(moved, opened(bracket()), order_id, price) == ("not_possible", f"MES {text}")
+
+
+def test_exits_of_a_short_trade_stay_on_their_side_too():
+    group = opened(bracket(side=Side.SELL, stop=1020, target=960))
+
+    assert (
+        refusal(moved, group, STOP_ID, 1009)[1]
+        == "MES stop 252.25 is not above the market at 252.50: use Close"
+    )
+    assert refusal(moved, group, TARGET_ID, 1011)[1].startswith("MES target 252.75 is not below the market")
+    assert moved(group, TARGET_ID, 1009).leg(TARGET_ID).wanted == 1009
+
+
+def test_without_a_quote_only_the_broker_can_judge_a_price():
+    group = moved(opened(bracket()), STOP_ID, 1100, facts(quote=None))
+
+    assert group.leg(STOP_ID).wanted == 1100
+
+
+@pytest.mark.parametrize(
+    ("order_id", "price"), [(STOP_ID, 1000), (TARGET_ID, 1000), (ENTRY_ID, 980), (ENTRY_ID, 1040)]
+)
+def test_the_orders_of_a_waiting_entry_keep_their_order(order_id, price):
+    code, text = refusal(moved, bracket(), order_id, price, facts(bid=970, ask=971))
+
+    assert code == "not_possible"
+    assert "entry" in text
+
+
+def test_the_exits_of_a_waiting_entry_do_not_mind_the_market():
+    assert moved(bracket(), STOP_ID, 990, facts(bid=970)).leg(STOP_ID).wanted == 990
+
+
+@pytest.mark.parametrize(
+    ("type", "price", "quote"),
+    [(OrderType.STOP, 1005, (1010, 1011)), (OrderType.LIMIT, 1016, (1010, 1011))],
+)
+def test_an_entry_is_not_moved_far_behind_the_market(type, price, quote):
+    group = bracket(type=type, entry=price - 1 if type is OrderType.STOP else 1000)
+
+    code, text = refusal(moved, group, ENTRY_ID, price, facts(*quote))
+
+    assert code == "not_possible"
+    assert "1.25" in text
+
+
+@pytest.mark.parametrize(
+    ("group", "order_id", "code"),
+    [
+        (changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED), STOP_ID, "not_found"),
+        (changed(opened(bracket()), STOP_ID, state=LegState.UNKNOWN), STOP_ID, "not_possible"),
+        (changed(opened(bracket()), STOP_ID, state=LegState.UNSURE), STOP_ID, "not_possible"),
+        (changed(opened(bracket()), TARGET_ID, cancel_wanted=True), TARGET_ID, "not_possible"),
+        (changed(opened(bracket()), TARGET_ID, state=LegState.CANCELLING), TARGET_ID, "not_possible"),
+        (with_exit(opened(bracket())), EXIT_ID, "not_possible"),
+        (replace(opened(bracket()), closing=Closing()), STOP_ID, "not_possible"),
+        (replace(opened(bracket()), mend=Exits(985, None)), TARGET_ID, "not_possible"),
+    ],
+    ids=["over", "unknown", "unsure", "unwanted", "cancelling", "market order", "closing", "being replaced"],
+)
+def test_an_order_that_is_about_to_change_or_end_is_not_moved(group, order_id, code):
+    assert refusal(moved, group, order_id, 985)[0] == code
+
+
+# --- cancelling -----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("group", "order_id"),
+    [(bracket(), ENTRY_ID), (bracket(), TARGET_ID), (opened(bracket()), TARGET_ID)],
+)
+def test_entries_and_targets_can_be_cancelled(group, order_id):
+    after = wishes.cancel(changed(group, order_id, wanted=1045), group.leg(order_id), is_sure=False)
+
+    assert (after.leg(order_id).cancel_wanted, after.leg(order_id).wanted) == (True, None)
+    assert not after.is_waived
+
+
+def test_the_stop_of_an_open_trade_goes_only_when_the_trader_is_sure():
+    group = opened(bracket())
+
+    after = wishes.cancel(group, group.leg(STOP_ID), is_sure=True)
+
+    assert (after.leg(STOP_ID).cancel_wanted, after.is_waived) == (True, True)
+    assert refusal(wishes.cancel, group, group.leg(STOP_ID), is_sure=False)[0] == "not_possible"
+
+
+def test_a_waiting_entry_keeps_its_stop():
+    code, text = refusal(wishes.cancel, bracket(), bracket().leg(STOP_ID), is_sure=True)
+
+    assert (code, "cancel the entry" in text) == ("not_possible", True)
+
+
+@pytest.mark.parametrize(
+    ("group", "order_id", "code"),
+    [
+        (with_exit(opened(bracket())), EXIT_ID, "not_possible"),
+        (replace(opened(bracket()), closing=Closing()), TARGET_ID, "not_possible"),
+        (changed(opened(bracket()), TARGET_ID, state=LegState.UNKNOWN), TARGET_ID, "not_possible"),
+        (changed(opened(bracket()), TARGET_ID, state=LegState.FILLED), TARGET_ID, "not_found"),
+    ],
+)
+def test_some_orders_cannot_be_cancelled(group, order_id, code):
+    assert refusal(wishes.cancel, group, group.leg(order_id), is_sure=True)[0] == code
+
+
+def test_a_cancel_that_is_asked_for_twice_is_the_same_as_once():
+    group = changed(opened(bracket()), TARGET_ID, state=LegState.CANCELLING, cancel_wanted=True)
+
+    assert wishes.cancel(group, group.leg(TARGET_ID), is_sure=False) == group
+
+
+# --- closing --------------------------------------------------------------------------------------------
+
+
+def test_a_close_replaces_every_other_wish():
+    group = replace(opened(bracket()), mend=Exits(985, None))
+    group = changed(group, TARGET_ID, wanted=1050, refused=Terms(1, 990))
+
+    after = wishes.close(group, NOW)
+
+    assert after.closing == Closing(since=NOW)
+    assert after.mend is None
+    assert (after.leg(TARGET_ID).wanted, after.leg(TARGET_ID).refused) == (None, None)
+
+
+def test_a_partial_close_goes_to_the_market():
+    after = wishes.close(opened(bracket(quantity=3)), NOW, keep=2)
+
+    assert after.closing == Closing(keep=2, way=Way.MARKET, since=NOW)
+
+
+def test_a_second_close_is_harmless():
+    group = replace(opened(bracket()), closing=Closing(way=Way.MARKET, since=NOW - 5, refusals=2))
+
+    assert wishes.close(group, NOW) == group
+
+
+def test_a_full_close_takes_over_from_a_partial_one():
+    group = replace(opened(bracket(quantity=3)), closing=Closing(keep=2, way=Way.MARKET))
+
+    assert wishes.close(group, NOW).closing.way is Way.TARGET
+    assert wishes.close(with_exit(group), NOW).closing == Closing(way=Way.MARKET, since=NOW)
+
+
+# --- tighter stops --------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("group", "price", "wanted"),
+    [
+        (opened(bracket()), 985, 985),
+        (opened(bracket()), 980, None),
+        (opened(bracket()), 970, None),
+        (changed(opened(bracket()), STOP_ID, wanted=990), 985, 990),
+        (opened(bracket(side=Side.SELL, stop=1020, target=960)), 1015, 1015),
+        (opened(bracket(side=Side.SELL, stop=1020, target=960)), 1025, None),
+        (changed(opened(bracket()), STOP_ID, state=LegState.CANCELLING), 985, None),
+        (changed(opened(bracket()), STOP_ID, state=LegState.UNKNOWN), 985, None),
+    ],
+    ids=["nearer", "same", "further", "nearer wish", "short nearer", "short further", "ending", "unknown"],
+)
+def test_a_stop_is_only_ever_tightened(group, price, wanted):
+    assert wishes.tighten(group, price).leg(STOP_ID).wanted == wanted
+
+
+# --- protecting -----------------------------------------------------------------------------------------
+
+
+def test_protection_brings_new_exits_and_ends_the_waiver():
+    group = replace(changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED), is_waived=True)
+
+    after = wishes.protect(group, Exits(985, 1040))
+
+    assert (after.mend, after.is_waived, after.repair) == (Exits(985, 1040), False, Repair.SPENT)
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        opened(bracket()),
+        bracket(),
+        replace(changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED), closing=Closing()),
+        changed(opened(bracket()), STOP_ID, state=LegState.UNKNOWN),
+    ],
+    ids=["has a stop", "nothing open", "closing", "in doubt"],
+)
+def test_protection_is_refused_when_it_is_not_needed_or_not_safe(group):
+    assert refusal(wishes.protect, group, Exits(985, None))[0] == "not_possible"
+
+
+# --- settling -------------------------------------------------------------------------------------------
+
+
+def unknown(*order_ids: int, group: Group | None = None) -> Group:
+    group = group or opened(bracket(quantity=2))
+    for order_id in order_ids:
+        group = changed(group, order_id, state=LegState.UNKNOWN)
+    return group
+
+
+def test_the_trader_can_say_at_which_price_an_order_was_filled():
+    after = wishes.settle(unknown(STOP_ID, TARGET_ID), STOP_ID, 978, NOW)
+
+    fill = after.fills[-1]
+    assert (fill.quantity, fill.price, fill.side, fill.role, fill.is_word) == (
+        2,
+        978,
+        Side.SELL,
+        Role.STOP,
+        True,
+    )
+    assert after.is_over
+
+
+def test_the_word_of_the_trader_covers_only_what_is_not_known():
+    group = changed(
+        opened(bracket(quantity=3)), STOP_ID, state=LegState.FILLED, reported=3, is_unexplained=True
+    )
+    group = group.with_fill(fill_of(group, STOP_ID, price=980))
+
+    after = wishes.settle(group, STOP_ID, 978, NOW)
+
+    assert [fill.quantity for fill in after.fills] == [3, 1, 2]
+    assert not after.is_in_doubt
+
+
+def test_a_filled_entry_leaves_its_exits_to_the_next_question():
+    after = wishes.settle(unknown(ENTRY_ID, STOP_ID, TARGET_ID, group=bracket()), ENTRY_ID, 1001, NOW)
+
+    assert (after.held, after.entry.state) == (1, LegState.FILLED)
+    assert {leg.state for leg in after.living()} == {LegState.UNKNOWN}
+
+
+def test_the_trader_can_say_that_nothing_was_filled():
+    group = changed(unknown(STOP_ID), TARGET_ID, reported=1, is_unexplained=True)
+
+    after = wishes.settle(group, None, None, NOW)
+
+    assert not after.is_in_doubt
+    assert after.held == 2
+    assert after.leg(STOP_ID).state is LegState.CANCELLED
+    assert after.leg(TARGET_ID).state is LegState.WORKING
+
+
+def test_real_executions_correct_the_word_of_the_trader():
+    settled = wishes.settle(unknown(STOP_ID, TARGET_ID), STOP_ID, 978, NOW)
+    first = settled.with_fill(replace(fill_of(settled, STOP_ID, price=979), exec_id="r.1.01"))
+    both = first.with_fill(replace(fill_of(settled, STOP_ID, price=979), exec_id="r.2.01"))
+
+    assert first.is_in_doubt
+    assert both.is_over
+    assert not any(fill.is_word for fill in both.fills)
+
+
+@pytest.mark.parametrize(
+    ("group", "order_id", "price", "code"),
+    [
+        (opened(bracket()), None, None, "not_possible"),
+        (unknown(STOP_ID), TARGET_ID, 1040, "not_possible"),
+        (unknown(STOP_ID), 99, 1040, "not_found"),
+        (unknown(STOP_ID), STOP_ID, None, "bad_request"),
+    ],
+    ids=["nothing to settle", "known order", "no such order", "no price"],
+)
+def test_only_an_order_with_an_unknown_end_can_be_settled(group, order_id, price, code):
+    assert refusal(wishes.settle, group, order_id, price, NOW)[0] == code
+
+
+def test_a_second_word_has_a_number_of_its_own():
+    group = wishes.settle(unknown(ENTRY_ID, STOP_ID, group=bracket()), ENTRY_ID, 1001, NOW)
+
+    after = wishes.settle(group, STOP_ID, 979, NOW)
+
+    assert len({fill.exec_id for fill in after.fills}) == 2
+    assert after.fills[0].exec_id == Fill.word_id("g1", ENTRY_ID)

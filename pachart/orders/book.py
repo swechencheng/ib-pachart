@@ -286,6 +286,16 @@ class Group:
             return self
         return replace(self, fills=fills, legs=tuple(_counted(leg, fills) for leg in self.legs))
 
+    def without_word(self, order_id: int) -> Group:
+        """With the trader's word about an order taken back: the broker knows better."""
+        fills = tuple(fill for fill in self.fills if fill.order_id != order_id or not fill.is_word)
+        leg = self.leg(order_id)
+        if leg is None or fills == self.fills:
+            return self
+        filled = sum(fill.quantity for fill in fills if fill.order_id == order_id)
+        doubtful = replace(leg, state=LegState.UNKNOWN, filled=filled, reported=filled)
+        return replace(self.with_leg(doubtful), fills=fills)
+
 
 def _merged(fills: tuple[Fill, ...], new: Fill) -> tuple[Fill, ...]:
     if any(old.key == new.key and old.revision >= new.revision for old in fills):

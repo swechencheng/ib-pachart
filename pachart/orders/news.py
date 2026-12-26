@@ -77,6 +77,8 @@ def refused(group: Group, refusal: Refused, now: float) -> Group:
 def read(group: Group, reading: Reading, now: float) -> Group:
     """The broker's complete lists have arrived; the fills in them are booked already."""
     opened, finished = _by_leg(group, reading.open), _by_leg(group, reading.finished)
+    for order_id in opened:
+        group = group.without_word(order_id)
     for leg in group.legs:
         if leg.order_id in opened and leg.state is not LegState.FILLED:
             group = _adopted(group, leg, opened[leg.order_id], reading, now)
@@ -87,7 +89,7 @@ def read(group: Group, reading: Reading, now: float) -> Group:
     group = group.with_legs(replace(leg, is_unexplained=leg.missing > 0) for leg in group.legs)
     if group.repair is Repair.ASKING:
         group = replace(group, repair=Repair.DUE)
-    return _without_dead_exits(group)
+    return without_dead_exits(group)
 
 
 def find(group: Group, report: OrderReport) -> Leg | None:
@@ -219,7 +221,7 @@ def _change_failed(group: Group, leg: Leg) -> Group:
     return replace(group, closing=None if closing.keep else replace(closing, way=Way.MARKET))
 
 
-def _without_dead_exits(group: Group) -> Group:
+def without_dead_exits(group: Group) -> Group:
     """A stop or target nobody lists cannot have been filled unnoticed when its entry never was, or when the
     order it is linked to has closed the trade: then it is gone. The children of an entry that ended without
     a fill never reached the exchange; IBKR may never report their end and even go on listing them."""

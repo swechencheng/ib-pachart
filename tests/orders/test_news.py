@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 
 from pachart.orders import news
-from pachart.orders.book import Closing, Group, LegState, Repair, Terms, Way
+from pachart.orders.book import Closing, Fill, Group, LegState, Repair, Terms, Way
 from pachart.orders.broker import OrderReport, OrderState, Refused, Request
 from pachart.orders.model import Side, order_ref
 from tests.orders.samples import ENTRY_ID, EXIT_ID, STOP_ID, TARGET_ID, bracket, fill_of, opened, with_exit
@@ -473,6 +473,18 @@ def test_an_order_filled_by_its_executions_stays_filled():
     after = news.read(group, reading(listed), NOW)
 
     assert after.entry.state is LegState.FILLED
+
+
+def test_an_order_the_trader_called_filled_lives_when_a_reading_lists_it():
+    group = opened(bracket())
+    word = fill_of(group, STOP_ID, price=980, exec_id=Fill.word_id("g1", STOP_ID))
+    settled = group.with_fill(word)
+
+    after = news.read(settled, reading([report_of(group, STOP_ID, OrderState.WORKING)]), NOW)
+
+    assert settled.held == 0
+    assert after.held == 1
+    assert after.leg(STOP_ID).state is LegState.WORKING
 
 
 def test_an_acknowledged_order_that_is_nowhere_is_unknown():
