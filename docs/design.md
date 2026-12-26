@@ -154,7 +154,7 @@ Both the chart and the desks ask one object, the feed, for the active contract o
   says so and offers "Roll now", which works as soon as the desk is flat. From the deadline on, the old contract
   accepts only orders that reduce a position.
 - Two weeks before the last trade date the page starts to show the date of the coming roll.
-- Drawings are stored with the contract's month and shifted by the same spread.
+- Drawings are stored with the contract's month; the server tells the page by how much to shift them.
 
 ## 4. Orders
 
@@ -189,14 +189,14 @@ The swing leg is the run of bars that close in the direction of the trade and en
 not end it.
 
 **At close** arms the signal stop: when the bar is final the server computes the prices and sends the order.
-Armed orders live on the server, survive a page refresh, are visible on every page and are dropped with a
-notice at a server restart, at the end of the session and when the link is down at that moment. **Now** uses the
+Armed orders live on the server, survive a page refresh and are visible on every page. They are dropped at a server
+restart, at the end of the session and when the link is down at that moment. **Now** uses the
 last final bar and is refused when the prices on the button are no longer the server's prices.
 
 If the market is already beyond a stop entry, it is sent as long as the distance is at most `max_chase_ticks`;
 otherwise it is refused with a notice.
 
-A breakout pair is allowed only when flat. The first fill cancels the other entry.
+A breakout pair is allowed only when flat. The first fill cancels the other entry, and cancelling one side cancels both.
 
 ### 4.3 With a position open
 
