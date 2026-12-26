@@ -1,0 +1,209 @@
+// @vitest-environment happy-dom
+import { beforeEach, expect, test } from "vitest";
+import { type Face, faceOf, reason } from "../../src/panel/faces.ts";
+import { quantityProblem } from "../../src/panel/inputs.ts";
+import type { Armed, Trade } from "../../src/protocol.ts";
+import { chosenQuantity, exitRule, isReversing } from "../../src/settings.ts";
+import { ask, connection, draftPrice, lastPrice, market, pad, status, trade } from "../../src/state.ts";
+import { EMPTY_TRADE, positionOf, SIGNAL_BAR } from "../fake_page.ts";
+import { longTrade, openGroup, tradeOf } from "../orders/build.ts";
+import { openStage, type Stage } from "./stage.ts";
+
+let stage: Stage;
+
+beforeEach(() => {
+  quantityProblem.value = "";
+  stage = openStage(null);
+});
+
+const texts = (face: Face): readonly string[] => [face.name.value, face.price.value, face.risk.value];
+const desk = (values: Partial<Trade>): void => stage.frame(() => (trade.value = { ...EMPTY_TRADE, ...values }));
+const armed = (values: Partial<Armed> = {}): Armed => ({
+  id: "a1",
+  symbol: "MES",
+  side: 1,
+  quantity: 1,
+  bar: 3300,
+  rule: EMPTY_TRADE.limits.rule,
+  reverse: false,
+  ...values,
+});
+
+test("flat: what the key does, its price and its risk for the chosen contracts", () => {
+  expect(texts(faceOf("now", 1))).toEqual(["Buy stop", "6912.00", "$21.25"]);
+  expect(texts(faceOf("close", -1))).toEqual(["Sell at close", "6907.75", "$21.25"]);
+
+  stage.frame(() => (chosenQuantity.value = 3));
+
+  expect(texts(faceOf("now", 1))).toEqual(["Buy stop", "6912.00", "$63.75"]);
+});
+
+test("a risk of a hundred dollars and more has no cents, they would not fit", () => {
+  stage.frame(() => (chosenQuantity.value = 5));
+
+  expect(faceOf("now", 1).risk.value).toBe("$106");
+});
+
+test("at market: the other side of the quote, and the risk from there to the stop of the rule", () => {
+  expect(texts(faceOf("market", 1))).toEqual(["Buy", "6910.25", "$12.50"]);
+  expect(texts(faceOf("market", -1))).toEqual(["Sell", "6910.00", "$10.00"]);
+});
+
+test("in the direction of the position more is added, and the risk goes to the stop that is there", () => {
+  stage.frame(() => (trade.value = longTrade()));
+
+  expect(texts(faceOf("now", 1))).toEqual(["Add at stop", "6912.00", "$42.50"]);
+  expect(faceOf("now", 1).preview.value).toEqual({ side: 1, entry: 27648, stop: 27614, target: 27671 });
+});
+
+test("against the position the key ends it and risks nothing, or it turns it around", () => {
+  stage.frame(() => (trade.value = longTrade()));
+  expect(texts(faceOf("now", -1))).toEqual(["Exit at stop", "6907.75", ""]);
+  expect(texts(faceOf("market", -1))).toEqual(["Exit", "6910.00", ""]);
+  expect(faceOf("now", -1).preview.value).toEqual({ side: -1, entry: 27631, stop: null, target: null });
+
+  stage.frame(() => (isReversing.value = true));
+
+  expect(texts(faceOf("now", -1))).toEqual(["Reverse at stop", "6907.75", "$21.25"]);
+  expect(faceOf("now", -1).preview.value).toEqual({ side: -1, entry: 27631, stop: 27648, target: 27597 });
+});
+
+test("an order at a price: above the market a buy waits as a stop, below it as a limit", () => {
+  const [buy, sell] = [faceOf("price", 1), faceOf("price", -1)];
+  stage.frame(() => (draftPrice.value = 27650));
+  expect([buy.name.value, sell.name.value]).toEqual(["Buy stop", "Sell limit"]);
+  expect([buy.way.value, sell.way.value]).toEqual(["stop", "limit"]);
+
+  stage.frame(() => (lastPrice.value = 27655));
+  expect([buy.name.value, sell.name.value]).toEqual(["Buy limit", "Sell stop"]);
+  expect(buy.preview.value).toEqual({ side: 1, entry: 27650, stop: 27631, target: 27688 });
+});
+
+test("the preview needs a key that is on", () => {
+  expect(faceOf("now", 1).preview.value).not.toBeNull();
+
+  stage.frame(() => (connection.value = "lost"));
+
+  expect(faceOf("now", 1).preview.value).toBeNull();
+});
+
+test("without a symbol the keys have a name and no price", () => {
+  stage.frame(() => (market.value = null));
+
+  expect(texts(faceOf("now", 1))).toEqual(["Buy stop", "–", ""]);
+});
+
+// --- armed ---
+
+test("an armed entry shows the price that would be used now, and that a press takes it back", () => {
+  desk({ armed: [armed()] });
+
+  expect(texts(faceOf("close", 1))).toEqual(["Armed to buy", "6912.00", "Cancel"]);
+  expect(faceOf("close", 1).armed.value.map(({ id }) => id)).toEqual(["a1"]);
+  expect(texts(faceOf("close", -1))).toEqual(["Sell at close", "6907.75", "$21.25"]);
+  expect(texts(faceOf("now", 1))).toEqual(["Buy stop", "6912.00", "$21.25"]);
+});
+
+test("of several armed entries of a side the newest is shown and all of them are taken back", () => {
+  desk({ armed: [armed(), armed({ id: "a2", quantity: 2 }), armed({ id: "other", symbol: "NQ" })] });
+
+  expect(faceOf("close", 1).name.value).toBe("Armed to buy 2");
+  expect(faceOf("close", 1).armed.value.map(({ id }) => id)).toEqual(["a1", "a2"]);
+});
+
+test("while the bar has ended and the next one has no trade yet, the armed entry shows the price of the bar it waits for", () => {
+  stage.frame(() => {
+    trade.value = { ...EMPTY_TRADE, armed: [armed({ bar: 3000 })] };
+    pad.value = { now: SIGNAL_BAR, close: null };
+  });
+
+  expect(texts(faceOf("close", 1))).toEqual(["Armed to buy", "6912.00", "Cancel"]);
+  expect(faceOf("close", 1).obstacle.value).toBe("");
+});
+
+test("an armed entry can be taken back as long as the page is connected, whatever keeps new ones away", () => {
+  desk({ armed: [armed()], link: "down" });
+  expect(faceOf("close", 1).obstacle.value).toBe("");
+  expect(faceOf("close", -1).obstacle.value).toBe("Orders are not connected.");
+
+  stage.frame(() => (connection.value = "lost"));
+
+  expect(faceOf("close", 1).obstacle.value).toBe("Not connected to the server.");
+});
+
+// --- why a key is off ---
+
+const isOpen = { isOpen: true, until: 0, isStale: false };
+
+test.each([
+  ["Not connected to the server.", () => (connection.value = "lost")],
+  ["Orders are not connected.", () => (trade.value = null)],
+  ["Orders are not connected.", () => (trade.value = { ...EMPTY_TRADE, link: "degraded" })],
+  ["The market is closed.", () => (status.value = { t: "status", feed: "ready", reason: "", markets: { MES: { ...isOpen, isOpen: false } } })],
+  ["There are no new prices.", () => (status.value = { t: "status", feed: "ready", reason: "", markets: { MES: { ...isOpen, isStale: true } } })],
+  ["2 losing trades today.", () => (trade.value = { ...EMPTY_TRADE, day: { ...EMPTY_TRADE.day, blocked: "2 losing trades today." } })],
+  ["There is no finished bar yet.", () => (pad.value = null)],
+  ["Contracts: a number from 1 to 5.", () => (quantityProblem.value = "Contracts: a number from 1 to 5.")],
+])("%s keeps every entry off, and the panel says so", (why, change) => {
+  expect(reason.value).toBe("");
+
+  stage.frame(change);
+
+  expect(reason.value).toBe(why);
+  for (const face of [faceOf("now", 1), faceOf("close", -1), faceOf("market", 1)]) expect(face.obstacle.value).toBe(why);
+});
+
+test("a limit of the day and a wrong number of contracts never keep the trader from leaving", () => {
+  stage.frame(() => {
+    trade.value = longTrade({ day: { ...EMPTY_TRADE.day, blocked: "2 losing trades today." } });
+    quantityProblem.value = "Contracts: a number from 1 to 5.";
+  });
+
+  expect(faceOf("now", -1).obstacle.value).toBe("");
+  expect(faceOf("market", -1).obstacle.value).toBe("");
+  expect(faceOf("now", 1).obstacle.value).toBe("2 losing trades today.");
+  expect(reason.value).toBe("2 losing trades today.");
+});
+
+test("while the position is being closed nothing is added to it and nothing ends it twice", () => {
+  stage.frame(() => (trade.value = tradeOf([{ ...openGroup(), isClosing: true }], { positions: [positionOf(2)] })));
+
+  expect(reason.value).toBe("The position is being closed.");
+  expect(faceOf("now", 1).obstacle.value).toBe("The position is being closed.");
+  expect(faceOf("market", -1).obstacle.value).toBe("The position is being closed.");
+});
+
+test("before the first trade of a bar only the keys of that bar wait", () => {
+  stage.frame(() => (pad.value = { now: SIGNAL_BAR, close: null }));
+
+  expect(faceOf("close", 1).obstacle.value).toBe("The next bar has no trade yet.");
+  expect(faceOf("now", 1).obstacle.value).toBe("");
+  expect(reason.value).toBe("The next bar has no trade yet.");
+});
+
+test("without a quote there is no order at market, without a price none at a price", () => {
+  stage.frame(() => (ask.value = null));
+  expect(faceOf("market", 1).obstacle.value).toBe("There is no quote right now.");
+  expect(faceOf("market", -1).obstacle.value).toBe("");
+  expect(faceOf("price", 1).obstacle.value).toBe("Choose a price first.");
+
+  stage.frame(() => (draftPrice.value = 27600));
+  expect(faceOf("price", 1).obstacle.value).toBe("");
+});
+
+test("a limit against the position is what the target is for", () => {
+  stage.frame(() => {
+    trade.value = longTrade();
+    draftPrice.value = 27660;
+  });
+
+  expect(faceOf("price", -1).name.value).toBe("Exit at limit");
+  expect(faceOf("price", -1).obstacle.value).toBe("To take profit there, move the target.");
+  expect(faceOf("price", 1).obstacle.value).toBe("");
+});
+
+test("the rule of the ticket counts for the preview at once", () => {
+  stage.frame(() => (exitRule.value = { mode: "ticks", ticks: 8, r: 3 }));
+
+  expect(faceOf("market", 1).preview.value).toEqual({ side: 1, entry: 27641, stop: 27633, target: 27665 });
+});

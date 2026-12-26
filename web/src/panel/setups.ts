@@ -1,0 +1,82 @@
+/**
+ * Where an entry would get in and out, before anything is sent. The server decides by the same rules
+ * (pachart/orders/setups.py) and has the last word.
+ */
+
+import type { ExitRule, Group, Side, Signal } from "../protocol.ts";
+import { type Intent, riskOf } from "../trade/intent.ts";
+import { workingExits } from "./exits.ts";
+import type { Way } from "./names.ts";
+
+export interface Setup {
+  readonly entry: number;
+  readonly stop: number | null;
+  readonly target: number | null;
+}
+
+export interface SetupFacts {
+  readonly pad: Signal | null;
+  readonly bid: number | null;
+  readonly ask: number | null;
+  /** The price the trader has chosen for an order of his own. */
+  readonly price: number | null;
+  readonly rule: ExitRule;
+  readonly intent: Intent;
+  /** The groups of the shown contract. */
+  readonly open: readonly Group[];
+}
+
+/** Null while something is missing: the bar, the quote or the price. */
+export function setupOf(way: Way, side: Side, facts: SetupFacts): Setup | null {
+  const setup = way === "now" || way === "close" ? fromPad(way, side, facts) : byRule(entryOf(way, side, facts), side, facts);
+  if (setup === null) return null;
+  if (facts.intent === "exit") return { entry: setup.entry, stop: null, target: null };
+  return facts.intent === "add" ? withExitsOfPosition(setup, side, facts.open) : setup;
+}
+
+/** Dollars that are lost at the stop; null when nothing limits the loss. */
+export function riskOfSetup({ entry, stop }: Setup, side: Side, quantity: number, tickValue: number): number | null {
+  if (stop === null || (entry - stop) * side <= 0) return null;
+  return riskOf(entry, stop, quantity, tickValue);
+}
+
+function fromPad(way: "now" | "close", side: Side, { pad }: SetupFacts): Setup | null {
+  const row = pad?.[way]?.[side === 1 ? "buy" : "sell"];
+  if (row === undefined) return null;
+  const [entry, stop, target] = row;
+  return { entry, stop, target };
+}
+
+function entryOf(way: "market" | "stop" | "limit", side: Side, { bid, ask, price }: SetupFacts): number | null {
+  if (way !== "market") return price;
+  return side === 1 ? ask : bid;
+}
+
+function byRule(entry: number | null, side: Side, { pad, rule }: SetupFacts): Setup | null {
+  if (entry === null) return null;
+  const structure = rule.mode === "ticks" ? null : (fromPadStop(pad, side) ?? null);
+  const isUsable = structure !== null && (entry - structure) * side > 0;
+  const stop = isUsable ? structure : entry - side * rule.ticks;
+  return { entry, stop, target: targetOf(entry, stop, side, rule.r) };
+}
+
+/** The stop behind the final bars is the same for every entry. */
+function fromPadStop(pad: Signal | null, side: Side): number | undefined {
+  return pad?.now?.[side === 1 ? "buy" : "sell"][1];
+}
+
+function targetOf(entry: number, stop: number, side: Side, r: number): number | null {
+  return r > 0 ? entry + side * Math.max(1, Math.floor(Math.abs(entry - stop) * r)) : null;
+}
+
+/** New contracts leave together with those that are there: at the tightest stop and the nearest target. */
+function withExitsOfPosition({ entry, stop }: Setup, side: Side, open: readonly Group[]): Setup {
+  const pricesOf = (role: "stop" | "target"): readonly number[] =>
+    workingExits(open, role).flatMap(({ price }) => (price === null ? [] : [price * side]));
+  const [stops, targets] = [pricesOf("stop"), pricesOf("target")];
+  return {
+    entry,
+    stop: stops.length === 0 ? stop : Math.max(...stops) * side,
+    target: targets.length === 0 ? null : Math.min(...targets) * side,
+  };
+}

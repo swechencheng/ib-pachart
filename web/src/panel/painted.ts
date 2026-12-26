@@ -14,6 +14,7 @@ import type { SignalBar } from "../protocol.ts";
 import { isReversing } from "../settings.ts";
 import { ask, bid, connection, draftPair, draftPrice, lastPrice, market, pad, position, trade } from "../state.ts";
 import { quantityNow, ruleNow, type Shown } from "../trade/actions.ts";
+import { distanceProblem, quantityProblem } from "./inputs.ts";
 
 /** The bars behind the prices of the signal pad. */
 export interface PadBars {
@@ -52,6 +53,8 @@ export const painted = {
   isReady: copyOf(isReady),
   /** Why no entry can be sent, as a sentence; empty when one can. */
   obstacle: copyOf(obstacle),
+  /** What is wrong with a number in the ticket. */
+  inputProblem: copyOf(computed(() => quantityProblem.value || distanceProblem.value)),
   trade: copyOf(trade),
   market: copyOf(market),
   position: copyOf(position),

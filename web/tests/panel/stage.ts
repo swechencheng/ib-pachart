@@ -23,7 +23,7 @@ export interface Stage extends Shown {
   frame(change?: () => void): void;
   /** Lets time pass, with its frames and timers. */
   pass(ms: number): Promise<void>;
-  /** The key that says this, in its text or by its name for screen readers. */
+  /** The key with this name: that of an entry, else the one for screen readers, else its text. */
   key(name: string): HTMLButtonElement;
 }
 
@@ -68,7 +68,7 @@ export function keyIn(root: ParentNode, name: string): HTMLButtonElement {
 }
 
 function nameOf(key: HTMLElement): string {
-  return key.getAttribute("aria-label") ?? key.querySelector(".order-key-name")?.textContent ?? key.textContent ?? "";
+  return key.querySelector(".order-key-name")?.textContent ?? key.getAttribute("aria-label") ?? key.textContent ?? "";
 }
 
 // --- presses, in the order in which Chrome tells of them ---
