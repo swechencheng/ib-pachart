@@ -21,8 +21,8 @@ def tape() -> Tape:
     return Tape(PATH)
 
 
-def prices(tape: Tape, after: float, until: float) -> list[int]:
-    return [trade.ticks for trade in tape.trades(after, until)]
+def prices(tape: Tape, start: float, end: float) -> list[int]:
+    return [trade.ticks for trade in tape.trades(start, end)]
 
 
 def assert_bars_and_trades_agree(tape: Tape) -> None:
@@ -44,13 +44,13 @@ def test_a_stretch_of_trades_can_cross_the_end_of_a_bar(tape):
     both = tape.trades(TIME - 10, TIME + 10)
 
     assert both == tape.trades(TIME - 10, TIME) + tape.trades(TIME, TIME + 10)
-    assert TIME - 10 < both[0].moment < TIME < both[-1].moment <= TIME + 10
+    assert TIME - 10 < both[0].moment < TIME < both[-1].moment < TIME + 10
 
 
-def test_the_end_of_a_stretch_belongs_to_it_and_the_start_does_not(tape):
+def test_the_start_of_a_stretch_belongs_to_it_and_the_end_does_not(tape):
     first, second = tape.trades(TIME, TIME + 10)[:2]
 
-    assert tape.trades(first.moment, second.moment) == (second,)
+    assert tape.trades(first.moment, second.moment) == (first,)
 
 
 def test_the_last_trade_is_known_at_any_moment(tape):
@@ -96,6 +96,17 @@ def test_bars_after_a_jump_are_moved_and_the_one_it_happened_in_is_mixed(tape):
     assert tape.bar(TIME + BAR_SECONDS) == PATH.bar(TIME + BAR_SECONDS).shifted(40)
     assert tape.bar(TIME).open == PATH.bar(TIME).open
     assert tape.bar(TIME).close == PATH.bar(TIME).close + 40
+    assert_bars_and_trades_agree(tape)
+
+
+def test_a_trade_on_the_boundary_belongs_to_the_bar_it_starts(tape):
+    tape.jump(TIME + BAR_SECONDS - 0.5, 60)
+
+    on_time = [
+        trade for trade in tape.trades(TIME, TIME + 2 * BAR_SECONDS) if trade.moment == TIME + BAR_SECONDS
+    ]
+
+    assert on_time[0].ticks == tape.bar(TIME + BAR_SECONDS).open
     assert_bars_and_trades_agree(tape)
 
 
@@ -199,9 +210,9 @@ def test_the_bar_in_progress_has_the_trades_so_far(tape):
 def test_a_bar_without_a_trade_does_not_exist_yet(tape):
     first = tape.trades(TIME, TIME + 10)[0]
 
-    assert tape.bar(TIME, first.moment - 0.0005) is None
-    assert tape.bar(TIME, first.moment).same_prices(Bar.first(TIME, first.ticks))
-    assert tape.bar(TIME, first.moment).volume > 0
+    assert tape.bar(TIME, first.moment) is None
+    assert tape.bar(TIME, first.moment + 0.0005).same_prices(Bar.first(TIME, first.ticks))
+    assert tape.bar(TIME, first.moment + 0.0005).volume > 0
 
 
 def test_a_bar_whose_time_is_over_is_complete(tape):

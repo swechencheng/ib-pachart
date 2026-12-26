@@ -74,13 +74,13 @@ class Tape:
     def changes(self) -> tuple[Change, ...]:
         return self._changes
 
-    def trades(self, after: float, until: float) -> tuple[Trade, ...]:
-        """The trades after `after` up to and including `until`."""
+    def trades(self, start: float, end: float) -> tuple[Trade, ...]:
+        """The trades from `start` until just before `end`."""
         found: tuple[Trade, ...] = ()
-        for time in range(bar_start(after), bar_start(until) + 1, BAR_SECONDS):
+        for time in range(bar_start(start), bar_start(end) + 1, BAR_SECONDS):
             trades = self._trades(time)
-            first = bisect_right(trades, after, key=_MOMENT)
-            found += trades[first : bisect_right(trades, until, lo=first, key=_MOMENT)]
+            first = bisect_left(trades, start, key=_MOMENT)
+            found += trades[first : bisect_left(trades, end, lo=first, key=_MOMENT)]
         return found
 
     def last(self, moment: float) -> Trade:
@@ -88,15 +88,15 @@ class Tape:
         return _last(self._trades, moment)
 
     def bar(self, time: int, until: float | None = None) -> Bar | None:
-        """The bar that starts at `time`, or as much of it as has traded `until` then; None before its first
-        trade."""
+        """The bar that starts at `time`, or what had traded of it just before `until`; None when that is
+        nothing."""
         end = time + BAR_SECONDS
         is_complete = until is None or until >= end
         change = self._change_at(time)
         if is_complete and change.held is None and change.calm_from <= time and self._next_start(time) >= end:
             return self._path.bar(time).shifted(change.offset)
         trades = self._trades(time)
-        seen = trades if is_complete else trades[: bisect_right(trades, until, key=_MOMENT)]
+        seen = trades if is_complete else trades[: bisect_left(trades, until, key=_MOMENT)]
         if not seen:
             return None
         prices = [trade.ticks for trade in seen]
