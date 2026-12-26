@@ -253,13 +253,14 @@ def lines(caplog, level: int) -> list[str]:
 
 
 async def test_the_same_failure_is_logged_every_ten_minutes_only(start, gateway, clock, caplog):
+    line = "gateway 4001, client 8771: no gateway on port 4001"
     gateway.openings.extend([refuse] * 1000)
     await start()
 
     await clock.advance(599)
-    assert len(lines(caplog, logging.INFO)) == 1
+    assert lines(caplog, logging.INFO) == [line]
     await clock.advance(600)
-    assert len(lines(caplog, logging.INFO)) == 2
+    assert lines(caplog, logging.INFO) == [line] * 2
 
 
 async def test_the_log_tells_the_life_of_a_link(start, gateway, clock, caplog):
