@@ -13,9 +13,8 @@ from pachart.orders.acts import Outcome, decided
 from pachart.orders.book import Group
 from pachart.orders.entries import Draft
 from pachart.orders.links import link
-from pachart.orders.model import OrderType
+from pachart.orders.model import OrderType, Side
 from pachart.orders.outlook import Outlook
-from pachart.orders.scene import Sequel
 from pachart.orders.sequels import resume
 from pachart.orders.state import State
 from pachart.orders.view import Level, Note
@@ -35,7 +34,7 @@ def settled(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
         for group in state.living:
             after, heard = _watched(group, outlook)
             state, notes = state.with_groups([after]), (*notes, *heard)
-        linked, heard = link(tuple(state.groups.values()), outlook.instruments)
+        linked, heard = _linked(state, outlook)
         state, notes = state.with_groups(linked), (*notes, *heard)
         if state is before:
             break
@@ -50,6 +49,14 @@ def _watched(group: Group, outlook: Outlook) -> tuple[Group, tuple[Note, ...]]:
         return group, ()
 
 
+def _linked(state: State, outlook: Outlook) -> tuple[tuple[Group, ...], tuple[Note, ...]]:
+    try:
+        return link(tuple(state.groups.values()), outlook.instruments)
+    except Exception:
+        _log.exception("cannot link the trades with each other")
+        return (), ()
+
+
 def resumed(state: State, outlook: Outlook) -> Outcome:
     """Entries that waited for the end of another group, as far as it has come."""
     if not outlook.is_ready:
@@ -61,7 +68,7 @@ def resumed(state: State, outlook: Outlook) -> Outcome:
         try:
             decision = resume(outlook.scene(state, sequel.symbol), sequel)
         except CommandRejected as error:
-            state, notes = rest, (*notes, not_sent(sequel, str(error)))
+            state, notes = rest, (*notes, not_sent(sequel.symbol, sequel.side, str(error)))
             continue
         if decision is not None:
             outcome = decided(rest, decision)
@@ -69,7 +76,6 @@ def resumed(state: State, outlook: Outlook) -> Outcome:
     return Outcome(state, drafts, notes)
 
 
-def not_sent(sequel: Sequel, reason: str) -> Note:
+def not_sent(symbol: str, side: Side, reason: str, type: OrderType = OrderType.MARKET) -> Note:
     """Tells that an entry that waited will not come."""
-    what = f"{sequel.symbol} {sequel.side.word} {words.kind(OrderType.MARKET)}"
-    return Note(Level.WARN, f"{what} is not sent: {reason}")
+    return Note(Level.WARN, f"{symbol} {side.word} {words.kind(type)} is not sent: {reason}")

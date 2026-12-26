@@ -99,6 +99,21 @@ def test_a_failure_in_one_group_does_not_stop_the_others(outlook, monkeypatch, c
     assert "g1" in caplog.text
 
 
+def test_a_failure_among_the_links_does_not_stop_the_watch(outlook, monkeypatch, caplog):
+    from pachart.orders import reconcile
+
+    def link(groups, instruments):
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr(reconcile, "link", link)
+    bare = changed(LONG, STOP_ID, state=LegState.CANCELLED)
+
+    after, _ = settled(state_of(bare), outlook)
+
+    assert after.groups["g1"].bare_since == START + 5
+    assert "a bug" in caplog.text
+
+
 # --- entries that waited --------------------------------------------------------------------------------
 
 

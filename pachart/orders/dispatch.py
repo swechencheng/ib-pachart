@@ -6,25 +6,40 @@ away, `unsent` gives the group without that message, so that it is planned again
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import logging
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 from pachart.errors import NotConnected
 from pachart.orders.book import Group, Leg, LegState
-from pachart.orders.broker import Broker
+from pachart.orders.broker import Broker, Refused, Request
 from pachart.orders.facts import Facts
+from pachart.orders.news import refused
+from pachart.orders.outlook import Outlook
 from pachart.orders.plan import Action, Ask, Change, Withdraw, ids_needed, plan, sent, spec_of
+from pachart.orders.state import State
 
 NextIds = Callable[[int], tuple[int, ...]]
+
+_log = logging.getLogger("pachart.orders")
 
 
 @dataclass(frozen=True, slots=True)
 class Message:
-    """One call of the broker about a group."""
+    """One call of the broker about orders of a group. It must not be repeated blindly when it fails:
+    `unsent` is for a broker that is away, `declined` for one that refuses to send this at all."""
 
     group_id: str
+    request: Request
+    order_ids: tuple[int, ...]
     send: Callable[[Broker], None]
     unsent: Callable[[Group], Group]
+
+    def declined(self, group: Group, reason: str, now: float) -> Group:
+        """The group when this counts as refused."""
+        for order_id in self.order_ids:
+            group = refused(group, Refused(order_id, self.request, 0, reason), now)
+        return group
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +73,41 @@ def prepared(group: Group, facts: Facts, next_ids: NextIds) -> Package:
 def new_bracket(group: Group) -> Message:
     """The call that sends all orders of a new group."""
     specs = tuple(spec_of(group, leg) for leg in group.legs)
-    return Message(group.group_id, lambda broker: broker.place(specs), lambda now: _lost(now, group.legs))
+    return Message(
+        group_id=group.group_id,
+        request=Request.PLACE,
+        order_ids=tuple(leg.order_id for leg in group.legs),
+        send=lambda broker: broker.place(specs),
+        unsent=lambda now: _lost(now, group.legs),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Parcel:
+    """A state in which everything that is due counts as sent, and the calls that do it."""
+
+    state: State
+    messages: tuple[Message, ...]
+    pause: float | None  # see `Package`
+
+
+def packed(state: State, new: Sequence[Group], outlook: Outlook, next_ids: NextIds) -> Parcel:
+    """What has to be sent for all groups. The `new` ones have got their numbers already and are not in
+    `state` yet. They are sent first, because numbers have to rise."""
+    messages = [new_bracket(group) for group in new]
+    pauses = []
+    changed = list(new)
+    for group in state.living:
+        try:
+            package = prepared(group, outlook.facts_of(group), next_ids)
+        except Exception:
+            _log.exception("cannot plan the next step of the trade %s", group.group_id)
+            continue
+        changed.append(package.group)
+        messages += package.messages
+        if package.pause is not None:
+            pauses.append(package.pause)
+    return Parcel(state.with_groups(changed), tuple(messages), min(pauses, default=None))
 
 
 def _messages(before: Group, action: Action, after: Group) -> list[Message]:
@@ -66,18 +115,24 @@ def _messages(before: Group, action: Action, after: Group) -> list[Message]:
         case Change(order_id, terms):
             leg = _known(before, order_id)
             spec = spec_of(before, leg, terms)
-            return [_message(before, lambda broker: broker.modify(spec), leg)]
+            return [_message(before, leg, Request.MODIFY, lambda broker: broker.modify(spec))]
         case Withdraw(order_id):
             leg = _known(before, order_id)
-            return [_message(before, lambda broker: broker.cancel(order_id), leg)]
+            return [_message(before, leg, Request.CANCEL, lambda broker: broker.cancel(order_id))]
         case _:
             new = [leg for leg in after.legs if before.leg(leg.order_id) is None]
             return [_placed(before, after, leg, is_first=leg is new[0]) for leg in new]
 
 
-def _message(before: Group, send: Callable[[Broker], None], leg: Leg) -> Message:
+def _message(before: Group, leg: Leg, request: Request, send: Callable[[Broker], None]) -> Message:
     """A request about an order that exists already."""
-    return Message(before.group_id, send, lambda now: replace(now.with_leg(leg), closing=before.closing))
+    return Message(
+        group_id=before.group_id,
+        request=request,
+        order_ids=(leg.order_id,),
+        send=send,
+        unsent=lambda now: replace(now.with_leg(leg), closing=before.closing),
+    )
 
 
 def _placed(before: Group, after: Group, leg: Leg, *, is_first: bool) -> Message:
@@ -85,9 +140,11 @@ def _placed(before: Group, after: Group, leg: Leg, *, is_first: bool) -> Message
     spec = spec_of(after, leg)
     mend = before.mend if is_first else after.mend
     return Message(
-        before.group_id,
-        lambda broker: broker.place((spec,)),
-        lambda now: replace(_lost(now, (leg,)), mend=mend or now.mend),
+        group_id=before.group_id,
+        request=Request.PLACE,
+        order_ids=(leg.order_id,),
+        send=lambda broker: broker.place((spec,)),
+        unsent=lambda now: replace(_lost(now, (leg,)), mend=mend or now.mend),
     )
 
 
