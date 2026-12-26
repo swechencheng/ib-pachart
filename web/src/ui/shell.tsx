@@ -1,10 +1,10 @@
 /** The frame of the page. It creates what the layout shows and nothing else. */
 
-import type { ComponentChildren, JSX } from "preact";
-import { useErrorBoundary, useLayoutEffect, useRef } from "preact/hooks";
-import { reportOnce } from "../net/report.ts";
+import type { JSX } from "preact";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import { canTrade, hello, layout, trade } from "../state.ts";
 import { Countdown } from "./countdown.tsx";
+import { Guard } from "./guard.tsx";
 import { Header } from "./header.tsx";
 import { mountMainChart, mountSideChart } from "./mount.ts";
 import type { ShellParts } from "./parts.ts";
@@ -30,7 +30,9 @@ export function Shell({ parts }: Props): JSX.Element {
       data-can-trade={hasPanel}
       data-account={hasPanel ? trade.value?.account : undefined}
     >
-      {isPhone ? <PhoneHeader /> : <Header />}
+      <Guard words="The line above the chart has stopped working. Load the page again.">
+        {isPhone ? <PhoneHeader /> : <Header />}
+      </Guard>
       <main class="charts" data-alone={!isWide}>
         {isKnown && isWide && <SideChart frame="15m" parts={parts} />}
         {isKnown && isWide && <SideChart frame="1h" parts={parts} />}
@@ -58,8 +60,10 @@ function MainChart({ isPhone, parts }: Props & { readonly isPhone: boolean }): J
   return (
     <section class="chart" data-frame="5m" aria-label="Five-minute chart" ref={root}>
       <div class="chart-notes">
-        <StaleVeil />
-        <Toasts />
+        <Guard words="The messages have stopped working. Load the page again.">
+          <StaleVeil />
+          <Toasts />
+        </Guard>
       </div>
     </section>
   );
@@ -68,21 +72,12 @@ function MainChart({ isPhone, parts }: Props & { readonly isPhone: boolean }): J
 function Panel({ parts: { TradingPanel } }: Props): JSX.Element {
   return (
     <aside class="panel" aria-label="Trading">
-      <Countdown />
+      <Guard words="The clock has stopped working. Load the page again.">
+        <Countdown />
+      </Guard>
       <Guard words="The panel has stopped working. Your orders stay at the broker. Load the page again.">
         <TradingPanel />
       </Guard>
     </aside>
-  );
-}
-
-/** What fails inside of it is replaced by a sentence, and the rest of the page goes on. */
-function Guard({ words, children }: { readonly words: string; readonly children: ComponentChildren }): JSX.Element {
-  const [error] = useErrorBoundary((failure: unknown) => reportOnce(words, failure));
-  if (error === undefined) return <>{children}</>;
-  return (
-    <p class="failure" role="alert">
-      {words}
-    </p>
   );
 }

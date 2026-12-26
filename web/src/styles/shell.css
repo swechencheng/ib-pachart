@@ -427,6 +427,26 @@
   transform: translateX(-50%);
 }
 
+/* Stands where a part of the page has stopped working. */
+.failure {
+  margin: 0;
+  padding: 0 var(--gap);
+  color: var(--alarm);
+  font-weight: 600;
+}
+
+.shell > .failure {
+  grid-column: 1 / -1;
+  align-self: center;
+}
+
+.chart-notes > .failure {
+  position: absolute;
+  z-index: 4;
+  bottom: 40px;
+  left: 0;
+}
+
 /* --- the phone: the five-minute chart and one line above it, the rest in a sheet ------------------------ */
 
 /* The page itself neither moves nor zooms, and a long press on the chart marks no text. */
