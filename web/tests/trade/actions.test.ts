@@ -26,6 +26,43 @@ const stop: OrderLine = {
   entry: 27640,
 };
 
+test("a key that took a picture when it was pressed sends the picture, whatever has changed since", async () => {
+  trade.value = { ...EMPTY_TRADE, positions: [positionOf(2)] };
+  const pressed = actions.shownNow();
+  trade.value = { ...EMPTY_TRADE, positions: [positionOf(1)] };
+  pad.value = { now: { ...SIGNAL_BAR, time: 3300, buy: [27700, 27690, null] }, close: null };
+  chosenQuantity.value = 4;
+  isReversing.value = true;
+  exitRule.value = { mode: "bar", ticks: 5, r: 3 };
+
+  await actions.enterSignal(1, "now", pressed);
+  await actions.enterSignal(1, "close", pressed);
+  await actions.enterMarket(-1, pressed);
+  await actions.enterAt(-1, "LMT", 27690, pressed);
+  await actions.enterPair(27660, 27590, pressed);
+  await actions.closePosition(null, pressed);
+
+  const same = { symbol: "MES", contractId: 11, position: 2, quantity: 1 };
+  const asked = { rule: { mode: "swing", ticks: 20, r: 2 }, reverse: false };
+  expect(server.commands).toMatchObject([
+    { c: "signal", ...same, ...asked, when: "now", bar: SIGNAL_BAR.time, entry: 27648, stop: 27631 },
+    { c: "signal", ...same, ...asked, when: "close", bar: 3300, entry: 27648, stop: 27631 },
+    { c: "market", ...same, ...asked },
+    { c: "at", ...same, ...asked, price: 27690 },
+    { c: "pair", ...same },
+    { c: "close", symbol: "MES", position: 2, quantity: null },
+  ]);
+});
+
+test("a picture can ask for a reversal that the switch does not", async () => {
+  trade.value = { ...EMPTY_TRADE, positions: [positionOf(1)] };
+
+  await actions.enterMarket(-1, { ...actions.shownNow(), isReversing: true });
+
+  expect(server.commands[0]).toMatchObject({ c: "market", side: -1, position: 1, reverse: true });
+  expect(isReversing.value).toBe(false);
+});
+
 test("a signal entry sends exactly what the key showed", async () => {
   expect(await actions.enterSignal(1, "now")).toBe(true);
 

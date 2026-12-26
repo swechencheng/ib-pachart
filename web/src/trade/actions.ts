@@ -6,13 +6,47 @@
 
 import { moneyText, priceText } from "../format.ts";
 import { server } from "../net/api.ts";
-import type { AccountKind, Ack, Command, ExitRule, InstrumentInfo, Side, Trail } from "../protocol.ts";
+import type {
+  AccountKind,
+  Ack,
+  Command,
+  ExitRule,
+  InstrumentInfo,
+  Position,
+  Side,
+  Signal,
+  Trail,
+} from "../protocol.ts";
 import { chosenQuantity, exitRule, isReversing } from "../settings.ts";
-import { askTrader, canTrade, market, notify, pad, position, trade } from "../state.ts";
+import { askTrader, canTrade, type Market, market, notify, pad, position, trade } from "../state.ts";
 import { isLooser } from "./intent.ts";
 import type { OrderLine } from "./lines.ts";
 
 const FALLBACK_RULE: ExitRule = { mode: "swing", ticks: 20, r: 2 };
+
+/**
+ * What an entry is made of. A key that has to do what it said when it went down hands over what it showed then;
+ * otherwise the state at the moment of the call counts.
+ */
+export interface Shown {
+  readonly market: Market | null;
+  readonly position: Position | null;
+  readonly pad: Signal | null;
+  readonly quantity: number;
+  readonly rule: ExitRule;
+  readonly isReversing: boolean;
+}
+
+export function shownNow(): Shown {
+  return {
+    market: market.value,
+    position: position.value,
+    pad: pad.value,
+    quantity: quantityNow(),
+    rule: ruleNow(),
+    isReversing: isReversing.value,
+  };
+}
 
 /** Contracts of the next entry: chosen here, else the server's default. */
 export function quantityNow(): number {
@@ -26,35 +60,40 @@ export function ruleNow(): ExitRule {
 }
 
 /** The stop order beyond the last final bar at once, or beyond the running bar when it has closed. */
-export async function enterSignal(side: Side, when: "now" | "close"): Promise<boolean> {
-  const bar = pad.value?.[when];
-  const base = entryBase();
+export async function enterSignal(side: Side, when: "now" | "close", shown: Shown = shownNow()): Promise<boolean> {
+  const bar = shown.pad?.[when];
+  const base = entryBase(shown);
   if (bar === null || bar === undefined || base === null) return false;
   const [entry, stop] = side === 1 ? bar.buy : bar.sell;
-  const reverse = isReversing.value;
-  return await send({ c: "signal", ...base, side, when, bar: bar.time, entry, stop, rule: ruleNow(), reverse });
+  const { rule, isReversing: reverse } = shown;
+  return await send({ c: "signal", ...base, side, when, bar: bar.time, entry, stop, rule, reverse });
 }
 
 export async function disarm(id: string): Promise<boolean> {
   return await send({ c: "disarm", id });
 }
 
-export async function enterMarket(side: Side): Promise<boolean> {
-  const base = entryBase();
+export async function enterMarket(side: Side, shown: Shown = shownNow()): Promise<boolean> {
+  const base = entryBase(shown);
   if (base === null) return false;
-  return await send({ c: "market", ...base, side, rule: ruleNow(), reverse: isReversing.value });
+  return await send({ c: "market", ...base, side, rule: shown.rule, reverse: shown.isReversing });
 }
 
-export async function enterAt(side: Side, type: "STP" | "LMT", price: number): Promise<boolean> {
-  const base = entryBase();
+export async function enterAt(
+  side: Side,
+  type: "STP" | "LMT",
+  price: number,
+  shown: Shown = shownNow(),
+): Promise<boolean> {
+  const base = entryBase(shown);
   if (base === null) return false;
-  const reverse = isReversing.value;
-  return await send({ c: "at", ...base, side, type, price, rule: ruleNow(), stop: null, target: null, reverse });
+  const { rule, isReversing: reverse } = shown;
+  return await send({ c: "at", ...base, side, type, price, rule, stop: null, target: null, reverse });
 }
 
 /** A buy stop above and a sell stop below; each is the protective stop of the other. */
-export async function enterPair(upper: number, lower: number): Promise<boolean> {
-  const base = entryBase();
+export async function enterPair(upper: number, lower: number, shown: Shown = shownNow()): Promise<boolean> {
+  const base = entryBase(shown);
   return base !== null && (await send({ c: "pair", ...base, upper, lower }));
 }
 
@@ -85,8 +124,8 @@ export async function fillNow(orderId: number): Promise<boolean> {
 }
 
 /** Close the whole position, or `quantity` contracts of it. */
-export async function closePosition(quantity: number | null): Promise<boolean> {
-  const open = position.value;
+export async function closePosition(quantity: number | null, shown: Shown = shownNow()): Promise<boolean> {
+  const open = shown.position;
   if (open === null) return false;
   return await send({ c: "close", symbol: open.symbol, position: open.quantity, quantity });
 }
@@ -143,15 +182,10 @@ export async function switchAccount(to: AccountKind): Promise<boolean> {
   return report(await server().switchAccount(to, isConfirmed));
 }
 
-function entryBase(): { symbol: string; contractId: number; position: number; quantity: number } | null {
-  const shown = market.value;
-  if (shown === null || !canTrade.value) return null;
-  return {
-    symbol: shown.symbol,
-    contractId: shown.contract.id,
-    position: position.value?.quantity ?? 0,
-    quantity: quantityNow(),
-  };
+function entryBase(shown: Shown): { symbol: string; contractId: number; position: number; quantity: number } | null {
+  const { market: on, position: open, quantity } = shown;
+  if (on === null || !canTrade.value) return null;
+  return { symbol: on.symbol, contractId: on.contract.id, position: open?.quantity ?? 0, quantity };
 }
 
 async function mayMove(line: OrderLine, price: number): Promise<boolean> {
