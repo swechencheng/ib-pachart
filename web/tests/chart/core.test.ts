@@ -89,6 +89,20 @@ test("the average follows the price, finished bars at once and the running one a
   expect(lastAverage()).toBeCloseTo(before + (100 * 2) / 21, 5);
 });
 
+test("an average that is due just before a new candle is drawn waits for it", () => {
+  const last = scene.last();
+  for (const close of [last.high, last.low]) {
+    scene.store.put([{ ...last, close }]);
+    scene.stage.frame();
+  }
+
+  scene.store.put([bar(at(200), 28_000, 28_000, 28_000, 28_000)]);
+  scene.stage.frame(300);
+
+  expect(scene.average.data().map(({ time }) => time)).toEqual(drawn().map(({ time }) => time));
+  expect(newest().time).toBe(at(200));
+});
+
 test("a correction in the past changes only that bar while the newest one runs on", () => {
   const last = scene.last();
   const old = scene.store.bars.at(-30) ?? last;

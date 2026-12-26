@@ -33,7 +33,10 @@ export interface SeriesWriter {
 
 export function createSeriesWriter({ chart, bars, candles, lines, tickSize }: WriterOptions): SeriesWriter {
   let held: readonly Bar[] = [];
-  const averages = atMostEvery(AVERAGES_EVERY_MS, () => addPoints(bars.bars.length - 1));
+  /** A new bar that still waits for its candle is left to `add`. */
+  const averages = atMostEvery(AVERAGES_EVERY_MS, () => {
+    if (bars.bars.length === held.length) addPoints(held.length - 1);
+  });
 
   const candleOf = (bar: Bar, close: number): CandlestickData<UTCTimestamp> => {
     const size = tickSize();
@@ -47,7 +50,7 @@ export function createSeriesWriter({ chart, bars, candles, lines, tickSize }: Wr
       return value === null ? [] : [{ time: timeOf(bar), value: value * tickSize() }];
     });
 
-  /** The candles go first: a point of a line at a time without a candle would make an empty place. */
+  /** The candles go first: a point at a time without a candle makes an empty place, and the library then takes no older one. */
   function addPoints(from: number): void {
     for (const { series, values } of lines) for (const point of pointsFrom(values, from)) series.update(point);
   }
