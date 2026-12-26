@@ -33,6 +33,13 @@ const saved = (): unknown => server.saved.get("ES");
 const documentOf = (month: string, ...drawings: readonly Drawing[]): unknown => writeDocument(month, drawings, TICK);
 const said = (): readonly string[] => toasts.value.map(({ level, text }) => `${level}: ${text}`);
 
+/** Its page goes away: nothing of it runs any more. */
+async function close(store: Store): Promise<void> {
+  store.leave();
+  await pass(0);
+  vi.clearAllTimers();
+}
+
 /** A store that has loaded what the server has. */
 async function loaded(): Promise<Store> {
   const store = newStore();
@@ -405,4 +412,46 @@ test("after a refresh the trader can take back what he did before it", async () 
   await pass(400);
 
   expect(saved()).toEqual(documentOf("202703", line("one")));
+});
+
+test("a last change that did not reach the server is there after a refresh, and is saved then", async () => {
+  const before = await loaded();
+  add(before, line("one"));
+  await pass(400);
+  server.fail = offline;
+  add(before, line("two"));
+  await close(before);
+  server.fail = null;
+
+  const after = await loaded();
+  expect(after.book.drawings.value).toEqual([line("one"), line("two")]);
+  await pass(400);
+
+  expect(saved()).toEqual(documentOf("202703", line("one"), line("two")));
+});
+
+test("but not when another page has saved something meanwhile", async () => {
+  const before = await loaded();
+  server.fail = offline;
+  add(before, line("mine"));
+  await close(before);
+  server.fail = null;
+  put("202703", line("other"));
+
+  const after = await loaded();
+  await pass(1000);
+
+  expect(after.book.drawings.value).toEqual([line("other")]);
+  expect(saved()).toEqual(documentOf("202703", line("other")));
+});
+
+test("a page that was only in the background keeps nothing for a refresh", async () => {
+  const store = await loaded();
+  add(store, line("one"));
+  store.leave();
+  expect(sessionStorage.length).toBe(1);
+
+  store.refresh();
+
+  expect(sessionStorage.length).toBe(0);
 });

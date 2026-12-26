@@ -7,7 +7,7 @@
 import { effect, untracked } from "@preact/signals";
 import { notify } from "../state.ts";
 import { type Book, createBook } from "./book.ts";
-import { carrySteps } from "./carry.ts";
+import { carrySteps, dropSteps } from "./carry.ts";
 import { createConsent } from "./consent.ts";
 import { readDocument, writeDocument } from "./document.ts";
 import { areSameDrawings, type Drawing } from "./drawing.ts";
@@ -96,13 +96,14 @@ export function createStore({ family, tickSize, contractMonth }: StoreOptions): 
   return {
     book,
     refresh() {
+      if (known !== null) dropSteps(family);
       isStale ||= !isUnsaved() && !consent.isMissing();
       worker.start();
     },
     leave() {
       if (known === null || consent.isMissing()) return;
       const drawings = book.drawings.peek();
-      carrySteps(family, known.month, book.steps(CARRIED_STEPS), tickSize);
+      carrySteps(family, { month: known.month, steps: book.steps(CARRIED_STEPS), saved: known.drawings }, tickSize);
       if (isStale || !isUnsaved() || sending === drawings) return;
       if (worker.isBusy()) void send(known.month, drawings);
       else worker.start();
