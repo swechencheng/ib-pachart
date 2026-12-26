@@ -92,7 +92,7 @@ def test_the_filled_total_of_the_broker_is_on_the_disk_at_once(stage):
     """Without that, a restart would take the ledger for complete and sell the same contracts again."""
     stage.buy()
     stage.broker.holds_news = True
-    stage.broker.quirks.reports_first = True
+    stage.broker.quirks.fill_news = "rfpc"
     stage.price(1020)
 
     stage.broker.deliver(1)

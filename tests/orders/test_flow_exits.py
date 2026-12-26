@@ -310,12 +310,10 @@ def test_a_part_needs_the_position_the_page_showed(stage):
 # --- partial fills --------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("is_told_backwards", [False, True])
+@pytest.mark.parametrize("news", ["frpc", "rfpc"])
 @pytest.mark.parametrize("role", [TARGET, STOP])
-def test_an_exit_that_fills_piece_by_piece_keeps_the_other_one_at_the_right_size(
-    stage, role, is_told_backwards
-):
-    stage.broker.quirks.reports_first = is_told_backwards
+def test_an_exit_that_fills_piece_by_piece_keeps_the_other_one_at_the_right_size(stage, role, news):
+    stage.broker.quirks.fill_news = news
     stage.open(quantity=3)
     price = 1060 if role is TARGET else 1000
     other = STOP if role is TARGET else TARGET

@@ -48,6 +48,7 @@ class Stage:
 
     def _open(self) -> None:
         self.ledger = Ledger(self._path)
+        self.ledger._db.execute("PRAGMA synchronous = OFF")  # these tests kill the desk, not the computer
         parts = (self.config, self.instruments, self.market, self.broker, self.ledger, self.clock)
         self.desk = TradingDesk(*parts)
         self.desk.add_listener(self)

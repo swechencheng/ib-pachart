@@ -349,7 +349,7 @@ def test_nothing_is_sent_while_an_execution_is_missing_not_even_after_a_restart(
     """The broker says that the target was filled. Whoever forgets that sells the same contracts again."""
     stage.open()
     stage.broker.holds_news = True
-    stage.broker.quirks.reports_first = True
+    stage.broker.quirks.fill_news = "rfpc"
     stage.price(1060)
     fills, stage.broker.fills = stage.broker.fills, stage.broker.fills[:1]
     stage.broker.deliver(1)

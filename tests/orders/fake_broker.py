@@ -80,7 +80,8 @@ class FakeOrder:
 class Quirks:
     """Where IBKR does not always behave the same, or a test wants the worse of two ways."""
 
-    reports_first: bool = False  # the state of an order comes before its execution
+    fill_news: str = "frpc"  # the order of an execution, the report, the position and the commission
+    tells_twice: bool = False
     keeps_children: bool = False  # after a partly filled entry the exits work at their full size
     children_end: str = "told"  # of an entry that was never filled: "told", "silent", or still "listed"
     cancels_spread: bool = False  # a cancel of one exit ends the other one too
@@ -189,13 +190,13 @@ class FakeBroker:
         for _ in range(len(self.inbox) if count is None else min(count, len(self.inbox))):
             self.inbox.popleft()[1]()
 
-    def deliver(self, count: int | None = None, *, twice: bool = False) -> None:
-        """News that were held back are told, all of them or the first `count`, perhaps `twice` each."""
+    def deliver(self, count: int | None = None) -> None:
+        """News that were held back are told, all of them or the first `count`."""
         told = 0
         while self.outbox and (count is None or told < count):
             event = self.outbox.popleft()
             told += 1
-            for _ in range(2 if twice else 1):
+            for _ in range(2 if self.quirks.tells_twice else 1):
                 self._listener(event)
 
     def lose(self, count: int = 1) -> None:
@@ -332,11 +333,10 @@ class FakeBroker:
         moment = float(int(self.clock.now()))
         fill = Filled(exec_id, order_id, spec.ref, con_id, spec.side, count, price, moment)
         self.fills.append(fill)
-        news = [fill, order.report()]
-        if self.quirks.reports_first:
-            news.reverse()
+        position = BrokerPosition(con_id, self.positions[con_id])
+        news = {"f": fill, "r": order.report(), "p": position, "c": _commission(fill)}
         # Told in one go, but what follows for linked orders happens before anybody can answer.
-        self._note(*news, BrokerPosition(con_id, self.positions[con_id]), _commission(fill))
+        self._note(*(news[letter] for letter in self.quirks.fill_news))
         self._link(order, count)
         self._tell()
 
