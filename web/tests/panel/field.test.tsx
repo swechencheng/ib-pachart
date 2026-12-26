@@ -56,6 +56,16 @@ test("clicking into it selects everything, so that typing replaces it", () => {
   expect([field.selectionStart, field.selectionEnd]).toEqual([0, 5]);
 });
 
+test("fast typing is not selected after all: the next figure would replace it", async () => {
+  const { stage, field } = open();
+
+  field.focus();
+  typeInto(field, "10");
+  await stage.pass(0);
+
+  expect([field.selectionStart, field.selectionEnd]).toEqual([2, 2]);
+});
+
 test("Enter applies and selects again", async () => {
   const { stage, field } = open();
 

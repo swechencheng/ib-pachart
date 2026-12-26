@@ -15,6 +15,8 @@ const OLD_CONTRACT = { contractId: 10, contract: "MESZ6" } as const;
 const now = (): number => state.lastPrice.value ?? 0;
 const runningBar = (): number => live.store.bars.at(-1)?.time ?? 0;
 const set = (change: Partial<Trade>): void => void (state.trade.value = { ...EMPTY_TRADE, fills: fills(), ...change });
+/** What goes together with every other scene: `long 1,link down`. */
+const change = (values: Partial<Trade>): void => void (state.trade.value = { ...(state.trade.value ?? EMPTY_TRADE), ...values });
 const alert = (kind: Alert["kind"], subject: string, level: Alert["level"], text: string): Alert => ({ kind, subject, level, text });
 
 /** The contract on the chart. */
@@ -171,10 +173,10 @@ export const SCENES: Readonly<Record<string, () => void>> = {
       groups: [{ ...open("o", 11, 1, 1, { stop: -4, target: 60 }), isClosing: true }],
       alerts: [alert("overdue", "o", "bad", "The market is beyond the stop and nothing was filled. The trade is being closed.")],
     }),
-  blocked: () => set({ day: { ...EMPTY_TRADE.day, realized: -512.44, losers: 3, blocked: "3 losing trades today, no more entries" } }),
+  blocked: () => change({ day: { ...EMPTY_TRADE.day, realized: -512.44, losers: 3, blocked: "3 losing trades today, no more entries" } }),
   "blocked real": () => {
     const blocked = "the loss of today is $302.18, the limit $300.00, no more entries";
-    set({ account: "real", limits: { ...EMPTY_TRADE.limits, canOverride: false }, day: { ...EMPTY_TRADE.day, realized: -302.18, blocked } });
+    change({ account: "real", limits: { ...EMPTY_TRADE.limits, canOverride: false }, day: { ...EMPTY_TRADE.day, realized: -302.18, blocked } });
   },
   flatten: () =>
     set({
@@ -212,7 +214,7 @@ export const SCENES: Readonly<Record<string, () => void>> = {
         alert("unprotected", "u", "bad", "MES long 1 has no stop"),
       ],
     }),
-  "link down": () => set({ link: "down", reason: "no gateway on port 4002" }),
+  "link down": () => change({ link: "down", reason: "no gateway on port 4002" }),
   "no trade data": () => void (state.trade.value = null),
   lost: () => void (state.connection.value = "lost"),
   live: () => void (state.connection.value = "live"),
@@ -220,7 +222,7 @@ export const SCENES: Readonly<Record<string, () => void>> = {
   stale: () => setMarket({ isStale: true }),
   "market open": () => setMarket({}),
   "no bar yet": () => void (state.pad.value = null),
-  real: () => set({ account: "real" }),
+  real: () => change({ account: "real" }),
   nasdaq: showNasdaq,
   reverse: () => void (isReversing.value = !isReversing.value),
   "price ticket": () => void (isPriceTicketOpen.value = !isPriceTicketOpen.value),

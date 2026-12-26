@@ -11,6 +11,11 @@ export function instrumentOf(symbol: string): InstrumentInfo | null {
 
 export const shownInstrument = computed<InstrumentInfo | null>(() => painted.market.value?.instrument ?? null);
 
+/** A trade of the desk in whatever symbol. */
+export function groupOf(id: string): Group | null {
+  return painted.trade.value?.groups.find((group) => group.id === id) ?? null;
+}
+
 /** Waiting and open ones. */
 export const shownGroups = computed<readonly Group[]>(() => {
   const contractId = painted.market.value?.contract.id;

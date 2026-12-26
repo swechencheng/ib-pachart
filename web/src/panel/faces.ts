@@ -7,7 +7,7 @@ import type { Preview } from "../state.ts";
 import { type Intent, intentOf, orderTypeAt } from "../trade/intent.ts";
 import { shortMoney } from "./amounts.ts";
 import { armedName, entryName, type Way } from "./names.ts";
-import { CLOSING, marketObstacle } from "./obstacles.ts";
+import { CLOSING, dayObstacle, marketObstacle, serverObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
 import { riskOfSetup, type Setup, setupOf } from "./setups.ts";
 import { isClosing, shownGroups, shownInstrument } from "./shown_contract.ts";
@@ -50,6 +50,7 @@ export const entryObstacle = computed<string>(() => commonObstacle("open"));
 
 /** The sentence that stands between the signal pad and the ticket. */
 export const reason = computed<string>(() => {
+  if (dayObstacle.value !== "") return "No more entries today."; // the foot of the panel says why
   const isBarMissing = painted.pad.value !== null && painted.pad.value.close === null;
   return entryObstacle.value || (isBarMissing ? objectionTo("close", "close", "open", null) : "");
 });
@@ -64,7 +65,7 @@ function createFace(kind: KeyKind, side: Side): Face {
   });
   const objection = computed(() => objectionTo(kind, way.value, intent.value, setup.value));
   const obstacle = computed(() => {
-    if (armed.value.length > 0) return painted.isConnected.value ? "" : painted.obstacle.value;
+    if (armed.value.length > 0) return serverObstacle.value;
     return commonObstacle(intent.value) || objection.value;
   });
   return {
@@ -134,7 +135,7 @@ function riskText(setup: Setup | null, side: Side): string {
 function commonObstacle(intent: Intent): string {
   const closing = isClosing.value ? CLOSING : "";
   if (intent === "exit") return marketObstacle.value || closing;
-  return painted.obstacle.value || closing || painted.inputProblem.value;
+  return marketObstacle.value || dayObstacle.value || closing || painted.inputProblem.value;
 }
 
 function objectionTo(kind: KeyKind, way: Way, intent: Intent, setup: Setup | null): string {

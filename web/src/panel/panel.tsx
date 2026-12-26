@@ -2,6 +2,7 @@
 
 import type { JSX } from "preact";
 import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
+import { Alerts } from "./alerts.tsx";
 import { DayLine } from "./day.tsx";
 import { Elsewhere } from "./elsewhere.tsx";
 import { reason } from "./faces.ts";
@@ -40,6 +41,7 @@ export function TradingPanel(): JSX.Element {
         <OlderContract />
       </div>
       <footer class="panel-foot">
+        <Alerts />
         <Elsewhere />
         <DayLine />
       </footer>

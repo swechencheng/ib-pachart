@@ -5,6 +5,7 @@ import type { JSX } from "preact";
 import type { Side, Trail } from "../protocol.ts";
 import { isReversing } from "../settings.ts";
 import { breakEven, closePosition, enterMarket, setTrail } from "../trade/actions.ts";
+import { isStale } from "../ui/stale.tsx";
 import { CommandKey } from "./command_key.tsx";
 import { entryObstacle } from "./faces.ts";
 import { positionObstacle } from "./obstacles.ts";
@@ -32,7 +33,9 @@ function Card(): JSX.Element {
     <section class="position" aria-label="Position">
       <div class="position-line">
         <b>{open.title}</b>
-        <span class={open.resultClass}>{open.resultWords}</span>
+        <span class={open.resultClass} data-old={isStale.value}>
+          {open.resultWords}
+        </span>
       </div>
       <div class="position-exits">
         <span data-missing={open.isStopMissing}>{open.stopWords}</span>

@@ -25,6 +25,11 @@ export function armedName(side: Side, armed: number, chosen: number): string {
   return armed === chosen ? name : `${name} ${armed}`;
 }
 
+/** The desk writes its texts for the middle of a line. */
+export function sentence(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function positionName(quantity: number): string {
   return `${quantity > 0 ? "Long" : "Short"} ${Math.abs(quantity)}`;
 }

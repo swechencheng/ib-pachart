@@ -1,0 +1,206 @@
+// @vitest-environment happy-dom
+import { expect, test } from "vitest";
+import { Alerts } from "../../src/panel/alerts.tsx";
+import type { Alert, Leg, Trade } from "../../src/protocol.ts";
+import { connection, hello, trade } from "../../src/state.ts";
+import { EMPTY_TRADE, MES, positionOf } from "../fake_page.ts";
+import { group, leg, longTrade, openGroup, tradeOf } from "../orders/build.ts";
+import { click, openStage, type Stage, strike, typeInto } from "./stage.ts";
+
+const alert = (kind: Alert["kind"], subject: string, values: Partial<Alert> = {}): Alert => ({ kind, subject, level: "bad", text: "something is wrong", ...values });
+const open = (value: Trade): Stage => openStage(<Alerts />, () => (trade.value = value));
+const keys = (stage: Stage): readonly string[] => stage.all("button").map((key) => `${key.textContent}${key.hasAttribute("disabled") ? " (off)" : ""}`);
+const send = async (stage: Stage, name: string): Promise<unknown> => {
+  click(stage.key(name));
+  await stage.pass(0);
+  return stage.server.commands.at(-1);
+};
+
+test("as long as all is well there is nothing", () => {
+  expect(open(EMPTY_TRADE).root.childElementCount).toBe(0);
+});
+
+test("a warning is told at once also to those who do not see it, and its colour says how bad it is", () => {
+  const stage = open(longTrade({ alerts: [alert("mismatch", "MES", { level: "warn", text: "MESH7: the account holds 3, our own trades make 1" })] }));
+
+  expect(stage.text('[role="alert"]')).toBe("MESH7: the account holds 3, our own trades make 1");
+  expect(stage.get(".alert").dataset["level"]).toBe("warn");
+  expect(keys(stage)).toEqual([]);
+});
+
+test("a position without a stop gets one, or is closed", async () => {
+  const stage = open(longTrade({ alerts: [alert("unprotected", "o")] }));
+  expect(keys(stage)).toEqual(["Protect now", "Close"]);
+  expect(stage.key("Protect now").title).toBe("Places a stop and a target as chosen in the ticket");
+
+  expect(await send(stage, "Protect now")).toEqual({ c: "protect", groupId: "o", rule: EMPTY_TRADE.limits.rule, stop: null });
+  expect(await send(stage, "Close")).toEqual({ c: "flatten", symbol: "MES" });
+});
+
+test("the keys of a warning act on its own symbol, not on the one on the charts", async () => {
+  const stage = open(tradeOf([{ ...openGroup("n"), symbol: "NQ" }], { alerts: [alert("overdue", "n")] }));
+  expect(keys(stage)).toEqual(["Close"]);
+
+  expect(await send(stage, "Close")).toEqual({ c: "flatten", symbol: "NQ" });
+});
+
+test("a warning about a trade that is no longer there has nothing to close", () => {
+  expect(keys(open(tradeOf([], { alerts: [alert("overdue", "gone")] })))).toEqual([]);
+});
+
+test("the roll waits until the symbol is empty", async () => {
+  const stage = open(longTrade({ alerts: [alert("roll", "MES")] }));
+  expect(keys(stage)).toEqual(["Roll now (off)"]);
+  expect(stage.key("Roll now").title).toBe("It works as soon as the position and the orders in MES are gone.");
+
+  stage.frame(() => (trade.value = tradeOf([{ ...openGroup(), symbol: "NQ" }], { alerts: [alert("roll", "MES")] })));
+  click(stage.key("Roll now"));
+
+  expect(stage.server.calls).toContain("roll MES");
+});
+
+test("a position can be kept over the break, and that can be taken back", async () => {
+  const stage = open(longTrade({ alerts: [alert("flatten", "MES")], flatten: { at: 90_000, isKept: false } }));
+  expect(await send(stage, "Keep position")).toEqual({ c: "keepPosition", keep: true });
+
+  stage.frame(() => (trade.value = longTrade({ flatten: { at: 90_000, isKept: true } })));
+  await stage.pass(300);
+  expect(await send(stage, "Close as planned")).toEqual({ c: "keepPosition", keep: false });
+});
+
+test("the limit of the day can be passed over where the account allows it", async () => {
+  const day = { ...EMPTY_TRADE.day, blocked: "3 losing trades today, no more entries" };
+  const stage = open({ ...EMPTY_TRADE, day });
+  expect(await send(stage, "Trade on today")).toEqual({ c: "override" });
+
+  stage.frame(() => (trade.value = { ...EMPTY_TRADE, day, limits: { ...EMPTY_TRADE.limits, canOverride: false } }));
+
+  expect(keys(stage)).toEqual([]);
+  expect(stage.text(".alert")).toBe("3 losing trades today, no more entries");
+});
+
+test("without the broker nothing can be sent there, but the desk still listens; without the server nothing works", () => {
+  const day = { ...EMPTY_TRADE.day, blocked: "3 losing trades today, no more entries" };
+  const alerts = [alert("unprotected", "o"), alert("flatten", "MES")];
+  const stage = open(longTrade({ alerts, day, link: "down" }));
+  expect(keys(stage)).toEqual(["Protect now (off)", "Close (off)", "Keep position", "Trade on today"]);
+  expect(stage.key("Close").title).toBe("Orders are not connected.");
+
+  stage.frame(() => (connection.value = "lost"));
+  expect(keys(stage)).toEqual(["Protect now (off)", "Close (off)", "Keep position (off)", "Trade on today (off)"]);
+  expect(stage.key("Trade on today").title).toBe("Not connected to the server.");
+});
+
+// --- nobody knows what became of an order ---
+
+const lost = (...legs: readonly Leg[]): Trade =>
+  longTrade({ groups: [group("x", legs.map((item) => ({ ...item, status: "unknown" as const })), { open: 2 })], alerts: [alert("unknown", "x")] });
+const stop = leg(12, "stop", 27614);
+const target = leg(11, "target", 27671);
+const price = (stage: Stage): HTMLInputElement => stage.get<HTMLInputElement>('input[aria-label="Price of the fill"]');
+const ask = (stage: Stage): void => stage.frame(() => stage.key("It was filled").click());
+
+test("orders that are gone are settled with one key", async () => {
+  const stage = open(lost(stop, target));
+  expect(keys(stage)).toEqual(["It was filled", "It is gone"]);
+  expect(stage.key("It is gone").title).toBe("None of these orders was filled");
+
+  expect(await send(stage, "It is gone")).toEqual({ c: "settle", groupId: "x", orderId: null, price: null });
+});
+
+test("one that was filled asks for the price and begins with that of the order", async () => {
+  const stage = open(lost(stop));
+  expect(stage.all("input")).toHaveLength(0);
+
+  ask(stage);
+  expect(stage.key("It was filled").getAttribute("aria-expanded")).toBe("true");
+  expect(price(stage).value).toBe("6903.50");
+  typeInto(price(stage), "6903.25");
+  await stage.pass(300); // the key has just appeared
+
+  expect(await send(stage, "Save the fill")).toEqual({ c: "settle", groupId: "x", orderId: 12, price: 27613 });
+  ask(stage);
+  expect(stage.all("input")).toHaveLength(0);
+});
+
+test("with several unknown orders the trader says which one it was", async () => {
+  const stage = open(lost(stop, target));
+  ask(stage);
+  await stage.pass(300);
+  expect(stage.key("Save the fill").title).toBe("Choose the order first.");
+  expect(stage.key("Save the fill").disabled).toBe(true);
+
+  stage.frame(() => stage.key("Target 6917.75").click());
+  expect(stage.key("Target 6917.75").getAttribute("aria-pressed")).toBe("true");
+  expect(price(stage).value).toBe("6917.75");
+
+  expect(await send(stage, "Save the fill")).toEqual({ c: "settle", groupId: "x", orderId: 11, price: 27671 });
+});
+
+test("a market order has no price to begin with, and nonsense is not sent", async () => {
+  const stage = open(lost(leg(31, "exit", null, { type: "MKT" })));
+  ask(stage);
+  await stage.pass(300);
+  expect(price(stage).value).toBe("");
+  expect(stage.key("Save the fill").title).toBe("Type the price of the fill first.");
+
+  typeInto(price(stage), "6903.30");
+  stage.frame();
+  expect(price(stage).getAttribute("aria-invalid")).toBe("true");
+  expect(stage.key("Save the fill").disabled).toBe(true);
+
+  typeInto(price(stage), "6903.25");
+  stage.frame();
+  expect(stage.key("Save the fill").disabled).toBe(false);
+});
+
+test("a price far away from that of the order is a slip", () => {
+  const stage = open(lost(stop));
+  ask(stage);
+
+  typeInto(price(stage), "690.25");
+  stage.frame();
+
+  expect(stage.key("Save the fill").title).toBe("Price: a multiple of 0.25 near the market.");
+});
+
+test("Escape in the price brings back that of the order", () => {
+  const stage = open(lost(stop));
+  ask(stage);
+  typeInto(price(stage), "6900");
+
+  strike(price(stage), "Escape");
+
+  expect(price(stage).value).toBe("6903.50");
+});
+
+test("prices of another symbol are written its own way", () => {
+  const values = { ...group("x", [{ ...stop, price: 1234, status: "unknown" as const }]), symbol: "CL" };
+  const stage = openStage(<Alerts />, () => {
+    trade.value = tradeOf([values], { alerts: [alert("unknown", "x")] });
+    if (hello.value !== null) hello.value = { ...hello.value, instruments: [MES, { ...MES, symbol: "CL", tickSize: 0.01 }] };
+  });
+  ask(stage);
+
+  expect(price(stage).value).toBe("12.34");
+});
+
+test("an order that the desk does not know can only be put aside", async () => {
+  const stage = open(tradeOf([], { alerts: [alert("unknown", "stranger")], positions: [positionOf(1)] }));
+  expect(keys(stage)).toEqual(["It is gone"]);
+
+  expect(await send(stage, "It is gone")).toEqual({ c: "settle", groupId: "stranger", orderId: null, price: null });
+});
+
+test("news about the desk leaves the typing alone", () => {
+  const stage = open(lost(stop));
+  ask(stage);
+  const field = price(stage);
+  typeInto(field, "6903");
+
+  const known = trade.value;
+  stage.frame(() => (trade.value = known === null ? null : { ...known, alerts: [alert("unprotected", "o"), ...known.alerts] }));
+
+  expect(price(stage)).toBe(field);
+  expect(field.value).toBe("6903");
+});

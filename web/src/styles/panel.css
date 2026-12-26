@@ -13,6 +13,12 @@
   border-left: 1px solid var(--edge);
 }
 
+/* Its digits are smaller while the market is closed, and the keys below it stay where they are. */
+.panel > .clock {
+  flex: none;
+  min-height: 60.2px;
+}
+
 .panel-parts,
 .panel-body {
   display: flex;
@@ -468,6 +474,11 @@
   font: 24px/1 var(--figures);
 }
 
+/* No new price for a while: this is what it was. */
+.position-result[data-old="true"] {
+  opacity: 0.45;
+}
+
 .position-exits {
   display: flex;
   justify-content: space-between;
@@ -513,9 +524,12 @@
   background: #38414c;
 }
 
-.position .plain-key[data-weight="main"] {
+.position .plain-key[data-weight="main"]:not(:disabled) {
   background: var(--ink);
   color: #000000;
+}
+
+.position .plain-key[data-weight="main"] {
   font-weight: 600;
 }
 
@@ -636,23 +650,6 @@
   opacity: 0.6;
 }
 
-.alert {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: #3a2a07;
-  color: #ffd58a;
-}
-
-.alert[data-level="bad"] {
-  background: var(--alarm);
-  color: #000000;
-  font-weight: 600;
-}
-
 /* What is left in the contract before the roll. */
 .older {
   display: grid;
@@ -692,7 +689,92 @@
   display: grid;
   flex: none;
   gap: 6px;
-  padding-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--edge);
+}
+
+.panel-foot:empty {
+  display: none;
+}
+
+.alerts {
+  display: grid;
+  gap: 4px;
+  max-height: 45dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The text and its keys stand side by side as long as there is room. */
+.alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 10px;
+  padding: 7px 7px 7px 10px;
+  border-radius: 8px;
+  background: var(--key);
+}
+
+.alert[data-level="warn"] {
+  background: #3a2a07;
+  color: #ffd58a;
+}
+
+.alert[data-level="bad"] {
+  background: var(--alarm);
+  color: #000000;
+  font-weight: 600;
+}
+
+.alert > p {
+  flex: 1 1 130px;
+  margin: 0;
+}
+
+.alert-keys {
+  display: flex;
+  gap: 6px;
+}
+
+.alert .plain-key,
+.alert .choice > button {
+  height: 26px;
+  background: #000000;
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.alert .plain-key:hover:not(:disabled),
+.alert .choice > button:hover {
+  background: var(--key-over);
+}
+
+.alert .plain-key:disabled {
+  color: var(--ink-faint);
+}
+
+.alert .choice > button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #000000;
+}
+
+/* Which order was filled, and at what price. */
+.fill-form {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.fill-form > .choice {
+  grid-column: 1 / -1;
+}
+
+.fill-form > .field {
+  color: var(--ink);
 }
 
 .elsewhere {
@@ -730,10 +812,9 @@
 
 .fills {
   max-height: 152px;
-  padding: 6px 0;
+  padding-bottom: 6px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-top: 1px solid var(--edge);
   color: var(--ink-soft);
 }
 

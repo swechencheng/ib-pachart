@@ -19,11 +19,12 @@ test("below them everything that comes and goes, and the day in its own place at
     trade.value = longTrade({
       groups: [openGroup(), older],
       positions: [positionOf(2), { ...positionOf(2), contractId: 10, contract: "MESZ6" }, { ...positionOf(-1), symbol: "ES", contractId: 31 }],
+      alerts: [{ kind: "mismatch", subject: "MES", level: "warn", text: "the account holds something else" }],
     });
   });
 
   expect(stage.all(".panel-body > *").map((part) => part.className)).toEqual(["pad", "panel-reason", "ticket", "position", "orders", "older"]);
-  expect(stage.all(".panel-foot > *").map((part) => part.className)).toEqual(["elsewhere", "day"]);
+  expect(stage.all(".panel-foot > *").map((part) => part.className)).toEqual(["alerts", "elsewhere", "day"]);
 });
 
 test("the reason has its place also when there is none, and it is told to those who do not see it", () => {
@@ -35,7 +36,8 @@ test("the reason has its place also when there is none, and it is told to those 
   expect(stage.text(".panel-reason")).toBe("Orders are not connected.");
 
   stage.frame(() => (trade.value = { ...EMPTY_TRADE, day: { ...EMPTY_TRADE.day, blocked: "3 losing trades today, no more entries" } }));
-  expect(stage.text(".panel-reason")).toBe("3 losing trades today, no more entries");
+  expect(stage.text(".panel-reason")).toBe("No more entries today.");
+  expect(stage.text(".alert > p")).toBe("3 losing trades today, no more entries");
 });
 
 test("the panel shows what is there from its first moment, follows with every frame, and leaves nothing behind", () => {

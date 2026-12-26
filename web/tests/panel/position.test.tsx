@@ -58,6 +58,15 @@ test("an average between two ticks and without a price", () => {
   expect(stage.text(".position-result")).toBe("");
 });
 
+test("a result made of an old price says so", () => {
+  const stage = open(longTrade());
+  expect(stage.get(".position-result").dataset["old"]).toBe("false");
+
+  stage.frame(() => (status.value = { t: "status", feed: "ready", reason: "", markets: { MES: { isOpen: true, until: 90_000, isStale: true } } }));
+
+  expect(stage.get(".position-result").dataset["old"]).toBe("true");
+});
+
 test("the exits say what they would bring", () => {
   const stage = open(longTrade());
   expect(exits(stage)).toEqual(["stop 6903.50, −$47.50", "target 6917.75, +$95.00"]);

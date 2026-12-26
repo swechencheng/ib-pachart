@@ -77,13 +77,15 @@ function begin(field: HTMLInputElement, edit: Edit, { value, start, apply }: Fie
   const first = value.peek() === null ? (start?.() ?? null) : null;
   if (first !== null) apply(first);
   edit.begin();
-  selectSoon(field);
+  selectSoon(field, edit);
 }
 
-/** A new text is in the field only a moment after its signal has changed. */
-function selectSoon(field: HTMLInputElement): void {
+/** Once more a moment later: only then a new text is in the field, and the mouse has put its caret there. */
+function selectSoon(field: HTMLInputElement, edit: Edit): void {
   field.select();
-  setTimeout(() => field.select());
+  setTimeout(() => {
+    if (!edit.isTyping.peek()) field.select();
+  });
 }
 
 function onKey(event: TargetedKeyboardEvent<HTMLInputElement>, edit: Edit, { onDone }: FieldProps): void {
@@ -98,7 +100,7 @@ function onKey(event: TargetedKeyboardEvent<HTMLInputElement>, edit: Edit, { onD
       break;
     case "Enter":
       edit.finish();
-      selectSoon(field);
+      selectSoon(field, edit);
       onDone?.("key");
       break;
     case "Escape":

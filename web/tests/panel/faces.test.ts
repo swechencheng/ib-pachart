@@ -141,7 +141,6 @@ test.each([
   ["Orders are not connected.", () => (trade.value = { ...EMPTY_TRADE, link: "degraded" })],
   ["The market is closed.", () => (status.value = { t: "status", feed: "ready", reason: "", markets: { MES: { ...isOpen, isOpen: false } } })],
   ["There are no new prices.", () => (status.value = { t: "status", feed: "ready", reason: "", markets: { MES: { ...isOpen, isStale: true } } })],
-  ["2 losing trades today.", () => (trade.value = { ...EMPTY_TRADE, day: { ...EMPTY_TRADE.day, blocked: "2 losing trades today." } })],
   ["There is no finished bar yet.", () => (pad.value = null)],
   ["Contracts: a number from 1 to 5.", () => (quantityProblem.value = "Contracts: a number from 1 to 5.")],
 ])("%s keeps every entry off, and the panel says so", (why, change) => {
@@ -155,14 +154,14 @@ test.each([
 
 test("a limit of the day and a wrong number of contracts never keep the trader from leaving", () => {
   stage.frame(() => {
-    trade.value = longTrade({ day: { ...EMPTY_TRADE.day, blocked: "2 losing trades today." } });
+    trade.value = longTrade({ day: { ...EMPTY_TRADE.day, blocked: "the loss of today is $302.18, no more entries" } });
     quantityProblem.value = "Contracts: a number from 1 to 5.";
   });
 
   expect(faceOf("now", -1).obstacle.value).toBe("");
   expect(faceOf("market", -1).obstacle.value).toBe("");
-  expect(faceOf("now", 1).obstacle.value).toBe("2 losing trades today.");
-  expect(reason.value).toBe("2 losing trades today.");
+  expect(faceOf("now", 1).obstacle.value).toBe("The loss of today is $302.18, no more entries");
+  expect(reason.value).toBe("No more entries today.");
 });
 
 test("while the position is being closed nothing is added to it and nothing ends it twice", () => {
