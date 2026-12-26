@@ -1,0 +1,108 @@
+# Running pachart
+
+## Every day
+
+`run` serves the page at port 8777 and stays in the foreground; Ctrl-C ends it. Stopping or restarting never touches orders at the broker: entries, stops and targets
+live there and keep working. After the next start pachart finds its own orders and fills again and goes on.
+
+What a restart does drop, with a note on the page: armed entries ("At close"), a reversal that was waiting for the close, and nothing else.
+
+A start always begins on paper. The real desk connects by itself only when a trade of ours is still open there; the page still shows paper until you
+switch.
+
+### As a background job
+
+`launchd/com.chencheng.pachart.plist.sample` is a job for macOS that starts pachart at login and again after a crash. To install it:
+
+```bash
+sed "s|__CHECKOUT__|$PWD|g" launchd/com.chencheng.pachart.plist.sample > launchd/com.chencheng.pachart.plist
+ln -sf "$PWD/launchd/com.chencheng.pachart.plist" ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.chencheng.pachart.plist
+```
+
+Restart it after a change of code or configuration, or stop it:
+
+```bash
+launchctl kickstart -k gui/$(id -u)/com.chencheng.pachart
+launchctl bootout gui/$(id -u)/com.chencheng.pachart
+```
+
+### After a change of the page
+
+`npm run build` in `web/`. The server notices the new build; open pages reload themselves once.
+
+## On the phone and other computers
+
+The page is served to the local network. Open `http://<address of this computer>:8777`. Below 768 px there is only the five-minute chart with the price, the clock
+and the state of the connection.
+
+Only this computer may trade. To trade from another one, add its address to `server.trading_clients` in `config/app.json`; a page that may only look
+names the address to add. Everyone who can use that computer can then trade, there is no login.
+
+If the page is opened with a host name that is neither an address nor a local name, add the name to `server.allowed_hosts`.
+
+**Keep the phone's screen on.** Browsers allow it only for secure addresses. In Chrome or Brave on Android open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`,
+enter `http://<address of this computer>:8777`, choose Enabled and restart the browser. The screen then stays on after the first tap on the chart.
+
+## Where things are
+
+| | |
+|---|---|
+| `data/live/market.db` | five-minute bars of 90 days, rolls. Can be deleted: the history is fetched again |
+| `data/live/paper.db`, `data/live/real.db` | every group, order and fill of ours. **Do not delete while a trade is open**: pachart would not recognise its own orders any more |
+| `data/live/drawings/` | the drawings, one file for ES and MES, one for NQ and MNQ |
+| `data/sim/` | the same for the simulation |
+| `~/Library/Logs/pachart/` | the log, five files of 5 MB. Account numbers are masked |
+| `http://127.0.0.1:8777/health` | state of the links, age of the last price, connected pages |
+
+## The state light
+
+| It says | What it means | What to do |
+|---|---|---|
+| Live | prices arrive and orders can be sent | |
+| Market closed | nothing is wrong, the clock counts to the opening | |
+| Not connected | the page has lost the server | nothing; check that the program runs when it lasts |
+| Gateway not connected | the port of the market data does not answer | start the gateway, check the tunnel to it |
+| IBKR not connected | the gateway runs but has lost IBKR | usually over in one or two minutes, see below |
+| Orders not connected | prices arrive, but the gateway of the active account does not answer | as for the other gateway; orders at the broker go on working |
+| No new prices | the market is open, but no price has come for a while | wait; check whether the market data login is used elsewhere |
+
+Outages that happen by themselves (Stockholm time): 00:45 for a minute or two, 06:25 to 06:32, and Sunday around 01:00. Missing bars are filled in afterwards.
+Stops and targets at IBKR are not affected by a lost connection of this program. During IBKR's own reset at night, stops that IBKR simulates may trigger late.
+
+## When something is wrong
+
+**"... open without a stop".** The stop has vanished or was refused. Press "Protect now": a stop and a target go in as chosen in the ticket. If that is refused too, press Close.
+
+**"The account holds ..., this desk ..."** Another program or you yourself traded the same contract on this account, or a fill happened that pachart did not
+hear of. Nothing is corrected by itself. Look at the account in TWS or the IBKR app. If the difference is an order of pachart, settle it as below, else ignore the message.
+
+**"The broker does not know ... any more".** After a long outage an order was neither among the open ones nor among the finished ones. Look it up at the broker, then press "It was filled" and give the price, or "It is gone". Until then
+that trade is left alone; new entries are possible.
+
+**An entry was refused.** The note shows IBKR's own words. Frequent ones: the price is outside of the limits, not enough margin, the contract expires soon.
+
+**The price on the button has changed.** The bar has ended between your look and your click. Nothing was sent; look at the new price.
+
+**The program does not start.** It says why in one line. `check-config` finds mistakes in the configuration. "is already running" means that another pachart uses the same client id
+or data folder. An address that is in use is another program on that port.
+
+**A login of the wrong kind.** The port in `config/paper.json` answers with a real account or the other way round. pachart keeps that desk closed until the port is right.
+
+## The roll
+
+Four times a year, on the Monday of the week in which the contract expires (the session that opens on Sunday, 18:00 New York), the next contract takes over: the chart, the levels, the orders and the
+drawings. The page announces it two weeks ahead.
+
+If a position or an order of the old contract is still there, that symbol stays on the old contract and the header offers "Roll to ... now". Close the position first; the key works
+as soon as nothing is left. Two business days before the last trade date the old contract accepts only orders that reduce the position.
+
+pachart never rolls a position by itself.
+
+## Limits and the end of the day
+
+After two losing trades of a day (`max_losing_trades`) or the daily loss no new entries are accepted until the next trade date, which begins at 18:00 New York. On paper
+"Trade on today" lifts the limit for the day.
+
+Five minutes before the daily break pachart cancels entries and closes the position, ten minutes before it says so. "Keep position" leaves it open for this day; its stop and target stay at the
+broker.
