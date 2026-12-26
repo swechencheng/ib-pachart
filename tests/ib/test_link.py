@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 
 import pytest
 from ib_async import Contract, LimitOrder
@@ -217,12 +218,24 @@ async def test_a_refusal_decides_about_the_reason_and_the_pause(
 ):
     gateway.refusal = refusal
     await start()
-    assert owner.states[-1] == f"down: {reason}"
 
     await clock.advance(pause - 0.1)
     assert len(gateway.tries) == 1
     await clock.advance(0.1)
     assert len(gateway.tries) == 2
+    assert owner.states == ["connecting", f"down: {reason}"]
+
+
+async def test_a_refusal_counts_whatever_else_the_gateway_says(start, owner, gateway):
+    def greet(line):
+        line.error(326, "Unable to connect as the client id is already in use.")
+        line.error(2110, "Connectivity between TWS and server is broken.")
+        line.hang_up()
+
+    gateway.greet = greet
+    await start()
+
+    assert owner.states == ["connecting", "down: client id 8771 is still in use"]
 
 
 async def test_a_reset_while_connecting_means_that_the_gateway_is_not_ready_yet(start, owner, gateway):
@@ -342,6 +355,7 @@ async def test_a_bug_in_the_owner_is_logged_with_its_trace_and_tried_again(
         patch.setattr(owner, place, {"attach": attach, "restore": restore}[place])
         await start()
     assert owner.states[-1] == "down: unexpected KeyError, see the log"
+    assert [record.levelname for record in caplog.records] == ["ERROR"]
     assert "Traceback" in caplog.text
 
     await clock.advance(5)
@@ -405,13 +419,22 @@ async def test_a_loss_during_restore_ends_the_attempt(start, link, owner, gatewa
     assert len(gateway.tries) == 1
 
 
-async def test_a_loss_during_restore_is_told_once_and_without_a_trace(start, owner, gateway, clock, caplog):
-    """The library fails the request that `restore` waits for: that follows from the loss and is no news."""
+async def one_request(_link, ib) -> None:
+    await ib.reqOpenOrdersAsync()
 
-    async def work(ib):
-        await ib.reqOpenOrdersAsync()
 
-    owner.work = work
+async def two_at_once(link, _ib) -> None:
+    async with asyncio.TaskGroup() as group:
+        group.create_task(link.bounded(lambda ib: ib.reqOpenOrdersAsync(), 10, "open orders"))
+        group.create_task(link.bounded(lambda ib: ib.reqPositionsAsync(), 10, "positions"))
+
+
+@pytest.mark.parametrize("work", [one_request, two_at_once])
+async def test_a_loss_during_restore_is_told_once_and_without_a_trace(
+    start, link, owner, gateway, clock, caplog, work
+):
+    """The library fails what `restore` waits for: that follows from the loss and is no news."""
+    owner.work = functools.partial(work, link)
     await start()
     gateway.line.hang_up()
     await clock.settle()
@@ -435,6 +458,26 @@ async def test_a_dead_connection_is_cut_even_when_restore_does_not_stop(start, o
 
     assert owner.states[-1] == "down: the gateway has stopped answering"
     assert gateway.line.closed_by == "abort"
+
+
+async def test_the_next_connection_waits_until_the_old_restore_has_ended(start, owner, gateway, clock):
+    has_cleared_up = asyncio.Event()
+
+    async def slow_to_leave(ib):
+        try:
+            await forever(ib)
+        finally:
+            await has_cleared_up.wait()
+
+    owner.work = slow_to_leave
+    await start()
+    gateway.line.hang_up()
+
+    await clock.advance(60)
+    assert len(gateway.tries) == 1
+    has_cleared_up.set()
+    await clock.advance(5)
+    assert len(gateway.tries) == 2
 
 
 @pytest.mark.parametrize("turns", range(8))
@@ -584,7 +627,9 @@ async def test_a_socket_that_the_library_has_given_up_is_closed_all_the_same(sta
     assert gateway.line.closed_by == "abort"
 
 
-async def test_a_link_can_run_again_after_it_was_stopped(start, owner, clock):
+@pytest.mark.parametrize("openings", [[], [refuse]])
+async def test_a_link_can_run_again_after_it_was_stopped(start, owner, gateway, clock, openings):
+    gateway.openings.extend(openings)
     task = await start()
     task.cancel()
     await clock.settle()

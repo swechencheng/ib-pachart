@@ -87,6 +87,18 @@ async def test_nothing_is_restored_when_the_gateway_leaves_with_ibkrs_return(sta
     assert "restore" not in owner.heard
 
 
+async def test_nothing_is_restored_when_ibkr_is_gone_again_at_once(start, owner, gateway, clock):
+    gateway.greeting = [(2110, BROKEN_AT_START)]
+    await start()
+
+    gateway.line.error(1102, BACK)
+    gateway.line.error(1100, LOST)
+    await clock.settle()
+
+    assert owner.states[-1] == WITHOUT_IBKR
+    assert "restore" not in owner.heard
+
+
 @pytest.mark.parametrize("code", [1100, 2110, 1101, 1102])
 async def test_what_was_loaded_around_an_outage_is_not_trusted(start, owner, gateway, clock, code):
     loaded = asyncio.Event()
@@ -196,10 +208,10 @@ async def test_a_silent_gateway_is_asked_after_5_seconds_and_left_4_seconds_late
 async def test_a_quiet_gateway_that_answers_is_kept(start, owner, gateway, clock):
     await start()
 
-    await clock.advance(60)
+    await clock.advance(600)
 
     assert owner.states == ["connecting", "ready"]
-    assert gateway.line.requests.count(REQ_CURRENT_TIME) == 12
+    assert gateway.line.requests.count(REQ_CURRENT_TIME) == 120
 
 
 async def test_a_gateway_that_talks_is_not_asked(start, gateway, clock):
@@ -253,15 +265,26 @@ async def test_the_same_failure_is_logged_every_ten_minutes_only(start, gateway,
     assert len(lines(caplog, logging.INFO)) == 2
 
 
-async def test_a_loss_is_logged_with_the_words_of_the_socket(start, gateway, caplog):
+async def test_the_log_tells_the_life_of_a_link(start, gateway, clock, caplog):
+    caplog.set_level(logging.INFO, logger="pachart.ib")
+    gateway.refusal = (502, "Something else")
     await start()
+    gateway.refusal = None
+    await clock.advance(5)
+    gateway.line.error(1100, LOST)
+    gateway.line.error(1102, BACK)
     gateway.line.hang_up(ConnectionResetError(54, "Connection reset by peer"))
 
-    (line,) = lines(caplog, logging.WARNING)
-
-    assert "4001" in line
-    assert "8771" in line
-    assert "Connection reset by peer" in line
+    expected = [
+        ("WARNING", "the gateway is not ready yet (Error 502: Something else)"),
+        ("INFO", "connected, server version 226"),
+        ("INFO", "ready"),
+        ("INFO", "degraded, the gateway has lost the connection to IBKR"),
+        ("INFO", "ready"),
+        ("WARNING", "the gateway closed the connection ([Errno 54] Connection reset by peer)"),
+    ]
+    told = [(record.levelname, record.getMessage()) for record in caplog.records if "pachart" in record.name]
+    assert told == [(level, f"gateway 4001, client 8771: {text}") for level, text in expected]
 
 
 async def test_every_new_outage_is_logged_even_when_the_words_are_the_same(start, gateway, clock, caplog):

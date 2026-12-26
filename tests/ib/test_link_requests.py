@@ -12,7 +12,13 @@ from ib_async._pb.OpenOrdersEnd_pb2 import OpenOrdersEnd
 
 from pachart.errors import FeedError, NotConnected
 from pachart.ib.codes import refusal_behind
-from tests.ib.fake_gateway import REAL_ACCOUNT, REQ_CONTRACT_DATA, REQ_OPEN_ORDERS
+from tests.ib.fake_gateway import (
+    DEMO_ACCOUNT,
+    REAL_ACCOUNT,
+    REQ_CONTRACT_DATA,
+    REQ_OPEN_ORDERS,
+    START_API,
+)
 
 CONTRACT_DATA_END, OPEN_ORDERS_END = 52, 53
 MES = Contract(secType="FUT", symbol="MES", exchange="CME", currency="USD")
@@ -46,6 +52,22 @@ async def test_without_a_connection_nothing_is_asked(link):
         await link.bounded(calls.append, 10, "contracts of MES")
 
     assert calls == []
+
+
+async def test_nothing_is_asked_before_the_guard_has_passed(start, link, owner, gateway):
+    """The library is ready a moment before the link has looked at the accounts."""
+    asked = []
+
+    def attach(ib, _epoch):
+        ib.connectedEvent += lambda: asked.append(asyncio.ensure_future(open_orders(link)))
+
+    owner.attach = attach
+    gateway.accounts = DEMO_ACCOUNT
+    await start()
+
+    with pytest.raises(NotConnected, match="open orders: not connected to the gateway"):
+        await asked[0]
+    assert gateway.line.requests == [START_API]
 
 
 async def test_requests_can_be_made_while_loading(start, link, owner, gateway):
