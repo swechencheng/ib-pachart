@@ -27,8 +27,8 @@ class GuardError(PachartError):
     """A gateway is not the one that was configured (account kind, version). Reconnecting does not help."""
 
 
-class LedgerError(PachartError):
-    """The order ledger cannot be read or written."""
+class StoreError(PachartError):
+    """A database file (bars or orders) cannot be read or written."""
 
 
 class LockHeld(PachartError):
