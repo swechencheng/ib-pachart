@@ -360,6 +360,23 @@ async def test_a_loss_during_restore_is_told_once_and_without_a_trace(start, own
     assert [record.name for record in caplog.records] == ["pachart.ib"]
 
 
+async def test_a_dead_connection_is_cut_even_when_restore_does_not_stop(start, owner, gateway, clock):
+    async def stubborn(ib):
+        try:
+            await forever(ib)
+        finally:
+            await forever(ib)
+
+    owner.work = stubborn
+    gateway.is_silent = True
+    await start()
+
+    await clock.advance(9)
+
+    assert owner.states[-1] == "down: the gateway has stopped answering"
+    assert gateway.line.closed_by == "abort"
+
+
 @pytest.mark.parametrize("turns", range(8))
 async def test_a_loss_around_the_end_of_restore_is_never_followed_by_ready(start, owner, gateway, turns):
     async def hang_up_later():
@@ -461,14 +478,15 @@ async def test_a_wanted_end_lets_the_last_messages_out(start, gateway, clock):
     assert gateway.line.closed_by == "close"
 
 
-async def test_a_socket_that_is_already_gone_does_not_disturb_the_end(start, gateway, clock):
-    task = await start()
+@pytest.mark.parametrize("waiting_run", ["api", "restore", "live"], indirect=True)
+async def test_a_socket_that_is_already_gone_does_not_disturb_the_end(waiting_run, gateway, clock):
+    """Then the library stumbles over its own farewell and leaves the socket open."""
     gateway.line.eof_error = OSError(57, "Socket is not connected")
 
-    task.cancel()
+    waiting_run.cancel()
     await clock.settle()
 
-    assert task.cancelled()
+    assert waiting_run.cancelled()
     assert gateway.line.closed_by == "abort"
 
 

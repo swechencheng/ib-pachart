@@ -87,23 +87,23 @@ class Connection:
         return True
 
     def finish(self, end: End) -> None:
-        """The connection is over. Only the first reason counts; what follows from it is no news, and after
-        `close` nobody wants to hear any."""
+        """The connection is over and gets cut off: a dead socket would never get rid of its last messages.
+        Only the first reason counts. What follows from it is no news, and neither is anything after `close`."""
         if self.phase is Phase.OVER:
             return
         self.end = end
         self.phase = Phase.OVER
         self._silence()
+        self._abort()
         self.over.set()
         self._on_news(self)
 
     def close(self) -> None:
-        """Take the connection down. After a wanted end the last messages still go out. A connection that
-        ended by itself is cut off, because a dead socket would never get rid of them."""
+        """Take the connection down. When it has not ended before, the last messages still go out."""
+        if self.phase is Phase.OPENING:
+            self._abort()
         self.phase = Phase.OVER
         self._silence()
-        if self.end is not None:
-            self._abort()
         try:
             self.ib.disconnect()
         except OSError as error:
