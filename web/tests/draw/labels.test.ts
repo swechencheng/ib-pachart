@@ -8,9 +8,9 @@ const label = (body: object): DrawingLabel => ({ text: "default", kind: "x", dra
 test.each([
   [{ id: "fib-level", coeff: 1.5, price: 6912.37 }, "1.5  6912.25"],
   [{ id: "fib-level", coeff: 0, price: 6910 }, "0  6910.00"],
-  [{ id: "price-range", change: 6.3 }, "+6.25  25 ticks"],
-  [{ id: "price-range", change: -0.25 }, "\u22120.25  1 tick"],
-  [{ id: "price-range", change: 0 }, "0.00  0 ticks"],
+  [{ id: "price-range", change: 6.3 }, "+6.25, 25 ticks"],
+  [{ id: "price-range", change: -0.25 }, "\u22120.25, 1 tick"],
+  [{ id: "price-range", change: 0 }, "0.00, 0 ticks"],
   [{ id: "bars-range", bars: 1 }, "1 bar"],
   [{ id: "bars-range", bars: -12 }, "12 bars"],
   [{ id: "time-span", seconds: 300 }, "5 min"],

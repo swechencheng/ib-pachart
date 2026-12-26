@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import type { Drawing } from "../../src/draw/drawing.ts";
 import { toLibrary } from "../../src/draw/library.ts";
 import { type PaintState, paintDrawings } from "../../src/draw/painter.ts";
-import { theme } from "../../src/theme.ts";
+import { FIGURES, theme } from "../../src/theme.ts";
 import { barsFrom, createFakeChart, type FakeChart, PANE, TICK } from "./fake_chart.ts";
 import { ALL_KINDS, at, drawingOf, line, TEN } from "./samples.ts";
 
@@ -91,6 +91,7 @@ test.each([
 
   expect(texts.map((text) => text.split(" ")[0])).toEqual(expected);
   expect(items.filter((item) => item.t === "line")).toHaveLength(5);
+  expect(items.every((item) => item.t !== "text" || item.family === FIGURES)).toBe(true);
 });
 
 test("while a planned trade is dragged its numbers are on the tick where it would land", () => {

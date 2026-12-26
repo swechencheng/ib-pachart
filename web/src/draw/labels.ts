@@ -20,7 +20,7 @@ export function labelText(label: DrawingLabel, grid: Grid): string | undefined {
       return `${label.coeff}  ${priceText(ticksOf(label.price ?? 0, grid), grid)}`;
     case "price-range": {
       const ticks = ticksOf(label.change, grid);
-      return `${changeText(ticks, grid)}  ${counted(Math.abs(ticks), "tick")}`;
+      return `${changeText(ticks, grid)}, ${counted(Math.abs(ticks), "tick")}`;
     }
     case "bars-range":
       return counted(Math.abs(label.bars), "bar");

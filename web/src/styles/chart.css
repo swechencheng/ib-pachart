@@ -24,7 +24,14 @@
   color: var(--ink-soft);
 }
 
-/* A finger leaves its hover behind: a tool would look as if it was still in the hand. */
+/* A finger does not come near first, so the tools are plain to see from the start. */
+@media (hover: none) {
+  .tools {
+    opacity: 0.75;
+  }
+}
+
+/* It also leaves its hover behind: a tool would look as if it was still in the hand. */
 @media (hover: hover) {
   .tools:hover {
     opacity: 1;
