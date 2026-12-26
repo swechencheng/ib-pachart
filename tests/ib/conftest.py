@@ -8,9 +8,13 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 import pytest
 from ib_async import IB, StartupFetchNONE
 
+from pachart.config import GatewayConfig
 from pachart.errors import FeedError
-from pachart.ib.link import Link, no_demo_account
+from pachart.ib.link import Link, demo_account_only, no_demo_account
+from pachart.ib.orders import IbBroker
+from pachart.market.instruments import CATALOGUE
 from pachart.market.ports import LinkState
+from pachart.orders.broker import BrokerEvent
 from tests.fakes import FakeClock
 from tests.ib.fake_gateway import CONFIG, FakeGateway
 from tests.ib.order_gateway import CLIENT_ID, OrderGateway
@@ -118,3 +122,42 @@ async def dial(desk) -> AsyncIterator[Callable[[], Awaitable[IB]]]:
 @pytest.fixture
 async def desk_ib(dial) -> IB:
     return await dial()
+
+
+@pytest.fixture
+def heard() -> list[BrokerEvent]:
+    """Everything the broker has told, in its order."""
+    return []
+
+
+@pytest.fixture
+def make_broker(desk, clock, heard) -> Callable[..., IbBroker]:
+    def make(**options: bool) -> IbBroker:
+        gateway = GatewayConfig(port=4002, client_id=CLIENT_ID)
+        broker = IbBroker(gateway, CATALOGUE, clock, guard=demo_account_only, make_ib=desk.make_ib, **options)
+        broker.listen(heard.append)
+        return broker
+
+    return make
+
+
+@pytest.fixture
+def broker(make_broker) -> IbBroker:
+    return make_broker()
+
+
+@pytest.fixture
+async def connect(clock) -> AsyncIterator[Callable[[IbBroker], Awaitable[asyncio.Task[None]]]]:
+    """Runs a broker and gives everything time to settle; it is cancelled after the test."""
+    tasks: list[asyncio.Task[None]] = []
+
+    async def begin(broker: IbBroker) -> asyncio.Task[None]:
+        tasks.append(asyncio.create_task(broker.run()))
+        for _ in range(5):
+            await clock.settle()
+        return tasks[-1]
+
+    yield begin
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)

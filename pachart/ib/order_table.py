@@ -19,7 +19,7 @@ from pachart.ib.codes import OrderAnswer, order_answer
 from pachart.ib.order_state import KNOWN_WORDS, Doubt, OrderRecord
 from pachart.ib.order_wire import OWN_WARNING, Echo
 from pachart.market.instruments import Instrument
-from pachart.orders.broker import BrokerListener, Notice, OrderReport, Refused, Request
+from pachart.orders.broker import BrokerListener, Notice, OrderReport, OrderState, Refused, Request
 from pachart.orders.model import parse_ref
 
 logger = logging.getLogger("pachart.ib")
@@ -65,6 +65,10 @@ class OrderTable:
 
     def get(self, order_id: int) -> OrderRecord | None:
         return self._orders.get(order_id)
+
+    def state(self, record: OrderRecord) -> OrderState | None:
+        """None before IBKR has acknowledged the order."""
+        return record.state(self._parent(record))
 
     def put(self, record: OrderRecord) -> None:
         """Remember an order that is about to be sent, or a change of one."""
