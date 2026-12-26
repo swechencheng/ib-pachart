@@ -183,14 +183,17 @@ async def test_the_way_of_the_library_to_an_order_is_closed_too(begin, gateway, 
 
 
 async def test_streams_that_go_on_after_an_outage_are_left_alone(begin, gateway, wire, clock, heard):
+    """Each comes back at its own time, up to half a minute after IBKR."""
     await begin(MESH7)
     await clock.advance(100)
     gateway.line.error(1100, "Connectivity between IBKR and Trader Workstation has been lost.")
     await clock.advance(60)
     gateway.line.error(1102, "Connectivity between IBKR and Trader Workstation has been restored.")
-    now = SECOND + 160
-    await clock.advance(8)
-    wire.send(wire.bid(P), wire.trade(P, now), wire.piece((now, P, P, P, P, 0)))
+    await clock.advance(2)
+    wire.send(wire.bid(P))
+    await clock.advance(27)
+    now = SECOND + 189
+    wire.send(wire.bid(Q), wire.trade(P, now), wire.piece((now - 4, P, P, P, P, 1)))
     await clock.advance(100)
 
     assert heard.log == ["degraded", "ready", "gap", f"exact {P_TICKS}"]
@@ -204,14 +207,14 @@ async def test_streams_that_stay_silent_after_an_outage_are_asked_for_again(
     await clock.advance(100)
     gateway.line.error(1100)
     gateway.line.error(1102)
-    await clock.advance(9)
+    await clock.advance(29)
     wire.send(wire.bid(P))
     before = list(wire.asked)
 
     await clock.advance(1)
     asked = list(wire.asked)
-    wire.send(wire.trade(P, SECOND + 110))
-    wire.send(wire.piece((SECOND + 105, P, P, P, P, 0)))
+    wire.send(wire.trade(P, SECOND + 130))
+    wire.send(wire.piece((SECOND + 125, P, P, P, P, 0)))
 
     assert before == []
     assert asked == ["cancel exact MESH7", "exact MESH7", "cancel pieces MESH7", "pieces MESH7"]
@@ -281,14 +284,16 @@ async def test_streams_get_more_time_while_one_of_ibkrs_farms_is_still_down(
     gateway.line.error(1100)
     gateway.line.error(1102, "Connectivity restored. The following farms are not connected: ushmds.")
     wire.send(wire.bid(P))
-    await clock.advance(25)
+    await clock.advance(55)
     during = list(wire.asked)
     heard.clear()
 
     gateway.line.error(2106, "HMDS data farm connection is OK:ushmds")
     back = list(heard.log)
-    wire.send(wire.bid(Q), wire.piece((SECOND + 125, P, P, P, P, 0)))
-    await clock.advance(10)
+    wire.send(wire.bid(Q), wire.piece((SECOND + 155, P, P, P, P, 0)))
+    await clock.advance(29)
+    during += wire.asked
+    await clock.advance(1)
 
     assert during == []
     assert back == ["ready", "gap"]

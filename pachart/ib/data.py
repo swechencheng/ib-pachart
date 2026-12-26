@@ -48,7 +48,7 @@ _ONE_GAP: Final = 1.0  # one call of `on_gap` speaks for all streams that come b
 
 # After an outage a stream goes on by itself within this time, in seconds, or not at all. While one of IBKR's
 # farms is still down it takes longer: single trades and five-second bars come back with the history farm.
-_BACK_WITHIN: Final = 10.0
+_BACK_WITHIN: Final = 30.0
 _BACK_WITHIN_FARM_DOWN: Final = 60.0
 
 _KINDS: Final[Mapping[type[ContractStream], Kind]] = MappingProxyType(
