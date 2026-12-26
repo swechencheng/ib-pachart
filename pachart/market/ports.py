@@ -2,17 +2,20 @@
 
 `MarketSource` is where prices come from: IBKR (`pachart.ib.data`) or the simulator (`pachart.sim.market`).
 It pushes what it hears into a `MarketListener`, the feed. `MarketView` is what the order engine may ask the
-feed. Everything runs on one event loop; listener methods are called synchronously and must return at once.
+feed, `Feed` is its whole face towards the server, and `FeedListener` hears about changes. Everything runs on
+one event loop; listener methods are called synchronously and must return at once.
 """
 
 from __future__ import annotations
 
+import datetime as dt
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
 
 from pachart.market.bars import Bar
-from pachart.market.calendar import SessionCalendar
+from pachart.market.calendar import Session, SessionCalendar
 from pachart.market.contracts import FuturesContract
 from pachart.market.instruments import Instrument
 
@@ -126,3 +129,84 @@ class MarketView(Protocol):
 
     def is_reduce_only(self, symbol: str) -> bool:
         """Whether the roll is overdue, so that the active contract may only be left."""
+
+
+@dataclass(frozen=True, slots=True)
+class RollView:
+    """The coming roll. `date` is the first trade date of the next contract, an estimate until the volumes
+    have decided. `is_waiting`: due, but a position or a working order holds it back."""
+
+    date: dt.date
+    is_estimate: bool
+    next_contract: str
+    is_waiting: bool
+
+
+@dataclass(frozen=True, slots=True)
+class ChartView:
+    """Everything a page needs to draw one symbol. `bars` are adjusted to the active contract, oldest first,
+    the one in progress included. `final_bar` is the start of the newest bar that is final for trading, 0 when
+    there is none. `sessions` cover the bars and the next few days."""
+
+    symbol: str
+    contract: FuturesContract
+    bars: tuple[Bar, ...]
+    final_bar: int
+    roll: RollView | None
+    sessions: tuple[Session, ...]
+    quote: Quote
+
+
+@dataclass(frozen=True, slots=True)
+class MarketStatus:
+    """Whether a market is open and until when that stays so. `is_stale`: open, but without a price for a
+    while."""
+
+    is_open: bool
+    until: int
+    is_stale: bool
+
+
+@dataclass(frozen=True, slots=True)
+class FeedStatus:
+    link: LinkState
+    reason: str
+    markets: Mapping[str, MarketStatus]
+
+
+class FeedListener(Protocol):
+    def on_bars(self, symbol: str, bars: tuple[Bar, ...]) -> None:
+        """These bars are new or have changed, oldest first."""
+
+    def on_final(self, symbol: str) -> None:
+        """One more bar is final for trading; it is the last one of `final_bars(symbol)`."""
+
+    def on_reset(self, symbol: str) -> None:
+        """The series is a different one now (roll, long outage, first load): take `chart(symbol)` again."""
+
+    def on_quote(self, symbol: str) -> None: ...
+
+    def on_status(self) -> None:
+        """`status()` has changed."""
+
+
+class Feed(MarketView, Protocol):
+    @property
+    def symbols(self) -> tuple[str, ...]: ...
+
+    def add_listener(self, listener: FeedListener) -> None: ...
+
+    def chart(self, symbol: str) -> ChartView | None:
+        """None while the first bars are still being loaded; `on_reset` follows when they are there."""
+
+    def status(self) -> FeedStatus: ...
+
+    def roll_now(self, symbol: str) -> None:
+        """Carry out a waiting roll. ValueError when none is waiting or something still holds it back."""
+
+    def spread_since(self, symbol: str, con_id: int) -> int | None:
+        """How many ticks to add to prices of contract `con_id` to get to the active one's level: 0 for the
+        active one, None for a contract this symbol never rolled out of."""
+
+    async def run(self) -> None:
+        """Load, stream and roll until cancelled."""
