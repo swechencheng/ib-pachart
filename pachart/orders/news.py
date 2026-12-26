@@ -1,0 +1,198 @@
+"""What the news of the broker mean for a group: pure functions, group in, group out.
+
+News can come late, twice, in any order and from before a restart. So a report only ever adds knowledge: what
+is filled stays filled, an end stays an end, and an execution counts once. Only a `Reading`, the broker's
+complete lists, may bring an order back that was believed to be over.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
+from typing import Final
+
+from pachart.orders.book import Fill, Group, Leg, LegState, Repair, Terms, Way
+from pachart.orders.broker import OrderReport, OrderState, Refused, Request
+from pachart.orders.model import Role, parse_ref
+
+CONFIRM_SECONDS: Final = 10.0  # how long an answer may take before the broker is asked again
+RETRY_SECONDS: Final = 10.0  # how long an order is left alone after a refused cancel
+_MAX_TRIES: Final = 2  # a change that got lost is sent once more, then given up
+_NOT_CONFIRMED: Final = "the broker did not confirm the change"
+
+
+@dataclass(frozen=True, slots=True)
+class Reading:
+    """The part of a `Restored` that is about one group. `is_new_link`: the connection is a fresh one, so
+    nothing that was sent before is still on its way."""
+
+    open: tuple[OrderReport, ...]
+    finished: tuple[OrderReport, ...]
+    is_new_link: bool = False
+
+
+def filled(group: Group, fill: Fill, now: float) -> Group:
+    """An execution was reported. It makes a new situation, in which the desk may repair a stop again."""
+    after = group.with_fill(fill)
+    return group if after is group else replace(after, quiet_since=now, repair=Repair.READY)
+
+
+def reported(group: Group, report: OrderReport, now: float) -> Group:
+    """The broker told its view of an order."""
+    leg = find(group, report)
+    if leg is None:
+        return group
+    leg = _told(leg, report)
+    if report.state.is_final:
+        return _ended(group, leg, LegState(report.state.value), now)
+    if leg.is_over and leg.state is not LegState.LOST:
+        return group.with_leg(leg)  # an echo that the end has overtaken
+    return group.with_leg(_living(leg, report, now))
+
+
+def refused(group: Group, refusal: Refused, now: float) -> Group:
+    """The broker declined a request."""
+    leg = group.leg(refusal.order_id)
+    if leg is None or leg.is_over:
+        return group
+    leg = replace(leg, note=refusal.text)
+    match refusal.request:
+        case Request.PLACE:
+            return _ended(group, leg, LegState.REJECTED, now)
+        case Request.CANCEL:
+            not_before = now + RETRY_SECONDS
+            return group.with_leg(
+                replace(leg, cancel_sent=False, state=LegState.UNSURE, not_before=not_before)
+            )
+        case Request.MODIFY:
+            return group.with_leg(leg) if leg.asked is None else _change_failed(group, leg)
+
+
+def read(group: Group, reading: Reading, now: float) -> Group:
+    """The broker's complete lists have arrived; the fills in them are booked already."""
+    opened, finished = _by_leg(group, reading.open), _by_leg(group, reading.finished)
+    for leg in group.legs:
+        if leg.order_id in opened and leg.state is not LegState.FILLED:
+            group = _adopted(group, leg, opened[leg.order_id], reading, now)
+        elif leg.order_id in finished:
+            group = reported(group, finished[leg.order_id], now)
+        elif not leg.is_over:
+            group = group.with_leg(_unlisted(leg, reading, now))
+    group = group.with_legs(replace(leg, is_unexplained=leg.missing > 0) for leg in group.legs)
+    return _without_dead_exits(group)
+
+
+def find(group: Group, report: OrderReport) -> Leg | None:
+    """The order a report is about. Finished orders can come back without our number."""
+    if report.order_id:
+        return group.leg(report.order_id)
+    parsed = parse_ref(report.ref)
+    same_role = [leg for leg in group.legs if parsed is not None and leg.role is parsed[1]]
+    known = [leg for leg in same_role if leg.perm_id == report.perm_id]
+    unnamed = [leg for leg in same_role if leg.perm_id == 0]
+    if known:
+        return known[0]
+    return unnamed[0] if len(unnamed) == 1 else None
+
+
+# --- one order ------------------------------------------------------------------------------------------
+
+
+def _told(leg: Leg, report: OrderReport) -> Leg:
+    """What every report adds, whatever state it names."""
+    done = report.filled
+    if report.state is OrderState.FILLED:
+        done = max(done, report.quantity)
+    return replace(
+        leg,
+        perm_id=leg.perm_id or report.perm_id,
+        reported=max(leg.reported, done),
+        note=report.text or leg.note,
+    )
+
+
+def _living(leg: Leg, report: OrderReport, now: float) -> Leg:
+    terms = Terms(report.quantity, report.price)
+    state = LegState(report.state.value)
+    if leg.asked is not None and _confirms(leg.terms, leg.asked, terms):
+        leg = replace(leg, asked=None, refused=None, tries=0)
+    if state is LegState.CANCELLING and leg.state is not state and not leg.cancel_sent:
+        leg = replace(leg, since=now)
+    is_fulfilled = leg.asked is None and leg.wanted == terms.price
+    return replace(leg, state=state, terms=terms, wanted=None if is_fulfilled else leg.wanted)
+
+
+def _confirms(old: Terms, asked: Terms, new: Terms) -> bool:
+    """Whether `new` shows that a change arrived. A new price is proof enough: the broker may have reduced
+    the quantity by itself in the meantime, because a linked order was filled in part."""
+    return new == asked or (asked.price != old.price and new.price == asked.price)
+
+
+def _unlisted(leg: Leg, reading: Reading, now: float) -> Leg:
+    """The broker lists the order neither as open nor as finished."""
+    if leg.state is LegState.SENDING:
+        return replace(leg, state=LegState.ABSENT) if _is_late(leg, reading, now) else leg
+    if leg.state is LegState.ABSENT:
+        return leg
+    return replace(leg, state=LegState.UNKNOWN, asked=None, cancel_sent=False)
+
+
+def _is_late(leg: Leg, reading: Reading, now: float) -> bool:
+    """Whether the reading must show the last request, if it ever arrived."""
+    return reading.is_new_link or now - leg.since >= CONFIRM_SECONDS
+
+
+# --- a group --------------------------------------------------------------------------------------------
+
+
+def _by_leg(group: Group, reports: Iterable[OrderReport]) -> dict[int, OrderReport]:
+    found = ((find(group, report), report) for report in reports)
+    return {leg.order_id: report for leg, report in found if leg is not None}
+
+
+def _ended(group: Group, leg: Leg, state: LegState, now: float) -> Group:
+    if leg.filled >= leg.terms.quantity:
+        state = LegState.FILLED
+    elif leg.is_over and leg.state is not LegState.LOST and state is not LegState.FILLED:
+        state = leg.state
+    ended = group.with_leg(replace(leg, state=state, asked=None, wanted=None, cancel_sent=False))
+    return ended if leg.is_over else replace(ended, quiet_since=now)
+
+
+def _adopted(group: Group, leg: Leg, report: OrderReport, reading: Reading, now: float) -> Group:
+    """The broker lists the order as open, so it is, whatever was believed."""
+    leg = _living(_told(leg, report), report, now)
+    if _is_late(leg, reading, now):
+        is_pending = leg.cancel_sent and leg.state is LegState.CANCELLING
+        leg = replace(leg, cancel_sent=is_pending)
+        if leg.asked is not None:
+            return _change_lost(group, leg)
+    return group.with_leg(leg)
+
+
+def _change_lost(group: Group, leg: Leg) -> Group:
+    """A change was sent and never took effect. The wish stays for one more try."""
+    if leg.tries + 1 < _MAX_TRIES:
+        return group.with_leg(replace(leg, asked=None, tries=leg.tries + 1))
+    return _change_failed(group, replace(leg, note=_NOT_CONFIRMED))
+
+
+def _change_failed(group: Group, leg: Leg) -> Group:
+    """The order lives on at its confirmed terms. A close that needed the change takes the other way."""
+    asked = leg.asked
+    assert asked is not None
+    wanted = None if leg.wanted == asked.price else leg.wanted
+    group = group.with_leg(replace(leg, asked=None, wanted=wanted, refused=asked, tries=0))
+    closing = group.closing
+    if closing is None or leg.since < closing.since:
+        return group
+    return replace(group, closing=None if closing.keep else replace(closing, way=Way.MARKET))
+
+
+def _without_dead_exits(group: Group) -> Group:
+    """A stop or target nobody lists cannot have been filled unnoticed when its entry never was, or when the
+    order it is linked to has closed the trade: then it is gone."""
+    if not group.entry.is_over or group.entry.missing or group.balance:
+        return group
+    exits = (leg for leg in group.living(Role.STOP, Role.TARGET) if leg.state is LegState.UNKNOWN)
+    return group.with_legs(replace(leg, state=LegState.CANCELLED) for leg in exits)
