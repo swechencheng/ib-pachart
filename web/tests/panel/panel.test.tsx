@@ -1,0 +1,58 @@
+// @vitest-environment happy-dom
+import { expect, onTestFinished, test, vi } from "vitest";
+import { TradingPanel } from "../../src/panel/panel.tsx";
+import { ask, lastPrice, pad, preview, trade } from "../../src/state.ts";
+import { EMPTY_TRADE, openPage } from "../fake_page.ts";
+import { react, show } from "../ui/render.ts";
+import { keyIn, openStage, pointAt } from "./stage.ts";
+
+test("the pad, why nothing can be sent, and the ticket", () => {
+  const stage = openStage(<TradingPanel />);
+
+  expect(stage.all(".panel-body > *").map((part) => part.className)).toEqual(["pad", "panel-reason", "ticket"]);
+});
+
+test("the reason has its place also when there is none, and it is told to those who do not see it", () => {
+  const stage = openStage(<TradingPanel />);
+  expect(stage.text(".panel-reason")).toBe("");
+  expect(stage.get(".panel-reason").getAttribute("role")).toBe("status");
+
+  stage.frame(() => (trade.value = { ...EMPTY_TRADE, link: "down" }));
+  expect(stage.text(".panel-reason")).toBe("Orders are not connected.");
+
+  stage.frame(() => (trade.value = { ...EMPTY_TRADE, day: { ...EMPTY_TRADE.day, blocked: "3 losing trades today, no more entries" } }));
+  expect(stage.text(".panel-reason")).toBe("3 losing trades today, no more entries");
+});
+
+test("the panel shows what is there from its first moment, follows with every frame, and leaves nothing behind", () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
+  openPage();
+  const page = show(<TradingPanel />);
+  expect(keyIn(page.root, "Buy").textContent).toBe("Buy6910.25");
+
+  react(() => (ask.value = 27644));
+  expect(keyIn(page.root, "Buy").textContent).toBe("Buy6910.25");
+  react(() => void vi.advanceTimersToNextFrame());
+  expect(keyIn(page.root, "Buy").textContent).toBe("Buy6911.00");
+
+  pointAt(keyIn(page.root, "Buy"));
+  expect(preview.value?.entry).toBe(27644);
+  page.remove();
+  expect(preview.value).toBeNull();
+  react(() => void vi.advanceTimersToNextFrame()); // the last one it had asked for
+  expect(vi.getTimerCount()).toBe(0);
+  react(() => (lastPrice.value = 27650));
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test("without prices there is a panel too", () => {
+  const stage = openStage(<TradingPanel />, () => {
+    trade.value = null;
+    pad.value = null;
+    lastPrice.value = null;
+  });
+
+  expect(stage.text(".panel-reason")).toBe("Orders are not connected.");
+  expect(stage.key("Buy stop").disabled).toBe(true);
+});
