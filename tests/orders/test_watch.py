@@ -268,6 +268,55 @@ def test_the_desk_does_not_replace_a_stop(group):
     assert (after.repair, after.mend) == (group.repair, group.mend)
 
 
+# --- a close that failed --------------------------------------------------------------------------------
+
+
+def not_closed(**changes) -> Group:
+    """A trade whose exits made way for a market order that the broker did not want."""
+    group = without_stop(cancel_wanted=False)
+    group = changed(group, TARGET_ID, state=LegState.CANCELLED)
+    return replace(group, repair=Repair.BACK, **changes)
+
+
+def test_the_stop_and_the_target_come_back_when_a_close_has_failed():
+    after, said = over_time(not_closed(), facts())
+
+    assert (after.repair, after.mend, after.closing) == (Repair.SPENT, Exits(980, 1040), None)
+    assert said == ["MES could not be closed, MES stop 245.00 comes back"]
+
+
+def test_a_target_that_was_moved_through_the_market_does_not_come_back():
+    group = changed(not_closed(), TARGET_ID, terms=Terms(1, 995))
+
+    after, _ = over_time(group, facts())
+
+    assert after.mend == Exits(980, None)
+
+
+@pytest.mark.parametrize("last", [980, 900])
+def test_a_close_that_failed_is_not_started_again(last):
+    after, said = over_time(not_closed(is_overdue=True), facts(last=last))
+
+    assert (after.repair, after.mend, after.closing) == (Repair.SPENT, None, None)
+    assert said == ["MES could not be closed and the market is beyond its stop 245.00: close it by hand"]
+
+
+def test_the_stop_that_remained_of_a_failed_close_is_enough():
+    group = replace(opened(bracket()), repair=Repair.BACK)
+
+    assert over_time(group, facts()) == (replace(group, repair=Repair.READY), [])
+
+
+def test_what_was_closed_twice_gets_no_stop_of_the_old_direction():
+    group = opened(bracket())
+    group = group.with_fill(fill_of(group, TARGET_ID, price=1040))
+    group = group.with_fill(fill_of(group, STOP_ID, price=980))
+
+    after, said = over_time(replace(group, repair=Repair.BACK), facts())
+
+    assert (after.repair, after.mend, after.closing, said) == (Repair.SPENT, None, None, [])
+
+
 # --- closing --------------------------------------------------------------------------------------------
 
 

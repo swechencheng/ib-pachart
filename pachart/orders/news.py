@@ -173,12 +173,13 @@ def _ended(group: Group, leg: Leg, state: LegState, now: float) -> Group:
 
 
 def _exit_failed(group: Group, now: float) -> Group:
-    """The market order of a close was declined: try again after a pause, a few times."""
+    """The market order of a close was declined: try again after a pause, a few times. Then the trade stays
+    open, and its stop has to come back."""
     closing = group.closing
     if closing is None:
         return group
     if closing.refusals >= len(EXIT_PAUSES):
-        return replace(group, closing=None, repair=Repair.SPENT)
+        return replace(group, closing=None, repair=Repair.BACK)
     pause = EXIT_PAUSES[closing.refusals]
     return replace(group, closing=replace(closing, refusals=closing.refusals + 1, not_before=now + pause))
 

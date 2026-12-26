@@ -306,6 +306,21 @@ def test_a_close_at_market_withdraws_the_exits_first():
     assert plan(group, facts()) == (Withdraw(TARGET_ID), Withdraw(STOP_ID))
 
 
+@pytest.mark.parametrize("hindrance", [{"is_open": False}, {"now": NOW - 1}])
+@pytest.mark.parametrize("keep", [0, 2])
+def test_the_exits_stay_while_a_market_order_could_not_follow_them(hindrance, keep):
+    group = closing(opened(bracket(quantity=3)), way=Way.MARKET, keep=keep, not_before=NOW)
+
+    assert plan(group, facts(**hindrance)) == ()
+
+
+def test_the_rest_of_an_entry_goes_although_a_market_order_could_not_follow():
+    group = bracket(quantity=3)
+    group = closing(group.with_fill(fill_of(group, ENTRY_ID)), way=Way.MARKET)
+
+    assert plan(group, facts(is_open=False)) == (Withdraw(ENTRY_ID),)
+
+
 def test_a_close_at_market_waits_until_every_exit_is_gone():
     group = closing(changed(opened(bracket()), TARGET_ID, state=LegState.CANCELLED), way=Way.MARKET)
     group = changed(group, STOP_ID, cancel_sent=True, since=NOW)

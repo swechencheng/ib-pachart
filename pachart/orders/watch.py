@@ -76,7 +76,8 @@ def _finish_close(group: Group, _: Facts) -> tuple[Group, Note | None]:
 def _undo_oversell(group: Group, facts: Facts) -> tuple[Group, Note | None]:
     """Two exits were filled at the same moment, before the broker could end one of them."""
     is_closed_twice = group.held > 0 and group.direction is not group.side
-    if not is_closed_twice or group.closing is not None or group.repair is Repair.SPENT:
+    is_given_up = group.repair in (Repair.BACK, Repair.SPENT)
+    if not is_closed_twice or group.closing is not None or is_given_up:
         return group, None
     sold, back = ("sold", "bought back") if group.side is Side.BUY else ("bought", "sold again")
     text = f"{group.symbol}: {group.held} more was {sold} than was open, it is {back} at market"
@@ -136,28 +137,43 @@ def _end_overdue(group: Group, facts: Facts) -> tuple[Group, Note | None]:
 def _repair(group: Group, facts: Facts) -> tuple[Group, Note | None]:
     """Replace a stop that ended although nobody wished it: ask first whether that is true, then once."""
     if group.living(Role.STOP):
-        is_open_question = group.repair in (Repair.ASKING, Repair.DUE)
-        return (replace(group, repair=Repair.READY) if is_open_question else group), None
+        is_known = group.repair in (Repair.READY, Repair.SPENT)
+        return (group if is_known else replace(group, repair=Repair.READY)), None
     is_settled = group.is_waived or group.closing is not None or group.mend is not None
     if group.held == 0 or not group.entry.is_over or is_settled:
         return group, None
-    if group.repair is Repair.READY:
-        return replace(group, repair=Repair.ASKING), None
-    return _with_new_stop(group, facts) if group.repair is Repair.DUE else (group, None)
+    match group.repair:
+        case Repair.READY:
+            return replace(group, repair=Repair.ASKING), None
+        case Repair.DUE | Repair.BACK:
+            return _with_new_stop(group, facts)
+        case _:
+            return group, None
 
 
 def _with_new_stop(group: Group, facts: Facts) -> tuple[Group, Note | None]:
-    stop = _newest(group, Role.STOP)
-    if stop is None or stop.terms.price is None:
-        return replace(group, repair=Repair.SPENT), None
+    """Exits at their last prices. When the market has reached the stop, the trade is closed instead, unless
+    it is the close that has just failed."""
+    stop, has_failed = _newest(group, Role.STOP), group.repair is Repair.BACK
     group = replace(group, repair=Repair.SPENT)
-    gone = f"{words.name(facts.instrument, stop)} was gone"
-    last = facts.last()
+    if stop is None or stop.terms.price is None or stop.side is not group.exit_side:
+        return group, None
+    name, last = words.name(facts.instrument, stop), facts.last()
     if last is not None and (last - stop.terms.price) * stop.side >= 0:
-        text = f"{gone} and the market has reached it, the trade is being closed"
-        return replace(group, closing=Closing(since=facts.now)), Note(Level.BAD, text)
-    exits = Exits(stop.terms.price, _lasting_target(group))
-    return replace(group, mend=exits), Note(Level.WARN, f"{gone}, a new one is on its way")
+        if not has_failed:
+            text = f"{name} was gone and the market has reached it, the trade is being closed"
+            return replace(group, closing=Closing(since=facts.now)), Note(Level.BAD, text)
+        price = words.price(facts.instrument, stop.terms.price)
+        text = f"the market is beyond its stop {price}: close it by hand"
+        return group, Note(Level.BAD, f"{group.symbol} could not be closed and {text}")
+    target = _lasting_target(group)
+    is_through = target is not None and last is not None and (target - last) * group.side <= 0
+    if has_failed and is_through:
+        target = None  # the close had moved it there
+    text = f"{name} was gone, a new one is on its way"
+    if has_failed:
+        text = f"{group.symbol} could not be closed, {name} comes back"
+    return replace(group, mend=Exits(stop.terms.price, target)), Note(Level.WARN, text)
 
 
 def _lasting_target(group: Group) -> int | None:

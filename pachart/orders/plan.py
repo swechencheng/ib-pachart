@@ -69,7 +69,7 @@ def plan(group: Group, facts: Facts) -> tuple[Action, ...]:
     question = _question(group, facts.now)
     if group.is_in_doubt:
         return question
-    withdrawn = tuple(Withdraw(leg.order_id) for leg in group.living() if _has_to_go(group, leg, facts.now))
+    withdrawn = tuple(Withdraw(leg.order_id) for leg in group.living() if _has_to_go(group, leg, facts))
     gone = {action.order_id for action in withdrawn}
     changes = (_change(group, leg, facts) for leg in group.living() if leg.order_id not in gone)
     return (*withdrawn, *filter(None, changes), *_new_orders(group, facts), *question)
@@ -122,11 +122,11 @@ def spec_of(group: Group, leg: Leg, terms: Terms | None = None) -> OrderSpec:
 # --- cancels --------------------------------------------------------------------------------------------
 
 
-def _has_to_go(group: Group, leg: Leg, now: float) -> bool:
+def _has_to_go(group: Group, leg: Leg, facts: Facts) -> bool:
     """Whether a cancel is due for this order."""
     if leg.state is LegState.ABSENT:
         return True
-    if not leg.can_cancel(now):
+    if not leg.can_cancel(facts.now):
         return False
     if leg.cancel_wanted:
         return True
@@ -136,10 +136,17 @@ def _has_to_go(group: Group, leg: Leg, now: float) -> bool:
     if not group.entry.is_over:
         return False
     if group.held == 0:
-        return _is_left_over(group, leg, now)
+        return _is_left_over(group, leg, facts.now)
     if closing is None:
         return group.mend is not None
-    return closing.way is Way.MARKET and closing.keep == 0 and leg.role is not Role.EXIT
+    makes_way = closing.way is Way.MARKET and closing.keep == 0 and leg.role is not Role.EXIT
+    return makes_way and _can_follow(closing, facts)
+
+
+def _can_follow(closing: Closing, facts: Facts) -> bool:
+    """Whether a market order could be sent right now. The exits make way for it only then, so that the trade
+    is not without a stop while the market is closed or the broker has just said no."""
+    return facts.is_open and facts.now >= closing.not_before
 
 
 def _is_left_over(group: Group, leg: Leg, now: float) -> bool:
@@ -170,15 +177,17 @@ def _may_ask_again(leg: Leg, declined: Terms, now: float) -> bool:
 
 def _wished(group: Group, leg: Leg, facts: Facts) -> Terms:
     price = leg.terms.price if leg.wanted is None else leg.wanted
+    same_size = Terms(leg.terms.quantity, price)
     if leg.role is Role.ENTRY or not group.entry.is_over or group.held == 0:
-        return Terms(leg.terms.quantity, price)
+        return same_size
     closing = group.closing
     if closing is not None and closing.way is Way.TARGET and leg.role is Role.TARGET:
         return _marketable(group, leg, closing, facts)
     if facts.now - group.quiet_since < SETTLE_SECONDS:
-        return Terms(leg.terms.quantity, price)
-    keep = group.held if closing is None or closing.keep == 0 else closing.keep
-    return Terms(leg.filled + keep, price)
+        return same_size
+    if closing is None or closing.keep == 0:
+        return Terms(leg.filled + group.held, price)
+    return Terms(leg.filled + closing.keep, price) if _can_follow(closing, facts) else same_size
 
 
 def _marketable(group: Group, leg: Leg, closing: Closing, facts: Facts) -> Terms:
@@ -242,7 +251,7 @@ def _market_exit(group: Group, closing: Closing, facts: Facts) -> tuple[Action, 
     rest = group.held - closing.keep
     if closing.way is not Way.MARKET or rest <= 0 or group.living(Role.EXIT):
         return ()
-    if not facts.is_open or facts.now < closing.not_before:
+    if not _can_follow(closing, facts):
         return ()
     exits = group.living(Role.STOP, Role.TARGET)
     if any(leg.remaining > closing.keep or leg.asked is not None for leg in exits):

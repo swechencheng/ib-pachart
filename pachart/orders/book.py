@@ -179,11 +179,12 @@ class Closing:
 
 
 class Repair(StrEnum):
-    """Whether the desk may replace a lost stop by itself."""
+    """Whether the desk may place a stop again by itself."""
 
     READY = "ready"
     ASKING = "asking"  # waits for a fresh reading that confirms the loss
     DUE = "due"  # the reading has come
+    BACK = "back"  # a close was given up, so the exits that made way for it are due again
     SPENT = "spent"  # has done it, or given up; the trader has to act
 
 

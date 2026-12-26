@@ -405,13 +405,13 @@ def test_a_refused_market_exit_is_tried_again_after_longer_and_longer_pauses():
     assert pauses == [2, 4, 8, 16]
 
 
-def test_after_the_last_pause_a_refused_market_exit_is_left_to_the_trader():
+def test_after_the_last_pause_the_close_is_given_up_and_the_stop_comes_back():
     group = replace(opened(bracket()), closing=Closing(way=Way.MARKET, refusals=4))
 
     after = news.refused(with_exit(group), Refused(EXIT_ID, Request.PLACE, 201, "margin"), NOW)
 
     assert after.closing is None
-    assert after.repair is Repair.SPENT
+    assert after.repair is Repair.BACK
 
 
 def test_a_market_exit_the_broker_cancels_counts_as_refused():
