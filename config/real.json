@@ -19,7 +19,6 @@
     "stop_ticks": 20,
     "target_r": 2.0,
     "max_chase_ticks": 4,
-    "close_offset_ticks": 20,
     "trail_swing_ticks": 3
   },
   "flatten": {

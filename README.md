@@ -78,7 +78,6 @@ Everything has a default; unknown keys and impossible values stop the start with
 | `orders.stop_ticks` | 20 | 20 | the fixed distance |
 | `orders.target_r` | 2 | 2 | target in multiples of the risk, 0 for none |
 | `orders.max_chase_ticks` | 4 | 4 | a stop entry is still sent when the market is at most this far beyond it |
-| `orders.close_offset_ticks` | 20 | 20 | how far through the market the limit order that closes a position goes |
 | `orders.trail_swing_ticks` | 3 | 3 | room behind the swing for the trailing stop |
 | `flatten.enabled`, `minutes_before_close`, `warn_minutes` | yes, 5, 5 | yes, 5, 5 | close positions before the daily break |
 

@@ -47,6 +47,13 @@ def test_a_price_between_two_ticks_goes_to_the_nearest_one():
     assert item.to_ticks(6012.40) == 24050
 
 
+@pytest.mark.parametrize(("symbol", "points"), [("ES", 5), ("MES", 5), ("NQ", 15), ("MNQ", 15)])
+def test_an_order_may_slip_as_far_as_the_exchange_lets_its_own_stops_slip(symbol, points):
+    item = instrument(symbol)
+
+    assert item.to_price(item.max_slippage) == points
+
+
 def test_ticks_become_an_exact_decimal_price():
     assert instrument("MES").to_price(24049) == Decimal("6012.25")
 

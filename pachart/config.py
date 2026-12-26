@@ -141,7 +141,6 @@ class OrdersConfig:
     stop_ticks: int = 20
     target_r: float = 2.0
     max_chase_ticks: int = 4
-    close_offset_ticks: int = 20
     trail_swing_ticks: int = 3
 
 
@@ -339,7 +338,6 @@ def _check_trading(trading: TradingConfig) -> TradingConfig:
     _between("orders.stop_ticks", orders.stop_ticks, 1, 1000)
     _between("orders.target_r", orders.target_r, 0, 20)
     _between("orders.max_chase_ticks", orders.max_chase_ticks, 0, 40)
-    _between("orders.close_offset_ticks", orders.close_offset_ticks, 1, 40)
     _between("orders.trail_swing_ticks", orders.trail_swing_ticks, 1, 40)
     _between("flatten.minutes_before_close", flatten.minutes_before_close, 1, 120)
     _between("flatten.warn_minutes", flatten.warn_minutes, 1, 60)

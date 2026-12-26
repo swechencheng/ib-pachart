@@ -18,13 +18,18 @@ EVERY_MONTH: Final = tuple(range(1, 13))
 
 @dataclass(frozen=True, slots=True)
 class Instrument:
-    """One futures product. Products of one `family` follow the same index, so they share their drawings."""
+    """One futures product. Products of one `family` follow the same index, so they share their drawings.
+
+    `max_slippage` is how many ticks worse than its trigger, or than the market, an order may be filled. For the
+    index futures these are CME's own protection points; the exchange refuses limits twice as far away.
+    """
 
     symbol: str
     name: str
     multiplier: Decimal
     tick_size: Decimal
     family: str
+    max_slippage: int
     exchange: str = "CME"
     currency: str = "USD"
     calendar: str = "cme_equity"
@@ -60,13 +65,14 @@ def _decimal(price: Decimal | float | str) -> Decimal:
     return price if isinstance(price, Decimal) else Decimal(str(price))
 
 
-def _index_future(symbol: str, name: str, multiplier: int, family: str) -> Instrument:
+def _index_future(symbol: str, name: str, multiplier: int, family: str, max_slippage: int) -> Instrument:
     return Instrument(
         symbol=symbol,
         name=name,
         multiplier=Decimal(multiplier),
         tick_size=Decimal("0.25"),
         family=family,
+        max_slippage=max_slippage,
     )
 
 
@@ -74,16 +80,17 @@ def _index_future(symbol: str, name: str, multiplier: int, family: str) -> Instr
 # check the live pipeline with while the index futures are closed. It is off unless a config file names it.
 CATALOGUE: Final[Mapping[str, Instrument]] = MappingProxyType(
     {
-        "ES": _index_future("ES", "E-mini S&P 500", 50, "ES"),
-        "MES": _index_future("MES", "Micro E-mini S&P 500", 5, "ES"),
-        "NQ": _index_future("NQ", "E-mini Nasdaq-100", 20, "NQ"),
-        "MNQ": _index_future("MNQ", "Micro E-mini Nasdaq-100", 2, "NQ"),
+        "ES": _index_future("ES", "E-mini S&P 500", 50, "ES", 20),
+        "MES": _index_future("MES", "Micro E-mini S&P 500", 5, "ES", 20),
+        "NQ": _index_future("NQ", "E-mini Nasdaq-100", 20, "NQ", 60),
+        "MNQ": _index_future("MNQ", "Micro E-mini Nasdaq-100", 2, "NQ", 60),
         "MBT": Instrument(
             symbol="MBT",
             name="Micro Bitcoin",
             multiplier=Decimal("0.1"),
             tick_size=Decimal(5),
             family="MBT",
+            max_slippage=100,
             calendar="always",
             months=EVERY_MONTH,
         ),
