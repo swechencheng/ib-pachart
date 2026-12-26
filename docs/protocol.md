@@ -80,7 +80,7 @@ Codes of a refused command (`ack.code`):
 
 ## 5. Drawings
 
-`GET` returns `{"version": 1, "contractId": 1234, "drawings": [...]}`, with an empty list when nothing is stored. The server has then already shifted
-the prices when the contract rolled since they were saved. `PUT` takes the same object and replaces the document; it is refused with 409 when
-`contractId` is not the active contract of the family, and with 413 above 512 KiB. Prices in drawings are decimal prices, not
-ticks, because they belong to the drawing library.
+`GET` returns `{"version": 1, "month": "202703", "drawings": [...]}`, with an empty list when nothing is stored. `month` is the delivery
+month of the active contract; the server has already shifted the prices when the contract rolled since they were saved. `PUT` takes the same
+object and replaces the document. It is refused with 409 when `month` is not the active one, and with 413 above 512 KiB. Prices in
+drawings are decimal prices, not ticks, because they belong to the drawing library.

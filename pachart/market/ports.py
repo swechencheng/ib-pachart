@@ -94,8 +94,9 @@ class MarketSource(Protocol):
         """Connect and stay connected until cancelled. Streams that were asked for are opened again after
         every reconnect."""
 
-    async def listings(self, instrument: Instrument) -> tuple[Listing, ...]:
-        """The contracts that have not expired, nearest first. FeedError when IBKR does not answer."""
+    async def listings(self, instrument: Instrument, *, since: dt.date) -> tuple[Listing, ...]:
+        """The contracts whose last trade date is `since` or later, nearest first, expired ones included.
+        FeedError when IBKR does not answer."""
 
     async def history(
         self, contract: FuturesContract, *, days: int, until: int | None = None
@@ -204,9 +205,9 @@ class Feed(MarketView, Protocol):
     def roll_now(self, symbol: str) -> None:
         """Carry out a waiting roll. ValueError when none is waiting or something still holds it back."""
 
-    def spread_since(self, symbol: str, con_id: int) -> int | None:
-        """How many ticks to add to prices of contract `con_id` to get to the active one's level: 0 for the
-        active one, None for a contract this symbol never rolled out of."""
+    def spread_since(self, symbol: str, month: str) -> int | None:
+        """How many ticks to add to prices of the contract of `month` ("YYYYMM") to get to the active one's
+        level: 0 for the active one, None for a contract this symbol never rolled out of."""
 
     async def run(self) -> None:
         """Load, stream and roll until cancelled."""

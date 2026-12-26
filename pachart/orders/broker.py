@@ -31,7 +31,11 @@ from pachart.orders.model import OrderType, Side, Tif
 
 @dataclass(frozen=True, slots=True)
 class OrderSpec:
-    """An order to send. `price` is the limit or the stop price in ticks, None for a market order."""
+    """An order to send. `price` is the limit or the stop price in ticks, None for a market order.
+
+    The children of a bracket name their `parent_id`; the broker links them, so that the fill of one ends the
+    other. Exits that are placed later, without a parent, share an `oca` name instead, with the same effect.
+    """
 
     order_id: int
     ref: str
@@ -42,6 +46,7 @@ class OrderSpec:
     price: int | None
     tif: Tif
     parent_id: int = 0
+    oca: str = ""
 
 
 class OrderState(StrEnum):
