@@ -29,11 +29,14 @@ export interface Stage {
 }
 
 const MILLISECONDS = 16;
+/** After a touch the library takes the events of a mouse for its echo, and there might have been one at the time 0. */
+const ECHO_MS = 500;
 
 /** A stage that is still open is closed first. */
 export function openStage(width = 800, height = 500): Stage {
   closeStage();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
+  vi.advanceTimersByTime(ECHO_MS);
   const size = { width, height };
   const frames = stubFrames();
   const observers = stubSize(size);

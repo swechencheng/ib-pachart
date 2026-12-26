@@ -26,6 +26,10 @@ export interface Scene extends ChartCore {
   last(): Bar;
   /** As many frames as it takes until everything has arrived. */
   settle(): void;
+  /** Moves the mouse to a place in the pane. */
+  point(x: number, y: number): void;
+  /** Takes the mouse out of the pane. */
+  leave(): void;
 }
 
 export interface SceneOptions {
@@ -54,12 +58,22 @@ export function openScene(options: SceneOptions = {}): Scene {
     for (let index = 0; index < 20; index += 1) stage.frame();
   };
   settle(); // the first paint finds out how wide the axis is and asks for another one
+  const { width, height } = core.chart.paneSize();
+  const canvases = Array.from(core.chart.chartElement().querySelectorAll("canvas"));
+  const upper = canvases.filter((canvas) => canvas.width === width && canvas.height === height)[1];
+  const mouse = (type: string, clientX = 0, clientY = 0): void =>
+    void upper?.dispatchEvent(new MouseEvent(type, { clientX, clientY, bubbles: true }));
   return {
     ...core,
     stage,
     store,
     average: core.chart.panes()[0]?.getSeries()[1] as ISeriesApi<"Line">,
     settle,
+    point(x, y) {
+      mouse("mouseenter", x, y);
+      mouse("mousemove", x, y);
+    },
+    leave: () => mouse("mouseleave"),
     last() {
       const bar = store.bars.at(-1);
       if (bar === undefined) throw new Error("no bar");
