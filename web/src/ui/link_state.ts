@@ -44,7 +44,7 @@ function ownLine(): LinkInfo | null {
     return info("down", "Wrong version", `This page and the server do not belong together. ${help}`);
   }
   if (isGreeted.value) return null;
-  if (connection.value === "opening") return info("connecting", "Connecting", "The server has not answered yet.");
+  if (connection.value === "opening") return info("connecting", "Connecting", "The server has not answered yet. The page keeps trying.");
   return info("down", "Not connected", "No connection to the server. The page keeps trying.");
 }
 

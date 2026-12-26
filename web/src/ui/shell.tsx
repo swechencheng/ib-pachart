@@ -12,6 +12,7 @@ import { PhoneHeader } from "./phone.tsx";
 import { QuestionDialog } from "./question.tsx";
 import { StaleVeil } from "./stale.tsx";
 import { Toasts } from "./toasts.tsx";
+import { Waiting } from "./waiting.tsx";
 
 interface Props {
   readonly parts: ShellParts;
@@ -33,10 +34,11 @@ export function Shell({ parts }: Props): JSX.Element {
       <Guard words="The line above the chart has stopped working. Load the page again.">
         {isPhone ? <PhoneHeader /> : <Header />}
       </Guard>
-      <main class="charts" data-alone={!isWide}>
+      <main class="charts" data-alone={!isWide} data-empty={!isKnown}>
         {isKnown && isWide && <SideChart frame="15m" parts={parts} />}
         {isKnown && isWide && <SideChart frame="1h" parts={parts} />}
         {isKnown && <MainChart isPhone={isPhone} parts={parts} />}
+        <Waiting />
       </main>
       {hasPanel && <Panel parts={parts} />}
       <QuestionDialog />

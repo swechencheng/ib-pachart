@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { reportOnce } from "../../src/net/report.ts";
 import type { Trade } from "../../src/protocol.ts";
-import { hello, layout, toasts, trade } from "../../src/state.ts";
+import { hello, layout, market, toasts, trade } from "../../src/state.ts";
 import type { FiveMinuteChart, ShellParts } from "../../src/ui/parts.ts";
 import { Shell } from "../../src/ui/shell.tsx";
 import { EMPTY_TRADE, openPage } from "../fake_page.ts";
@@ -117,6 +117,17 @@ test("nothing is built before the server has said who this page is", () => {
 
   expect(news()).toEqual([]);
   expect(page.all(".link")).toHaveLength(1);
+  expect(page.get(".charts").dataset["empty"]).toBe("true");
+});
+
+test("a server that does not answer: the page says so where the charts will be", () => {
+  hello.value = null;
+  market.value = null;
+  open();
+
+  react(() => void vi.advanceTimersByTime(1000));
+
+  expect(page.text(".charts")).toContain("The page keeps trying.");
 });
 
 test("a wide screen: three charts, the orders and the panel with the clock", () => {

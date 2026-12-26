@@ -52,7 +52,7 @@ test("before the first word of the server the page is connecting", () => {
   connection.value = "opening";
   isGreeted.value = false;
 
-  expect(seen()).toEqual(["connecting", "Connecting", "The server has not answered yet."]);
+  expect(seen()).toEqual(["connecting", "Connecting", "The server has not answered yet. The page keeps trying."]);
 });
 
 test("a connection that broke", () => {
