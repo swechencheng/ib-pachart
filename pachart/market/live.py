@@ -1,0 +1,251 @@
+"""The moving end of a chart: live prices become bars, and bars become final for trading.
+
+A bar is final when no trade of it can be missing any more: the exact stream has reported a trade of a later
+bar, or the clock says that late trades would have arrived. Armed orders and trailing stops act on that
+moment, so it comes once per bar, and never for a bar with a gap. After an interruption history has to fill
+the gap first. When it cannot, the bar becomes final without an announcement, and nothing acts on it.
+
+Nothing here waits or reads a clock; every method gets the time it needs.
+"""
+
+from __future__ import annotations
+
+import logging
+from bisect import bisect_left
+from dataclasses import dataclass
+from typing import Final
+
+from pachart.market.bars import Bar, bar_start
+from pachart.market.history import Answer
+from pachart.market.ports import Print, Stream
+from pachart.market.race import FUTURE_LIMIT, StreamRace, is_plausible
+from pachart.market.series import Update
+from pachart.market.tape import Tape
+
+FINAL_DELAY: Final = 1.5  # after the end of a bar: exact trades are up to half a second late
+FINAL_DELAY_SAMPLED: Final = 1.0  # without an exact stream there is less to wait for
+ANNOUNCE_LIMIT: Final = 30.0  # an armed order must not fire on a bar that ended longer ago
+QUIET_LIMIT: Final = 12.0  # longer without any price, and a cut nobody has reported yet is possible
+SHORT_QUIET: Final = 3.0
+MANY_BARS: Final = 12  # when more change at once, a new picture is cheaper than the differences
+_LOG_EVERY: Final = 60.0
+
+_log = logging.getLogger("pachart.market")
+
+
+@dataclass(frozen=True, slots=True)
+class News:
+    """What listeners have to hear, in this order: the bars that changed (or that the whole series is another
+    one), then that one more bar is final."""
+
+    changed: tuple[Bar, ...] = ()
+    is_reset: bool = False
+    is_final: bool = False
+
+    def then(self, later: News) -> News:
+        """Both together."""
+        if later == NOTHING:
+            return self
+        if self == NOTHING:
+            return later
+        is_reset = self.is_reset or later.is_reset
+        newest = {} if is_reset else {bar.time: bar for bar in (*self.changed, *later.changed)}
+        changed = tuple(newest[time] for time in sorted(newest))
+        return News(changed, is_reset, self.is_final or later.is_final)
+
+
+NOTHING: Final = News()
+
+
+class LiveBars:
+    """The chart of one active contract: bars of earlier contracts, then the bars of its own `tape`."""
+
+    def __init__(self, tape: Tape) -> None:
+        self.tape = tape
+        self._older: tuple[Bar, ...] = ()
+        self._final_until = tape.series.confirmed_until
+        self._final_bars: tuple[Bar, ...] | None = None
+        self._proven_until = 0  # the exact stream has got so far, so everything before it is complete
+        self._race: StreamRace | None = None  # None while no prices arrive
+        self._live_since = 0.0
+        self._last_life = float("-inf")
+        self._logged_at = float("-inf")
+
+    # --- views ------------------------------------------------------------------------------------------
+
+    @property
+    def bars(self) -> tuple[Bar, ...]:
+        return (*self._older, *self.tape.series.bars)
+
+    @property
+    def final_bars(self) -> tuple[Bar, ...]:
+        """Built once per change; as long as nothing changes it is the same object."""
+        if self._final_bars is None:
+            closed = self.tape.series.closed
+            self._final_bars = (*self._older, *closed[: _index(closed, self._final_until)])
+        return self._final_bars
+
+    @property
+    def running_bar(self) -> Bar | None:
+        """The first bar that is not final."""
+        waiting = self._waiting()
+        return waiting[0] if waiting else self.tape.series.current
+
+    @property
+    def last_life(self) -> float:
+        """When the last price or quote arrived."""
+        return self._last_life
+
+    @property
+    def is_alive(self) -> bool:
+        """Whether prices have arrived since the last interruption."""
+        return self._race is not None
+
+    @property
+    def has_gap(self) -> bool:
+        """Whether history has not yet reached the time from which on prices have arrived live."""
+        return self._race is not None and self._covered_until() < self._live_since
+
+    # --- what happens -----------------------------------------------------------------------------------
+
+    def set_older(self, bars: tuple[Bar, ...]) -> None:
+        """The bars of the contracts before this one, already on its price level."""
+        self._older = bars
+        self._final_bars = None
+
+    def feel(self, now: float, opened: float = 0.0) -> StreamRace:
+        """A sign of life, in a market that has been open since `opened`: before that nothing was missed."""
+        race = self._race
+        if race is None:
+            race = self._race = StreamRace(since=now)
+            self._live_since = now if now - opened > SHORT_QUIET else opened
+        elif now - max(self._last_life, opened) > QUIET_LIMIT:
+            self._live_since = now
+        self._last_life = now
+        return race
+
+    def interrupt(self) -> None:
+        """Prices are missing from now on until the next sign of life."""
+        self._race = None
+
+    def on_gap(self, now: float) -> None:
+        """A stream was opened again. That is a gap unless another one has delivered all the time."""
+        if now - self._last_life > SHORT_QUIET:
+            self.interrupt()
+
+    def on_print(self, trade: Print, opened: float = 0.0) -> News:
+        if not is_plausible(trade):
+            self._report_misplaced(trade)
+            return NOTHING
+        verdict = self.feel(trade.arrived, opened).judge(trade)
+        if verdict is None:
+            return NOTHING
+        news = self._keep(
+            self.tape.series.with_print(
+                verdict.moment, trade.ticks, moves_close=verdict.moves_close, is_first=verdict.is_first
+            )
+        )
+        reached = bar_start(verdict.moment)
+        if trade.stream is not Stream.EXACT or reached <= self._proven_until:
+            return news
+        self._proven_until = reached
+        return news.then(self.settle(trade.arrived))
+
+    def on_piece(self, piece: Bar, now: float) -> News:
+        """Five seconds of trades. After a cut they come in a burst and repair what the prints missed."""
+        if piece.time > now + FUTURE_LIMIT:
+            return NOTHING
+        return self._keep(self.tape.series.with_piece(piece))
+
+    def absorb(self, answer: Answer, now: float) -> News:
+        """History replaces what it knows better."""
+        update = self.tape.absorb(answer)
+        self._final_bars = None
+        return _told(update).then(self.settle(now))
+
+    def settle(self, now: float) -> News:
+        """Make the bars final whose time has come. May be called at any moment."""
+        news = self._keep(self.tape.series.with_time(now))
+        ended = [bar for bar in self._waiting() if bar.end <= max(self._proven_until, now - self._delay(now))]
+        ready = None
+        for bar in ended:
+            if not self._is_whole(bar) and not self._is_given_up(bar, now):
+                break
+            ready = bar
+        if ready is None:
+            return news
+        news = news.then(self._with_true_close(ready))
+        self._final_until = ready.end
+        self._final_bars = None
+        is_news = self._is_whole(ready) and now <= ready.end + ANNOUNCE_LIMIT
+        return news.then(News(is_reset=not is_news, is_final=is_news))
+
+    # --- final or not -----------------------------------------------------------------------------------
+
+    def _waiting(self) -> tuple[Bar, ...]:
+        """Completed bars that are not final."""
+        closed = self.tape.series.closed
+        if not closed or closed[-1].time < self._final_until:
+            return ()
+        return closed[_index(closed, self._final_until) :]
+
+    def _delay(self, now: float) -> float:
+        is_exact = self._race is not None and self._race.is_exact_alive(now)
+        return FINAL_DELAY if is_exact else FINAL_DELAY_SAMPLED
+
+    def _is_whole(self, bar: Bar) -> bool:
+        """Whether no trade of an ended bar can be missing."""
+        covered_until = self._covered_until()
+        if bar.end <= covered_until:
+            return True
+        if self._race is None or self._last_life < bar.end - QUIET_LIMIT:
+            return False
+        return bar.time >= self._live_since or covered_until >= self._live_since
+
+    def _is_given_up(self, bar: Bar, now: float) -> bool:
+        """History had its time to fill the gap, counted from when prices were back."""
+        return self._race is not None and now >= max(bar.end, self._live_since) + ANNOUNCE_LIMIT
+
+    def _covered_until(self) -> int:
+        covered = self.tape.covered
+        return 0 if covered is None else covered.end
+
+    def _with_true_close(self, bar: Bar) -> News:
+        """The last exact trade, when the samples have hidden it."""
+        last = None if self._race is None else self._race.last_exact(bar.time)
+        if last is None or last.second is None:
+            return NOTHING
+        return self._keep(self.tape.series.with_print(last.second, last.ticks, moves_close=True))
+
+    # --- small steps ------------------------------------------------------------------------------------
+
+    def _keep(self, update: Update) -> News:
+        if update.series is self.tape.series:
+            return NOTHING
+        self.tape.apply(update)
+        if update.changed and update.changed[0].time < self._final_until:
+            self._final_bars = None
+        return _told(update)
+
+    def _report_misplaced(self, trade: Print) -> None:
+        if trade.arrived - self._logged_at < _LOG_EVERY:
+            return
+        self._logged_at = trade.arrived
+        _log.warning(
+            "A %s price of %s does not fit our clock: traded at %s, arrived at %.1f",
+            trade.stream,
+            self.tape.contract.local_symbol,
+            trade.second,
+            trade.arrived,
+        )
+
+
+def _told(update: Update) -> News:
+    if update.reset or len(update.changed) > MANY_BARS:
+        return News(is_reset=True)
+    return News(changed=update.changed) if update.changed else NOTHING
+
+
+def _index(bars: tuple[Bar, ...], moment: int) -> int:
+    """The position of the first bar that starts at or after `moment`."""
+    return bisect_left(bars, moment, key=lambda bar: bar.time)
