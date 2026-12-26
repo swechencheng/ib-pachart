@@ -79,5 +79,6 @@ export function installSockets(): SocketRow {
 /** The page is put into the background or fetched back. */
 export function setVisible(isVisible: boolean): void {
   vi.spyOn(document, "visibilityState", "get").mockReturnValue(isVisible ? "visible" : "hidden");
+  vi.spyOn(document, "hidden", "get").mockReturnValue(!isVisible);
   document.dispatchEvent(new Event("visibilitychange"));
 }
