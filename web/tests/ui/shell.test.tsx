@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { reportOnce } from "../../src/net/report.ts";
 import type { Trade } from "../../src/protocol.ts";
-import { hello, layout, market, toasts, trade } from "../../src/state.ts";
+import { askTrader, hello, layout, market, question, toasts, trade } from "../../src/state.ts";
 import type { FiveMinuteChart, ShellParts } from "../../src/ui/parts.ts";
 import { Shell } from "../../src/ui/shell.tsx";
 import { EMPTY_TRADE, openPage } from "../fake_page.ts";
@@ -23,6 +23,7 @@ beforeEach(() => {
   log = [];
   barCount = 500;
   layout.value = "wide";
+  question.value = null;
 });
 
 afterEach(() => {
@@ -298,4 +299,19 @@ test("a panel that fails leaves charts and clock, and says what holds for the or
   expect(page.text('.panel [role="alert"]')).toBe(
     "The panel has stopped working. Your orders stay at the broker. Load the page again.",
   );
+});
+
+test("a question that cannot be shown leaves the page as it is, and the answer is not yes", async () => {
+  open();
+  const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal").mockImplementation(broken);
+  const answered = vi.fn<(isYes: boolean) => void>();
+
+  react(() => void askTrader({ title: "Reverse?", text: "Sells 2.", yes: "Reverse", isHeld: false }).then(answered));
+  await vi.advanceTimersByTimeAsync(1000);
+
+  expect(page.text('[role="alert"]')).toBe("A question could not be shown, so nothing was sent. Load the page again.");
+  expect(page.text(".panel")).toContain("The panel");
+  expect(news()).not.toContain("- 5m");
+  expect(answered).not.toHaveBeenCalled();
+  showModal.mockRestore();
 });

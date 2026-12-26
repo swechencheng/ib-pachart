@@ -41,7 +41,9 @@ export function Shell({ parts }: Props): JSX.Element {
         <Waiting />
       </main>
       {hasPanel && <Panel parts={parts} />}
-      <QuestionDialog />
+      <Guard words="A question could not be shown, so nothing was sent. Load the page again.">
+        <QuestionDialog />
+      </Guard>
     </div>
   );
 }
