@@ -1,14 +1,75 @@
-/* The trading panel. Sections are separated by space; only the signal pad has a picture. */
+/*
+ * The trading panel. The pad and the ticket have fixed heights: nothing that can be clicked moves by itself. What comes and
+ * goes stands below them, and warnings have their own place at the lower edge, outside of the part that scrolls.
+ */
 .panel {
+  position: relative; /* the places of the keys are measured from here */
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   min-height: 0;
   padding: 10px var(--gap) var(--gap);
-  overflow-y: auto;
-  scrollbar-width: none;
+  overflow: hidden;
   border-top: 1px solid var(--edge);
   border-left: 1px solid var(--edge);
+}
+
+.panel-parts,
+.panel-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panel-body {
+  gap: 14px;
+  /* Room for the ring around a key that has the focus. */
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.panel-body > * {
+  flex: none;
+}
+
+/* Why nothing can be sent. The line keeps its place when there is nothing to say. */
+.panel-reason {
+  height: 16px;
+  margin: -8px 0;
+  overflow: hidden;
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A command is on its way and the answer is late. */
+.panel button[aria-busy="true"] {
+  position: relative;
+  overflow: hidden;
+}
+
+.panel button[aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: currentColor;
+  transform-origin: left;
+  animation: panel-busy 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes panel-busy {
+  from {
+    transform: scaleX(0.1);
+  }
 }
 
 /* --- the clock: five blocks, one per minute, the running one drains ----------------------------------- */
@@ -98,6 +159,12 @@
   gap: 5px 8px;
 }
 
+/* The stop has been changed, and these are still the prices of the old one. */
+.pad[data-old="true"] .order-key-price,
+.pad[data-old="true"] .order-key-risk {
+  opacity: 0.4;
+}
+
 .pad-name {
   display: flex;
   justify-content: space-between;
@@ -109,10 +176,39 @@
   font-weight: 600;
 }
 
+.pad-name > span {
+  font-family: var(--figures);
+}
+
 .pad-bars {
   grid-column: 1 / -1;
   width: 100%;
-  height: 96px;
+  height: 100%;
+}
+
+.pad-bars > g {
+  --bar: var(--up);
+  stroke: var(--bar);
+  stroke-width: 2;
+}
+
+.pad-bars > g[data-direction="down"] {
+  --bar: var(--down);
+}
+
+.pad-bars rect {
+  fill: var(--bar);
+}
+
+/* The running bar is not finished yet. */
+.pad-bars > g[data-state="running"] rect {
+  fill: var(--ground);
+}
+
+.pad-bars text {
+  fill: var(--ink-soft);
+  stroke: none;
+  font: 13px var(--figures);
 }
 
 .order-key {
@@ -124,6 +220,12 @@
   border-radius: 8px;
   background: var(--fill);
   user-select: none;
+  touch-action: manipulation;
+}
+
+/* The key says something else than a moment ago, so it waits a moment for a new press. */
+.order-key[data-fresh="true"] > span {
+  opacity: 0.5;
 }
 
 .order-key:hover:not(:disabled) {
@@ -206,6 +308,11 @@
   font-size: 16px;
 }
 
+/* The end of its line, where a price would stand, belongs to the name. */
+.order-key[data-size="slim"] .order-key-name:last-child {
+  grid-column: 1 / -1;
+}
+
 /* --- the ticket: what every entry uses, and the entries that need no signal bar ------------------------- */
 
 .ticket {
@@ -220,8 +327,40 @@
   color: var(--ink-soft);
 }
 
-.ticket > .key-pair {
-  gap: 6px;
+.ticket > .key-pair,
+.ticket-hint,
+.breakout-line {
+  grid-column: 1 / -1;
+}
+
+.ticket-hint {
+  height: 16px;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.breakout-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px;
+  align-items: center;
+  gap: 8px;
+}
+
+.breakout-line > .ticket-hint {
+  grid-column: auto;
+  height: 32px;
+  white-space: normal;
 }
 
 .fold-key {
@@ -289,6 +428,10 @@
 
 .field[aria-invalid="true"] {
   border-color: var(--alarm);
+}
+
+.field:disabled {
+  color: var(--ink-faint);
 }
 
 .stepper > .field {
