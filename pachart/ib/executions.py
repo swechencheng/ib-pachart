@@ -33,6 +33,7 @@ class Executions:
         self._fills: dict[str, Filled] = {}
         self._commissions: dict[str, Decimal] = {}
         self._holdings: dict[tuple[str, int], int] = {}  # by account and contract
+        self._named: set[tuple[str, int]] = set()  # the holdings that IBKR spoke of since the last `begin`
         self._positions: dict[int, int] = {}
         self._senseless: set[str] = set()
 
@@ -63,15 +64,18 @@ class Executions:
 
     # --- complete lists ----------------------------------------------------------------------------------
 
+    def begin(self) -> None:
+        """The lists are about to be asked for. The rows of the positions come as events too."""
+        self._named = set()
+
     def take(self, rows: Iterable[Fill]) -> None:
         for row in rows:
             self._add(row, is_live=False)
         self._on_update()
 
-    def take_positions(self, rows: Iterable[Position]) -> None:
-        """What a complete list does not name is flat now. Its rows have come as events already."""
-        listed = {(row.account, row.contract.conId) for row in rows}
-        for account, con_id in self._holdings.keys() - listed:
+    def settle(self) -> None:
+        """The list of positions is complete: what IBKR did not name is flat."""
+        for account, con_id in self._holdings.keys() - self._named:
             self._hold(account, con_id, 0)
 
     # --- the library's events ----------------------------------------------------------------------------
@@ -128,6 +132,7 @@ class Executions:
         self._hold(row.account, contract.conId, quantity)
 
     def _hold(self, account: str, con_id: int, quantity: int) -> None:
+        self._named.add((account, con_id))
         self._holdings[account, con_id] = quantity
         total = sum(held for (_, held_id), held in self._holdings.items() if held_id == con_id)
         if total != self._positions.get(con_id, 0):

@@ -390,6 +390,19 @@ async def test_an_inactive_order_that_is_listed_stays_unsure(trade, desk):
     assert states_in(opened) == [(12, WORKING), (13, UNSURE)]
 
 
+async def test_a_doubt_that_is_younger_than_the_list_stays(trade, desk, desk_ib):
+    """The list says that the order was alive before that."""
+    trade.begin()
+    rows = await desk_ib.reqOpenOrdersAsync()
+    desk.refuse(13, 10147, "OrderId 13 that needs to be cancelled is not found.")
+
+    trade.take_open(rows, sent_before=LATE)
+    trade.settle(lambda _order_id, _ref: 0, sent_before=LATE)
+
+    assert states_in(trade.lists()[0]) == [(12, WORKING), (13, UNSURE)]
+    assert trade.is_unclear
+
+
 async def test_what_becomes_unclear_while_the_lists_are_read_stays_so(trade, desk, desk_ib):
     desk.status(13, "Cancelled")
     trade.begin()

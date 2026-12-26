@@ -61,7 +61,9 @@ async def read(executions: Executions, ib) -> None:
 
 
 async def read_positions(executions: Executions, ib) -> None:
-    executions.take_positions(await ib.reqPositionsAsync())
+    executions.begin()
+    await ib.reqPositionsAsync()
+    executions.settle()
 
 
 # --- fills -----------------------------------------------------------------------------------------------
@@ -286,6 +288,16 @@ async def test_what_a_complete_list_lacks_is_flat(executions, desk, desk_ib, tol
 
     assert told[2:] == [BrokerPosition(CON_ID, 0)]
     assert executions.positions == (BrokerPosition(CON_ID, 0), BrokerPosition(730283095, 1))
+
+
+async def test_a_position_that_is_younger_than_the_list_stays(executions, desk, desk_ib, told):
+    executions.begin()
+    await desk_ib.reqPositionsAsync()
+    desk.hold(1, MESH7)
+
+    executions.settle()
+
+    assert told == [BrokerPosition(CON_ID, 1)]
 
 
 async def test_a_position_that_is_no_whole_number_is_logged_and_left_out(executions, desk, told, caplog):

@@ -51,6 +51,7 @@ class OrderTable:
         self._told: dict[int, OrderReport] = {}
         self._finished: dict[int, OrderReport] = {}  # by permanent id: orders that were over before we came
         self._alive: set[int] = set()  # listed by the last reading, or heard of since it began
+        self._doubted: set[int] = set()  # in doubt since the last reading began
         self._unexplained: set[int] = set()  # numbers that only the lists can say something about
         self._withdrawn: set[int] = set()  # cancelled although nothing was known about them
         self._warned: set[int] = set()
@@ -178,6 +179,7 @@ class OrderTable:
         before = self._orders.get(record.order_id)
         self._orders[record.order_id] = record
         if record.doubt is not Doubt.NONE and (before is None or before.doubt is Doubt.NONE):
+            self._doubted.add(record.order_id)
             self._look(REASON_SECONDS)
         if any(self._is_orphan(child) for child in self._children(record)):
             self._look(ORPHAN_SECONDS)
@@ -225,9 +227,10 @@ class OrderTable:
     # --- complete lists ----------------------------------------------------------------------------------
 
     def begin(self) -> None:
-        """The lists are about to be read, and will answer all that is open now. Who is heard of from now on is
-        alive, whether listed or not."""
+        """The lists are about to be asked for. They answer what is open now, not what comes up while they are
+        on their way; and who is heard of meanwhile is alive, listed or not."""
         self._alive = set()
+        self._doubted = set()
         self._unexplained = set()
 
     def take_open(self, rows: Iterable[Trade], *, sent_before: float) -> None:
@@ -238,12 +241,8 @@ class OrderTable:
             if echo is None:
                 continue
             record = self._orders.get(echo.order_id) or OrderRecord.found(echo)
-            record = record.echoed(echo).listed(sent_before=sent_before)
-            if not order_wire.is_invented(trade):
-                status = order_wire.read_status(trade)
-                is_back = record.is_contradicted_by(status)
-                record = record.revived(status) if is_back else record.heard(status)
-            self._orders[record.order_id] = record
+            if record.doubt is Doubt.NONE or record.order_id not in self._doubted:
+                self._orders[record.order_id] = _listed(record, trade, echo, sent_before)
             self._check_hours(echo)
 
     def take_finished(self, rows: Iterable[Trade]) -> bool:
@@ -306,3 +305,12 @@ def _found(trade: Trade, echo: Echo) -> OrderRecord:
     has heard before."""
     record = OrderRecord.found(echo)
     return record if order_wire.is_invented(trade) else record.heard(order_wire.read_status(trade))
+
+
+def _listed(record: OrderRecord, trade: Trade, echo: Echo, sent_before: float) -> OrderRecord:
+    """What the row of an open order makes of its record."""
+    record = record.echoed(echo).listed(sent_before=sent_before)
+    if order_wire.is_invented(trade):
+        return record
+    status = order_wire.read_status(trade)
+    return record.revived(status) if record.is_contradicted_by(status) else record.heard(status)
