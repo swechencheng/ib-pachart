@@ -18,6 +18,7 @@ from pachart.config import AccountKind, TradingConfig
 from pachart.errors import PachartError
 from pachart.logs import Failures
 from pachart.market.bars import Bar
+from pachart.market.ports import LinkState
 from pachart.orders.commands import Command
 from pachart.orders.desk import Desk, DeskListener
 from pachart.orders.view import DeskView, Note
@@ -108,6 +109,13 @@ class Accounts:
             if text:
                 return OtherDesk(kind, text)
         return None
+
+    def links(self) -> dict[AccountKind, LinkState | None]:
+        """The connections of the desks that have been opened, None when a desk cannot tell."""
+        return {
+            kind: self._ask(kind, "view", lambda desk=desk: desk.view().link)
+            for kind, desk in self._desks.items()
+        }
 
     def is_held(self, symbol: str, con_id: int) -> bool:
         """Whether a trade in this contract is open in any account. In doubt it is: to roll the chart away

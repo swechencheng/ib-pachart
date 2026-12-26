@@ -12,6 +12,7 @@ import pytest
 from pachart.accounts import Accounts, OtherDesk
 from pachart.config import AccountKind, TradingConfig
 from pachart.errors import CommandRejected, StoreError
+from pachart.market.ports import LinkState
 from pachart.orders.commands import Override
 from pachart.orders.view import Level, Note
 from tests.fakes import FakeClock
@@ -227,6 +228,18 @@ def test_changes_of_every_desk_reach_the_pages():
 
 
 # --- the roll waits for every desk ----------------------------------------------------------------------
+
+
+def test_the_links_of_all_open_desks_can_be_asked_for():
+    desks = FakeDesks()
+    found, _ = accounts(desks)
+    assert found.links() == {PAPER: LinkState.READY}
+
+    found.switch(REAL)
+    desks.desks[REAL].shown = samples.quiet_desk(REAL, link=LinkState.CONNECTING)
+    desks.desks[PAPER].failing.add("view")
+
+    assert found.links() == {PAPER: None, REAL: LinkState.CONNECTING}
 
 
 def test_a_contract_is_held_while_any_desk_holds_it():
