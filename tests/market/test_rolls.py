@@ -66,8 +66,9 @@ def test_new_contracts_are_sorted_in_and_known_ones_updated():
     ("newest", "rolls", "expected"),
     [
         ({}, (), None),
-        ({2: 100, 3: 900}, (), H7),
+        ({2: 100, 3: 100 + 86_400}, (), H7),
         ({2: 900, 3: 900}, (), Z6),  # the next contract was loaded, but the roll never happened
+        ({2: 600, 3: 900}, (), Z6),  # and it had a trade in the last bar when the old one had none
         ({2: 900, 3: 900}, (TO_H7,), H7),
         ({}, (TO_Z6, TO_H7), H7),  # a store without bars
         ({4: 100}, (TO_Z6, TO_H7), M7),

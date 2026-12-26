@@ -20,6 +20,7 @@ from pachart.market.roll import Segment, reduce_only_from, roll_date, spread_tic
 from pachart.market.store import RollRecord
 
 _SHOWN_BEFORE: Final = dt.timedelta(days=14)
+_ONE_SESSION: Final = 20 * 3600  # not quite, because sessions can end early
 
 
 @dataclass(frozen=True, slots=True)
@@ -169,11 +170,12 @@ def contract_in_use(
 ) -> FuturesContract | None:
     """The contract that was active when the program ended, None when it never ran. It is the one with the
     newest bar (`newest`: contract id to time), or the one it has been rolled into. The bars of a next
-    contract alone mean nothing: they are loaded before the roll, which can still be held back."""
+    contract alone mean nothing: they are loaded before the roll, which can still be held back. So an earlier
+    contract comes first when its bars end less than a session before."""
     records = tuple(rolls)
-    used = [item for item in contracts if item.con_id in newest]
-    if used:
-        con_id = max(used, key=lambda item: newest[item.con_id]).con_id  # of equal ones the first
+    if newest:
+        lately = max(newest.values()) - _ONE_SESSION
+        con_id = next(item.con_id for item in contracts if newest.get(item.con_id, lately) > lately)
     elif records:
         con_id = records[-1].to_con_id
     else:
