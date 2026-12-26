@@ -29,10 +29,10 @@ def stage(tmp_path):
 
 
 def refused(stage: Stage, command) -> str:
-    """The code of the refusal of a command that must not change anything."""
+    """The code of the refusal of a command that must not change anything, at the moment of the last one."""
     before, sent = stage.view, len(stage.broker.sent)
     with pytest.raises(CommandRejected) as error:
-        stage.do(command)
+        stage.desk.execute(command)
     assert (stage.view, len(stage.broker.sent)) == (before, sent)
     return error.value.code
 
@@ -176,10 +176,9 @@ def test_the_same_button_twice_is_one_order(stage):
     stage.do(at(1020))
 
     assert refused(stage, at(1020)) == "duplicate"
-    stage.do(at(980, SELL))
+    stage.desk.execute(at(980, SELL))
     stage.clock.pass_by(0.4)
-    stage.market.touch()
-    stage.do(at(1020))
+    stage.desk.execute(at(1020))
 
     assert len(stage.groups) == 3
 

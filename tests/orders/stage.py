@@ -19,6 +19,7 @@ from tests.orders.samples import MES, START
 
 RULE = ExitRule(StopMode.BAR, 20, 2.0)
 TICK = 0.5  # the desk hears of the time twice a second
+_HAND = 0.5  # what a trader needs from one button to the next
 
 
 class HandClock(FakeClock):
@@ -121,6 +122,8 @@ class Stage:
     # --- what a trader does -----------------------------------------------------------------------------
 
     def do(self, command: Command) -> None:
+        self.clock.pass_by(_HAND)
+        self.market.touch()
         self.desk.execute(command)
 
     def buy(self, price: int = 1020, **changes) -> None:
