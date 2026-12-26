@@ -21,6 +21,23 @@ const FILL_TRANSPARENCY = 90;
 /** Both ends of a moved line lie equally far from a tick. In the middle between two they must not part. */
 const ROUNDING_BIAS = 1e-6;
 
+/** The library would write quantities and amounts on a position. Ours are in position_labels.ts. */
+const NO_STATS: DrawingStyle["positionStats"] = {
+  tpPriceOffset: false,
+  tpPercentOffset: false,
+  tpTickOffset: false,
+  tpAmount: false,
+  tpPL: false,
+  openClosePL: false,
+  qty: false,
+  riskRewardRatio: false,
+  slPriceOffset: false,
+  slPercentOffset: false,
+  slTickOffset: false,
+  slAmount: false,
+  slPL: false,
+};
+
 /** The complete style of a drawing; the library stores a copy in each one. */
 export function libraryStyle(kind: ToolKind, look: Look): DrawingStyle {
   const color = HEX[look.color];
@@ -53,6 +70,9 @@ export function libraryStyle(kind: ToolKind, look: Look): DrawingStyle {
       };
     case "date-and-price-range":
       return { ...style, showVolume: false, showPercentPriceRange: false, labelBackgroundColor: theme.key, textColor: theme.ink };
+    case "long-position":
+    case "short-position":
+      return { ...style, stopColor: theme.stop, targetColor: theme.target, positionStats: NO_STATS };
     default:
       return style;
   }

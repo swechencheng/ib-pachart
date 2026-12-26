@@ -22,6 +22,10 @@ test.each([
   expect(labelText(label(body), GRID)).toBe(text);
 });
 
+test("a text that is still empty shows no placeholder, its field is open anyway", () => {
+  expect(labelText(label({ id: "caption", text: "Add text" }), GRID)).toBe("");
+});
+
 test("what has no words of ours keeps those of the library", () => {
   expect(labelText(label({ id: "stats-row", row: 0, parts: [] }), GRID)).toBeUndefined();
 });

@@ -26,6 +26,8 @@ export function labelText(label: DrawingLabel, grid: Grid): string | undefined {
       return counted(Math.abs(label.bars), "bar");
     case "time-span":
       return spanText(Math.abs(label.seconds));
+    case "caption":
+      return "";
     default:
       return undefined;
   }

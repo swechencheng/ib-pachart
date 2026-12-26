@@ -84,6 +84,16 @@ test("a channel has its two lines and a dashed one in the middle", () => {
   ]);
 });
 
+test("a position has the colours of stop and target on this page and leaves its numbers to us", () => {
+  for (const kind of ["long-position", "short-position"] as const) {
+    const style = libraryStyle(kind, PLAIN);
+
+    expect(style.stopColor).toBe(theme.stop);
+    expect(style.targetColor).toBe(theme.target);
+    expect(Object.values(style.positionStats ?? {})).toEqual(Array(13).fill(false));
+  }
+});
+
 test("a lock reaches the library", () => {
   expect(toLibrary({ ...line("one"), isLocked: true }, QUARTER).locked).toBe(true);
   expect(toLibrary(line("one"), QUARTER).locked).toBeFalsy();
