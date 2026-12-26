@@ -57,7 +57,7 @@ SIGNALS: Final = (signal.SIGINT, signal.SIGTERM)
 LINGER_SECONDS: Final = 2.0  # for answers that are on their way when the server stops
 STOP_SECONDS: Final = DESKS_STOP_SECONDS + 2.0  # the accounts wait for their desks themselves
 _ONLY_THIS_USER: Final = 0o077
-_EVERY_ADDRESS: Final = ("0.0.0.0", "::")
+_FROM_HERE: Final = {"0.0.0.0": "127.0.0.1", "::": "::1"}  # "every address" is none that a browser can open
 
 _log = logging.getLogger("pachart.app")
 
@@ -111,7 +111,7 @@ async def run(setup: Setup) -> None:
         _private_files(),
         hold_locks(setup.locks),
         log_to(setup.log_dir, "pachart") as log,
-        _bugs_in(log),
+        _last_words(log),
         Watchdog(setup.clock).watching() as watchdog,
     ):
         await _run(setup, stop, watchdog)
@@ -295,7 +295,7 @@ async def _listen(runner: web.AppRunner, server: ServerConfig) -> None:
     except OSError as error:
         reason = str(error).rpartition("] ")[2]  # asyncio puts numbers and the address before it
         raise StartError(f"cannot serve the page at {server.host}, port {server.port}: {reason}") from error
-    host = "127.0.0.1" if server.host in _EVERY_ADDRESS else server.host
+    host = _FROM_HERE.get(server.host, server.host)
     _log.info("the page is at %s", URL.build(scheme="http", host=host, port=server.port))
 
 
@@ -325,12 +325,14 @@ def _private_files() -> Iterator[None]:
 
 
 @contextmanager
-def _bugs_in(log: Path) -> Iterator[None]:
-    """Write a failure that nobody expected into the log, where account numbers are masked. The expected ones
-    explain themselves."""
+def _last_words(log: Path) -> Iterator[None]:
+    """Write into the log what ends the program: a failure that nobody expected with its traceback, in which
+    account numbers are masked, an expected one with its own words. The command line prints those as well, so
+    here they are no warning, which would put them on stderr twice."""
     try:
         yield
-    except PachartError:
+    except PachartError as error:
+        _log.info("pachart ends: %s", error)
         raise
     except Exception as error:
         _log.critical("the program failed", exc_info=True)

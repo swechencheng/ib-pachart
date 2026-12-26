@@ -17,14 +17,14 @@ import pytest
 from aiohttp import ClientSession, WSCloseCode
 
 from pachart import app, supervision
-from pachart.app import ProgramFailed, run
+from pachart.app import ProgramFailed, Setup, run
 from pachart.config import AccountKind
 from pachart.errors import LockHeld, StartError, StoreError
 from pachart.lock import client_lock, data_lock, hold_locks
 from pachart.orders.view import Level
 from pachart.sim.clock import ShiftedClock
 from tests.server import samples
-from tests.server.stage import SECONDS, Stage, running, setup_in, stop_by
+from tests.server.stage import SECONDS, Stage, answer, running, setup_in, stop_by
 from tests.server.test_http import build_page
 from tests.server.test_ws import Page, eventually
 
@@ -64,6 +64,11 @@ async def switch_to_real(page: Page) -> dict:
     return await page.ask({"t": "account", "id": "a1", "to": "real", "isConfirmed": True})
 
 
+def with_host(setup: Setup, host: str) -> Setup:
+    server = replace(setup.config.app.server, host=host)
+    return replace(setup, config=replace(setup.config, app=replace(setup.config.app, server=server)))
+
+
 def log_of(folder: Path) -> str:
     return (folder / "pachart.log").read_text(encoding="utf-8")
 
@@ -73,8 +78,8 @@ def log_of(folder: Path) -> str:
 
 async def test_a_page_gets_all_it_needs_from_the_running_program(stage, tmp_path):
     async with running(setup_in(tmp_path)) as client:
-        async with client.get("/") as answer:
-            assert answer.status == 200
+        async with client.get("/") as document:
+            assert document.status == 200
         page, hello = await open_page(client)
 
         assert (hello["build"], hello["address"], hello["canTrade"]) == ("mjk3x", "127.0.0.1", True)
@@ -112,9 +117,9 @@ async def test_the_drawings_are_kept_with_the_data(stage, tmp_path):
     document = {"version": 1, "month": "202703", "drawings": [{"id": "a"}]}
     async with (
         running(setup_in(tmp_path)) as client,
-        client.put("/api/drawings/ES", json=document) as answer,
+        client.put("/api/drawings/ES", json=document) as reply,
     ):
-        assert answer.status == 204
+        assert reply.status == 204
 
     assert json.loads((tmp_path / "data" / "drawings" / "ES.json").read_text()) == document
 
@@ -122,8 +127,8 @@ async def test_the_drawings_are_kept_with_the_data(stage, tmp_path):
 async def test_health_tells_about_the_loop_that_is_watched(stage, tmp_path):
     async with running(setup_in(tmp_path)) as client:
         assert "watchdog" in {thread.name for thread in threading.enumerate()}
-        async with client.get("/health") as answer:
-            report = await answer.json()
+        async with client.get("/health") as reply:
+            report = await reply.json()
 
     assert report["loopLag"] >= 0
     assert set(report["priceAge"]) == {"MES", "ES", "MNQ", "NQ"}
@@ -243,9 +248,9 @@ async def test_a_simulation_has_no_way_to_a_gateway(stage, tmp_path):
 async def test_a_simulated_market_takes_commands(stage, tmp_path):
     async with (
         running(setup_in(tmp_path, is_simulated=True)) as client,
-        client.post("/api/sim", json=JUMP) as answer,
+        client.post("/api/sim", json=JUMP) as reply,
     ):
-        assert answer.status == 204
+        assert reply.status == 204
 
     assert stage.worlds[0].commands == [("jump", {"symbol": "MES", "ticks": 8})]
 
@@ -253,9 +258,9 @@ async def test_a_simulated_market_takes_commands(stage, tmp_path):
 async def test_the_real_market_takes_no_commands(stage, tmp_path):
     async with (
         running(setup_in(tmp_path)) as client,
-        client.post("/api/sim", json=JUMP) as answer,
+        client.post("/api/sim", json=JUMP) as reply,
     ):
-        assert answer.status == 404
+        assert reply.status == 404
 
 
 async def test_a_simulation_runs_at_its_own_time(stage, tmp_path):
@@ -332,11 +337,8 @@ async def test_an_address_in_use_is_explained_and_nothing_connects(stage, tmp_pa
 
 
 async def test_a_host_name_nobody_knows_is_explained(stage, tmp_path):
-    setup = setup_in(tmp_path)
-    app_config = replace(setup.config.app, server=replace(setup.config.app.server, host="no such host"))
-
     with pytest.raises(StartError, match=r"cannot serve the page at no such host, port \d+: [a-z]"):
-        await run(replace(setup, config=replace(setup.config, app=app_config)))
+        await run(with_host(setup_in(tmp_path), "no such host"))
 
 
 async def test_a_paper_ledger_that_cannot_be_read_stops_the_start(stage, tmp_path):
@@ -373,8 +375,8 @@ async def test_a_part_that_fails_is_started_again_while_the_others_go_on(stage, 
 
     async with running(setup_in(tmp_path)) as client:
         await eventually(lambda: stage.events.count("the feed runs") == 3)
-        async with client.get("/health") as answer:
-            assert answer.status == 200
+        async with client.get("/health") as reply:
+            assert reply.status == 200
 
     assert stage.events.count("the paper desk runs") == 1
     assert "the feed failed" in log_of(tmp_path / "log")
@@ -452,13 +454,33 @@ async def test_a_program_that_is_cancelled_cleans_up_as_well(stage, tmp_path):
     assert stage.events[-1] == "paper.db is closed"
 
 
-async def test_the_log_tells_where_the_page_is_and_how_the_program_ended(stage, tmp_path):
-    setup = setup_in(tmp_path)
-    everywhere = replace(setup.config.app.server, host="0.0.0.0")
-    setup = replace(setup, config=replace(setup.config, app=replace(setup.config.app, server=everywhere)))
-    async with running(setup):
+@pytest.mark.parametrize(
+    ("host", "address"), [("127.0.0.1", "127.0.0.1"), ("0.0.0.0", "127.0.0.1"), ("::", "[::1]")]
+)
+async def test_the_log_tells_where_the_page_is(stage, tmp_path, host, address):
+    setup = with_host(setup_in(tmp_path), host)
+    program = asyncio.create_task(run(setup))
+    url = f"http://{address}:{setup.config.app.server.port}"
+
+    async with ClientSession(url) as client:
+        await answer(client, program.done)
+    stop_by(signal.SIGTERM)
+    await program
+
+    assert f"INFO pachart.app the page is at {url}\n" in log_of(tmp_path / "log")
+
+
+async def test_the_log_ends_with_the_orderly_stop(stage, tmp_path):
+    async with running(setup_in(tmp_path)):
         pass
 
-    log = log_of(tmp_path / "log")
-    assert f"the page is at http://127.0.0.1:{everywhere.port}" in log
-    assert log.splitlines()[-1].endswith("INFO pachart.app pachart has stopped, orders stay at the broker")
+    last = log_of(tmp_path / "log").splitlines()[-1]
+    assert last.endswith("INFO pachart.app pachart has stopped, orders stay at the broker")
+
+
+async def test_the_log_ends_with_the_reason_for_a_failure(stage, tmp_path):
+    with pytest.raises(StartError):
+        await run(with_host(setup_in(tmp_path), "no such host"))
+
+    last = log_of(tmp_path / "log").splitlines()[-1]
+    assert "INFO pachart.app pachart ends: cannot serve the page at no such host" in last
