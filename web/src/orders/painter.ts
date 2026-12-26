@@ -3,14 +3,13 @@
  * and what leads from a chip to its line when the chip had to make room.
  */
 
-import type { CanvasRenderingTarget2D } from "fancy-canvas";
-import type { IPrimitivePaneView, ISeriesPrimitive, Time } from "lightweight-charts";
+import type { ISeriesPrimitive, Time } from "lightweight-charts";
 import type { PriceChart } from "../chart/api.ts";
-import { guarded } from "../chart/guard.ts";
 import { theme } from "../theme.ts";
 import { createAxisLabels, type Label } from "./axis_labels.ts";
 import type { Places } from "./layout.ts";
 import { CHIP_MARGIN } from "./measures.ts";
+import { isInPane, paneLayer, type Scope } from "./pane_layer.ts";
 import type { Tint } from "./preview_rows.ts";
 import type { Row, Stroke, Tone } from "./rows.ts";
 
@@ -44,8 +43,6 @@ interface Area {
   readonly colour: string;
 }
 
-type Scope = Parameters<Parameters<CanvasRenderingTarget2D["useBitmapCoordinateSpace"]>[0]>[0];
-
 export const COLOURS: Readonly<Record<Tone, string>> = {
   entry: theme.entry,
   stop: theme.stop,
@@ -66,18 +63,16 @@ export function createPainter({ chart, picture, textOf }: PainterOptions): ISeri
   let lines: readonly Line[] = [];
   let areas: readonly Area[] = [];
 
-  const drawAreas = (target: CanvasRenderingTarget2D): void =>
-    target.useBitmapCoordinateSpace((scope) => {
-      for (const area of areas) fillArea(scope, area);
-    });
-  const drawLines = (target: CanvasRenderingTarget2D): void =>
-    target.useBitmapCoordinateSpace((scope) => {
-      const { rows, places, isPale } = picture();
-      if (isPale) scope.context.globalAlpha = PALE;
-      for (const line of lines) drawLine(scope, line);
-      drawLeaders(scope, rows, places);
-    });
-  const views = [layer("bottom", drawAreas), layer("top", drawLines)];
+  const drawAreas = (scope: Scope): void => {
+    for (const area of areas) fillArea(scope, area);
+  };
+  const drawLines = (scope: Scope): void => {
+    const { rows, places, isPale } = picture();
+    if (isPale) scope.context.globalAlpha = PALE;
+    for (const line of lines) drawLine(scope, line);
+    drawLeaders(scope, rows, places);
+  };
+  const views = [paneLayer("the areas of the preview", "bottom", drawAreas), paneLayer("the lines of the orders", "top", drawLines)];
 
   return {
     updateAllViews() {
@@ -92,23 +87,16 @@ export function createPainter({ chart, picture, textOf }: PainterOptions): ISeri
   };
 }
 
-function layer(zOrder: "bottom" | "top", draw: (target: CanvasRenderingTarget2D) => void): IPrimitivePaneView {
-  const renderer = { draw: guarded(`the ${zOrder} layer of the orders`, draw) };
-  return { zOrder: () => zOrder, renderer: () => renderer };
-}
-
 // --- what there is to draw ------------------------------------------------------------------------------
 
 const colourOf = ({ tone, state }: Row, { label }: Stroke): string =>
   state === "wrong" && label === "hollow" ? theme.alarm : COLOURS[tone];
 
-const isVisible = (y: number | null, height: number): y is number => y !== null && y >= 0 && y <= height;
-
 function linesOf({ rows, strong }: Picture, { yOf }: PriceChart, height: number): readonly Line[] {
   return rows.flatMap((row) =>
     row.strokes.flatMap((stroke) => {
       const y = yOf(stroke.price);
-      if (!isVisible(y, height)) return [];
+      if (!isInPane(y, height)) return [];
       const width = (stroke.isThin ? THIN : NORMAL) + (row.key === strong ? STRONGER : 0);
       return [{ y, colour: colourOf(row, stroke), dash: stroke.dash, width }];
     }),
@@ -121,7 +109,7 @@ function labelsOf({ rows, isPale }: Picture, { yOf }: PriceChart, height: number
   for (const row of rows) {
     for (const stroke of row.strokes) {
       const y = yOf(stroke.price);
-      if (stroke.label === "none" || !isVisible(y, height)) continue;
+      if (stroke.label === "none" || !isInPane(y, height)) continue;
       const isFull = stroke.label === "full" && !isPale;
       const known = byPrice.get(stroke.price);
       if (known !== undefined && (known.isFull || !isFull)) continue;
