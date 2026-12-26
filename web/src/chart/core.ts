@@ -1,0 +1,97 @@
+/** What all three charts have in common: candles, averages and the way the bars get into them. */
+
+import { CandlestickSeries, type IChartApi, type ISeriesApi, LineSeries } from "lightweight-charts";
+import type { LineValues } from "../data/averages.ts";
+import type { Frame } from "../data/live.ts";
+import type { BarSource } from "../data/types.ts";
+import { createLocalChart } from "./create.ts";
+import { createFeed } from "./feed.ts";
+import { createGlide } from "./glide.ts";
+import { loadOlderBars } from "./history.ts";
+import { averageOptions, candleOptions, type ChartRole, type Grid, priceFormat } from "./look.ts";
+import { atMostEvery, everyFrame } from "./pace.ts";
+import { createPaintHooks } from "./paint_hooks.ts";
+import { WindowBars } from "./window.ts";
+import { createSeriesWriter, isFollowing } from "./writer.ts";
+
+/** The longer charts need not move with every tick. */
+const CALM_MS = 250;
+
+export interface CoreOptions {
+  readonly role: ChartRole;
+  readonly source: BarSource;
+  /** How many bars the chart has at first. */
+  readonly size: number;
+  readonly averages: readonly { readonly frame: Frame; readonly values: LineValues; readonly isOwn: boolean }[];
+  readonly grid: () => Grid;
+}
+
+export interface ChartCore {
+  readonly chart: IChartApi;
+  readonly candles: ISeriesApi<"Candlestick">;
+  readonly bars: WindowBars;
+  onPaint(hook: () => void): () => void;
+  /** Back to the newest bar. */
+  showLatest(): void;
+  dispose(): void;
+}
+
+export function createCore(canvas: HTMLElement, { role, source, size, averages, grid }: CoreOptions): ChartCore {
+  const { chart, dispose } = createLocalChart(canvas, role);
+  const bars = new WindowBars(source, size);
+  // The candles come first: the axis arranges its labels around the first series.
+  const candles = chart.addSeries(CandlestickSeries, { ...candleOptions, priceFormat: priceFormat(grid()) });
+  const lines = averages.map(({ frame, values, isOwn }) => ({ values, series: chart.addSeries(LineSeries, averageOptions(frame, isOwn)) }));
+  const writer = createSeriesWriter({ chart, bars, candles, lines, tickSize: () => grid().tickSize });
+  const hooks = createPaintHooks();
+  candles.attachPrimitive(hooks.primitive);
+
+  const showLatest = (): void => {
+    chart.timeScale().scrollToPosition(chart.timeScale().options().rightOffset, false);
+  };
+  const stillness = matchMedia("(prefers-reduced-motion: reduce)");
+  const feed = createFeed({
+    bars,
+    writer,
+    glide: createGlide({ isOff: () => !role.isMain || stillness.matches || !isFollowing(chart), pixels: pixelsOf(candles, grid) }),
+    pace: role.isMain ? (run) => everyFrame(run, wakerOf(candles)) : (run) => atMostEvery(CALM_MS, run),
+    onReset(keepView) {
+      candles.applyOptions({ priceFormat: priceFormat(grid()) });
+      if (keepView) return;
+      chart.clearCrosshairPosition();
+      candles.priceScale().setAutoScale(true);
+      showLatest();
+    },
+  });
+  hooks.add(feed.painted);
+  const stopLoading = loadOlderBars(chart, bars);
+
+  return {
+    chart,
+    candles,
+    bars,
+    onPaint: hooks.add,
+    showLatest,
+    dispose() {
+      stopLoading();
+      feed.dispose();
+      bars.dispose();
+      dispose();
+    },
+  };
+}
+
+/** The distance of two prices on the screen in physical pixels. */
+function pixelsOf(candles: ISeriesApi<"Candlestick">, grid: () => Grid): (from: number, to: number) => number {
+  return (from, to) => {
+    const { tickSize } = grid();
+    const [a, b] = [candles.priceToCoordinate(from * tickSize), candles.priceToCoordinate(to * tickSize)];
+    return a === null || b === null ? 0 : Math.abs(a - b) * devicePixelRatio;
+  };
+}
+
+/** Makes the library paint in the next frame. Of all its functions a change of a price line does the least besides. */
+function wakerOf(candles: ISeriesApi<"Candlestick">): () => void {
+  const line = candles.createPriceLine({ price: 0, lineVisible: false, axisLabelVisible: false });
+  return () => line.applyOptions({});
+}

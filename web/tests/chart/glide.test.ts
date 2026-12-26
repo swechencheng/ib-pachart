@@ -73,11 +73,29 @@ test("without movement on the page the close jumps", () => {
   expect(glide.next(bar(300, 10, 20, 0, 14), 100)).toBe(14);
 });
 
-test("after a stop the next price is drawn at once", () => {
+test("a frame that began before the last call does not move the close back", () => {
+  const glide = create();
+  glide.next(bar(300, 0, 10, 0, 0), 0);
+  const first = glide.next(bar(300, 0, 10, 0, 10), 100.4);
+
+  expect(glide.next(bar(300, 0, 10, 0, 10), 100.1)).toBe(first);
+});
+
+test("a jump forgets the way that was left", () => {
+  const glide = create();
+  glide.next(bar(300, 10, 20, 0, 10), 0);
+  glide.next(bar(300, 10, 20, 0, 14), 100);
+
+  glide.jump(bar(300, 10, 20, 0, 18));
+
+  expect(glide.next(bar(300, 10, 20, 0, 18), 116)).toBe(18);
+});
+
+test("without a bar there is nothing to glide from", () => {
   const glide = create();
   glide.next(bar(300, 10, 20, 0, 10), 0);
 
-  glide.stop();
+  glide.jump(undefined);
 
   expect(glide.next(bar(300, 10, 20, 0, 14), 100)).toBe(14);
 });

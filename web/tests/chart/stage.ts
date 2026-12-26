@@ -24,11 +24,15 @@ export interface Stage {
   waiting(): number;
   resize(width: number, height: number): void;
   hide(isHidden: boolean): void;
+  /** Whether the trader has asked his system for less movement. */
+  calm(isCalm: boolean): void;
 }
 
 const MILLISECONDS = 16;
 
+/** A stage that is still open is closed first. */
 export function openStage(width = 800, height = 500): Stage {
+  closeStage();
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date", "performance"] });
   const size = { width, height };
   const frames = stubFrames();
@@ -53,6 +57,12 @@ export function openStage(width = 800, height = 500): Stage {
     hide(isHidden) {
       vi.spyOn(document, "hidden", "get").mockReturnValue(isHidden);
       document.dispatchEvent(new Event("visibilitychange"));
+    },
+    calm(isCalm) {
+      vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+        const matches = isCalm && query.includes("reduced-motion");
+        return Object.assign(new EventTarget(), { matches, media: query }) as unknown as MediaQueryList;
+      });
     },
   };
 }

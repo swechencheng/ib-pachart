@@ -12,8 +12,8 @@ const INVISIBLE = 0.5;
 export interface Glide {
   /** Where the close of the running bar is drawn in the frame at `now`; the exact close once it has arrived. */
   next(bar: Bar, now: number): number;
-  /** The next close is drawn where it is. */
-  stop(): void;
+  /** Forgets the way: the close of this bar is drawn where it is. */
+  jump(bar: Bar | undefined): void;
 }
 
 export interface GlideOptions {
@@ -27,10 +27,13 @@ export function createGlide({ isOff, pixels }: GlideOptions): Glide {
   let drawn = 0;
   let movedAt: number | null = null;
 
-  const arrive = (bar: Bar): number => {
-    time = bar.time;
-    drawn = bar.close;
+  const jump = (bar: Bar | undefined): void => {
+    time = bar?.time ?? null;
+    drawn = bar?.close ?? 0;
     movedAt = null;
+  };
+  const arrive = (bar: Bar): number => {
+    jump(bar);
     return drawn;
   };
 
@@ -38,7 +41,8 @@ export function createGlide({ isOff, pixels }: GlideOptions): Glide {
     next(bar, now) {
       // A new bar has nothing to do with the end of the old one.
       if (bar.time !== time || isOff()) return arrive(bar);
-      const elapsed = movedAt === null ? FIRST_STEP_MS : now - movedAt;
+      // A frame carries the time at which it began, which can lie before the last call.
+      const elapsed = movedAt === null ? FIRST_STEP_MS : Math.max(0, now - movedAt);
       const rest = (drawn - bar.close) * Math.exp(-elapsed / TIME_CONSTANT_MS);
       const close = Math.min(bar.high, Math.max(bar.low, bar.close + rest));
       if (pixels(close, bar.close) < INVISIBLE) return arrive(bar);
@@ -46,8 +50,6 @@ export function createGlide({ isOff, pixels }: GlideOptions): Glide {
       movedAt = now;
       return drawn;
     },
-    stop() {
-      time = null;
-    },
+    jump,
   };
 }
