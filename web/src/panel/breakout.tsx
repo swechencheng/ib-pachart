@@ -79,7 +79,7 @@ export function Breakout(): JSX.Element {
       </div>
       <div class="breakout-line">
         <p class="ticket-hint">{hint}</p>
-        <CommandKey class="plain-key breakout-key" obstacle={obstacle} meaning={name} read={deed}>
+        <CommandKey class="plain-key breakout-key" obstacle={obstacle.value} meaning={name.value} read={deed}>
           {name}
         </CommandKey>
       </div>
@@ -93,7 +93,7 @@ function End({ label, end }: { readonly label: string; readonly end: keyof PairD
       label={label}
       counts="at once"
       value={ends[end]}
-      isOff={isBarred}
+      isOff={isBarred.value}
       write={writePrice}
       read={readPrice}
       step={stepPrice}

@@ -1,8 +1,9 @@
 /** The stops and targets of the open position, and what they would bring. */
 
-import { priceText, resultText } from "../format.ts";
+import { priceText } from "../format.ts";
 import type { Group, InstrumentInfo, Leg, Position } from "../protocol.ts";
 import { resultAt } from "../trade/lines.ts";
+import { shortResult } from "./amounts.ts";
 
 export type ExitRole = "stop" | "target";
 
@@ -36,7 +37,7 @@ export function exitText(role: ExitRole, position: Position, groups: readonly Gr
   const prices = new Set(exits.map(({ price }) => price));
   const [first = 0] = prices;
   const where = prices.size === 1 ? `${role} ${priceText(first, instrument)}` : `${prices.size} ${role}s`;
-  return `${where}, ${resultText(result)}`;
+  return `${where}, ${shortResult(result)}`;
 }
 
 function pricedExits(legs: readonly Leg[]): readonly { readonly quantity: number; readonly price: number }[] {

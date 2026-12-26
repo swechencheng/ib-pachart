@@ -63,7 +63,7 @@ test("the exits say what they would bring", () => {
   expect(exits(stage)).toEqual(["stop 6903.50, −$47.50", "target 6917.75, +$95.00"]);
 
   stage.frame(() => (trade.value = shortTrade()));
-  expect(exits(stage)).toEqual(["2 stops, −$67.75", "target 6900.00, +$126.00"]);
+  expect(exits(stage)).toEqual(["2 stops, −$67.75", "target 6900.00, +$126"]);
 });
 
 test("a position without a stop, or with one for a part of it, stands out", () => {

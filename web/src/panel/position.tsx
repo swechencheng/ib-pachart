@@ -1,6 +1,6 @@
 /** The open position: what it brings, and everything that can be done with it as a whole. */
 
-import { computed, useComputed } from "@preact/signals";
+import { computed } from "@preact/signals";
 import type { JSX } from "preact";
 import type { Side, Trail } from "../protocol.ts";
 import { isReversing } from "../settings.ts";
@@ -57,16 +57,16 @@ function Card(): JSX.Element {
 function Keys(): JSX.Element {
   return (
     <div class="position-keys">
-      <CommandKey isMain obstacle={positionObstacle} read={() => toClose(null)}>
+      <CommandKey isMain obstacle={positionObstacle.value} read={() => toClose(null)}>
         {isClosing.value ? "Closing" : "Close"}
       </CommandKey>
-      <CommandKey obstacle={open.halfObstacle} hint={open.halfHint} read={() => toClose(open.half.peek())}>
+      <CommandKey obstacle={open.halfObstacle.value} hint={open.halfHint.value} read={() => toClose(open.half.peek())}>
         Close half
       </CommandKey>
-      <CommandKey obstacle={open.breakEvenObstacle} hint={open.breakEvenHint} read={() => breakEven}>
+      <CommandKey obstacle={open.breakEvenObstacle.value} hint={open.breakEvenHint.value} read={() => breakEven}>
         Break even
       </CommandKey>
-      <CommandKey obstacle={entryObstacle} hint={reverseHint} meaning={reverseHint} read={toReverse}>
+      <CommandKey obstacle={entryObstacle.value} hint={reverseHint.value} meaning={reverseHint.value} read={toReverse}>
         Reverse
       </CommandKey>
     </div>
@@ -74,9 +74,9 @@ function Keys(): JSX.Element {
 }
 
 function TrailKey({ mode, name, hint }: { readonly mode: Trail; readonly name: string; readonly hint: string }): JSX.Element {
-  const isChosen = useComputed(() => open.trail.value === mode);
+  const isChosen = open.trail.value === mode;
   return (
-    <CommandKey class="" obstacle={positionObstacle} hint={hint} isChosen={isChosen} read={() => (isChosen.peek() ? null : () => setTrail(mode))}>
+    <CommandKey class="" obstacle={positionObstacle.value} hint={hint} isChosen={isChosen} read={() => (isChosen ? null : () => setTrail(mode))}>
       {name}
     </CommandKey>
   );

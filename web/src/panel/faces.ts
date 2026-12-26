@@ -1,10 +1,11 @@
 /** What each key of the entries says and whether it is on. All of it follows from what is painted. */
 
 import { computed, type ReadonlySignal } from "@preact/signals";
-import { moneyText, priceText } from "../format.ts";
+import { priceText } from "../format.ts";
 import type { Armed, Side } from "../protocol.ts";
 import type { Preview } from "../state.ts";
 import { type Intent, intentOf, orderTypeAt } from "../trade/intent.ts";
+import { shortMoney } from "./amounts.ts";
 import { armedName, entryName, type Way } from "./names.ts";
 import { CLOSING, marketObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
@@ -31,8 +32,6 @@ export interface Face {
 }
 
 const NOTHING = "–";
-/** From here on cents only take room. */
-const LARGE_RISK = 100;
 const NONE: readonly Armed[] = [];
 
 const FACES: Readonly<Record<KeyKind, Readonly<Record<Side, Face>>>> = {
@@ -126,8 +125,7 @@ function riskText(setup: Setup | null, side: Side): string {
   const instrument = shownInstrument.value;
   if (setup === null || instrument === null) return "";
   const risk = riskOfSetup(setup, side, painted.quantity.value, instrument.tickValue);
-  if (risk === null) return "";
-  return risk < LARGE_RISK ? moneyText(risk) : `$${Math.round(risk)}`;
+  return risk === null ? "" : shortMoney(risk);
 }
 
 // --- why a key is off -----------------------------------------------------------------------------------

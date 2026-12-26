@@ -19,7 +19,7 @@ function Page(): JSX.Element {
           label="Price"
           counts="at the end"
           value={price}
-          isOff={isOff}
+          isOff={isOff.value}
           write={(value) => value.toFixed(1)}
           read={(text) => (/^\d+(\.0)?$/.test(text) ? Number(text) : null)}
           step={(from, by) => from + by}

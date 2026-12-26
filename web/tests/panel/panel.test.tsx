@@ -2,7 +2,8 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import { TradingPanel } from "../../src/panel/panel.tsx";
 import { ask, lastPrice, pad, preview, trade } from "../../src/state.ts";
-import { EMPTY_TRADE, openPage } from "../fake_page.ts";
+import { EMPTY_TRADE, openPage, positionOf } from "../fake_page.ts";
+import { longTrade, openGroup } from "../orders/build.ts";
 import { react, show } from "../ui/render.ts";
 import { keyIn, openStage, pointAt } from "./stage.ts";
 
@@ -10,6 +11,19 @@ test("the pad, why nothing can be sent, and the ticket", () => {
   const stage = openStage(<TradingPanel />);
 
   expect(stage.all(".panel-body > *").map((part) => part.className)).toEqual(["pad", "panel-reason", "ticket"]);
+});
+
+test("below them everything that comes and goes, and the day in its own place at the lower edge", () => {
+  const older = { ...openGroup("old", 91), contractId: 10 };
+  const stage = openStage(<TradingPanel />, () => {
+    trade.value = longTrade({
+      groups: [openGroup(), older],
+      positions: [positionOf(2), { ...positionOf(2), contractId: 10, contract: "MESZ6" }, { ...positionOf(-1), symbol: "ES", contractId: 31 }],
+    });
+  });
+
+  expect(stage.all(".panel-body > *").map((part) => part.className)).toEqual(["pad", "panel-reason", "ticket", "position", "orders", "older"]);
+  expect(stage.all(".panel-foot > *").map((part) => part.className)).toEqual(["elsewhere", "day"]);
 });
 
 test("the reason has its place also when there is none, and it is told to those who do not see it", () => {

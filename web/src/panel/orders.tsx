@@ -39,7 +39,6 @@ function OrderRow({ line, wishes }: { readonly line: OrderLine; readonly wishes:
   const name = `${lineName(line)} ${line.quantity}`; // as on the chart
   const wish = wishes.prices.value.get(line.orderIds[0] ?? 0) ?? null;
   const isClosing = shownGroups.value.some((group) => group.isClosing && line.groupIds.includes(group.id));
-  const cancelling = useAsSignal(linkObstacle.value || (isClosing ? CLOSING : cancelObstacle(line)));
   return (
     <div class="order-row" data-role={line.role} data-status={line.status} title={line.note || undefined}>
       <span class="order-words">
@@ -50,7 +49,7 @@ function OrderRow({ line, wishes }: { readonly line: OrderLine; readonly wishes:
       </span>
       {line.role === "entry" && line.status === "working" && line.orderIds.length === 1 && <FillNow line={line} />}
       <OrderPrice name={name} line={line} wish={wish} wishes={wishes} isOff={linkObstacle.value !== "" || isClosing} />
-      <CommandKey class="row-key" label={`Cancel ${name}`} obstacle={cancelling} read={() => () => cancelLine(line)}>
+      <CommandKey class="row-key" label={`Cancel ${name}`} obstacle={linkObstacle.value || (isClosing ? CLOSING : cancelObstacle(line))} read={() => () => cancelLine(line)}>
         ×
       </CommandKey>
     </div>
@@ -67,7 +66,7 @@ function confirmedText({ price }: OrderLine, wanted: number | null): string | un
 function FillNow({ line: { orderIds } }: { readonly line: OrderLine }): JSX.Element {
   const [orderId = 0] = orderIds;
   return (
-    <CommandKey class="order-fill" obstacle={marketObstacle} hint="It becomes a market order" read={() => () => fillNow(orderId)}>
+    <CommandKey class="order-fill" obstacle={marketObstacle.value} hint="It becomes a market order" read={() => () => fillNow(orderId)}>
       Fill now
     </CommandKey>
   );
@@ -84,14 +83,13 @@ interface PriceProps {
 /** Where the order is going to be: a price that was just typed does not jump back until the server has it. */
 function OrderPrice({ name, line, wish, wishes, isOff }: PriceProps): JSX.Element {
   const price = useAsSignal(wish ?? line.asked ?? line.price);
-  const isFixed = useAsSignal(isOff || !isMovable(line));
   if (line.type === "MKT") return <span class="order-market">at market</span>;
   return (
     <Field
       label={`Price of ${name}`}
       counts="at the end"
       value={price}
-      isOff={isFixed}
+      isOff={isOff || !isMovable(line)}
       write={writePrice}
       read={readPrice}
       step={stepPrice}

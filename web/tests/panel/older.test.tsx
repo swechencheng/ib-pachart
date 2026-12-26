@@ -1,0 +1,99 @@
+// @vitest-environment happy-dom
+import { expect, test } from "vitest";
+import { Elsewhere } from "../../src/panel/elsewhere.tsx";
+import { OlderContract } from "../../src/panel/older.tsx";
+import type { Group, Position } from "../../src/protocol.ts";
+import { connection, trade } from "../../src/state.ts";
+import { answerQuestion, EMPTY_TRADE, positionOf } from "../fake_page.ts";
+import { group, leg, longTrade, openGroup, tradeOf, waitingGroup } from "../orders/build.ts";
+import { click, openStage, type Stage } from "./stage.ts";
+
+const older = (values: Group = openGroup()): Group => ({ ...values, contractId: 10 });
+const olderPosition: Position = { ...positionOf(2), contractId: 10, contract: "MESZ6" };
+
+const open = (groups: readonly Group[], positions: readonly Position[]): Stage =>
+  openStage(<OlderContract />, () => (trade.value = tradeOf(groups, { positions })));
+const rows = (stage: Stage): readonly (string | null)[] => stage.all(".older-row").map((row) => row.textContent);
+
+test("as long as everything is in the contract on the charts there is no such block", () => {
+  expect(open([openGroup()], [positionOf(2)]).root.childElementCount).toBe(0);
+});
+
+test("what is left in the contract before the roll keeps its keys", async () => {
+  const stage = open([older()], [olderPosition]);
+  expect(stage.text(".older-name")).toBe("Long 2 at 6908.25MESZ6, result unknown");
+  expect(rows(stage)).toEqual(["Stop 26903.50×", "Target 26917.75×"]);
+
+  click(stage.key("Cancel Target 2"));
+  click(stage.key("Close"));
+  await stage.pass(0);
+
+  expect(stage.server.commands).toEqual([
+    { c: "cancel", orderIds: [11], force: false },
+    { c: "flatten", symbol: "MES" },
+  ]);
+});
+
+test("the stop goes only after a question", () => {
+  const stage = open([older()], [olderPosition]);
+
+  click(stage.key("Cancel Stop 2"));
+
+  expect(answerQuestion(false)).toBe("Remove the stop?");
+});
+
+test("the key says when it closes the new contract too", () => {
+  const stage = open([older(), waitingGroup()], [olderPosition]);
+  expect(stage.key("Close all").title).toBe("Closes everything in MES and cancels its entries, also in MESH7");
+
+  stage.frame(() => (trade.value = tradeOf([older()], { positions: [olderPosition] })));
+  expect(stage.key("Close").title).toBe("");
+});
+
+test("orders without a position have no Close, and their contract has no name", () => {
+  const stage = open([older(waitingGroup())], []);
+
+  expect(stage.text(".older-line")).toBe("Orders in an older contract");
+  expect(stage.all("button").map((key) => key.getAttribute("aria-label"))).toEqual(["Cancel Buy stop 1", "Cancel Stop 1", "Cancel Target 1"]);
+});
+
+test("an order at the market and one whose outcome is unknown", () => {
+  const legs = [leg(1, "exit", null, { type: "MKT" }), leg(2, "stop", 27614, { status: "unknown" })];
+  const stage = open([older(group("a", legs))], [olderPosition]);
+
+  expect(rows(stage)).toEqual(["Stop 1outcome unknown6903.50×", "Sell to close 1at market×"]);
+  expect(stage.key("Cancel Stop 1").disabled).toBe(true);
+});
+
+test("without the connection nothing can be pressed", () => {
+  const stage = open([older()], [olderPosition]);
+
+  stage.frame(() => (connection.value = "lost"));
+
+  expect(stage.all("button").every((key) => (key as HTMLButtonElement).disabled)).toBe(true);
+});
+
+// --- other symbols ---
+
+test("a position in another symbol is not forgotten: one key brings it onto the chart", () => {
+  const elsewhere = { symbol: "MNQ", contractId: 21, contract: "MNQH7" };
+  const stage = openStage(<Elsewhere />, () => {
+    trade.value = longTrade({ positions: [positionOf(2), { ...positionOf(-1), ...elsewhere }] });
+  });
+  expect(stage.text(".elsewhere")).toBe("Also open MNQ short 1");
+
+  stage.frame(() => stage.key("MNQ short 1").click());
+
+  expect(stage.server.calls).toEqual(["watch MNQ"]);
+});
+
+test("entries that wait in another symbol are named too, whether sent or armed", () => {
+  const waiting = { ...waitingGroup(), symbol: "ES", contractId: 31 };
+  const armed = { id: "a", symbol: "NQ", side: 1, quantity: 1, bar: 3300, rule: EMPTY_TRADE.limits.rule, reverse: false } as const;
+  const stage = openStage(<Elsewhere />, () => (trade.value = tradeOf([waiting], { armed: [armed] })));
+
+  expect(stage.all("button").map((key) => key.textContent)).toEqual(["ES orders", "NQ orders"]);
+
+  stage.frame(() => (trade.value = longTrade()));
+  expect(stage.root.childElementCount).toBe(0);
+});

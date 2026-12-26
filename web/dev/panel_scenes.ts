@@ -3,12 +3,13 @@
 import { batch } from "@preact/signals";
 import { live } from "../src/data/live.ts";
 import { server } from "../src/net/api.ts";
-import type { Alert, Fill, Group, Leg, MarketStatus, Position, Side, Trade } from "../src/protocol.ts";
+import type { Alert, Fill, Group, Leg, MarketStatus, Position, SetupRow, Side, SignalBar, Trade } from "../src/protocol.ts";
 import { isPriceTicketOpen, isReversing } from "../src/settings.ts";
 import * as state from "../src/state.ts";
 import { groupOf, legOf } from "./orders_desk.ts";
 import { EMPTY_TRADE, MES } from "./world.ts";
 
+const ELSEWHERE = { symbol: "MNQ", contractId: 41, contract: "MNQH7" } as const;
 const OLD_CONTRACT = { contractId: 10, contract: "MESZ6" } as const;
 
 const now = (): number => state.lastPrice.value ?? 0;
@@ -16,10 +17,14 @@ const runningBar = (): number => live.store.bars.at(-1)?.time ?? 0;
 const set = (change: Partial<Trade>): void => void (state.trade.value = { ...EMPTY_TRADE, fills: fills(), ...change });
 const alert = (kind: Alert["kind"], subject: string, level: Alert["level"], text: string): Alert => ({ kind, subject, level, text });
 
+/** The contract on the chart. */
+const shown = (): Pick<Position, "symbol" | "contractId" | "contract"> => {
+  const { symbol, contract } = state.market.value ?? { symbol: "MES", contract: { id: 11, name: "MESH7" } };
+  return { symbol, contractId: contract.id, contract: contract.name };
+};
+
 const position = (quantity: number, average: number, values: Partial<Position> = {}): Position => ({
-  symbol: "MES",
-  contractId: 11,
-  contract: "MESH7",
+  ...shown(),
   quantity,
   average,
   atBroker: null,
@@ -54,8 +59,8 @@ function fills(): readonly Fill[] {
   const time = Math.floor(server().nowMs() / 1000);
   const at = (minutes: number, side: Side, quantity: number, price: number, role: Fill["role"]): Fill => ({
     id: `${minutes}`,
-    symbol: "MES",
-    contractId: 11,
+    symbol: shown().symbol,
+    contractId: shown().contractId,
     time: time - minutes * 60,
     side,
     quantity,
@@ -89,9 +94,15 @@ function showNasdaq(): void {
   }));
   const instrument = { ...MES, symbol: "NQ", name: "E-mini Nasdaq-100", tickValue: 5, family: "NQ" };
   const contract = { id: 21, name: "NQH7", month: "202703", lastTradeDate: "2027-03-19" };
+  const shifted = (bar: SignalBar | null | undefined): SignalBar | null => {
+    const row = ([entry, stop, target]: SetupRow): SetupRow => [entry + shift, stop + shift, target === null ? null : target + shift];
+    return bar === null || bar === undefined ? null : { ...bar, buy: row(bar.buy), sell: row(bar.sell) };
+  };
+  const { pad } = state;
   batch(() => {
     live.store.reset(bars, false);
-    state.lastPrice.value = 100_000;
+    pad.value = { now: shifted(pad.value?.now), close: shifted(pad.value?.close) };
+    [state.lastPrice.value, state.bid.value, state.ask.value] = [100_000, 100_000, 100_001];
     if (state.status.value !== null) state.status.value = { ...state.status.value, markets: { NQ: { isOpen: true, isStale: false, until: 0 } } };
     state.market.value = { symbol: "NQ", instrument, contract, roll: null };
   });
@@ -125,6 +136,11 @@ export const SCENES: Readonly<Record<string, () => void>> = {
       positions: [position(2, now() - 12)],
       groups: [open("l", 11, 1, 2, { stop: 19, target: 38 }), waiting("w", 21, 1, 14)],
     }),
+  elsewhere: () =>
+    set({
+      positions: [position(1, now() - 12), position(-1, 100_000, ELSEWHERE)],
+      groups: [open("l", 11, 1, 1, { stop: 19, target: 38 })],
+    }),
   moving: () => {
     const group = open("l", 11, 1, 2, { stop: 19, target: 38 });
     const legs = group.legs.map((leg): Leg => (leg.role === "stop" ? { ...leg, asked: now() - 9, status: "changing" } : leg));
@@ -156,7 +172,7 @@ export const SCENES: Readonly<Record<string, () => void>> = {
       alerts: [alert("overdue", "o", "bad", "The market is beyond the stop and nothing was filled. The trade is being closed.")],
     }),
   blocked: () => set({ day: { ...EMPTY_TRADE.day, realized: -512.44, losers: 3, blocked: "3 losing trades today, no more entries" } }),
-  "blocked, real": () => {
+  "blocked real": () => {
     const blocked = "the loss of today is $302.18, the limit $300.00, no more entries";
     set({ account: "real", limits: { ...EMPTY_TRADE.limits, canOverride: false }, day: { ...EMPTY_TRADE.day, realized: -302.18, blocked } });
   },
@@ -180,11 +196,9 @@ export const SCENES: Readonly<Record<string, () => void>> = {
       alerts: [alert("mismatch", "MES", "warn", "MESH7: the account holds 3, our own trades make 1")],
     }),
   rolled: () => {
-    const older = { ...open("old", 51, 1, 2, { stop: 60, target: 90 }), contractId: OLD_CONTRACT.contractId };
     set({
       positions: [position(2, now() - 40, OLD_CONTRACT)],
-      groups: [older],
-      alerts: [alert("roll", "MES", "warn", "MES has rolled to MESH7, 2 contracts are still open in MESZ6")],
+      groups: [{ ...open("old", 51, 1, 2, { stop: 60, target: 90 }), contractId: OLD_CONTRACT.contractId }],
     });
   },
   "three alerts": () =>

@@ -38,7 +38,7 @@ test("several prices are counted and added up, the same price twice is one", () 
 
   expect(exitText("stop", positionOf(2), [one, same], MES)).toBe("stop 6903.50, −$47.50");
   expect(exitText("stop", positionOf(3), [one, same, other], MES)).toBe("2 stops, −$60.00");
-  expect(exitText("target", positionOf(3), [one, same, other], MES)).toBe("2 targets, +$155.00");
+  expect(exitText("target", positionOf(3), [one, same, other], MES)).toBe("2 targets, +$155");
 });
 
 test("no exits", () => {

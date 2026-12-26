@@ -2,7 +2,12 @@
 
 import { computed } from "@preact/signals";
 import type { Group, InstrumentInfo } from "../protocol.ts";
+import { hello } from "../state.ts";
 import { painted } from "./painted.ts";
+
+export function instrumentOf(symbol: string): InstrumentInfo | null {
+  return hello.value?.instruments.find((instrument) => instrument.symbol === symbol) ?? null;
+}
 
 export const shownInstrument = computed<InstrumentInfo | null>(() => painted.market.value?.instrument ?? null);
 

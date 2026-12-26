@@ -1,0 +1,71 @@
+/** The result of the day, always the last line of the panel. What was filled folds out above it, so the line keeps its place. */
+
+import { computed, useSignal } from "@preact/signals";
+import type { JSX } from "preact";
+import { live } from "../data/live.ts";
+import { moneyText, priceText, resultText, timeText } from "../format.ts";
+import type { Day, Fill, Trade } from "../protocol.ts";
+import { painted } from "./painted.ts";
+import { instrumentOf } from "./shown_contract.ts";
+
+const ROLES: Readonly<Record<Fill["role"], string>> = { entry: "entry", stop: "stop", target: "target", exit: "close" };
+
+const day = computed<Day | null>(() => painted.trade.value?.day ?? null);
+
+export function DayLine(): JSX.Element | null {
+  const isOpen = useSignal(false);
+  if (day.value === null) return null;
+  const { realized, commission } = day.value;
+  const tone = realized === 0 ? "" : realized > 0 ? " gain" : " loss";
+  return (
+    <section class="day" aria-label="Today">
+      {isOpen.value && <Fills />}
+      <div class="day-line">
+        <button type="button" class="fold-key" aria-expanded={isOpen.value} onClick={() => (isOpen.value = !isOpen.value)}>
+          {wordsOf(day.value)}
+        </button>
+        <b class={`day-result${tone}`} title={`After ${moneyText(commission)} of commission`}>
+          {resultText(realized)}
+        </b>
+      </div>
+    </section>
+  );
+}
+
+function wordsOf({ trades, losers }: Day): string {
+  const count = trades === 0 ? "no trades yet" : `${trades} ${trades === 1 ? "trade" : "trades"}`;
+  return `Today, ${count}${losers === 0 ? "" : `, ${losers} lost`}`;
+}
+
+function Fills(): JSX.Element {
+  const fills = painted.trade.value === null ? [] : fillsOfDay(painted.trade.value);
+  return (
+    <div class="fills">
+      {fills.length === 0 && "Nothing has been filled today."}
+      {fills.map((fill) => (
+        <FillRow key={fill.id} {...fill} />
+      ))}
+    </div>
+  );
+}
+
+function FillRow({ time, side, quantity, symbol, price, role }: Fill): JSX.Element {
+  const instrument = instrumentOf(symbol);
+  return (
+    <div class="fill-row">
+      <span>{timeText(time)}</span>
+      <span>
+        {side === 1 ? "Bought" : "Sold"} {quantity} {symbol}
+      </span>
+      <span>{instrument === null ? "–" : priceText(price, instrument)}</span>
+      <span>{ROLES[role]}</span>
+    </div>
+  );
+}
+
+/** The newest first. The server also sends those of the day before, for the marks on the chart. */
+function fillsOfDay({ fills, day: { date } }: Trade): readonly Fill[] {
+  const session = live.sessions.value.all.find((item) => item.date === date);
+  const isToday = ({ time }: Fill): boolean => session === undefined || (session.open <= time && time < session.close);
+  return fills.filter(isToday).toReversed();
+}

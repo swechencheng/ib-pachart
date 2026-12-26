@@ -504,10 +504,13 @@
 
 .position .plain-key {
   padding: 0 6px;
+}
+
+:is(.position, .older) .plain-key {
   background: #2b323b;
 }
 
-.position .plain-key:hover:not(:disabled) {
+:is(.position, .older) .plain-key:hover:not(:disabled) {
   background: #38414c;
 }
 
@@ -651,15 +654,138 @@
   font-weight: 600;
 }
 
-.day {
+/* What is left in the contract before the roll. */
+.older {
+  display: grid;
+  gap: 2px;
+  padding: 10px 10px 4px;
+  border-radius: 8px;
+  background: var(--key);
+}
+
+.older-line {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  margin-top: auto;
-  padding-top: 4px;
+  margin-bottom: 4px;
+}
+
+.older-name {
+  display: grid;
+}
+
+.older-name > b {
+  font-weight: 600;
+}
+
+.older-name > small {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.older-row > .order-market {
+  font: 16px/1 var(--figures);
+}
+
+/* --- the foot: it never scrolls away, and it grows upwards --------------------------------------------- */
+
+.panel-foot {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  padding-top: 8px;
+}
+
+.elsewhere {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
   color: var(--ink-soft);
 }
 
-.day > b {
+.elsewhere > button {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--key);
+  color: var(--ink);
+}
+
+.elsewhere > button:hover {
+  background: var(--key-over);
+}
+
+.day-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  color: var(--ink-soft);
+}
+
+.day-result {
   font: 18px/1 var(--figures);
+}
+
+.fills {
+  max-height: 152px;
+  padding: 6px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--edge);
+  color: var(--ink-soft);
+}
+
+.fill-row {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto 44px;
+  align-items: baseline;
+  gap: 8px;
+  height: 20px;
+  white-space: nowrap;
+}
+
+.fill-row > :nth-child(odd) {
+  font-family: var(--figures);
+}
+
+.fill-row > :nth-child(3) {
+  color: var(--ink);
+}
+
+/* --- a laptop: a position with two exits fits without scrolling ---------------------------------------- */
+
+@media (max-height: 900px) {
+  .panel,
+  .panel-body {
+    gap: 10px;
+  }
+
+  .panel-reason {
+    margin: -5px 0;
+  }
+
+  .pad {
+    grid-template-rows: auto auto 74px auto;
+  }
+
+  .pad > .order-key {
+    height: 48px;
+    padding-block: 4px 3px;
+  }
+
+  .position {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .position .plain-key {
+    height: 28px;
+  }
+
+  .order-row {
+    height: 29px;
+  }
 }

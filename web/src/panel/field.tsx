@@ -1,6 +1,5 @@
 /** A field for a number: contracts, a distance, a price. */
 
-import type { ReadonlySignal } from "@preact/signals";
 import type { JSX, TargetedKeyboardEvent } from "preact";
 import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { createEdit, type Edit, type EditOptions } from "./edit.ts";
@@ -8,7 +7,7 @@ import { createEdit, type Edit, type EditOptions } from "./edit.ts";
 export interface FieldProps extends EditOptions {
   /** What the number is, for a screen reader. */
   readonly label: string;
-  readonly isOff?: ReadonlySignal<boolean>;
+  readonly isOff?: boolean;
   /** Tells whether the text means nothing at the moment. */
   readonly onWrong?: (isWrong: boolean) => void;
   /** What an empty field begins with when somebody clicks into it. */
