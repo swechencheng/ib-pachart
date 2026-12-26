@@ -52,7 +52,7 @@ class Farms:
     def after(self, code: int, text: str) -> Farms:
         """The farms after one more message of the gateway."""
         if code in IBKR_BACK:
-            # After most outages this text names a farm that nobody here needs, and that stays so for hours.
+            # This text often names a farm that nobody here needs, and no word about it follows for hours.
             # So only one that has been reported broken counts.
             missing = {name.strip(" .") for name in text.partition(_FARMS_MISSING)[2].split(";")}
             return Farms(tuple(farm for farm in self.down if farm[0] in missing))
