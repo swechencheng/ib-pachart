@@ -5,9 +5,8 @@ from ib_async import RequestError, wrapper
 
 from pachart.errors import FeedError
 from pachart.ib import codes
-from pachart.ib.codes import Farms
-
-EVERY_CODE = range(100, 11_000)
+from pachart.ib.codes import Farms, OrderAnswer
+from pachart.orders.broker import Request
 
 # Texts as the gateways on this machine have sent them.
 NO_DATA = "Historical Market Data Service error message:HMDS query returned no data: MESH7@CME Trades"
@@ -26,26 +25,29 @@ BACK_WITHOUT_HISTORY = (
 
 
 @pytest.mark.parametrize(
-    "code", [101, 200, 321, 322, 354, 420, 456, 10089, 10168, 10186, 10189, 10190, 10197]
+    ("code", "words"),
+    [
+        *[(code, "no permission for live data") for code in (354, 10089, 10168, 10186)],
+        *[(code, "delayed") for code in (2186, 10167)],
+        *[(code, "too many") for code in (101, 456, 10190)],
+        *[(code, "asked too often") for code in (420, 10189)],
+        *[(code, "does not accept") for code in (200, 321, 322)],
+        (10197, "second login, or connection trouble"),
+    ],
 )
-def test_a_stream_that_gives_nothing_counts_as_refused(code):
-    assert codes.is_stream_refusal(code)
+def test_a_stream_that_gives_nothing_says_why_in_words_for_people(code, words):
+    assert words in codes.stream_refusal(code)
 
 
-@pytest.mark.parametrize("code", [2119, 2104, 300, 10090, 10091, 1102])
+@pytest.mark.parametrize("code", [2119, 2104, 300, 10090, 10091, 10225, 1102])
 def test_news_that_leave_a_stream_alone_are_no_refusal(code):
-    assert not codes.is_stream_refusal(code)
-
-
-@pytest.mark.parametrize("code", [10167, 2186])
-def test_delayed_prices_count_as_a_refused_stream(code):
-    assert codes.is_stream_refusal(code)
+    assert codes.stream_refusal(code) == ""
 
 
 def test_every_code_that_ends_a_stream_in_the_library_is_a_refusal():
     depth_only = {309, 316}
 
-    missing = {code for code in wrapper.STREAM_ENDING_CODES if not codes.is_stream_refusal(code)}
+    missing = {code for code in wrapper.STREAM_ENDING_CODES if not codes.stream_refusal(code)}
 
     assert missing == depth_only
 
@@ -78,73 +80,68 @@ def test_pacing_is_told_from_other_refusals(code, text, expected):
 
 # --- orders ----------------------------------------------------------------------------------------------
 
+ANY_REQUEST = [None, *Request]
 
+
+@pytest.mark.parametrize("asked", ANY_REQUEST)
 @pytest.mark.parametrize("code", [399, 404, 481, 2100, 2109, 2137, 2148, 2161, 2199, 10349])
-def test_a_notice_changes_nothing(code):
-    assert codes.is_order_notice(code)
-    assert not codes.is_order_doubt(code)
+def test_a_notice_changes_nothing_whatever_was_asked(code, asked):
+    assert codes.order_answer(code, asked) is OrderAnswer.NOTICE
 
 
-@pytest.mark.parametrize("code", [109, 110, 163, 201, 321, 355, 388, 403])
-def test_a_refused_new_order_and_a_refused_change_share_their_codes(code):
-    assert codes.is_order_rejection(code)
-    assert codes.is_change_refusal(code)
+@pytest.mark.parametrize("asked", ANY_REQUEST)
+def test_202_always_ends_the_order(asked):
+    assert codes.order_answer(202, asked) is OrderAnswer.CANCELLED
 
 
-@pytest.mark.parametrize("code", [104, 105, 134, 329, 10341])
-def test_some_codes_only_answer_a_change(code):
-    assert codes.is_change_refusal(code)
-    assert not codes.is_order_rejection(code)
+@pytest.mark.parametrize("asked", [Request.PLACE, Request.MODIFY])
+@pytest.mark.parametrize("code", [109, 110, 163, 201, 321, 382, 383, 388, 403])
+def test_a_new_order_and_a_change_are_refused_with_the_same_codes(code, asked):
+    assert codes.order_answer(code, asked) is OrderAnswer.REFUSED
 
 
-def test_an_order_that_is_still_being_processed_refuses_the_change_and_is_no_notice():
-    assert codes.is_change_refusal(2102)
-    assert not codes.is_order_notice(2102)
+@pytest.mark.parametrize("code", [164, 200, 203, 387, 392, 435, 10006, 10318])
+def test_some_codes_only_refuse_a_new_order(code):
+    assert codes.order_answer(code, Request.PLACE) is OrderAnswer.REFUSED
+    assert codes.order_answer(code, Request.MODIFY) is OrderAnswer.UNSURE
+
+
+@pytest.mark.parametrize("code", [104, 105, 134, 329, 2102, 10067, 10326, 10327, 10341])
+def test_some_codes_only_refuse_a_change(code):
+    assert codes.order_answer(code, Request.MODIFY) is OrderAnswer.REFUSED
+    assert codes.order_answer(code, Request.PLACE) is OrderAnswer.UNSURE
 
 
 @pytest.mark.parametrize("code", [136, 137, 161, 10148])
-def test_a_refused_cancel_says_nothing_about_the_end_of_the_order(code):
-    assert codes.is_cancel_refusal(code)
-    assert not codes.is_order_rejection(code)
+def test_a_refused_cancel_says_nothing_about_other_requests(code):
+    assert codes.order_answer(code, Request.CANCEL) is OrderAnswer.REFUSED
+    assert codes.order_answer(code, Request.PLACE) is OrderAnswer.UNSURE
 
 
-@pytest.mark.parametrize("code", [103, 135, 10147, 10311, 10326, 10327, 10329, 10331, 10999])
-def test_a_code_without_a_known_effect_leaves_the_order_in_doubt(code):
-    assert codes.is_order_doubt(code)
+@pytest.mark.parametrize("asked", ANY_REQUEST)
+@pytest.mark.parametrize("code", [103, 135, 10147, 10311, 10329, 10331, 10999])
+def test_a_code_without_a_known_effect_never_ends_an_order(code, asked):
+    assert codes.order_answer(code, asked) is OrderAnswer.UNSURE
 
 
-def test_cancelled_by_ibkr_is_never_in_doubt():
-    assert not codes.is_order_doubt(codes.ORDER_CANCELLED)
-
-
-def test_every_code_of_an_order_has_exactly_one_meaning():
-    groups = (codes.is_order_notice, codes.is_change_refusal, codes.is_cancel_refusal, codes.is_order_doubt)
-
-    unclear = [
-        code for code in EVERY_CODE if sum(group(code) for group in groups) != (code != codes.ORDER_CANCELLED)
-    ]
-
-    assert unclear == []
-
-
-def test_every_rejection_can_also_answer_a_change():
-    assert [c for c in EVERY_CODE if codes.is_order_rejection(c) and not codes.is_change_refusal(c)] == []
+@pytest.mark.parametrize("code", [110, 201, 104, 136, 10327])
+def test_a_refusal_without_a_request_does_not_end_a_resting_order(code):
+    assert codes.order_answer(code, None) is OrderAnswer.UNSURE
 
 
 def test_the_librarys_lists_are_still_the_ones_these_groups_were_made_from():
     """The library ends an order on every code that is not on its lists. When they change, read them again."""
     undecided_there = {10311, 10329}
+    about_something_else = {165, 492, 1100, 1101, 1102, 10090, 10091, 10167}
+    everything = {*range(100, 11_000)}
 
-    changes = {code for code in EVERY_CODE if codes.is_change_refusal(code)}
-    cancels = {code for code in EVERY_CODE if codes.is_cancel_refusal(code)}
+    changes = {c for c in everything if codes.order_answer(c, Request.MODIFY) is OrderAnswer.REFUSED}
+    cancels = {c for c in everything if codes.order_answer(c, Request.CANCEL) is OrderAnswer.REFUSED}
+    unsure = {c for c in everything if codes.order_answer(c, Request.MODIFY) is OrderAnswer.UNSURE}
 
     assert changes >= wrapper._ENDS_UNMODIFIED_ORDER_CODES - undecided_there
     assert cancels == wrapper._REFUSED_CANCEL_CODES
-    assert all(codes.is_order_rejection(code) for code in wrapper._REFUSED_REQUEST_CODES)
-    assert {code for code in wrapper._WARNING_CODES if codes.is_order_doubt(code)} == {
-        *(165, 492, 1100, 1101, 1102),
-        *(10090, 10091, 10167),
-    }
+    assert wrapper._WARNING_CODES & unsure == about_something_else
 
 
 # --- farms -----------------------------------------------------------------------------------------------

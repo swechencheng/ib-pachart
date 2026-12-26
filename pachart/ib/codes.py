@@ -5,7 +5,8 @@ as `errorEvent(reqId, code, text, contract)` and raises a `RequestError` when th
 module only sorts the codes; what follows from one is decided where it arrives.
 
 Sources: IBKR's table (interactivebrokers.com/docs/tws-api/doc/error/codes), the lists that ib_async 3.0.0
-reviewed in `wrapper.py`, and what the gateways of this computer have sent.
+reviewed in `wrapper.py`, what others have seen on the wire (the probes of rust-ibapi, autumn 2026), and what
+the gateways of this computer have sent.
 """
 
 from __future__ import annotations
@@ -13,17 +14,21 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from enum import Enum, auto
 from types import MappingProxyType
 from typing import Final
 
 from ib_async import RequestError
+
+from pachart.orders.broker import Request
 
 # --- the connection --------------------------------------------------------------------------------------
 
 CLIENT_ID_IN_USE: Final = 326
 GATEWAY_STARTING: Final = 10141  # "paper trading disclaimer": sent for a while after every restart
 
-# The gateway still talks to us but has lost IBKR. It repeats the news with each failed try to get back.
+# The gateway still talks to us but has lost IBKR. It repeats 1100 with each failed try to get back; a new
+# connection during the outage hears 2110 instead.
 IBKR_LOST: Final = frozenset({1100, 2110})
 IBKR_BACK_STREAMS_LOST: Final = 1101
 IBKR_BACK: Final = 1102
@@ -35,93 +40,6 @@ _FARMS_BROKEN: Final[Mapping[int, str]] = MappingProxyType(
 _FARMS_FINE: Final = frozenset({2104, 2106, 2158, 2107, 2108, 2159})
 _FARM_NAME: Final = re.compile(r"(?::|demand\.)([\w.]+)$")  # "...is broken:usfarm", "...upon demand.usfarm"
 _FARMS_MISSING: Final = "not connected:"  # in the text of 1101 and 1102
-
-# --- streams and history ---------------------------------------------------------------------------------
-
-# The stream gives nothing, or only delayed prices. IBKR's table; the library keeps most of these streams
-# registered, so such a stream has to be cancelled before it is asked for again.
-_STREAM_REFUSED: Final = frozenset(
-    {
-        *(101, 456),  # too many streams of this login
-        *(420, 10189, 10190),  # asked too often, tick by tick refused, too many of them
-        *(200, 321, 322),  # unknown contract, invalid request
-        *(354, 10089, 10168, 10186),  # not subscribed
-        *(2186, 10167),  # delayed prices instead
-        10197,  # the same login is used elsewhere
-    }
-)
-
-_HISTORY: Final = 162  # everything that can go wrong with a history request, told apart only by its text
-_REAL_TIME_QUERY: Final = 420
-_TOO_MANY_MESSAGES: Final = 100
-
-# --- orders ----------------------------------------------------------------------------------------------
-
-ORDER_CANCELLED: Final = 202
-
-# ib_async's reviewed lists: IBKR checks the terms of a new order and of a change in the same way.
-_TERMS_REFUSED: Final = frozenset(
-    {109, 110, 160, 163, 201, 321, 355, 382, 383, 388, 403, 434, 439, 441, 442, 443, 10240}
-)
-# Refused changes by IBKR's own words. 2102: the order is still being processed, so ask again a bit later.
-_CHANGE_REFUSED: Final = frozenset({104, 105, 134, 329, 422, 440, 444, 2102, 10241, 10242, 10341})
-_CANCEL_REFUSED: Final = frozenset({136, 137, 161, 10148})
-# The order goes on. After 481 (size reduced) its next echo has another quantity.
-_NOTICES: Final = frozenset({131, 399, 404, 481, 10018, 10233, 10349})
-_WARNINGS: Final = range(2100, 2200)
-
-_ACCOUNT_NUMBER: Final = re.compile(r"\b[A-Z]{1,3}\d{5,}\b")
-
-
-def is_stream_refusal(code: int) -> bool:
-    """A market data stream does not deliver: cancel it, and ask again later."""
-    return code in _STREAM_REFUSED
-
-
-def is_no_data(code: int, text: str) -> bool:
-    """IBKR has looked and nothing was traded in the time that was asked for.
-
-    366 ("no historical data query found") does not say that: it answers the cancel of a request that has
-    already ended."""
-    return code == _HISTORY and "returned no data" in text
-
-
-def is_pacing(code: int, text: str) -> bool:
-    """The request was right but came too early: ask the same again after a pause."""
-    if code == _TOO_MANY_MESSAGES:
-        return True
-    return code in (_HISTORY, _REAL_TIME_QUERY) and "pacing violation" in text
-
-
-def is_order_notice(code: int) -> bool:
-    """The order lives on as it was; the text is worth showing."""
-    return code in _NOTICES or (code in _WARNINGS and code not in _CHANGE_REFUSED)
-
-
-def is_order_rejection(code: int) -> bool:
-    """A new order was not accepted. For an order that was accepted before, see `is_change_refusal`."""
-    return code in _TERMS_REFUSED
-
-
-def is_change_refusal(code: int) -> bool:
-    """A change of a living order was refused; the order lives on at its old terms."""
-    return code in _TERMS_REFUSED or code in _CHANGE_REFUSED
-
-
-def is_cancel_refusal(code: int) -> bool:
-    """A cancel was refused: the order still works, or it has already ended and its status says how."""
-    return code in _CANCEL_REFUSED
-
-
-def is_order_doubt(code: int) -> bool:
-    """The code does not tell what became of the order: only the open orders can.
-
-    ib_async marks an order as "Cancelled" on every code it has no rule for. That is wrong or unproven for
-    103, 135, 10147, 10326, 10327, 10331 and all others that nobody has looked at; and even with a rule for
-    10311 and 10329, which end an order only perhaps."""
-    if code == ORDER_CANCELLED:
-        return False
-    return not (is_order_notice(code) or is_change_refusal(code) or is_cancel_refusal(code))
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,6 +69,109 @@ class Farms:
             return ""
         names = ", ".join(f"{name} ({purpose})" for name, purpose in self.down)
         return f"IBKR data farm{'s' if len(self.down) > 1 else ''} down: {names}"
+
+
+# --- streams and history ---------------------------------------------------------------------------------
+
+# IBKR's table. Not here: 10090 and 10091, where only a part is missing and the rest goes on, and 10225, after
+# which ib_async asks for the five-second bars again by itself.
+_STREAM_REFUSALS: Final[Mapping[int, str]] = MappingProxyType(
+    {
+        **dict.fromkeys((354, 10089, 10168, 10186), "no permission for live data"),
+        **dict.fromkeys((2186, 10167), "no permission for live data, only delayed prices"),
+        **dict.fromkeys((101, 456, 10190), "too many data streams at once"),
+        **dict.fromkeys((420, 10189), "asked too often, or no permission"),
+        **dict.fromkeys((200, 321, 322), "IBKR does not accept the request"),
+        10197: "no data: a second login, or connection trouble",
+    }
+)
+
+_HISTORY: Final = 162  # everything that can go wrong with a history request, told apart only by its text
+_REAL_TIME_QUERY: Final = 420
+_TOO_MANY_MESSAGES: Final = 100
+
+
+def stream_refusal(code: int) -> str:
+    """Why a market data stream gives nothing, in words for people; empty when the code does not say so.
+
+    ib_async keeps most refused streams registered: cancel such a stream before asking for it again."""
+    return _STREAM_REFUSALS.get(code, "")
+
+
+def is_no_data(code: int, text: str) -> bool:
+    """IBKR has looked and nothing was traded in the time that was asked for.
+
+    366 ("no historical data query found") does not say that: it answers the cancel of a request that has
+    already ended."""
+    return code == _HISTORY and "returned no data" in text
+
+
+def is_pacing(code: int, text: str) -> bool:
+    """The request was right but came too early: ask the same again after a pause."""
+    if code == _TOO_MANY_MESSAGES:
+        return True
+    return code in (_HISTORY, _REAL_TIME_QUERY) and "pacing violation" in text
+
+
+# --- orders ----------------------------------------------------------------------------------------------
+
+_ORDER_CANCELLED: Final = 202
+
+# The order goes on. After 481 (size reduced) its next echo has another quantity.
+_NOTICES: Final = frozenset({131, 399, 404, 481, 10018, 10233, 10349})
+_WARNINGS: Final = range(2100, 2200)
+
+# IBKR checks the terms of a new order and of a change in the same way (ib_async's reviewed list).
+_TERMS_REFUSED: Final = frozenset(
+    {109, 110, 160, 163, 201, 321, 355, 382, 383, 388, 403, 434, 439, 441, 442, 443, 10240}
+)
+_NEW_REFUSED: Final = frozenset({164, 200, 203, 387, 392, 435, 10006, 10318})
+# 2102: the order is still being processed, so the same change can succeed a bit later.
+_CHANGE_REFUSED: Final = frozenset(
+    {104, 105, 134, 329, 422, 440, 444, 2102, 10067, 10241, 10242, 10326, 10327, 10341}
+)
+_CANCEL_REFUSED: Final = frozenset({136, 137, 161, 10148})
+
+_REFUSED: Final[Mapping[Request, frozenset[int]]] = MappingProxyType(
+    {
+        Request.PLACE: _TERMS_REFUSED | _NEW_REFUSED,
+        Request.MODIFY: _TERMS_REFUSED | _CHANGE_REFUSED,
+        Request.CANCEL: _CANCEL_REFUSED,
+    }
+)
+
+
+class OrderAnswer(Enum):
+    """What an error code says about an order.
+
+    `NOTICE`: nothing has changed, the text is worth showing. `REFUSED`: what was asked for is refused; a new
+    order has ended, any other lives on as it was. `CANCELLED`: the order has ended. `UNSURE`: only the open
+    orders can tell what became of it."""
+
+    NOTICE = auto()
+    REFUSED = auto()
+    CANCELLED = auto()
+    UNSURE = auto()
+
+
+def order_answer(code: int, asked: Request | None) -> OrderAnswer:
+    """The meaning of `code` for an order whose request `asked` waits for its answer, None when none does.
+
+    ib_async sets an order to "Cancelled" on every code it has no rule for. That is never proof: 103, 135,
+    10147, 10311, 10329, 10331 and all unlisted codes are `UNSURE` here, and so is a refusal that nobody
+    asked for."""
+    if code == _ORDER_CANCELLED:
+        return OrderAnswer.CANCELLED
+    if asked is not None and code in _REFUSED[asked]:
+        return OrderAnswer.REFUSED
+    if code in _NOTICES or (code in _WARNINGS and code not in _CHANGE_REFUSED):
+        return OrderAnswer.NOTICE
+    return OrderAnswer.UNSURE
+
+
+# --- texts -----------------------------------------------------------------------------------------------
+
+_ACCOUNT_NUMBER: Final = re.compile(r"\b[A-Z]{1,3}\d{5,}\b")
 
 
 def refusal_behind(error: BaseException) -> RequestError | None:
