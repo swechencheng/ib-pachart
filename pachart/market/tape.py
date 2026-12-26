@@ -141,9 +141,11 @@ class Tape:
         return self._series.confirmed_until if newest > self._series.confirmed_until else known_until
 
     def _cover(self, start: int, end: int) -> None:
+        """The stretch grows at its ends. After a hole a new one begins; an older one is no use alone."""
         if end <= start:
             return
-        told = Span(start, end)
-        if self._covered is not None and self._covered.touches(told):
-            told = self._covered.joined(told)
-        self._covered = told
+        told, known = Span(start, end), self._covered
+        if known is None or known.end < told.start:
+            self._covered = told
+        elif known.touches(told):
+            self._covered = known.joined(told)

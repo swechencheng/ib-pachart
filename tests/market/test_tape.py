@@ -177,6 +177,16 @@ def test_a_stretch_that_does_not_touch_the_new_one_is_forgotten(tape):
     assert tape.covered == Span(T0 + 15_000, T0 + 15_307)
 
 
+def test_an_old_stretch_that_does_not_touch_the_newest_one_counts_for_nothing(tape):
+    """It was asked for before the newest bars had moved on."""
+    tape.absorb(answer(bar(50), asked=T0 + 15_310, start=T0 + 15_000))
+
+    tape.absorb(answer(bar(0), asked=T0 + 15_311, end=T0 + 300))
+
+    assert tape.covered == Span(T0 + 15_000, T0 + 15_307)
+    assert tape.series.closed[0] == bar(0)
+
+
 def test_a_bar_that_history_does_not_know_disappears_from_the_store(tape, store):
     trade(tape, T0 + 10, 100)
     trade(tape, T0 + 310, 100)
