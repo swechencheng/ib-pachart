@@ -175,9 +175,14 @@ class FakeBroker:
             work()
 
     def _tell(self, *events: BrokerEvent) -> None:
-        self.outbox.extend(events)
+        self._note(*events)
         if not self.holds_news:
             self.deliver()
+
+    def _note(self, *events: BrokerEvent) -> None:
+        """News that go out with the next `_tell`. Nobody hears them while there is no connection."""
+        if self.state is LinkState.READY:
+            self.outbox.extend(events)
 
     def arrive(self, count: int | None = None) -> None:
         """Requests that were on their way reach the exchange, all of them or the first `count`."""
@@ -206,13 +211,11 @@ class FakeBroker:
     def disconnect(self, state: LinkState = LinkState.DOWN, *, arrives: bool = False) -> None:
         """News on their way are lost, and so are requests, unless they still arrive."""
         self.state = state
+        self.outbox.clear()
         if arrives:
-            self.holds_news = True
             self.arrive()
         self.inbox.clear()
-        self.outbox.clear()
-        self.holds_news = False
-        self._tell(LinkChanged(state, "the line is dead"))
+        self._listener(LinkChanged(state, "the line is dead"))
 
     def connect(self) -> None:
         """Everything the broker knows first, then READY."""
@@ -333,7 +336,7 @@ class FakeBroker:
         if self.quirks.reports_first:
             news.reverse()
         # Told in one go, but what follows for linked orders happens before anybody can answer.
-        self.outbox.extend((*news, BrokerPosition(con_id, self.positions[con_id]), _commission(fill)))
+        self._note(*news, BrokerPosition(con_id, self.positions[con_id]), _commission(fill))
         self._link(order, count)
         self._tell()
 
@@ -366,11 +369,11 @@ class FakeBroker:
                 self.end(other.order_id, text="the linked order was filled")
             else:
                 other.quantity = left
-                self.outbox.append(other.report())
+                self._note(other.report())
 
     def _release(self, child: FakeOrder, quantity: int) -> None:
         child.state, child.quantity = OrderState.WORKING, quantity
-        self.outbox.append(child.report())
+        self._note(child.report())
         self._look(child)
 
     def _children(self, order: FakeOrder) -> list[FakeOrder]:
