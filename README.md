@@ -1,3 +1,100 @@
 # pachart
 
-Lightweight live chart and order entry for CME equity index futures (ES, MES, NQ, MNQ) on IB Gateway.
+A light live chart and order tool for the CME index futures ES, MES, NQ and MNQ, on top of IB Gateway. Made for one trader who
+trades five-minute price action. MES and the paper account are the defaults.
+
+- Five-minute candles that move with every trade. A refresh, a lost connection or a restart of the server does not lose the bar in progress.
+- EMA20 always, EMA20 of 15 minutes and 1 hour on top, the high, low and close of yesterday and the high, low and open of today
+  as you like. No volume.
+- Wide screen: 15-minute chart above 1-hour chart in the left third, five-minute chart, trading panel. Phone: the five-minute chart only.
+- A clock that counts down the five minutes, in the size it deserves.
+- A signal pad: buy above or sell below the bar that is running or the one that has just ended, always with a stop, usually with a target.
+  Orders are lines on the chart that can be dragged.
+- The quarterly roll happens by itself on CME's roll date, for chart and orders at the same moment.
+
+## Start
+
+Needs Python 3.13, Node 22.12 or newer, and an IB Gateway for each login (10.37 or newer, "Read-Only API" switched off for
+the logins that shall trade).
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+(cd web && npm ci && npm run build)
+```
+
+Try it without a gateway. Market and broker are simulated, the data goes to a folder of its own, the page says so:
+
+```bash
+.venv/bin/python -m pachart run --sim
+```
+
+The page is at <http://127.0.0.1:8778>. The real thing:
+
+```bash
+.venv/bin/python -m pachart check-config
+.venv/bin/python -m pachart run
+```
+
+The page is at <http://127.0.0.1:8777>. How to run it all the time, open it on the phone, read the logs and what to do when something is
+wrong is in [docs/operations.md](docs/operations.md).
+
+## Gateways and accounts
+
+| Use | Port | Client id | File |
+|---|---|---|---|
+| market data, cannot send orders | 4001 | 8771 | `config/app.json` |
+| paper account, active at every start | 4002 | 8772 | `config/paper.json` |
+| real account, connected only when it is switched on | 4001 | 8773 | `config/real.json` |
+
+The switch to the real account is a key in the header with a dialog behind it. The page then has a red frame. The program refuses to trade when the
+login behind a port is not of the expected kind, so a swapped port cannot send paper orders to the real account.
+
+pachart only knows its own orders. Other programs and manual trades on the same account are never touched, and the position shown is
+the one that comes from its own fills; when the broker reports another one, the page says so.
+
+## Settings
+
+Everything has a default; unknown keys and impossible values stop the start with one clear line.
+
+| `config/app.json` | Default | |
+|---|---|---|
+| `instruments.symbols`, `instruments.default` | MES, ES, MNQ, NQ; MES | which symbols are streamed all the time |
+| `history.sessions` | 40 | trade dates of five-minute bars on the chart |
+| `session.rth_open`, `session.rth_close` | 09:30, 16:15 | regular hours in New York time, for the RTH view and the bar numbers |
+| `roll.deadline_business_days` | 2 | so many business days before the last trade date the old contract accepts only orders that reduce |
+| `server.host`, `server.port` | 0.0.0.0, 8777 | |
+| `server.trading_clients` | this computer | addresses whose pages may trade; all others can only look |
+| `server.allowed_hosts` | none | extra host names the page may be opened with |
+
+| `config/paper.json`, `config/real.json` | Paper | Real | |
+|---|---|---|---|
+| `risk.max_contracts` | 5 | 2 | position and waiting entries together |
+| `risk.max_losing_trades` | 2 | 2 | losing round trips of a day that stop new entries; 0 is off |
+| `risk.max_daily_loss_usd` | 0 | 300 | the same in dollars; 0 is off |
+| `risk.allow_override` | yes | no | whether "Trade on today" may lift the two limits |
+| `orders.quantity` | 1 | 1 | |
+| `orders.stop_mode` | swing | swing | `swing` beyond the swing leg, `bar` beyond the signal bar, `ticks` a fixed distance |
+| `orders.stop_ticks` | 20 | 20 | the fixed distance |
+| `orders.target_r` | 2 | 2 | target in multiples of the risk, 0 for none |
+| `orders.max_chase_ticks` | 4 | 4 | a stop entry is still sent when the market is at most this far beyond it |
+| `orders.close_offset_ticks` | 20 | 20 | how far through the market the limit order that closes a position goes |
+| `orders.trail_swing_ticks` | 3 | 3 | room behind the swing for the trailing stop |
+| `flatten.enabled`, `minutes_before_close`, `warn_minutes` | yes, 5, 5 | yes, 5, 5 | close positions before the daily break |
+
+Closing, cancelling and moving a stop closer are never blocked by a limit.
+
+## Development
+
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
+cd web && npm test && npm run lint && npm run build
+```
+
+- [docs/design.md](docs/design.md): the parts, the rules they follow and the reasons
+- [docs/protocol.md](docs/protocol.md): the messages between server and page
+- [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): licences of the libraries in the page
+
+This is a private tool, not investment advice, and it can lose money. Try every change on paper.
