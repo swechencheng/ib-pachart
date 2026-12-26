@@ -28,6 +28,7 @@ BACK_WITHOUT_HISTORY = (
     ("code", "words"),
     [
         *[(code, "no permission for live data") for code in (354, 10089, 10168, 10186)],
+        *[(code, "no permission for a part") for code in (10090, 10091)],
         *[(code, "delayed") for code in (2186, 10167)],
         *[(code, "too many") for code in (101, 456, 10190)],
         *[(code, "asked too often") for code in (420, 10189)],
@@ -39,7 +40,7 @@ def test_a_stream_that_gives_nothing_says_why_in_words_for_people(code, words):
     assert words in codes.stream_refusal(code)
 
 
-@pytest.mark.parametrize("code", [2119, 2104, 300, 10090, 10091, 10225, 1102])
+@pytest.mark.parametrize("code", [2119, 2104, 300, 10225, 1102])
 def test_news_that_leave_a_stream_alone_are_no_refusal(code):
     assert codes.stream_refusal(code) == ""
 

@@ -73,11 +73,11 @@ class Farms:
 
 # --- streams and history ---------------------------------------------------------------------------------
 
-# IBKR's table. Not here: 10090 and 10091, where only a part is missing and the rest goes on, and 10225, after
-# which ib_async asks for the five-second bars again by itself.
+# IBKR's table. Not here: 10225, after which ib_async asks for the five-second bars again by itself.
 _STREAM_REFUSALS: Final[Mapping[int, str]] = MappingProxyType(
     {
         **dict.fromkeys((354, 10089, 10168, 10186), "no permission for live data"),
+        **dict.fromkeys((10090, 10091), "no permission for a part of the live data"),
         **dict.fromkeys((2186, 10167), "no permission for live data, only delayed prices"),
         **dict.fromkeys((101, 456, 10190), "too many data streams at once"),
         **dict.fromkeys((420, 10189), "asked too often, or no permission"),
@@ -92,7 +92,8 @@ _TOO_MANY_MESSAGES: Final = 100
 
 
 def stream_refusal(code: int) -> str:
-    """Why a market data stream gives nothing, in words for people; empty when the code does not say so.
+    """Why a market data stream gives nothing, in words for people; empty when the code does not say so. After
+    10090 and 10091 the prices may come all the same: only those that arrive can tell.
 
     ib_async keeps most refused streams registered: cancel such a stream before asking for it again."""
     return _STREAM_REFUSALS.get(code, "")
