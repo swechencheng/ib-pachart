@@ -1,0 +1,460 @@
+from dataclasses import replace
+
+import pytest
+
+from pachart.config import AccountKind, FlattenConfig, RiskConfig, StopMode, TradingConfig
+from pachart.errors import CommandRejected
+from pachart.market.instruments import CATALOGUE
+from pachart.market.ports import Quote
+from pachart.orders.acts import act
+from pachart.orders.book import Closing, Group, LegState
+from pachart.orders.commands import (
+    BreakEven,
+    Cancel,
+    Close,
+    Disarm,
+    EnterAt,
+    EnterMarket,
+    EnterSignal,
+    Flatten,
+    KeepPosition,
+    Move,
+    Override,
+    Protect,
+    Settle,
+    SetTrail,
+    ToMarket,
+    When,
+)
+from pachart.orders.model import OrderType, Role, Side, Trail
+from pachart.orders.outlook import KEEP, OVERRIDE, Books, Outlook
+from pachart.orders.setups import ExitRule, Exits
+from pachart.orders.state import Armed, State
+from pachart.orders.view import Level
+from tests.fakes import FakeClock
+from tests.orders.fake_market import FakeMarket
+from tests.orders.samples import (
+    ENTRY_ID,
+    MES,
+    MES_OLD,
+    START,
+    STOP_ID,
+    TARGET_ID,
+    bracket,
+    fill_of,
+    opened,
+)
+
+INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
+RULE = ExitRule(StopMode.BAR, 20, 2.0)
+BUY, SELL = Side.BUY, Side.SELL
+
+
+@pytest.fixture
+def market():
+    """The last price is 1006, the last bar runs from 990 to 1010."""
+    return FakeMarket(FakeClock(START))
+
+
+@pytest.fixture
+def outlook(market):
+    config = TradingConfig(AccountKind.PAPER, risk=RiskConfig(max_losing_trades=1))
+    return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), is_ready=True)
+
+
+def state_of(*groups: Group, **changes) -> State:
+    return replace(State().with_groups(groups), **changes)
+
+
+def refusal(state: State, command, outlook: Outlook) -> str:
+    with pytest.raises(CommandRejected) as caught:
+        act(state, command, outlook)
+    assert str(caught.value)
+    return caught.value.code
+
+
+def changed(group: Group, order_id: int, /, **changes) -> Group:
+    return group.with_leg(replace(group.leg(order_id), **changes))
+
+
+def second(group: Group | None = None, **options) -> Group:
+    """Another trade, a minute younger."""
+    made = group or opened(bracket(group_id="g2", first_id=21, **options))
+    return replace(made, created=START + 60)
+
+
+LONG = opened(bracket())  # 1 at 1000, stop 980, target 1040
+MARKET = EnterMarket("MES", MES.con_id, 0, BUY, 1, RULE)
+
+# --- entries --------------------------------------------------------------------------------------------
+
+
+def test_an_entry_becomes_a_draft(outlook):
+    outcome = act(State(), MARKET, outlook)
+
+    assert [(draft.side, draft.exits) for draft in outcome.drafts] == [(BUY, Exits(989, 1040))]
+    assert outcome.state == State()
+
+
+def test_an_entry_in_an_unknown_symbol_is_a_bad_request(outlook):
+    assert refusal(State(), replace(MARKET, symbol="CL"), outlook) == "bad_request"
+
+
+def test_an_entry_against_the_position_writes_its_wishes(outlook):
+    outcome = act(state_of(LONG), replace(MARKET, side=SELL, position=1, reverse=True), outlook)
+
+    assert outcome.state.groups["g1"].closing == Closing(since=START)
+    assert [sequel.after for sequel in outcome.state.sequels] == [("g1",)]
+
+
+def test_a_signal_at_the_close_is_armed(outlook, market):
+    bar = market.running["MES"].time
+    command = EnterSignal("MES", MES.con_id, 0, BUY, 1, When.CLOSE, bar, 1009, 1001, RULE)
+
+    outcome = act(State(), command, outlook)
+
+    assert outcome.state.armed == (Armed(command),)
+    assert refusal(outcome.state, command, outlook) == "duplicate"
+
+
+def test_a_double_click_is_recognised(outlook):
+    with pytest.raises(CommandRejected) as caught:
+        act(State(), MARKET, outlook, last_entry=START - 0.1)
+    assert caught.value.code == "duplicate"
+
+
+def test_an_armed_entry_is_disarmed_by_its_name(outlook):
+    command = EnterSignal("MES", MES.con_id, 0, BUY, 1, When.CLOSE, 5, 1009, 1001, RULE)
+    state = State(armed=(Armed(command),))
+
+    assert act(state, Disarm("mes-buy-5"), outlook).state.armed == ()
+    assert refusal(state, Disarm("mes-sell-5"), outlook) == "not_found"
+
+
+def test_an_entry_goes_to_the_market(outlook):
+    waiting = bracket(entry=1020, stop=990, target=1050)
+
+    state = act(state_of(waiting), ToMarket(ENTRY_ID), outlook).state
+
+    assert state.groups["g1"].entry.cancel_wanted
+    assert state.sequels[0].exits == Exits(990, 1050)
+
+
+@pytest.mark.parametrize(("order_id", "code"), [(99, "not_found"), (STOP_ID, "not_possible")])
+def test_only_an_entry_can_go_to_the_market(outlook, order_id, code):
+    assert refusal(state_of(bracket()), ToMarket(order_id), outlook) == code
+
+
+# --- moving ---------------------------------------------------------------------------------------------
+
+
+def test_all_orders_of_a_line_are_moved(outlook):
+    state = act(state_of(LONG, second()), Move((STOP_ID, 23), 990), outlook).state
+
+    assert [group.living(Role.STOP)[0].wanted for group in state.living] == [990, 990]
+
+
+def test_orders_that_are_over_do_not_disturb_the_others(outlook):
+    gone = second(changed(opened(bracket(group_id="g2", first_id=21)), 23, state=LegState.CANCELLED))
+
+    state = act(state_of(LONG, gone), Move((23, 99, STOP_ID), 990), outlook).state
+
+    assert state.groups["g1"].leg(STOP_ID).wanted == 990
+
+
+def test_a_line_whose_orders_are_all_over_is_not_found(outlook):
+    assert refusal(state_of(LONG), Move((ENTRY_ID, 99), 990), outlook) == "not_found"
+
+
+def test_nothing_is_moved_when_one_order_cannot_be(outlook):
+    state = state_of(LONG, second(replace(second(), closing=Closing())))
+
+    assert refusal(state, Move((STOP_ID, 23), 990), outlook) == "not_possible"
+
+
+def test_a_reversing_entry_takes_the_stops_along(outlook):
+    reversal = replace(
+        bracket(side=SELL, entry=980, stop=1011, target=940, group_id="g2", first_id=21), tied_to=("g1",)
+    )
+
+    state = act(state_of(LONG, reversal), Move((21,), 985), outlook).state
+
+    assert (state.groups["g2"].entry.wanted, state.groups["g1"].leg(STOP_ID).wanted) == (985, 985)
+
+
+def test_a_price_below_zero_is_a_bad_request(outlook):
+    assert refusal(state_of(LONG), Move((STOP_ID,), 0), outlook) == "bad_request"
+
+
+def test_an_order_in_an_old_contract_is_moved_without_looking_at_the_market(outlook):
+    old = opened(bracket(contract=MES_OLD))
+
+    assert act(state_of(old), Move((STOP_ID,), 1100), outlook).state.groups["g1"].leg(STOP_ID).wanted == 1100
+
+
+# --- cancelling -----------------------------------------------------------------------------------------
+
+
+def test_entries_and_targets_are_cancelled(outlook):
+    state = act(state_of(LONG, bracket(group_id="g2", first_id=21)), Cancel((TARGET_ID, 21)), outlook).state
+
+    assert state.groups["g1"].leg(TARGET_ID).cancel_wanted
+    assert state.groups["g2"].entry.cancel_wanted
+
+
+def test_a_stop_goes_only_when_the_trader_insists(outlook):
+    assert refusal(state_of(LONG), Cancel((STOP_ID,)), outlook) == "not_possible"
+    assert act(state_of(LONG), Cancel((STOP_ID,), force=True), outlook).state.groups["g1"].is_waived
+
+
+# --- closing --------------------------------------------------------------------------------------------
+
+
+def test_a_close_closes_every_contract_of_the_symbol(outlook):
+    old = opened(bracket(contract=MES_OLD, group_id="old", first_id=31))
+    waiting = bracket(group_id="w", first_id=41)
+
+    state = act(state_of(LONG, old, waiting), Close("MES", 1), outlook).state
+
+    assert [name for name, group in state.groups.items() if group.closing] == ["g1", "old"]
+    assert not state.groups["w"].entry.cancel_wanted
+
+
+def test_a_full_close_does_not_care_what_the_page_showed(outlook):
+    assert act(state_of(LONG), Close("MES", 7), outlook).state.groups["g1"].closing
+
+
+def test_a_second_close_changes_nothing(outlook):
+    state = act(state_of(LONG), Close("MES", 1), outlook).state
+
+    assert act(state, Close("MES", 1), outlook).state is state
+
+
+def test_a_close_stops_a_reversal_that_waits(outlook):
+    state = act(state_of(LONG), replace(MARKET, side=SELL, position=1, reverse=True), outlook).state
+
+    outcome = act(state, Close("MES", 1), outlook)
+
+    assert outcome.state.sequels == ()
+    assert [(note.level, note.text) for note in outcome.notes] == [
+        (Level.INFO, "MES sell at market is not sent any more")
+    ]
+
+
+def test_a_part_of_the_position_is_closed(outlook):
+    state = act(state_of(LONG, second(quantity=2)), Close("MES", 3, 2), outlook).state
+
+    assert state.groups["g1"].closing is None
+    assert state.groups["g2"].closing.keep == 0
+
+
+def test_a_part_that_is_everything_is_a_full_close(outlook):
+    state = act(state_of(opened(bracket(quantity=2))), Close("MES", 2, 2), outlook).state
+
+    assert state.groups["g1"].closing == Closing(since=START)
+
+
+def test_a_part_of_a_position_in_an_old_contract_is_closed(outlook):
+    old = opened(bracket(contract=MES_OLD, quantity=3))
+
+    assert act(state_of(old), Close("MES", 3, 1), outlook).state.groups["g1"].closing.keep == 2
+
+
+@pytest.mark.parametrize(
+    ("command", "code"),
+    [
+        (Close("MNQ", 0), "not_possible"),
+        (Close("CL", 1), "bad_request"),
+        (Close("MES", 2, 1), "stale_position"),
+        (Close("MES", 1, 0), "bad_request"),
+        (Close("MES", 1, 2), "not_possible"),
+    ],
+)
+def test_a_close_that_makes_no_sense_is_refused(outlook, command, code):
+    assert refusal(state_of(LONG), command, outlook) == code
+
+
+def test_a_flatten_leaves_nothing_behind(outlook, market):
+    bar = market.running["MES"].time
+    arming = EnterSignal("MES", MES.con_id, 1, BUY, 1, When.CLOSE, bar, 1009, 1001, RULE)
+    other = EnterSignal("MNQ", 201, 0, BUY, 1, When.CLOSE, bar, 1009, 1001, RULE)
+    waiting = bracket(group_id="w", first_id=41)
+    unknown = changed(bracket(group_id="u", first_id=51), 51, state=LegState.UNKNOWN)
+    state = state_of(LONG, waiting, unknown, armed=(Armed(arming), Armed(other)))
+
+    state = act(state, Flatten("MES"), outlook).state
+
+    assert state.groups["g1"].closing
+    assert state.groups["w"].entry.cancel_wanted
+    assert state.groups["u"].entry.cancel_wanted
+    assert state.armed == (Armed(other),)
+
+
+def test_a_flatten_is_fine_when_there_is_nothing(outlook):
+    assert act(State(), Flatten("MES"), outlook).state == State()
+
+
+def test_nothing_can_be_closed_in_a_closed_market(outlook):
+    closed = replace(outlook, now=START + 18 * 3600)
+
+    assert refusal(state_of(LONG), Close("MES", 1), closed) == "market_closed"
+    assert refusal(state_of(LONG), Flatten("MES"), closed) == "market_closed"
+    assert act(state_of(bracket()), Flatten("MES"), closed).state.groups["g1"].entry.cancel_wanted
+
+
+# --- stops ----------------------------------------------------------------------------------------------
+
+
+def test_break_even_uses_the_average_of_the_position(outlook):
+    group = second(opened(bracket(group_id="g2", first_id=21), price=1003))
+
+    state = act(state_of(LONG, group), BreakEven("MES"), outlook).state
+
+    assert [group.living(Role.STOP)[0].wanted for group in state.living] == [1003, 1003]
+
+
+@pytest.mark.parametrize("groups", [(), (bracket(),), (replace(LONG, closing=Closing()),)])
+def test_break_even_needs_an_open_trade(outlook, groups):
+    assert refusal(state_of(*groups), BreakEven("MES"), outlook) == "not_possible"
+
+
+def test_a_trail_is_set_for_the_open_trades(outlook):
+    state = act(state_of(LONG), SetTrail("MES", Trail.SWING), outlook).state
+
+    assert state.groups["g1"].trail is Trail.SWING
+    assert refusal(State(), SetTrail("MES", Trail.SWING), outlook) == "not_possible"
+
+
+def naked(**changes) -> Group:
+    return replace(changed(LONG, STOP_ID, state=LegState.CANCELLED), is_waived=True, **changes)
+
+
+def test_a_naked_trade_gets_the_stop_of_the_rule_and_keeps_its_target(outlook):
+    state = act(state_of(naked()), Protect("g1", RULE), outlook).state
+
+    assert state.groups["g1"].mend == Exits(989, 1040)
+
+
+def test_a_naked_trade_gets_a_new_target_when_it_has_none(outlook):
+    group = changed(naked(), TARGET_ID, state=LegState.CANCELLED)
+
+    state = act(state_of(group), Protect("g1", RULE, stop=996), outlook).state
+
+    assert state.groups["g1"].mend == Exits(996, 1026)
+
+
+def test_a_trade_in_an_old_contract_needs_a_stop_from_the_trader(outlook):
+    group = changed(naked(contract=MES_OLD), TARGET_ID, state=LegState.CANCELLED)
+
+    assert refusal(state_of(group), Protect("g1", RULE), outlook) == "not_ready"
+    assert act(state_of(group), Protect("g1", RULE, stop=996), outlook).state.groups["g1"].mend == Exits(
+        996, None
+    )
+
+
+@pytest.mark.parametrize(
+    ("group_id", "stop", "code"),
+    [("g9", None, "not_found"), ("g1", 1006, "not_possible"), ("g1", -5, "bad_request")],
+)
+def test_a_stop_that_cannot_protect_is_refused(outlook, group_id, stop, code):
+    assert refusal(state_of(naked()), Protect(group_id, RULE, stop), outlook) == code
+
+
+# --- what nobody knows ----------------------------------------------------------------------------------
+
+
+def test_the_word_of_the_trader_settles_an_unknown_order(outlook):
+    unknown = changed(LONG, STOP_ID, state=LegState.UNKNOWN)
+
+    state = act(state_of(unknown), Settle("g1", STOP_ID, 981), outlook).state
+
+    assert state.groups["g1"].held == 0
+    assert state.fills[-1].price == 981
+
+
+def test_the_trader_takes_note_of_an_order_without_a_ledger(outlook):
+    state = State(strangers={"zz": "an order"})
+
+    assert act(state, Settle("zz"), outlook).state.strangers == {}
+    assert refusal(State(), Settle("zz"), outlook) == "not_found"
+
+
+def test_a_fill_cannot_have_a_price_below_zero(outlook):
+    unknown = changed(LONG, STOP_ID, state=LegState.UNKNOWN)
+
+    assert refusal(state_of(unknown), Settle("g1", STOP_ID, -1), outlook) == "bad_request"
+
+
+# --- the day --------------------------------------------------------------------------------------------
+
+
+def test_a_position_can_be_kept_and_given_back(outlook):
+    kept = act(State(), KeepPosition(True), outlook).state
+
+    assert kept.marks == {("2026-12-23", KEEP)}
+    assert act(kept, KeepPosition(False), outlook).state.marks == frozenset()
+
+
+def test_there_is_nothing_to_keep_when_the_desk_does_not_close(outlook):
+    config = replace(outlook.config, flatten=FlattenConfig(enabled=False))
+
+    assert refusal(State(), KeepPosition(True), replace(outlook, config=config)) == "not_possible"
+
+
+def stopped_out() -> State:
+    return state_of(LONG.with_fill(fill_of(LONG, STOP_ID, price=980)))
+
+
+def test_the_limit_of_the_day_can_be_overridden(outlook):
+    state = stopped_out()
+    assert refusal(state, MARKET, outlook) == "limit"
+
+    state = act(state, Override(), outlook).state
+
+    assert state.marks == {("2026-12-23", OVERRIDE)}
+    assert act(state, MARKET, outlook).drafts
+
+
+def test_an_override_can_be_forbidden_or_needless(outlook):
+    risk = replace(outlook.config.risk, allow_override=False)
+    strict = replace(outlook, config=replace(outlook.config, risk=risk))
+
+    assert refusal(stopped_out(), Override(), strict) == "limit"
+    assert refusal(State(), Override(), outlook) == "not_possible"
+
+
+# --- the broker -----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        Move((STOP_ID,), 990),
+        Cancel((TARGET_ID,)),
+        Close("MES", 1),
+        Flatten("MES"),
+        BreakEven("MES"),
+        Protect("g1", RULE),
+    ],
+)
+def test_orders_need_a_broker_that_is_ready(outlook, command):
+    assert refusal(state_of(LONG), command, replace(outlook, is_ready=False)) == "not_ready"
+
+
+@pytest.mark.parametrize("command", [SetTrail("MES", Trail.BAR), KeepPosition(True)])
+def test_wishes_that_send_nothing_do_not(outlook, command):
+    assert act(state_of(LONG), command, replace(outlook, is_ready=False))
+
+
+def test_an_order_without_a_quote_can_still_be_cancelled(outlook, market):
+    market.quotes["MES"] = Quote()
+
+    assert act(state_of(LONG), Cancel((TARGET_ID,)), outlook)
+
+
+def test_a_limit_order_is_drafted_with_its_own_exits(outlook):
+    command = EnterAt("MES", MES.con_id, 0, BUY, 2, OrderType.LIMIT, 1000, RULE, 995, 1015)
+
+    (draft,) = act(State(), command, outlook).drafts
+
+    assert (draft.price, draft.quantity, draft.exits) == (1000, 2, Exits(995, 1015))

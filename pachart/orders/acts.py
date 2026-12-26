@@ -1,0 +1,356 @@
+"""What a command of the trader does to the desk. Nothing is sent here: a command writes wishes into the
+state or asks for new brackets, and it does all of it or raises `CommandRejected`."""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
+
+from pachart.errors import CommandRejected
+from pachart.orders import words
+from pachart.orders.book import Group, Leg
+from pachart.orders.commands import (
+    BreakEven,
+    Cancel,
+    Close,
+    Command,
+    Disarm,
+    EnterAt,
+    EnterMarket,
+    EnterPair,
+    EnterSignal,
+    Flatten,
+    KeepPosition,
+    Move,
+    Override,
+    Protect,
+    Settle,
+    SetTrail,
+    ToMarket,
+)
+from pachart.orders.entries import Decision, Draft, decide
+from pachart.orders.facts import Facts
+from pachart.orders.gate import Entry
+from pachart.orders.model import OrderType, Role
+from pachart.orders.outlook import KEEP, OVERRIDE, Outlook
+from pachart.orders.position import break_even, close_all, close_part, opened, set_trail
+from pachart.orders.sense import check_exit
+from pachart.orders.sequels import convert
+from pachart.orders.setups import Exits, exits_for, target_price
+from pachart.orders.state import Armed, State
+from pachart.orders.view import Level, Note
+from pachart.orders.wishes import cancel, give_up, is_ending, move, protect, settle
+
+
+@dataclass(frozen=True, slots=True)
+class Outcome:
+    """The state after something happened, the brackets to send, and what the trader should hear."""
+
+    state: State
+    drafts: tuple[Draft, ...] = ()
+    notes: tuple[Note, ...] = ()
+
+
+def act(state: State, command: Command, outlook: Outlook, *, last_entry: float = -math.inf) -> Outcome:
+    """`last_entry` is when the same entry button was pressed before."""
+    match command:
+        case EnterSignal() | EnterMarket() | EnterAt() | EnterPair():
+            return _enter(state, command, outlook, last_entry)
+        case ToMarket():
+            return _to_market(state, command, outlook)
+        case Close():
+            return _close(state, command, outlook)
+        case Flatten():
+            return _flatten(state, command, outlook)
+        case _:
+            return Outcome(_wished(state, command, outlook))
+
+
+def _wished(state: State, command: Command, outlook: Outlook) -> State:
+    """The commands that change nothing but wishes and marks."""
+    match command:
+        case Move():
+            return _move(state, command, outlook)
+        case Cancel():
+            return _cancel(state, command, outlook)
+        case BreakEven():
+            return _break_even(state, command, outlook)
+        case SetTrail():
+            return _set_trail(state, command, outlook)
+        case Protect():
+            return _protect(state, command, outlook)
+        case Settle():
+            return _settle(state, command, outlook)
+        case KeepPosition():
+            return _keep(state, command, outlook)
+        case Override():
+            return _override(state, outlook)
+        case Disarm():
+            return _disarm(state, command)
+        case _:
+            raise CommandRejected("bad_request", f"unknown command {type(command).__name__}")
+
+
+# --- entries --------------------------------------------------------------------------------------------
+
+
+def _enter(state: State, command: Entry, outlook: Outlook, last_entry: float) -> Outcome:
+    _check_symbol(outlook, command.symbol)
+    decision = decide(outlook.scene(state, command.symbol, last_entry=last_entry), command)
+    if decision.is_armed and isinstance(command, EnterSignal):
+        return Outcome(replace(state, armed=(*state.armed, Armed(command))))
+    return decided(state, decision)
+
+
+def decided(state: State, decision: Decision) -> Outcome:
+    """The state with a decision about an entry in it."""
+    state = state.with_groups(decision.groups)
+    if decision.sequel is not None:
+        state = replace(state, sequels=(*state.sequels, decision.sequel))
+    return Outcome(state, decision.drafts)
+
+
+def _to_market(state: State, command: ToMarket, outlook: Outlook) -> Outcome:
+    group, _ = _find(state, command.order_id)
+    if group.entry.order_id != command.order_id:
+        raise _impossible("only an entry can go to the market")
+    return decided(state, convert(outlook.scene(state, group.symbol), group))
+
+
+def _disarm(state: State, command: Disarm) -> State:
+    armed = tuple(item for item in state.armed if item.armed_id != command.armed_id)
+    if armed == state.armed:
+        raise CommandRejected("not_found", "this entry does not wait any more")
+    return replace(state, armed=armed)
+
+
+# --- orders ---------------------------------------------------------------------------------------------
+
+
+def _move(state: State, command: Move, outlook: Outlook) -> State:
+    _check_ready(outlook)
+    _check_price(command.price)
+    chase = outlook.config.orders.max_chase_ticks
+    for order_id in _with_stops(state, _living(state, command.order_ids)):
+        group, leg = _find(state, order_id)
+        moved = move(group, leg, command.price, outlook.facts_of(group), max_chase=chase)
+        state = state.with_groups([moved])
+    return state
+
+
+def _with_stops(state: State, order_ids: tuple[int, ...]) -> tuple[int, ...]:
+    """With the stops whose price a reversing entry shares: they belong together."""
+    tied = {
+        group_id
+        for order_id in order_ids
+        for group_id in _tied_to(state, order_id)
+        if group_id in state.groups
+    }
+    stops = (leg.order_id for name in sorted(tied) for leg in state.groups[name].living(Role.STOP))
+    return tuple(dict.fromkeys((*order_ids, *stops)))
+
+
+def _tied_to(state: State, order_id: int) -> tuple[str, ...]:
+    group, _ = _find(state, order_id)
+    return group.tied_to if group.entry.order_id == order_id else ()
+
+
+def _cancel(state: State, command: Cancel, outlook: Outlook) -> State:
+    _check_ready(outlook)
+    for order_id in _living(state, command.order_ids):
+        group, leg = _find(state, order_id)
+        state = state.with_groups([cancel(group, leg, is_sure=command.force)])
+    return state
+
+
+def _living(state: State, order_ids: Iterable[int]) -> tuple[int, ...]:
+    """Those that are not over yet. A line on the chart can stand for an order that has just ended."""
+    alive = {leg.order_id for group in state.groups.values() for leg in group.living()}
+    found = tuple(order_id for order_id in dict.fromkeys(order_ids) if order_id in alive)
+    if not found:
+        raise CommandRejected("not_found", "this order does not exist any more")
+    return found
+
+
+# --- the position ---------------------------------------------------------------------------------------
+
+
+def _close(state: State, command: Close, outlook: Outlook) -> Outcome:
+    _check_symbol(outlook, command.symbol)
+    _check_ready(outlook)
+    trades = opened(state.of(command.symbol))
+    if not trades:
+        raise _impossible(f"{command.symbol} has no open position")
+    _check_open(outlook, command.symbol)
+    if command.quantity is None:
+        state, notes = _without_sequels(state, command.symbol)
+        return Outcome(state.with_groups(close_all(trades, outlook.now)), notes=notes)
+    trades = _shown(trades, command, outlook)
+    size = abs(sum(group.balance for group in trades))
+    if command.quantity < 1:
+        raise CommandRejected("bad_request", "the quantity must be at least 1")
+    if command.quantity > size:
+        raise _impossible(f"only {size} of {command.symbol} are open")
+    is_all = command.quantity == size
+    closed = close_all(trades, outlook.now) if is_all else close_part(trades, command.quantity, outlook.now)
+    return Outcome(state.with_groups(closed))
+
+
+def _shown(trades: tuple[Group, ...], command: Close, outlook: Outlook) -> tuple[Group, ...]:
+    """The trades of the contract whose position the page showed, the active contract first."""
+    contract = outlook.market.contract(command.symbol)
+    active = 0 if contract is None else contract.con_id
+    for con_id in sorted({group.contract.con_id for group in trades}, key=lambda item: item != active):
+        found = tuple(group for group in trades if group.contract.con_id == con_id)
+        if sum(group.balance for group in found) == command.position:
+            return found
+    raise CommandRejected("stale_position", f"the position is not {command.position} any more")
+
+
+def _flatten(state: State, command: Flatten, outlook: Outlook) -> Outcome:
+    _check_symbol(outlook, command.symbol)
+    _check_ready(outlook)
+    if opened(state.of(command.symbol)):
+        _check_open(outlook, command.symbol)
+    return flattened(state, command.symbol, outlook.now)
+
+
+def flattened(state: State, symbol: str, now: float) -> Outcome:
+    """Out of everything in this symbol: no entry waits any longer, every trade is closed."""
+    state, notes = _without_sequels(state, symbol)
+    armed = tuple(item for item in state.armed if item.command.symbol != symbol)
+    if armed != state.armed:
+        state = replace(state, armed=armed)
+    groups = close_all((give_up(group) for group in state.of(symbol)), now)
+    return Outcome(state.with_groups(groups), notes=notes)
+
+
+def _without_sequels(state: State, symbol: str) -> tuple[State, tuple[Note, ...]]:
+    dropped = [item for item in state.sequels if item.symbol == symbol]
+    if not dropped:
+        return state, ()
+    notes = (
+        Note(Level.INFO, f"{symbol} {item.side.word} {words.kind(OrderType.MARKET)} is not sent any more")
+        for item in dropped
+    )
+    return replace(state, sequels=tuple(i for i in state.sequels if i.symbol != symbol)), tuple(notes)
+
+
+# --- stops ----------------------------------------------------------------------------------------------
+
+
+def _break_even(state: State, command: BreakEven, outlook: Outlook) -> State:
+    _check_symbol(outlook, command.symbol)
+    _check_ready(outlook)
+    scene = outlook.scene(state, command.symbol)
+    trades = tuple(group for group in scene.trades if group.closing is None)
+    holdings = outlook.books.review(state).holdings
+    average = next(
+        (item.average for item in holdings if trades and item.con_id == trades[0].contract.con_id), None
+    )
+    if average is None:
+        raise _impossible(f"{command.symbol} has no open position")
+    return state.with_groups(break_even(trades, average, scene.facts))
+
+
+def _set_trail(state: State, command: SetTrail, outlook: Outlook) -> State:
+    _check_symbol(outlook, command.symbol)
+    trades = opened(state.of(command.symbol))
+    if not trades:
+        raise _impossible(f"{command.symbol} has no open position")
+    return state.with_groups(set_trail(trades, command.trail))
+
+
+def _protect(state: State, command: Protect, outlook: Outlook) -> State:
+    _check_ready(outlook)
+    group = state.groups.get(command.group_id)
+    if group is None or group.is_over:
+        raise CommandRejected("not_found", "this trade does not exist any more")
+    facts = outlook.facts_of(group)
+    exits = _exits_for(group, command, facts, outlook)
+    check_exit(Role.STOP, group.exit_side, exits.stop, facts)
+    return state.with_groups([protect(group, exits)])
+
+
+def _exits_for(group: Group, command: Protect, facts: Facts, outlook: Outlook) -> Exits:
+    """The stop the trader names or the one of the rule, and the target that is there or the one of the rule,
+    both as seen from the market now."""
+    last, side = facts.last(), group.direction
+    stop = command.stop
+    if stop is not None:
+        _check_price(stop)
+    elif last is None:
+        raise CommandRejected("not_ready", "without a price only you can say where the stop belongs")
+    else:
+        stop = exits_for(outlook.market.final_bars(group.symbol), side, last, command.rule).stop
+    target = next((leg.aim for leg in group.living(Role.TARGET) if not is_ending(leg)), None)
+    if target is None and last is not None:
+        target = target_price(side, entry=last, stop=stop, target_r=command.rule.target_r)
+    return Exits(stop, target)
+
+
+# --- what nobody knows, and the day ---------------------------------------------------------------------
+
+
+def _settle(state: State, command: Settle, outlook: Outlook) -> State:
+    if command.price is not None:
+        _check_price(command.price)
+    group = state.groups.get(command.group_id)
+    if group is not None:
+        return state.with_groups([settle(group, command.order_id, command.price, outlook.now)])
+    if command.group_id not in state.strangers:
+        raise CommandRejected("not_found", "this trade does not exist any more")
+    rest = {name: text for name, text in state.strangers.items() if name != command.group_id}
+    return replace(state, strangers=rest)
+
+
+def _keep(state: State, command: KeepPosition, outlook: Outlook) -> State:
+    if not outlook.config.flatten.enabled:
+        raise _impossible("the desk does not close positions by itself")
+    marks = {(date.isoformat(), KEEP) for date in outlook.dates.values()}
+    return replace(state, marks=state.marks | marks if command.keep else state.marks - marks)
+
+
+def _override(state: State, outlook: Outlook) -> State:
+    day = outlook.day(state)
+    if not day.blocked:
+        raise _impossible("no limit has been reached")
+    if not outlook.config.risk.allow_override:
+        raise CommandRejected("limit", f"{day.blocked}, and this account does not allow exceptions")
+    return replace(state, marks=state.marks | {(day.date.isoformat(), OVERRIDE)})
+
+
+# --- checks ---------------------------------------------------------------------------------------------
+
+
+def _find(state: State, order_id: int) -> tuple[Group, Leg]:
+    group = state.group_of(order_id)
+    leg = None if group is None else group.leg(order_id)
+    if group is None or leg is None:
+        raise CommandRejected("not_found", "this order does not exist any more")
+    return group, leg
+
+
+def _check_symbol(outlook: Outlook, symbol: str) -> None:
+    if symbol not in outlook.instruments:
+        raise CommandRejected("bad_request", f"{symbol!r} is not traded here")
+
+
+def _check_ready(outlook: Outlook) -> None:
+    if not outlook.is_ready:
+        raise CommandRejected("not_ready", "the order connection is not ready")
+
+
+def _check_open(outlook: Outlook, symbol: str) -> None:
+    if not outlook.market.calendar(symbol).is_open(outlook.now):
+        raise CommandRejected("market_closed", "the market is closed")
+
+
+def _check_price(price: int) -> None:
+    if price <= 0:
+        raise CommandRejected("bad_request", "a price must be above zero")
+
+
+def _impossible(reason: str) -> CommandRejected:
+    return CommandRejected("not_possible", reason)

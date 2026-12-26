@@ -50,6 +50,12 @@ def cancel(group: Group, leg: Leg, *, is_sure: bool) -> Group:
     return replace(group.with_leg(_unwanted(leg)), is_waived=True)
 
 
+def give_up(group: Group) -> Group:
+    """The entry shall not be filled any more, whatever is known about it at the moment."""
+    entry = group.entry
+    return group if entry.is_over or entry.cancel_wanted else group.with_leg(_unwanted(entry))
+
+
 def close(group: Group, now: float, *, keep: int = 0) -> Group:
     """Reduce the trade to `keep` contracts. The way with the target is the better one, because the broker
     links target and stop, but it needs a trade whose contracts are not being sold already."""

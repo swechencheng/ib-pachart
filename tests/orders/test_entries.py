@@ -283,7 +283,11 @@ def test_a_pair_is_refused_while_an_entry_is_armed():
         at(stop=1000),
         at(target=1000),
         at(SELL, price=1020, stop=1019),
+        at(price=0),
+        at(price=1000, stop=-5),
+        market(rule=ExitRule(StopMode.BAR, 0, 2.0)),
         pair(upper=1000, lower=1000),
+        pair(lower=0),
     ],
 )
 def test_a_request_that_makes_no_sense_is_refused_first(command):

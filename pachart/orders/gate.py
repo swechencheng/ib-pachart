@@ -33,6 +33,8 @@ def check_request(scene: Scene, command: Entry) -> None:
     most = scene.config.risk.max_contracts
     if not 1 <= command.quantity <= most:
         raise _bad_request(f"the quantity must be between 1 and {most}")
+    if any(price <= 0 for price in _prices(command)):
+        raise _bad_request("a price must be above zero")
     if isinstance(command, EnterPair):
         if command.upper <= command.lower:
             raise _bad_request("the buy stop must be above the sell stop")
@@ -48,6 +50,15 @@ def check_request(scene: Scene, command: Entry) -> None:
         raise _bad_request("the stop is on the wrong side of the entry")
     if target is not None and (target - command.price) * command.side <= 0:
         raise _bad_request("the target is on the wrong side of the entry")
+
+
+def _prices(command: Entry) -> tuple[int, ...]:
+    """The prices the trader names."""
+    if isinstance(command, EnterPair):
+        return command.upper, command.lower
+    if isinstance(command, EnterAt):
+        return tuple(price for price in (command.price, command.stop, command.target) if price is not None)
+    return ()
 
 
 def check_allowed(scene: Scene, sizes: Mapping[Side, int], command: Entry | None = None) -> None:
