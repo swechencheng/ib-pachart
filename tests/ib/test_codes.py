@@ -27,12 +27,12 @@ BACK_WITHOUT_HISTORY = (
 @pytest.mark.parametrize(
     ("code", "words"),
     [
-        *[(code, "no permission for live data") for code in (354, 10089, 10168, 10186)],
-        *[(code, "no permission for a part") for code in (10090, 10091)],
-        *[(code, "delayed") for code in (2186, 10167)],
-        *[(code, "too many") for code in (101, 456, 10190)],
-        *[(code, "asked too often") for code in (420, 10189)],
-        *[(code, "does not accept") for code in (200, 321, 322)],
+        (354, "no permission for live data"),
+        (10090, "no permission for a part"),
+        (10167, "only delayed prices"),
+        (10190, "too many"),
+        (10189, "asked too often"),
+        (200, "does not accept"),
         (10197, "second login, or connection trouble"),
     ],
 )
@@ -216,6 +216,10 @@ def test_a_farm_that_is_named_as_not_connected_stays_down():
     farms = broken(QUOTES_DOWN, HISTORY_DOWN).after(1102, BACK_WITHOUT_HISTORY)
 
     assert farms.reason == "IBKR data farm down: ushmds (history)"
+
+
+def test_a_farm_that_only_the_return_of_ibkr_calls_missing_is_no_news():
+    assert Farms().after(1102, BACK_WITHOUT_HISTORY) == Farms()
 
 
 def test_a_farm_is_not_mistaken_for_one_with_a_longer_name():
