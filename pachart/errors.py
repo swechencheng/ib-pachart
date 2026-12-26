@@ -31,6 +31,10 @@ class StoreError(PachartError):
     """A database file (bars or orders) cannot be read or written."""
 
 
+class StartError(PachartError):
+    """This computer does not let pachart start: a folder it may not write, an address in use."""
+
+
 class LockHeld(PachartError):
     """Another pachart process already uses the same gateway client ids."""
 
