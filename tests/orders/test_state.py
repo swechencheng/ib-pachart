@@ -85,6 +85,25 @@ def test_a_group_that_is_over_leaves_unless_something_waits_for_it():
     assert state.tidied().fills == ended.fills
 
 
+def test_a_contract_is_busy_while_anything_is_open_or_waits():
+    sequel = Sequel("MES", MES, Side.SELL, 1, RULE, None, ("g1",), START)
+    signal = EnterSignal("MES", 101, 0, Side.BUY, 1, When.CLOSE, 5, 1011, 989, RULE)
+    waiting = bracket()
+    dead = waiting.with_leg(replace(waiting.entry, state=LegState.CANCELLED))
+    busy = [
+        State().with_groups([waiting]),
+        State().with_groups([opened(waiting)]),
+        State(armed=(Armed(signal),)),
+        State(sequels=(sequel,)),
+    ]
+
+    assert [state.is_busy("MES") for state in busy] == [True] * 4
+    assert [state.is_busy("MES", MES.con_id) for state in busy] == [True] * 4
+    assert not any(state.is_busy("MES", 5) or state.is_busy("MNQ") for state in busy)
+    assert not State().is_busy("MES")
+    assert not State().with_groups([dead]).is_busy("MES")
+
+
 def test_a_state_is_a_value():
     assert State(commissions={"x": Decimal(1)}) == State(commissions={"x": Decimal(1)})
 

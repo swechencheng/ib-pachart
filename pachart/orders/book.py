@@ -245,6 +245,12 @@ class Group:
         return entry.is_over and entry.filled == 0 and entry.missing == 0
 
     @property
+    def is_holding(self) -> bool:
+        """Whether it still means something for its contract. What is left at the broker of an entry that was
+        never filled does not: IBKR may never report the end of such exits."""
+        return not self.is_over and not self.never_opened
+
+    @property
     def direction(self) -> Side:
         """The side of what is open. It is not `side` when more was closed than was open."""
         balance = self.balance

@@ -1,0 +1,198 @@
+from dataclasses import replace
+
+import pytest
+
+from pachart.config import AccountKind, StopMode, TradingConfig
+from pachart.market.instruments import CATALOGUE
+from pachart.orders.alerts import alerts
+from pachart.orders.book import Closing, Group, LegState
+from pachart.orders.commands import EnterSignal, When
+from pachart.orders.model import Side
+from pachart.orders.moments import ODD_SECONDS
+from pachart.orders.outlook import KEEP, Books, Outlook
+from pachart.orders.setups import ExitRule
+from pachart.orders.state import Armed, State
+from pachart.orders.view import Level
+from pachart.orders.watch import PATIENCE_SECONDS
+from tests.fakes import FakeClock
+from tests.orders.fake_market import FakeMarket
+from tests.orders.samples import ENTRY_ID, MES, MES_OLD, START, STOP_ID, bracket, fill_of, opened
+
+INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
+CLOSE_AT = START + 17 * 3600 + 33 * 60 + 20  # 17:00 in New York
+LONG = opened(bracket())
+
+
+@pytest.fixture
+def market():
+    return FakeMarket(FakeClock(START))
+
+
+@pytest.fixture
+def outlook(market):
+    config = TradingConfig(AccountKind.PAPER)
+    return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), is_ready=True)
+
+
+def state_of(*groups: Group, **changes) -> State:
+    return replace(State().with_groups(groups), **changes)
+
+
+def changed(group: Group, order_id: int, /, **changes) -> Group:
+    return group.with_leg(replace(group.leg(order_id), **changes))
+
+
+def told(state: State, outlook: Outlook) -> list[tuple[str, str, Level]]:
+    return [(alert.kind, alert.subject, alert.level) for alert in alerts(state, outlook)]
+
+
+def text(state: State, outlook: Outlook) -> str:
+    (alert,) = alerts(state, outlook)
+    return alert.text
+
+
+def test_a_healthy_desk_has_no_alerts(outlook):
+    assert alerts(state_of(LONG, bracket(group_id="g2", first_id=21)), outlook) == ()
+
+
+# --- trades ---------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("seconds", "is_told"), [(PATIENCE_SECONDS - 0.1, False), (PATIENCE_SECONDS, True)])
+def test_a_trade_without_a_stop_is_told_after_a_moment(outlook, seconds, is_told):
+    bare = replace(changed(LONG, STOP_ID, state=LegState.CANCELLED), bare_since=START - seconds)
+
+    assert told(state_of(bare), outlook) == ([("unprotected", "g1", Level.BAD)] if is_told else [])
+    if is_told:
+        assert text(state_of(bare), outlook) == "1 MESH7 is open without a stop"
+
+
+def test_an_overdue_stop_is_told_until_the_trade_is_flat(outlook):
+    overdue = replace(LONG, is_overdue=True, closing=Closing())
+    flat = overdue.with_fill(fill_of(overdue, STOP_ID, price=970))
+
+    assert told(state_of(overdue), outlook) == [("overdue", "g1", Level.BAD)]
+    assert text(state_of(overdue), outlook) == (
+        "the market went beyond MES stop 245.00 and it was not filled: the desk is closing the trade"
+    )
+    assert told(state_of(flat), outlook) == []
+
+
+def test_an_overdue_trade_that_could_not_be_closed_is_left_to_the_trader(outlook):
+    overdue = replace(LONG, is_overdue=True)
+
+    assert "close it by hand" in text(state_of(overdue), outlook)
+
+
+def test_an_order_nobody_knows_is_told_with_the_position_of_the_account(outlook):
+    unknown = replace(changed(LONG, STOP_ID, state=LegState.UNKNOWN), bare_since=START - 60)
+    state = state_of(unknown, account={MES.con_id: 2})
+
+    assert told(state, outlook) == [("unknown", "g1", Level.BAD)]
+    assert text(state, outlook) == (
+        "the broker does not know MES stop 245.00 any more; the account holds 2 MESH7"
+    )
+
+
+def test_a_missing_execution_is_told_when_no_reading_explains_it(outlook):
+    missing = changed(LONG, STOP_ID, state=LegState.FILLED, reported=1)
+    unexplained = changed(missing, STOP_ID, is_unexplained=True)
+
+    assert told(state_of(missing), outlook) == []
+    assert text(state_of(unexplained), outlook) == (
+        "the broker says that MES stop 245.00 was filled, but the execution is missing"
+    )
+
+
+def test_an_order_without_a_ledger_is_told(outlook):
+    state = State(strangers={"zz": "order 5 is alive"})
+
+    assert told(state, outlook) == [("unknown", "zz", Level.BAD)]
+    assert text(state, outlook) == "order 5 is alive"
+
+
+# --- the account ----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("seconds", "is_told"), [(ODD_SECONDS - 0.1, False), (ODD_SECONDS, True)])
+def test_another_position_of_the_account_is_told_when_it_lasts(outlook, seconds, is_told):
+    state = state_of(LONG, account={MES.con_id: 3}, odd_since={MES.con_id: START - seconds})
+
+    assert told(state, outlook) == ([("mismatch", "MES", Level.WARN)] if is_told else [])
+    if is_told:
+        assert text(state, outlook) == (
+            "the account holds 3 MESH7, this desk 1: the rest was traded by hand or by another program"
+        )
+
+
+def test_a_mismatch_in_a_contract_that_is_flat_here(outlook):
+    flat = LONG.with_fill(fill_of(LONG, STOP_ID, price=980))
+    state = replace(State(fills=flat.fills), account={MES.con_id: -1}, odd_since={MES.con_id: START - 60})
+
+    assert text(state, outlook).startswith("the account holds -1 MESH7, this desk 0")
+
+
+# --- the end of the session -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("before", "marks", "expected"),
+    [
+        (601, (), None),
+        (600, (), (Level.WARN, "MES is closed at 16:55, before the break at 17:00 New York time")),
+        (299, (), (Level.WARN, "MES is being closed before the break at 17:00 New York time")),
+        (59, (), (Level.BAD, "MES is still open and the market closes at 17:00 New York time")),
+        (59, (KEEP,), (Level.INFO, "MES stays open over the break at 17:00 New York time")),
+    ],
+)
+def test_the_end_of_the_session_is_announced(outlook, before, marks, expected):
+    state = state_of(LONG, marks=frozenset(("2026-12-23", mark) for mark in marks))
+
+    found = alerts(state, replace(outlook, now=CLOSE_AT - before))
+
+    assert [(alert.kind, alert.subject) for alert in found] == ([("flatten", "MES")] if expected else [])
+    assert [(alert.level, alert.text) for alert in found] == ([expected] if expected else [])
+
+
+def test_an_entry_that_waits_is_announced_too(outlook):
+    late = replace(outlook, now=CLOSE_AT - 400)
+    command = EnterSignal("MES", 101, 0, Side.BUY, 1, When.CLOSE, 5, 1, 1, ExitRule(StopMode.BAR, 20, 2.0))
+
+    assert told(state_of(bracket()), late) == [("flatten", "MES", Level.WARN)]
+    assert told(State(armed=(Armed(command),)), late) == [("flatten", "MES", Level.WARN)]
+    assert told(State(), late) == []
+
+
+def test_a_waiting_entry_in_the_last_minute_is_not_called_open(outlook):
+    assert told(state_of(bracket()), replace(outlook, now=CLOSE_AT - 30)) == [("flatten", "MES", Level.WARN)]
+
+
+# --- the roll -------------------------------------------------------------------------------------------
+
+
+def test_a_trade_that_holds_back_the_roll_is_told(outlook, market):
+    market.reduce_only.add("MES")
+
+    assert told(state_of(LONG), outlook) == [("roll", "MES", Level.WARN)]
+    assert told(State(), outlook) == []
+
+
+def test_a_trade_in_an_old_contract_is_told(outlook):
+    old = opened(bracket(contract=MES_OLD))
+
+    assert text(state_of(old), outlook) == "MESZ6 is not traded here any more: close what is left of it"
+
+
+def test_the_remains_of_an_entry_do_not_hold_back_a_roll(outlook, market):
+    market.reduce_only.add("MES")
+    ended = changed(bracket(), ENTRY_ID, state=LegState.CANCELLED)
+
+    assert told(state_of(ended), outlook) == []
+
+
+def test_the_worst_comes_first(outlook, market):
+    market.reduce_only.add("MES")
+    bare = replace(changed(LONG, STOP_ID, state=LegState.CANCELLED), bare_since=START - 60)
+    state = state_of(bare, account={MES.con_id: 3}, odd_since={MES.con_id: START - 60})
+
+    assert [level for _, _, level in told(state, outlook)] == [Level.BAD, Level.WARN, Level.WARN]

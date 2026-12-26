@@ -48,6 +48,13 @@ class State:
         """The groups of a symbol."""
         return tuple(group for group in self.groups.values() if group.symbol == symbol)
 
+    def is_busy(self, symbol: str, con_id: int | None = None) -> bool:
+        """Whether anything is open or waits in a symbol, or in one contract of it."""
+        here = [(group.contract.con_id, group.is_holding) for group in self.of(symbol)]
+        here += [(item.command.con_id, True) for item in self.armed if item.command.symbol == symbol]
+        here += [(item.contract.con_id, True) for item in self.sequels if item.symbol == symbol]
+        return any(is_held for known, is_held in here if con_id in (None, known))
+
     def group_of(self, order_id: int) -> Group | None:
         """The group an order belongs to."""
         return next((group for group in self.groups.values() if group.leg(order_id) is not None), None)
