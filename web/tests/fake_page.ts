@@ -1,0 +1,105 @@
+/** A page with one symbol and a server that only writes down what it is told. For tests in happy-dom. */
+
+import { type ServerApi, connectServer } from "../src/net/api.ts";
+import type { Ack, Command, Position, SignalBar, Trade } from "../src/protocol.ts";
+import { chosenQuantity, exitRule, isReversing } from "../src/settings.ts";
+import * as state from "../src/state.ts";
+
+export const MES = {
+  symbol: "MES",
+  name: "Micro E-mini S&P 500",
+  tickSize: 0.25,
+  decimals: 2,
+  tickValue: 1.25,
+  family: "ES",
+} as const;
+
+export const CONTRACT = { id: 11, name: "MESH7", month: "202703", lastTradeDate: "2027-03-19" } as const;
+
+/** Entry one tick beyond the bar 6908.00 to 6911.75, stops at its other end. */
+export const SIGNAL_BAR: SignalBar = { time: 3000, buy: [27648, 27631, 27682], sell: [27631, 27648, 27597] };
+
+export const EMPTY_TRADE: Trade = {
+  t: "trade",
+  account: "paper",
+  link: "ready",
+  reason: "",
+  other: null,
+  positions: [],
+  groups: [],
+  armed: [],
+  fills: [],
+  day: { date: "2027-01-05", realized: 0, commission: 0, trades: 0, losers: 0, blocked: "", isOverridden: false },
+  flatten: null,
+  alerts: [],
+  limits: {
+    maxContracts: 5,
+    maxLosers: 3,
+    maxLossUsd: 500,
+    canOverride: true,
+    quantity: 1,
+    rule: { mode: "swing", ticks: 20, r: 2 },
+  },
+};
+
+export const positionOf = (quantity: number, average = 27633): Position => ({
+  symbol: "MES",
+  contractId: CONTRACT.id,
+  contract: CONTRACT.name,
+  quantity,
+  average,
+  atBroker: null,
+});
+
+export interface FakeServer {
+  readonly commands: Command[];
+  readonly calls: string[];
+  /** The next answers; without one every command is accepted. */
+  answer: Partial<Ack> | null;
+}
+
+/** Put the page into the state of a trader who is connected, flat and looks at MES. */
+export function openPage(): FakeServer {
+  const server: FakeServer = { commands: [], calls: [], answer: null };
+  const ack = (): Promise<Ack> => Promise.resolve({ t: "ack", id: "1", ok: true, code: "", text: "", ...server.answer });
+  const api: ServerApi = {
+    watch: (symbol) => void server.calls.push(`watch ${symbol}`),
+    command: (command) => (server.commands.push(command), ack()),
+    switchAccount: (to, isConfirmed) => (server.calls.push(`account ${to} ${isConfirmed}`), ack()),
+    rollNow: (symbol) => (server.calls.push(`roll ${symbol}`), ack()),
+    nowMs: () => 1_799_200_000_000,
+  };
+  connectServer(api);
+  state.connection.value = "live";
+  state.hello.value = {
+    t: "hello",
+    version: 1,
+    build: "test",
+    nowMs: 0,
+    canTrade: true,
+    address: "127.0.0.1",
+    isSimulated: true,
+    instruments: [MES],
+    defaultSymbol: "MES",
+  };
+  state.market.value = { symbol: "MES", instrument: MES, contract: CONTRACT, roll: null };
+  state.trade.value = EMPTY_TRADE;
+  state.pad.value = { now: SIGNAL_BAR, close: { ...SIGNAL_BAR, time: 3300 } };
+  state.lastPrice.value = 27640;
+  state.bid.value = 27640;
+  state.ask.value = 27641;
+  state.toasts.value = [];
+  state.question.value = null;
+  chosenQuantity.value = null;
+  exitRule.value = null;
+  isReversing.value = false;
+  return server;
+}
+
+/** Answer the open dialog; fails the test when there is none. */
+export function answerQuestion(isYes: boolean): string {
+  const asked = state.question.value;
+  if (asked === null) throw new Error("no question is open");
+  asked.answer(isYes);
+  return asked.title;
+}

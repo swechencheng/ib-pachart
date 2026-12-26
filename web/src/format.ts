@@ -20,11 +20,16 @@ export function parsePrice(text: string, grid: Grid): number | null {
   return ticks > 0 && Math.abs(exact - ticks) < 1e-6 ? ticks : null;
 }
 
+/** An amount without a sign: "$23.75". */
+export function moneyText(dollars: number): string {
+  return `$${Math.abs(dollars).toFixed(2)}`;
+}
+
 /** "+$15.00", "−$23.75", "$0.00": a result always carries its sign. */
 export function resultText(dollars: number): string {
   const rounded = Math.round(dollars * 100) / 100;
   const sign = rounded > 0 ? "+" : rounded < 0 ? MINUS : "";
-  return `${sign}$${Math.abs(rounded).toFixed(2)}`;
+  return `${sign}${moneyText(rounded)}`;
 }
 
 /** A distance in points with its sign: "+12.50". */

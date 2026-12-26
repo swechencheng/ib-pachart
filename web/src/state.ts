@@ -69,6 +69,17 @@ export interface PairDraft {
   readonly lower: number;
 }
 
+/** Something the trader has to confirm before it happens. */
+export interface Question {
+  readonly title: string;
+  readonly text: string;
+  /** What the key that goes on says, for example "Move the stop". */
+  readonly yes: string;
+  /** The key must be held for a second. */
+  readonly isHeld: boolean;
+  readonly answer: (isYes: boolean) => void;
+}
+
 export interface Toast {
   readonly id: number;
   readonly level: NoteLevel;
@@ -83,6 +94,7 @@ export const draftPair = signal<PairDraft | null>(null);
 /** The drawing tool in use, null when there is none. */
 export const activeTool = signal<string | null>(null);
 export const toasts = signal<readonly Toast[]>([]);
+export const question = signal<Question | null>(null);
 
 const TOAST_MS: Readonly<Record<NoteLevel, number>> = { info: 4000, good: 4000, warn: 7000, bad: 12000 };
 const MAX_TOASTS = 4;
@@ -93,6 +105,18 @@ export function notify(level: NoteLevel, text: string): void {
   const toast: Toast = { id: ++lastToastId, level, text };
   toasts.value = [...toasts.value, toast].slice(-MAX_TOASTS);
   setTimeout(() => dismissToast(toast.id), TOAST_MS[level]);
+}
+
+/** Show a dialog and wait for the answer. A new question answers an open one with no. */
+export function askTrader(asked: Omit<Question, "answer">): Promise<boolean> {
+  question.peek()?.answer(false);
+  return new Promise((resolve) => {
+    const answer = (isYes: boolean): void => {
+      question.value = null;
+      resolve(isYes);
+    };
+    question.value = { ...asked, answer };
+  });
 }
 
 export function dismissToast(id: number): void {
