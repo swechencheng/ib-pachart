@@ -1,0 +1,34 @@
+import { writeFileSync } from "node:fs";
+import { defineConfig, type Plugin } from "vite";
+
+/** Where `npm run dev` finds the server; `python -m pachart run --sim` listens there. */
+const DEV_SERVER = process.env["PACHART_DEV_SERVER"] ?? "http://127.0.0.1:8778";
+
+/** Tells the server which build it serves, so that a page of an older build can reload itself. */
+function buildFile(id: string): Plugin {
+  return {
+    name: "pachart-build-file",
+    apply: "build",
+    writeBundle(options) {
+      writeFileSync(`${options.dir}/build.json`, `${JSON.stringify({ id })}\n`);
+    },
+  };
+}
+
+export default defineConfig(({ command }) => {
+  const id = command === "build" ? Date.now().toString(36) : "dev";
+  return {
+    define: { __BUILD_ID__: JSON.stringify(id) },
+    plugins: [buildFile(id)],
+    build: { target: "es2023", assetsInlineLimit: 0, chunkSizeWarningLimit: 700 },
+    server: {
+      host: "127.0.0.1",
+      port: 5180,
+      strictPort: true,
+      proxy: {
+        "/ws": { target: DEV_SERVER, ws: true, changeOrigin: true, rewriteWsOrigin: true },
+        "/api": { target: DEV_SERVER, changeOrigin: true },
+      },
+    },
+  };
+});
