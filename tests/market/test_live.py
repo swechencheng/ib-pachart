@@ -10,7 +10,7 @@ import pytest
 from pachart.logs import Failures
 from pachart.market.bars import Bar
 from pachart.market.contracts import FuturesContract
-from pachart.market.history import Answer, Span
+from pachart.market.history import Answer, Span, reach
 from pachart.market.live import LiveBars, News
 from pachart.market.ports import Print, Stream
 from pachart.market.store import MarketStore
@@ -38,7 +38,7 @@ def told(time: int, *prices: int, volume: int = 50) -> Bar:
 
 
 def answer(*bars: Bar, asked: float, start: int = T0) -> Answer:
-    return Answer(bars, Span(start, int(asked)), asked)
+    return Answer(bars, Span(start, reach(asked)))
 
 
 @pytest.fixture

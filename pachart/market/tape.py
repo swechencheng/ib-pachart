@@ -19,7 +19,6 @@ from pachart.market.series import Series, Update
 from pachart.market.store import MarketStore
 
 SAVE_EVERY: Final = 2.0
-HISTORY_LAG: Final = 3.0  # an answer may miss the trades of the last seconds before the question
 _TROUBLE: Final = "the chart data cannot be saved"
 
 
@@ -96,12 +95,11 @@ class Tape:
 
     def absorb(self, answer: Answer) -> Update:
         """Let history have its word about the time it was asked for."""
-        known_until = min(answer.span.end, int(answer.asked - HISTORY_LAG))
-        update = self._series.with_history(answer.bars, now=known_until)
+        update = self._series.with_history(answer.bars, now=answer.span.end)
         self._series = update.series
         if answer.bars:
             self._mark(answer.bars[0].time)
-        self._cover(answer.span.start, self._reached(known_until))
+        self._cover(answer.span.start, self._reached(answer.span.end))
         self.save()
         return update
 

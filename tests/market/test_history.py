@@ -146,13 +146,14 @@ class Source:
 
 
 async def test_the_newest_bars_are_asked_without_an_end():
+    """The answer reaches almost to the moment of the question, however long ago the piece was planned."""
     clock = FakeClock(at("2026-12-15 10:02"))
     source = Source([bar(at("2026-12-15 10:00"))])
-    span = Span(at("2026-12-15 09:00"), at("2026-12-15 10:02"))
+    start = at("2026-12-15 09:00")
 
-    answer = await ask(source, clock, MESH7, span, CALENDAR)
+    answer = await ask(source, clock, MESH7, Span(start, at("2026-12-15 10:02") - 30), CALENDAR)
 
-    assert answer == Answer((bar(at("2026-12-15 10:00")),), span, clock.now())
+    assert answer == Answer((bar(at("2026-12-15 10:00")),), Span(start, at("2026-12-15 10:02") - 3))
     assert source.calls == [(MESH7, 1, None)]
 
 
@@ -162,7 +163,7 @@ async def test_older_bars_are_asked_with_their_end():
 
     answer = await ask(source, FakeClock(at("2026-12-15 10:02")), MESH7, span, CALENDAR)
 
-    assert answer.bars == ()
+    assert answer == Answer((), span)
     assert source.calls == [(MESH7, 9, span.end)]
 
 

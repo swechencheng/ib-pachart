@@ -22,6 +22,8 @@ from pachart.market.series import Series
 _DAY: Final = 86_400
 LONGEST_REQUEST: Final = 20 * _DAY
 LONGEST_PAUSE: Final = 5 * _DAY  # no holiday closes the market for so long
+HISTORY_LAG: Final = 3.0  # an answer may miss the trades of the last seconds before the question
+_OPEN_END: Final = 60.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,11 +42,16 @@ class Span:
 
 @dataclass(frozen=True, slots=True)
 class Answer:
-    """The bars history told for `span`, asked at the moment `asked`."""
+    """The bars history told. Up to the end of `span` no trade can be missing in them; bars that end later
+    are still in progress."""
 
     bars: tuple[Bar, ...]
     span: Span
-    asked: float
+
+
+def reach(now: float) -> int:
+    """Up to when history knows every trade, when it is asked at `now`."""
+    return int(now - HISTORY_LAG)
 
 
 def missing(covered: Span | None, wanted: Span) -> Span | None:
@@ -81,8 +88,11 @@ def stored_span(series: Series) -> Span | None:
 async def ask(
     source: MarketSource, clock: Clock, contract: FuturesContract, span: Span, calendar: SessionCalendar
 ) -> Answer:
-    """FeedError when there is no answer."""
+    """Ask for one piece. When it ends at the present, everything up to now is asked for. FeedError when
+    there is no answer."""
     asked = clock.now()
-    until = None if span.end >= int(asked) else span.end
-    bars = await source.history(contract, days=days_to_ask(span, calendar), until=until)
-    return Answer(tuple(bars), span, asked)
+    if span.end < asked - _OPEN_END:
+        bars = await source.history(contract, days=days_to_ask(span, calendar), until=span.end)
+        return Answer(tuple(bars), span)
+    bars = await source.history(contract, days=days_to_ask(Span(span.start, int(asked)), calendar))
+    return Answer(tuple(bars), Span(span.start, reach(asked)))

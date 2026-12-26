@@ -11,7 +11,7 @@ from pachart.errors import StoreError
 from pachart.logs import Failures
 from pachart.market.bars import Bar
 from pachart.market.contracts import FuturesContract
-from pachart.market.history import Answer, Span
+from pachart.market.history import Answer, Span, reach
 from pachart.market.series import Series
 from pachart.market.store import MarketStore
 from pachart.market.tape import Archive, Tape
@@ -70,7 +70,7 @@ def trade(tape: Tape, moment: float, ticks: int) -> None:
 
 
 def answer(*bars: Bar, asked: float, start: int = T0, end: int | None = None) -> Answer:
-    return Answer(bars, Span(start, int(asked) if end is None else end), asked)
+    return Answer(bars, Span(start, reach(asked) if end is None else end))
 
 
 # --- trades ---------------------------------------------------------------------------------------------
