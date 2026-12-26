@@ -181,6 +181,6 @@ async def within[T](work: Awaitable[T], limit: float, clock: Clock) -> T:
         return task.result()
     finally:
         timer.cancel()
-        task.cancel()
-        # Wait for its end, and look at its failure: asyncio logs those that nobody has looked at.
-        await asyncio.gather(task, return_exceptions=True)
+        task.cancel()  # even when it has failed: so asyncio knows that nobody needs to look at that
+        # Nothing goes on behind the caller's back. A mistake on the way out is logged by asyncio.
+        await asyncio.wait((task,))

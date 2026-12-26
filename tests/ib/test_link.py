@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import gc
 
 import pytest
 from ib_async import Contract, LimitOrder
@@ -441,6 +442,23 @@ async def test_a_loss_during_restore_is_told_once_and_without_a_trace(
 
     assert owner.states[-1] == CLOSED
     assert [record.name for record in caplog.records] == ["pachart.ib"]
+
+
+async def test_a_mistake_of_restore_on_its_way_out_gets_into_the_log(start, owner, gateway, clock, caplog):
+    async def work(ib):
+        try:
+            await forever(ib)
+        finally:
+            raise KeyError("a bug")
+
+    owner.work = work
+    await start()
+    gateway.line.hang_up()
+    await clock.settle()
+    gc.collect()
+
+    assert owner.states[-1] == CLOSED
+    assert "KeyError: 'a bug'" in caplog.text
 
 
 async def test_a_dead_connection_is_cut_even_when_restore_does_not_stop(start, owner, gateway, clock):
