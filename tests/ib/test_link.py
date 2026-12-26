@@ -65,10 +65,11 @@ async def test_the_owner_restores_with_a_connected_and_checked_ib_object(start, 
     assert seen == [(True, True, LinkState.CONNECTING)]
 
 
-async def test_the_library_asks_for_nothing_by_itself(start, gateway):
+async def test_the_library_asks_for_nothing_by_itself(start, gateway, clock):
     await start()
     gateway.line.error(1100)
     gateway.line.error(1101)
+    await clock.settle()
 
     assert gateway.ib.client.clientId == 8771
     assert gateway.line.requests == [START_API]
