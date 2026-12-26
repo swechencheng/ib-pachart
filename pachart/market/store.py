@@ -18,7 +18,6 @@ from typing import Final
 from pachart.errors import StoreError
 from pachart.market.bars import Bar
 from pachart.market.contracts import FuturesContract
-from pachart.market.roll import RollReason
 from pachart.market.series import Series
 
 SCHEMA_VERSION: Final = 1
@@ -37,7 +36,7 @@ CREATE TABLE IF NOT EXISTS contracts (
 );
 CREATE TABLE IF NOT EXISTS rolls (
     symbol TEXT NOT NULL, from_con_id INTEGER NOT NULL, to_con_id INTEGER NOT NULL,
-    trade_date TEXT NOT NULL, start INTEGER NOT NULL, spread INTEGER NOT NULL, reason TEXT NOT NULL,
+    trade_date TEXT NOT NULL, start INTEGER NOT NULL, spread INTEGER NOT NULL,
     PRIMARY KEY (symbol, from_con_id)
 );
 """
@@ -50,8 +49,9 @@ ON CONFLICT (con_id) DO UPDATE SET confirmed_until = max(confirmed_until, exclud
 
 @dataclass(frozen=True, slots=True)
 class RollRecord:
-    """A roll that happened. `start` is the moment the new contract took over, `spread` its price minus the
-    old one's in ticks."""
+    """A roll that happened. `trade_date` is the first one traded in the new contract. `start` is the
+    junction: from this moment on the chart shows the new contract's own bars. `spread` is its price minus the
+    old one's in ticks, just before the junction."""
 
     symbol: str
     from_con_id: int
@@ -59,7 +59,6 @@ class RollRecord:
     trade_date: dt.date
     start: int
     spread: int
-    reason: RollReason
 
 
 class MarketStore:
@@ -138,15 +137,15 @@ class MarketStore:
                 "SELECT * FROM rolls WHERE symbol = ? ORDER BY start", (symbol,)
             ).fetchall()
         return tuple(
-            RollRecord(name, old, new, dt.date.fromisoformat(date), start, spread, RollReason(reason))
-            for name, old, new, date, start, spread, reason in rows
+            RollRecord(name, old, new, dt.date.fromisoformat(date), start, spread)
+            for name, old, new, date, start, spread in rows
         )
 
     def save_roll(self, roll: RollRecord) -> None:
         """Record a roll. The first record of a contract stays: its spread must never change afterwards."""
         with self._transaction():
             self._db.execute(
-                "INSERT OR IGNORE INTO rolls VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT OR IGNORE INTO rolls VALUES (?, ?, ?, ?, ?, ?)",
                 (
                     roll.symbol,
                     roll.from_con_id,
@@ -154,7 +153,6 @@ class MarketStore:
                     roll.trade_date.isoformat(),
                     roll.start,
                     roll.spread,
-                    roll.reason.value,
                 ),
             )
 

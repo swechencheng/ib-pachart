@@ -1,22 +1,21 @@
 """When a contract hands over to the next one, and how older prices are adjusted.
 
-The rule: the first session in which the next contract trades more than the current one decides, and the
-following session trades the next contract. The switch therefore happens in the daily break, when nobody can
-trade, and the new contract is already the liquid one. IBKR's volumes of 2026 give the Monday before the
-third Friday for ES and NQ, both in September and in December. A deadline before the last trade date is the
-safety net when no volumes are known.
+The next contract takes over on CME's roll date, the first trade date on or after the Monday of the week in
+which the old one expires. On that Monday the next ES contract had more volume in each of the last 18
+quarters, TradingView's continuous contracts change on the same day, and the date is known years ahead. The
+switch falls into the weekend: no bar is cut in two, no day order is alive, nobody can trade.
 
-ES decides for ES and MES, NQ for NQ and MNQ, so that a micro never rolls on another day than its big brother.
+On the chart the new contract's own bars begin one session earlier, at the junction, so that yesterday's high,
+low and close are prices it was really traded at. Bars before the junction are those of the old contract,
+shifted by the price difference of the two at that moment.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 from bisect import bisect_left
-from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from statistics import median_low
 from typing import Final
 
@@ -27,31 +26,10 @@ SPREAD_SAMPLES: Final = 12  # one hour of five-minute bars
 _ONE_DAY: Final = dt.timedelta(days=1)
 
 
-class RollReason(StrEnum):
-    VOLUME = "volume"
-    DEADLINE = "deadline"
-
-
-@dataclass(frozen=True, slots=True)
-class RollPolicy:
-    """`window_days` before the last trade date volumes start to count; the roll is due at the latest
-    `deadline_business_days` before it."""
-
-    window_days: int = 14
-    deadline_business_days: int = 2
-
-
-@dataclass(frozen=True, slots=True)
-class RollDate:
-    """The first trade date of the next contract."""
-
-    date: dt.date
-    reason: RollReason
-
-
 @dataclass(frozen=True, slots=True)
 class Segment:
-    """The time span a contract is the active one; `offset` ticks are added to its prices."""
+    """The part of the chart that shows a contract's own bars: from its junction (included) to the next one
+    (None: still running). `offset` ticks are added to its prices."""
 
     con_id: int
     start: int
@@ -59,35 +37,24 @@ class Segment:
     offset: int
 
 
-def roll_date(
-    last_trade_date: dt.date,
-    front: Mapping[dt.date, int],
-    following: Mapping[dt.date, int],
-    *,
-    calendar: SessionCalendar,
-    policy: RollPolicy,
-) -> RollDate:
-    """The first trade date of the next contract, from the volumes of complete sessions."""
-    deadline = _business_days_before(last_trade_date, policy.deadline_business_days, calendar)
-    window_start = last_trade_date - _ONE_DAY * policy.window_days
-    for day in sorted(front.keys() & following.keys()):
-        if window_start <= day < deadline and following[day] > front[day]:
-            return RollDate(min(calendar.next_trade_date(day), deadline), RollReason.VOLUME)
-    return RollDate(deadline, RollReason.DEADLINE)
+def roll_date(last_trade_date: dt.date, *, calendar: SessionCalendar) -> dt.date:
+    """The first trade date of the contract after the one that trades until `last_trade_date`."""
+    sunday = last_trade_date - _ONE_DAY * (last_trade_date.weekday() + 1)
+    return calendar.next_trade_date(sunday)
 
 
-def session_volumes(bars: Iterable[Bar], calendar: SessionCalendar) -> dict[dt.date, int]:
-    """The traded volume per trade date."""
-    totals: defaultdict[dt.date, int] = defaultdict(int)
-    for bar in bars:
-        totals[calendar.trade_date(bar.time)] += bar.volume
-    return dict(totals)
+def reduce_only_from(last_trade_date: dt.date, *, business_days: int, calendar: SessionCalendar) -> dt.date:
+    """From this trade date on a contract may only be left, even when its roll is held back."""
+    day = last_trade_date
+    for _ in range(business_days):
+        day = calendar.previous_trade_date(day)
+    return day
 
 
 def spread_ticks(
     front: Sequence[Bar], following: Sequence[Bar], *, until: int, samples: int = SPREAD_SAMPLES
 ) -> int | None:
-    """How many ticks the next contract trades above the front one just before `until`.
+    """How many ticks the next contract trades above the old one just before `until`.
 
     The median over the last common bars, because single closes of a thin contract can be stale. None when
     one of them has no bars at all.
@@ -115,9 +82,3 @@ def continuous(segments: Iterable[Segment], bars: Mapping[int, Sequence[Bar]]) -
 
 def _time(bar: Bar) -> int:
     return bar.time
-
-
-def _business_days_before(day: dt.date, count: int, calendar: SessionCalendar) -> dt.date:
-    for _ in range(count):
-        day = calendar.previous_trade_date(day)
-    return day

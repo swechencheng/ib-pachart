@@ -10,7 +10,6 @@ import pytest
 from pachart.errors import StoreError
 from pachart.market.bars import Bar
 from pachart.market.contracts import FuturesContract
-from pachart.market.roll import RollReason
 from pachart.market.series import Series
 from pachart.market.store import MarketStore, RollRecord
 
@@ -119,9 +118,9 @@ def test_contracts_are_sorted_by_their_last_trade_date(store):
 
 def test_a_roll_is_recorded_once(store):
     """The offset of a past roll must stay the same, or old drawings and prices would move."""
-    first = RollRecord("MES", 1, 2, dt.date(2026, 12, 15), T0, 246, RollReason.VOLUME)
+    first = RollRecord("MES", 1, 2, dt.date(2026, 12, 14), T0, 246)
     store.save_roll(first)
-    store.save_roll(RollRecord("MES", 1, 2, dt.date(2026, 12, 16), T0 + 5, 250, RollReason.DEADLINE))
+    store.save_roll(RollRecord("MES", 1, 2, dt.date(2026, 12, 16), T0 + 5, 250))
 
     assert store.rolls("MES") == (first,)
 

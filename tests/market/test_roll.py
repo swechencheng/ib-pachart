@@ -9,122 +9,54 @@ import pytest
 from pachart.market.bars import Bar
 from pachart.market.calendar import SessionCalendar
 from pachart.market.roll import (
-    RollPolicy,
-    RollReason,
     Segment,
     continuous,
+    reduce_only_from,
     roll_date,
-    session_volumes,
     spread_ticks,
 )
 
-EXPIRY = dt.date(2026, 12, 18)
 CALENDAR = SessionCalendar()
-POLICY = RollPolicy()
 
 
-def day(text: str) -> dt.date:
-    return dt.date.fromisoformat(text)
+@pytest.mark.parametrize(
+    ("last_trade_date", "expected"),
+    [
+        (dt.date(2026, 12, 18), dt.date(2026, 12, 14)),
+        (dt.date(2027, 3, 19), dt.date(2027, 3, 15)),
+        (dt.date(2027, 6, 17), dt.date(2027, 6, 14)),  # a Thursday, the Friday is Juneteenth
+        (dt.date(2027, 9, 17), dt.date(2027, 9, 13)),
+        (dt.date(2027, 12, 17), dt.date(2027, 12, 13)),
+    ],
+)
+def test_the_next_contract_takes_over_on_the_monday_of_the_expiry_week(last_trade_date, expected):
+    assert roll_date(last_trade_date, calendar=CALENDAR) == expected
 
 
-# IBKR's daily volumes of ESZ6 and ESH7 before the December roll of 2026
-FRONT = {
-    day("2026-12-10"): 1_864_815,
-    day("2026-12-11"): 1_634_755,
-    day("2026-12-14"): 577_285,
-    day("2026-12-15"): 290_109,
-}
-FOLLOWING = {
-    day("2026-12-10"): 82_195,
-    day("2026-12-11"): 191_340,
-    day("2026-12-14"): 1_058_575,
-    day("2026-12-15"): 1_718_722,
-}
+def test_a_holiday_on_that_monday_moves_the_roll_to_the_next_trade_date():
+    """Presidents' Day 2027 has no trade date of its own."""
+    assert roll_date(dt.date(2027, 2, 19), calendar=CALENDAR) == dt.date(2027, 2, 16)
 
 
-def until(volumes: dict[dt.date, int], last: str) -> dict[dt.date, int]:
-    return {date: volume for date, volume in volumes.items() if date <= day(last)}
+def test_a_market_that_never_closes_rolls_on_the_monday_too():
+    assert roll_date(dt.date(2027, 1, 29), calendar=SessionCalendar(kind="always")) == dt.date(2027, 1, 25)
 
 
-def test_the_session_after_the_volume_moved_trades_the_next_contract():
-    roll = roll_date(EXPIRY, FRONT, FOLLOWING, calendar=CALENDAR, policy=POLICY)
+@pytest.mark.parametrize(
+    ("last_trade_date", "business_days", "expected"),
+    [
+        (dt.date(2026, 12, 18), 2, dt.date(2026, 12, 16)),
+        (dt.date(2027, 6, 17), 2, dt.date(2027, 6, 15)),
+        (dt.date(2027, 2, 17), 2, dt.date(2027, 2, 12)),  # over a weekend and Presidents' Day
+        (dt.date(2026, 12, 18), 1, dt.date(2026, 12, 17)),
+    ],
+)
+def test_an_old_contract_may_only_be_left_a_few_business_days_before_its_end(
+    last_trade_date, business_days, expected
+):
+    found = reduce_only_from(last_trade_date, business_days=business_days, calendar=CALENDAR)
 
-    assert roll.date == day("2026-12-15")
-    assert roll.reason is RollReason.VOLUME
-
-
-def test_until_the_volume_has_moved_only_the_deadline_is_known():
-    roll = roll_date(
-        EXPIRY,
-        until(FRONT, "2026-12-11"),
-        until(FOLLOWING, "2026-12-11"),
-        calendar=CALENDAR,
-        policy=POLICY,
-    )
-
-    assert roll.date == day("2026-12-16")
-    assert roll.reason is RollReason.DEADLINE
-
-
-def test_the_decision_does_not_depend_on_later_sessions():
-    early = roll_date(
-        EXPIRY, until(FRONT, "2026-12-14"), until(FOLLOWING, "2026-12-14"), calendar=CALENDAR, policy=POLICY
-    )
-
-    assert early == roll_date(EXPIRY, FRONT, FOLLOWING, calendar=CALENDAR, policy=POLICY)
-
-
-def test_a_flip_long_before_the_expiry_is_ignored():
-    """One odd session (a holiday, missing data) weeks before the expiry must not roll."""
-    front = {day("2026-11-20"): 10, **FRONT}
-    following = {day("2026-11-20"): 500, **FOLLOWING}
-
-    assert roll_date(EXPIRY, front, following, calendar=CALENDAR, policy=POLICY).date == day("2026-12-15")
-
-
-def test_the_deadline_skips_the_weekend_and_holidays():
-    """June 2027 expires on Thursday 17; Juneteenth does not matter, two business days before is Tuesday."""
-    roll = roll_date(dt.date(2027, 6, 17), {}, {}, calendar=CALENDAR, policy=POLICY)
-
-    assert roll.date == dt.date(2027, 6, 15)
-
-
-def test_a_flip_on_the_last_possible_day_does_not_pass_the_deadline():
-    front = {day("2026-12-15"): 10}
-    following = {day("2026-12-15"): 20}
-
-    roll = roll_date(EXPIRY, front, following, calendar=CALENDAR, policy=POLICY)
-
-    assert roll.date == day("2026-12-16")
-
-
-def test_the_session_after_a_friday_is_monday():
-    front = {day("2026-12-11"): 10}
-    following = {day("2026-12-11"): 20}
-
-    roll = roll_date(EXPIRY, front, following, calendar=CALENDAR, policy=POLICY)
-
-    assert roll.date == day("2026-12-14")
-
-
-# --- session volumes ------------------------------------------------------------------------------------
-
-
-def test_volumes_are_summed_per_trade_date():
-    opened = CALENDAR.session_at(_epoch("2026-12-15 10:00")).open
-    bars = [
-        Bar(opened, 1, 1, 1, 1, 5),
-        Bar(opened + 300, 1, 1, 1, 1, 7),
-        Bar(opened + 86_400, 1, 1, 1, 1, 11),
-    ]
-
-    assert session_volumes(bars, CALENDAR) == {day("2026-12-15"): 12, day("2026-12-16"): 11}
-
-
-def _epoch(text: str) -> int:
-    from pachart.market.calendar import NEW_YORK
-
-    return int(dt.datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=NEW_YORK).timestamp())
+    assert found == expected
 
 
 # --- the price difference -------------------------------------------------------------------------------
