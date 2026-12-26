@@ -1,0 +1,142 @@
+"""What was traded: executions, what they cost, and the positions of the account.
+
+One `Executions` object belongs to one connection. An execution comes live, from a list, or both ways, and it
+names its order itself, so it needs no order that is still known. Average prices are never used.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterable, Mapping
+from decimal import Decimal
+
+from ib_async import IB, Fill, Position, Trade
+
+from pachart.ib import order_wire
+from pachart.ib.convert import money, whole
+from pachart.market.instruments import Instrument
+from pachart.orders.broker import BrokerListener, BrokerPosition, Commission, Filled, Notice
+from pachart.orders.model import parse_ref
+
+logger = logging.getLogger("pachart.ib")
+
+_OWN_WARNING = 0  # the code of a notice that does not come from IBKR
+
+
+class Executions:
+    """`tell` hears of every execution, commission and position that IBKR reports by itself. The rows of a
+    complete list are only taken in: they reach others together, as part of the broker's `Restored`."""
+
+    def __init__(self, instruments: Mapping[str, Instrument], client_id: int, tell: BrokerListener) -> None:
+        self._instruments = instruments
+        self._client_id = client_id
+        self._tell = tell
+        self._rows: dict[str, Fill] = {}  # by execution id; the library fills in the commission later
+        self._fills: dict[str, Filled] = {}
+        self._commissions: dict[str, Decimal] = {}
+        self._holdings: dict[tuple[str, int], int] = {}  # by account and contract
+        self._positions: dict[int, int] = {}
+        self._senseless: set[str] = set()
+
+    def attach(self, ib: IB) -> None:
+        ib.execDetailsEvent += self._on_execution
+        ib.updateEvent += self._on_update
+        ib.positionEvent += self._on_position
+
+    # --- what is known -----------------------------------------------------------------------------------
+
+    @property
+    def fills(self) -> tuple[Filled, ...]:
+        return tuple(self._fills.values())
+
+    @property
+    def commissions(self) -> tuple[Commission, ...]:
+        return tuple(Commission(exec_id, amount) for exec_id, amount in self._commissions.items())
+
+    @property
+    def positions(self) -> tuple[BrokerPosition, ...]:
+        return tuple(BrokerPosition(con_id, quantity) for con_id, quantity in self._positions.items())
+
+    def executed(self, order_id: int, ref: str) -> int:
+        """The contracts of an order that were traded. A correction replaces the execution before it."""
+        fills = sorted(self._fills.values(), key=lambda fill: fill.exec_id)
+        newest = {_name(fill.exec_id): fill for fill in fills if (fill.order_id, fill.ref) == (order_id, ref)}
+        return sum(fill.quantity for fill in newest.values())
+
+    # --- complete lists ----------------------------------------------------------------------------------
+
+    def take(self, rows: Iterable[Fill]) -> None:
+        for row in rows:
+            self._add(row, is_live=False)
+        self._on_update()
+
+    def take_positions(self, rows: Iterable[Position]) -> None:
+        """What a complete list does not name is flat now. Its rows have come as events already."""
+        listed = {(row.account, row.contract.conId) for row in rows}
+        for account, con_id in self._holdings.keys() - listed:
+            self._hold(account, con_id, 0)
+
+    # --- the library's events ----------------------------------------------------------------------------
+
+    def _on_execution(self, _trade: Trade, row: Fill) -> None:
+        self._add(row, is_live=True)
+
+    def _add(self, row: Fill, *, is_live: bool) -> None:
+        execution = row.execution
+        exec_id = execution.execId
+        is_ours = parse_ref(execution.orderRef) is not None and execution.clientId == self._client_id
+        if not is_ours or exec_id in self._fills or exec_id in self._senseless:
+            return
+        try:
+            instrument = self._instrument(row.contract.symbol)
+            filled = order_wire.read_fill(row, instrument)
+        except ValueError as error:
+            self._senseless.add(exec_id)
+            logger.error("a fill of order %d cannot be booked: %s", execution.orderId, error)
+            return
+        self._rows[exec_id] = row
+        self._fills[exec_id] = filled
+        if is_live:
+            self._tell(filled)
+        if order_wire.is_beside_grid(execution.price, instrument):
+            booked = f"booked at {instrument.to_price(filled.price)}"
+            text = f"filled at {execution.price}, which is no price of {instrument.symbol}: {booked}"
+            self._tell(Notice(filled.order_id, _OWN_WARNING, text))
+
+    def _instrument(self, symbol: str) -> Instrument:
+        instrument = self._instruments.get(symbol)
+        if instrument is None:
+            raise ValueError(f"{symbol} is no instrument of ours")
+        return instrument
+
+    def _on_update(self) -> None:
+        """The library writes a commission into the execution it belongs to, and has an event for that only
+        when the execution itself was live. So look at all of them whenever something has arrived."""
+        for exec_id, row in tuple(self._rows.items()):
+            amount = money(row.commissionReport.commissionAndFees)
+            if amount is not None and amount != self._commissions.get(exec_id):
+                self._commissions[exec_id] = amount
+                self._tell(Commission(exec_id, amount))
+
+    def _on_position(self, row: Position) -> None:
+        contract = row.contract
+        if contract.secType != "FUT" or contract.symbol not in self._instruments:
+            return
+        try:
+            quantity = whole(row.position) or 0
+        except ValueError as error:
+            logger.error("position in %s: %s", contract.localSymbol, error)
+            return
+        self._hold(row.account, contract.conId, quantity)
+
+    def _hold(self, account: str, con_id: int, quantity: int) -> None:
+        self._holdings[account, con_id] = quantity
+        total = sum(held for (_, held_id), held in self._holdings.items() if held_id == con_id)
+        if total != self._positions.get(con_id, 0):
+            self._positions[con_id] = total
+            self._tell(BrokerPosition(con_id, total))
+
+
+def _name(exec_id: str) -> str:
+    """What an execution and its corrections have in common."""
+    return exec_id.rpartition(".")[0] or exec_id
