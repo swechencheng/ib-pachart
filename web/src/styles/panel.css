@@ -68,6 +68,15 @@
   transform-origin: left;
 }
 
+/* The page says once a second where the block will be a second later. */
+.clock-minutes > i[data-moving="true"]::after {
+  transition: transform 1s linear;
+}
+
+.clock[data-phase="unknown"] {
+  color: var(--ink-faint);
+}
+
 .clock[data-phase="soon"] {
   color: var(--warn);
 }

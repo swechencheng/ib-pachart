@@ -296,3 +296,16 @@
   margin-left: auto;
   font: 26px/1 var(--figures);
 }
+
+.phone-clock[data-phase="soon"] {
+  color: var(--warn);
+}
+
+.phone-clock[data-phase="last"] {
+  color: var(--alarm);
+}
+
+.phone-clock[data-phase="closed"],
+.phone-clock[data-phase="unknown"] {
+  color: var(--ink-soft);
+}
