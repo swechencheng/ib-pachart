@@ -86,17 +86,27 @@ def terms_of(spec: OrderSpec, instrument: Instrument) -> Terms:
 
 
 def ibkr_order(
-    spec: OrderSpec, terms: Terms, instrument: Instrument, *, transmit: bool, is_manual: bool
+    spec: OrderSpec,
+    terms: Terms,
+    instrument: Instrument,
+    *,
+    client_id: int,
+    perm_id: int = 0,
+    transmit: bool,
+    is_manual: bool,
 ) -> Order:
-    """The order as IBKR wants it. A change sends the same order again with other terms, so it is always built
-    from the spec: what IBKR echoes has fields filled in that it refuses to take back.
+    """The order as IBKR wants it. A change sends the same order again with other terms and its permanent id.
+    It is built from the spec as well: what IBKR echoes has fields filled in that it refuses to take back.
 
-    `outsideRth` belongs to stops only. IBKR complains about it on other orders and ignores it."""
+    The library sends a new order without its client id, and says itself that the fills of such an order can go
+    to the wrong client. `outsideRth` belongs to stops only: IBKR complains about it on other orders."""
     is_stop = spec.type is OrderType.STOP
     limit = terms.limit if is_stop else terms.price
     group = "" if spec.parent_id else spec.oca  # IBKR puts the children of one parent into a group itself
     return Order(
         orderId=spec.order_id,
+        clientId=client_id,
+        permId=perm_id,
         action=spec.side.word.upper(),
         totalQuantity=Decimal(terms.quantity),
         orderType=_STOP_LIMIT if is_stop else str(spec.type),

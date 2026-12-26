@@ -20,9 +20,10 @@ WIRE_CONTRACT = Contract(secType="FUT", conId=730283094, symbol="MES", localSymb
 NOON = dt.datetime(2026, 12, 23, 12, 0, tzinfo=dt.UTC)
 
 
-def built(spec: OrderSpec, *, instrument=MES, transmit: bool = True, is_manual: bool = False) -> Order:
+def built(spec: OrderSpec, *, instrument=MES, transmit: bool = True, is_manual: bool = False, **ids) -> Order:
     terms = order_wire.terms_of(spec, instrument)
-    return order_wire.ibkr_order(spec, terms, instrument, transmit=transmit, is_manual=is_manual)
+    ids = {"client_id": 8772} | ids
+    return order_wire.ibkr_order(spec, terms, instrument, transmit=transmit, is_manual=is_manual, **ids)
 
 
 def trade_of(order: Order, *, word: str = "Submitted", **status) -> Trade:
@@ -82,6 +83,15 @@ def test_an_order_carries_its_number_reference_side_life_and_parent(spec, action
     assert order.parentId == parent
 
 
+def test_an_order_names_its_owner_because_the_library_sends_a_new_one_without():
+    assert built(ENTRY).clientId == 8772
+
+
+def test_a_change_names_the_order_by_its_permanent_id_too():
+    assert built(ENTRY).permId == 0
+    assert built(ENTRY, perm_id=900).permId == 900
+
+
 @pytest.mark.parametrize("transmit", [True, False])
 def test_the_caller_decides_whether_an_order_waits_for_the_next_one(transmit):
     assert built(ENTRY, transmit=transmit).transmit is transmit
@@ -113,7 +123,7 @@ def test_an_order_names_no_account():
 
 @pytest.mark.parametrize("spec", [ENTRY, TARGET, STOP, EXIT])
 def test_an_order_that_comes_back_has_the_terms_with_which_it_went_out(spec):
-    order = replace(built(spec), clientId=8772, permId=900)
+    order = built(spec, perm_id=900)
 
     echo = order_wire.read_echo(trade_of(order), MES)
 
