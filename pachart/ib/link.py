@@ -33,8 +33,7 @@ logger = logging.getLogger("pachart.ib")
 MIN_SERVER_VERSION: Final = 226
 
 # Limits, in seconds.
-_CONNECT_STEP: Final = 10.0  # ib_async's own limit, for the socket and again for the start of the API
-_CONNECT_LIMIT: Final = 25.0
+_CONNECT_LIMIT: Final = 20.0
 _RESTORE_LIMIT: Final = 60.0
 _QUIET_LIMIT: Final = 5.0  # no byte for so long: ask the gateway for its time
 _ANSWER_LIMIT: Final = 4.0  # and still no byte: the connection is dead
@@ -208,8 +207,7 @@ class Link:
             self._gateway.host,
             self._gateway.port,
             clientId=self._gateway.client_id,
-            timeout=_CONNECT_STEP,
-            raiseSyncErrors=True,
+            timeout=None,  # `within` sees to that
             fetchFields=StartupFetchNONE,
         )
         await within(connecting, _CONNECT_LIMIT, self._clock)

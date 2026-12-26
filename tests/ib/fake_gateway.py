@@ -147,13 +147,14 @@ class FakeGateway:
         request = struct.unpack(">I", body[:4])[0] - _PROTOBUF
         line.requests.append(request)
         if request == START_API:
-            self._greet(line)
+            self.greet(line)
         elif request == REQ_CURRENT_TIME and not self.is_silent:
             line.say(_CURRENT_TIME, CurrentTime(currentTime=1_798_000_000))
         elif request in self.replies:
             self.replies[request](line, body[4:])
 
-    def _greet(self, line: FakeLine) -> None:
+    def greet(self, line: FakeLine) -> None:
+        """The answer to a client that has introduced itself."""
         if self.refusal:
             line.error(*self.refusal)
             line.hang_up()

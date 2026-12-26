@@ -232,11 +232,20 @@ async def test_a_reset_while_connecting_means_that_the_gateway_is_not_ready_yet(
     assert owner.states[-1] == "down: the gateway is not ready yet"
 
 
-async def test_a_gateway_that_does_not_answer_is_given_up_after_25_seconds(start, owner, gateway, clock):
-    gateway.openings.append(hang)
+@pytest.mark.parametrize("place", ["socket", "api"])
+async def test_a_gateway_that_does_not_answer_is_given_up_after_20_seconds(
+    start, owner, gateway, clock, monkeypatch, place
+):
+    """And not before: a limit of the library's own, in real time, would be none that a test can see."""
+    if place == "socket":
+        gateway.openings.append(hang)
+    else:
+        gateway.greet = lambda _line: None
     await start()
+    loop, now = asyncio.get_running_loop(), asyncio.get_running_loop().time()
+    monkeypatch.setattr(loop, "time", lambda: now + 3600)
 
-    await clock.advance(24.9)
+    await clock.advance(19.9)
     assert owner.states == ["connecting"]
     await clock.advance(0.1)
     assert owner.states == ["connecting", "down: the gateway does not answer"]
@@ -245,13 +254,13 @@ async def test_a_gateway_that_does_not_answer_is_given_up_after_25_seconds(start
 async def test_a_connection_that_closes_right_after_the_start_is_a_failed_attempt(
     start, owner, gateway, clock
 ):
-    greet = gateway._greet
+    greet = gateway.greet
 
     def greet_and_go(line):
         greet(line)
         line.hang_up()
 
-    gateway._greet = greet_and_go
+    gateway.greet = greet_and_go
     await start()
 
     assert owner.states == ["connecting", "down: the gateway is not ready yet"]
@@ -513,7 +522,7 @@ async def waiting_run(request, start, gateway, owner, clock):
     if place == "socket":
         gateway.openings.append(hang)
     if place == "api":
-        gateway._greet = lambda _line: None
+        gateway.greet = lambda _line: None
     if place == "ibkr":
         gateway.greeting = [(2110, "Connectivity between TWS and server is broken.")]
     if place == "restore":
