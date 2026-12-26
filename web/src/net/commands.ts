@@ -5,8 +5,8 @@ import type { Ack, ClientMessage } from "../protocol.ts";
 const PATIENCE_MS = 8000;
 
 export interface Commands {
-  /** Sends the message that is made for a new id, and waits for the answer. */
-  send(message: (id: string) => ClientMessage): Promise<Ack>;
+  /** Sends the message that is made for a new id, and waits for the answer. Null: there is nobody to send it to yet. */
+  send(message: (id: string) => ClientMessage | null): Promise<Ack>;
   answered(ack: Ack): void;
   /** The connection broke: nobody will answer what is still on its way. */
   abandon(): void;
@@ -21,10 +21,11 @@ export function createCommands(transmit: (message: ClientMessage) => boolean): C
   const settle = (ack: Ack): void => waiting.get(ack.id)?.(ack);
 
   return {
-    send(message) {
+    send(write) {
       count += 1;
       const id = `${page}-${count}`;
-      if (!transmit(message(id))) {
+      const message = write(id);
+      if (message === null || !transmit(message)) {
         return Promise.resolve(refused(id, "not_connected", "Not connected. Nothing was sent."));
       }
       return new Promise((resolve) => {

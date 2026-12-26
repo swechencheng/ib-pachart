@@ -1,0 +1,114 @@
+/** The conversation with the server, as docs/protocol.md describes it. What the server says ends up in the state. */
+
+import type { ClientMessage, Hello, ServerMessage } from "../protocol.ts";
+import { connection, hello, notify, status } from "../state.ts";
+import type { ServerApi } from "./api.ts";
+import { judgeBuild } from "./build_check.ts";
+import { type Commands, createCommands } from "./commands.ts";
+import { createDeskNews, type DeskNews } from "./desk.ts";
+import { isGreeted, isMisfit, lastHeardMs } from "./line.ts";
+import { readMessage } from "./messages.ts";
+import { reportOnce } from "./report.ts";
+import { openSocket } from "./socket.ts";
+import { createTimekeeper, type Timekeeper } from "./time.ts";
+import { createViewing } from "./viewing.ts";
+
+export interface SessionOptions {
+  readonly url: string;
+  /** The build of this page. */
+  readonly build: string;
+  /** Loads the page again. */
+  readonly reload: () => void;
+}
+
+export interface Session extends ServerApi {
+  stop(): void;
+}
+
+export function createSession({ url, build, reload }: SessionOptions): Session {
+  const say = (message: ClientMessage): boolean => socket.send(JSON.stringify(message));
+  const commands = createCommands((message) => connection.peek() === "live" && say(message));
+  const time = createTimekeeper(say);
+  const desk = createDeskNews();
+  const viewing = createViewing(say);
+
+  const greet = (message: Hello): void => {
+    const verdict = judgeBuild(message, build);
+    isMisfit.value = verdict === "other version";
+    if (verdict === "reload") {
+      socket.close();
+      reload();
+    }
+    if (verdict === "reload" || verdict === "other version") return;
+    if (verdict === "other build") notify("warn", "This page and the server are from different builds. Restart the server.");
+    time.begin(message.nowMs);
+    hello.value = message;
+    desk.begin(message.canTrade);
+    isGreeted.value = true;
+    viewing.begin();
+  };
+
+  const take = (message: ServerMessage): void => {
+    switch (message.t) {
+      case "hello":
+        return greet(message);
+      case "snap":
+      case "live":
+        time.heard(message.nowMs);
+        return viewing.take(message);
+      case "status":
+        status.value = message;
+        return;
+      case "trade":
+        return desk.take(message);
+      case "ack":
+        return commands.answered(message);
+      case "note":
+        return notify(message.level, message.text);
+      case "pong":
+        return time.answered(message);
+    }
+  };
+
+  const lose = (): void => {
+    time.end();
+    isGreeted.value = false;
+    viewing.end();
+    commands.abandon();
+  };
+
+  const socket = openSocket(url, {
+    received(text) {
+      try {
+        take(readMessage(text));
+      } catch (error: unknown) {
+        reportOnce("a message of the server is ignored", error);
+      }
+      if (connection.peek() === "live") lastHeardMs.value = time.nowMs();
+    },
+    lost: lose,
+  });
+
+  return {
+    watch: viewing.watch,
+    ...ordersOf(commands, desk, time),
+    nowMs: time.nowMs,
+    stop() {
+      socket.close();
+      lose();
+      viewing.stop();
+    },
+  };
+}
+
+/** What the trader can ask for. Each request gets its own id and is sent once. */
+function ordersOf(commands: Commands, desk: DeskNews, time: Timekeeper): Omit<ServerApi, "watch" | "nowMs"> {
+  return {
+    command(cmd) {
+      const account = desk.account();
+      return commands.send((id) => (account === null ? null : { t: "cmd", id, account, atMs: time.nowMs(), cmd }));
+    },
+    switchAccount: (to, isConfirmed) => commands.send((id) => ({ t: "account", id, to, isConfirmed })),
+    rollNow: (symbol) => commands.send((id) => ({ t: "roll", id, symbol })),
+  };
+}
