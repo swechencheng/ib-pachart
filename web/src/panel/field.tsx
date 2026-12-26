@@ -80,11 +80,14 @@ function begin(field: HTMLInputElement, edit: Edit, { value, start, apply }: Fie
   selectSoon(field, edit);
 }
 
-/** Once more a moment later: only then a new text is in the field, and the mouse has put its caret there. */
+/**
+ * Once more a moment later: only then a new text is in the field, and the mouse has put its caret there. By then the
+ * trader may have begun to type, or have left: selecting would draw the next Tab back to this field.
+ */
 function selectSoon(field: HTMLInputElement, edit: Edit): void {
   field.select();
   setTimeout(() => {
-    if (!edit.isTyping.peek()) field.select();
+    if (document.activeElement === field && !edit.isTyping.peek()) field.select();
   });
 }
 

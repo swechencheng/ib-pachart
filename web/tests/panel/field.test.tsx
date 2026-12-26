@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { signal } from "@preact/signals";
 import type { JSX } from "preact";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { Field } from "../../src/panel/field.tsx";
 import { openStage, type Stage, strike, typeInto } from "./stage.ts";
 
@@ -64,6 +64,17 @@ test("fast typing is not selected after all: the next figure would replace it", 
   await stage.pass(0);
 
   expect([field.selectionStart, field.selectionEnd]).toEqual([2, 2]);
+});
+
+test("a field that was left at once is not selected later: the next Tab would start from it", async () => {
+  const { stage, field } = open();
+  const select = vi.spyOn(field, "select");
+
+  field.focus();
+  field.blur();
+  await stage.pass(100);
+
+  expect(select).toHaveBeenCalledTimes(1);
 });
 
 test("Enter applies and selects again", async () => {
