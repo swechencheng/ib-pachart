@@ -30,10 +30,10 @@ def ledger(tmp_path):
     book.close()
 
 
-def again(ledger: Ledger, tmp_path) -> Ledger:
+def again(ledger: Ledger, tmp_path) -> contextlib.closing[Ledger]:
     """The same file, opened by the next run of the program."""
     ledger.close()
-    return Ledger(tmp_path / "live" / "paper.db")
+    return contextlib.closing(Ledger(tmp_path / "live" / "paper.db"))
 
 
 def over(group: Group) -> Group:
@@ -102,7 +102,8 @@ def test_a_group_comes_back_as_it_was(ledger, tmp_path):
 
     ledger.save([group])
 
-    assert again(ledger, tmp_path).open_groups() == (group,)
+    with again(ledger, tmp_path) as reopened:
+        assert reopened.open_groups() == (group,)
 
 
 def test_the_sample_above_really_has_something_in_every_field():
@@ -215,7 +216,8 @@ def test_marks_of_a_day_survive_a_restart(ledger, tmp_path):
     ledger.save([], marks=[("2026-12-28", "keep"), ("2026-12-28", "override")])
     ledger.save([], marks=[("2026-12-28", "keep")], unmarked=[("2026-12-28", "override")])
 
-    assert again(ledger, tmp_path).marks() == {("2026-12-28", "keep")}
+    with again(ledger, tmp_path) as reopened:
+        assert reopened.marks() == {("2026-12-28", "keep")}
 
 
 # --- trouble --------------------------------------------------------------------------------------------
