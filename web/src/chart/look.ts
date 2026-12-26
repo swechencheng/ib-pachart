@@ -27,8 +27,9 @@ export type Grid = Pick<InstrumentInfo, "tickSize" | "decimals">;
 /** The newest bar has this many empty places to its right. */
 export const MAIN_OFFSET = 8;
 const SIDE_OFFSET = 4;
-/** Wide enough for the longest price, so that the chart never moves when a label gets wider. */
-const AXIS_WIDTH = 64;
+/** Wide enough for a price like 28000.00 in every font we may get, so that the chart stays where it is with each symbol. */
+const MAIN_AXIS_WIDTH = 68;
+const SIDE_AXIS_WIDTH = 64;
 /** A quiet night must not look like a storm: the chart shows at least this part of the price, 7 points of 7000. */
 const LEAST_SPAN = 0.001;
 
@@ -48,7 +49,7 @@ export function chartOptions({ isMain, isPhone }: ChartRole): DeepPartial<ChartO
     rightPriceScale: {
       borderColor: theme.edge,
       entireTextOnly: true,
-      minimumWidth: AXIS_WIDTH,
+      minimumWidth: isMain ? MAIN_AXIS_WIDTH : SIDE_AXIS_WIDTH,
       scaleMargins: { top: 0.1, bottom: 0.08 },
     },
     handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: true },
