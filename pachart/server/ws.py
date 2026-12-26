@@ -75,7 +75,11 @@ class PageSockets:
     async def close(self) -> None:
         """The server stops: say goodbye to every page and let no new one in."""
         self._is_closing = True
-        goodbyes = [item.close(WSCloseCode.GOING_AWAY, "the server stops") for item in self._open]
+        await self.send_away("the server stops")
+
+    async def send_away(self, reason: str) -> None:
+        """Close every connection. The pages come back by themselves."""
+        goodbyes = [item.close(WSCloseCode.GOING_AWAY, reason) for item in self._open]
         await asyncio.gather(*goodbyes)
 
     async def _send(self, client: Client, connection: _Connection) -> None:

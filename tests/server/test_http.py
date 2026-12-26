@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 import pytest_asyncio
-from aiohttp import ClientResponse, WSServerHandshakeError
+from aiohttp import ClientResponse, WSMsgType, WSServerHandshakeError
 from aiohttp.test_utils import TestClient
 
 from pachart.accounts import Accounts
@@ -76,8 +76,10 @@ class World:
             sockets=PageSockets(hub, gate, parser, lambda _visitor: '{"t":"hello"}', self.clock),
             drawings=store,
             health=self.health,
+            clock=self.clock,
             simulate=self.simulate if is_simulated else None,
         )
+        self.site = site
         self.app = site.application()
         self.client = TestClient(Server(self.app))
         await self.client.start_server()
@@ -189,6 +191,7 @@ async def test_without_a_build_the_page_says_what_to_do(world):
 
     assert answer.status == 503
     assert "npm ci &amp;&amp; npm run build" in await answer.text()
+    assert 'http-equiv="refresh"' in await answer.text()
     assert answer.headers["Cache-Control"] == "no-cache"
 
 
@@ -405,21 +408,35 @@ async def test_only_traders_and_only_in_a_simulation(world):
 # --- the build ------------------------------------------------------------------------------------------
 
 
+def write_build(folder: Path, content: str, *, stamp: int) -> None:
+    path = folder / "build.json"
+    path.write_text(content)
+    os.utime(path, ns=(stamp, stamp))
+
+
 def test_the_id_of_a_build_is_read_again_when_it_changes(tmp_path):
     build = WebBuild(tmp_path)
     assert build.id == ""
 
-    path = tmp_path / "build.json"
-    path.write_text('{"id":"one"}')
-    os.utime(path, ns=(1, 1))
+    write_build(tmp_path, '{"id":"one"}', stamp=1)
     assert build.id == "one"
 
-    path.write_text('{"id":"two"}')
-    os.utime(path, ns=(2, 2))
+    write_build(tmp_path, '{"id":"two"}', stamp=2)
     assert build.id == "two"
 
-    path.unlink()
-    assert build.id == ""
+
+def test_while_the_next_build_is_written_the_last_one_counts(tmp_path):
+    """The build tool empties the folder first. Who connects just then must not reload into nothing."""
+    build = WebBuild(tmp_path)
+    write_build(tmp_path, '{"id":"one"}', stamp=1)
+    assert build.id == "one"
+
+    (tmp_path / "build.json").unlink()
+    assert build.id == "one"
+    write_build(tmp_path, "", stamp=2)
+    assert build.id == "one"
+    write_build(tmp_path, '{"id":"two"}', stamp=3)
+    assert build.id == "two"
 
 
 @pytest.mark.parametrize("content", ["", "{", "[]", "{}", '{"id": 7}'])
@@ -430,3 +447,24 @@ def test_a_damaged_build_file_is_no_build(tmp_path, caplog, content):
     assert build.id == ""
     assert build.id == ""
     assert caplog.text.count("build.json") == 1
+
+
+async def test_after_a_new_build_every_page_connects_again(world, monkeypatch):
+    """Only the greeting tells a page that it is an old one."""
+    monkeypatch.setattr("pachart.server.http.BUILD_CHECK_SECONDS", 0.001)
+    page = await world.client.ws_connect("/ws", origin=world.origin)
+    assert await page.receive_json() == {"t": "hello"}
+    watching = asyncio.create_task(world.site.watch_build())
+    await asyncio.sleep(0.01)
+    assert not page.closed
+
+    write_build(world.folder / "dist", '{"id":"newer"}', stamp=5)
+
+    message = await page.receive(timeout=2)
+    assert (message.type, message.data) == (WSMsgType.CLOSE, 1001)
+    again = await world.client.ws_connect("/ws", origin=world.origin)
+    assert await again.receive_json() == {"t": "hello"}
+    await asyncio.sleep(0.01)
+    assert not again.closed
+    await again.close()
+    watching.cancel()

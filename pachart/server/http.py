@@ -7,17 +7,21 @@ changes something, or opens the WebSocket, has to come from a page of ours.
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
 from typing import Any, Final
 
 from aiohttp import web
 
+from pachart.clock import Clock
 from pachart.errors import PachartError
 from pachart.server.access import Access, Visitor, is_same_origin, security_headers
 from pachart.server.drawings import MAX_BYTES, BadDrawings, DrawingStore, NoContractYet, OtherMonth
 from pachart.server.webbuild import WebBuild
 from pachart.server.ws import PageSockets
+
+BUILD_CHECK_SECONDS: Final = 2.0
 
 _CHECKED_HOST: Final = web.RequestKey("checked_host", str)
 _ASK_AGAIN: Final = {"Cache-Control": "no-cache"}
@@ -27,10 +31,13 @@ _NO_BUILD: Final = """<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <title>pachart</title>
+<meta http-equiv="refresh" content="5">
 <p>The page has not been built yet. In the folder <code>web</code> run
-<code>npm ci &amp;&amp; npm run build</code>, then load this page again.</p>
+<code>npm ci &amp;&amp; npm run build</code>.</p>
 </html>
 """
+
+_log = logging.getLogger("pachart.server.http")
 
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 Simulate = Callable[[str, Mapping[str, Any]], None]
@@ -45,6 +52,7 @@ class Site:
         sockets: PageSockets,
         drawings: DrawingStore,
         health: Callable[[Visitor], Mapping[str, Any]],
+        clock: Clock,
         simulate: Simulate | None = None,
     ) -> None:
         """`simulate` takes the commands for the simulator; without a simulation there is no way to it."""
@@ -53,6 +61,7 @@ class Site:
         self._sockets = sockets
         self._drawings = drawings
         self._health = health
+        self._clock = clock
         self._simulate = simulate
 
     def application(self) -> web.Application:
@@ -69,6 +78,17 @@ class Site:
             app.router.add_post("/api/sim", self._command_simulator)
         app.router.add_get("/{name}", self._serve_extra)
         return app
+
+    async def watch_build(self) -> None:
+        """A page compares its build with ours when it connects. So after a new build, all connect again."""
+        known = self._build.id
+        while True:
+            await self._clock.sleep(BUILD_CHECK_SECONDS)
+            if self._build.id == known:
+                continue
+            known = self._build.id
+            _log.info("the page has been built again, open pages reload themselves")
+            await self._sockets.send_away("there is a new page")
 
     # --- gates ------------------------------------------------------------------------------------------
 

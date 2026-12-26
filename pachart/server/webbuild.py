@@ -22,15 +22,15 @@ class WebBuild:
 
     @property
     def id(self) -> str:
-        """Changes with every build; empty without one. A build while the server runs is noticed."""
+        """Changes with every build, also while the server runs; empty as long as there has been none. The
+        build tool empties the folder first: until it is done the last build counts."""
         path = self._folder / "build.json"
         try:
             stamp = path.stat().st_mtime_ns
         except OSError:
-            self._stamp, self._id = None, ""
-            return ""
+            return self._id
         if stamp != self._stamp:
-            self._stamp, self._id = stamp, _read_id(path)
+            self._stamp, self._id = stamp, _read_id(path) or self._id
         return self._id
 
     def page(self) -> Path | None:
