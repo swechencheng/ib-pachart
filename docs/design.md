@@ -142,17 +142,17 @@ RTH mode before 09:30 "today" does not exist yet, so its levels are absent.
 
 Both the chart and the desks ask one object, the feed, for the active contract of a symbol.
 
-- The leader's volume decides (`market/roll.py`): the first session in which the next contract trades more than the
-  current one is the last session of the old contract. ES decides for MES, NQ for MNQ. For the September and
-  December 2026 rolls this gives Monday as the last day of the old contract, four days before expiry. Two
-  business days before the last trade date the roll happens in any case.
-- It is evaluated at start and in every daily break, 17:05 New York, and carried out before the next session opens.
-  Nobody can trade at that moment, so the switch is seamless.
-- The record (`RollRecord`) is written once, with the spread. Older contracts are shifted by the sum of the
-  later spreads, so the chart has no gap and the EMAs run on. Prices of the active contract are real.
-- While a desk holds a position or a working order in the old contract the roll waits for that symbol. The page
-  says so and offers "Roll now", which works as soon as the desk is flat. From the deadline on, the old contract
-  accepts only orders that reduce a position.
+- The next contract takes over on CME's roll date: the first trade date on or after the Monday of the week in which the
+  current contract expires (`market/roll.py`). On that Monday the next ES contract had more volume than the old one in each of
+  the last 18 quarters, and TradingView's continuous contracts change on the same day. The date is known years ahead, and the
+  switch falls into the weekend: no bar is cut in two, no day order is alive, nobody can trade. It is seamless.
+- On the chart the new contract's own bars begin with the last session before the switch, so yesterday's high, low and
+  close are prices that were really traded in the contract on the chart. Bars before that are those of the old contract,
+  shifted by the spread at that moment, so the chart has no gap and the EMAs run on. The record (`RollRecord`) with the spread is
+  written once.
+- The roll is carried out in the break before the first session of the new contract. While a desk holds a position or a working
+  order in the old contract it waits for that symbol. The page says so and offers "Roll now", which works as soon as the desk
+  is flat. From two business days before the last trade date on, the old contract accepts only orders that reduce a position.
 - Two weeks before the last trade date the page starts to show the date of the coming roll.
 - Drawings are stored with the contract's month; the server tells the page by how much to shift them.
 
@@ -344,7 +344,7 @@ on the page), `check-config` reads the configuration. One process per data direc
 | Python with ib_async, one process | Node or Go in front of Python | the calendar, roll and order logic need one owner; the data rate is small |
 | aiohttp for HTTP and WebSocket | FastAPI and uvicorn | one loop, one process, no reload children, fewer parts |
 | bars built from two streams | `keepUpToDate` history | that updates every 4 to 6 s |
-| own roll rule | `ContFuture` | IBKR switches it two to three days before expiry, and it cannot be traded |
+| CME's roll date | `ContFuture`, or comparing volumes | IBKR does not say when it switches `ContFuture`, and it cannot be traded; volumes decide a day late and need a second history |
 | true UTC times and an own time scale behaviour | shifted timestamps | shifted times collide when the clock goes back |
 | native brackets | exits placed after the fill | no moment without a stop |
 | wishes and a reconciler | step-by-step callbacks | the same code handles drags, refusals, late fills and reconnects |
