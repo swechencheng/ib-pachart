@@ -92,14 +92,32 @@ describe("pulling a line with the mouse", () => {
     expect(priceOf("stop-12")).toBe(27700);
   });
 
-  test("a line between two ticks at the edge stays visible as well", () => {
-    chart.setTop(27_700.4);
+  test.each([27_700.4, 27_700.6])("it stays visible when the edge lies between two ticks: %s", (top) => {
+    chart.setTop(top);
     mouse.down(chart.element, 300, STOP + 2);
 
     mouse.move(300, -300, chart.element);
     expect(priceOf("stop-12")).toBe(27700);
     mouse.move(300, 900, chart.element);
     expect(priceOf("stop-12")).toBe(27601);
+  });
+
+  test("nothing is told anew while the pointer stays within a tick", () => {
+    mouse.down(chart.element, 300, STOP);
+    mouse.move(300, STOP - 5 * TICK, chart.element);
+    const before = stage.rowOf("stop-12");
+
+    mouse.move(300, STOP - 5 * TICK - 1, chart.element);
+
+    expect(stage.rowOf("stop-12")).toBe(before);
+  });
+
+  test("the crosshair gives way, or its label would hide the new price on the axis", () => {
+    const clear = vi.spyOn(chart.chart, "clearCrosshairPosition");
+
+    mouse.down(chart.element, 300, STOP);
+
+    expect(clear).toHaveBeenCalledOnce();
   });
 
   test("nothing happens on an empty chart", () => {

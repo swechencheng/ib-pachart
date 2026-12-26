@@ -46,6 +46,21 @@ test("an entry stays between its stop and its target", () => {
   expect(at([waitingGroup()], "entry", 27682, wide)).toBe("The entry must stay below its target.");
 });
 
+test("a short entry stays between them the other way round", () => {
+  const exits = [leg(2, "target", 27586, { side: 1, status: "held" }), leg(3, "stop", 27637, { side: 1, status: "held" })];
+  const groups = [group("s", [leg(1, "entry", 27620, { side: -1 }), ...exits], { side: -1, open: 0 })];
+  const wide = { last: 28000, bid: 28000, ask: 28001 };
+
+  expect(at(groups, "entry", 27636, wide)).toBe("");
+  expect(at(groups, "entry", 27637, wide)).toBe("The entry must stay below its stop.");
+  expect(at(groups, "entry", 27587, wide)).toBe("");
+  expect(at(groups, "entry", 27586, wide)).toBe("The entry must stay above its target.");
+});
+
+test("a waiting exit without an entry to measure it from is left to the server", () => {
+  expect(at([group("x", [leg(3, "stop", 27631, { status: "held" })], { open: 0 })], "stop", 27700)).toBe("");
+});
+
 test("an entry that would be filled at once is not a waiting order any more", () => {
   expect(at([waitingGroup()], "entry", 27642)).toBe("");
   expect(at([waitingGroup()], "entry", 27641)).toBe("A buy stop must stay above the market. To get in now, use Fill now.");
@@ -61,6 +76,11 @@ test("a limit to sell stays above the market", () => {
 test("a stop is measured from the last price when that is worse than the quote", () => {
   expect(at([openGroup()], "stop", 27638, { last: 27638, bid: 27640, ask: 27641 })).not.toBe("");
   expect(at([shortGroup], "stop", 27644, { last: 27644, bid: 27640, ask: 27641 })).not.toBe("");
+});
+
+test("a limit waits for the quote, whatever the last trade was", () => {
+  expect(at([openGroup()], "target", 27641, { last: 27645, bid: 27640, ask: 27641 })).toBe("");
+  expect(at([shortGroup], "target", 27640, { last: 27635, bid: 27640, ask: 27641 })).toBe("");
 });
 
 test("the last price has to do when there is no quote", () => {

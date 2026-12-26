@@ -114,6 +114,39 @@ test("a newer wish wins over the answer to the older one", async () => {
   expect(shown()).toEqual({});
 });
 
+test("the wish for one order leaves that for another alone", () => {
+  wishes.add([1], 104, command().sent);
+  wishes.add([2], 96, command().sent);
+
+  expect(shown()).toEqual({ 1: 104, 2: 96 });
+});
+
+test("the answer to one command says nothing about another", async () => {
+  const { sent, answer } = command();
+  wishes.add([1], 104, sent);
+  wishes.add([2], 96, command().sent);
+
+  await answer(true);
+  say();
+
+  expect(shown()).toEqual({ 2: 96 });
+});
+
+test("an older answer does not shorten the time of a newer one", async () => {
+  const [first, second] = [command(), command()];
+  wishes.add([1], 104, first.sent);
+  wishes.add([2], 96, second.sent);
+  await first.answer(true);
+  await vi.advanceTimersByTimeAsync(1500);
+  await second.answer(true);
+
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(shown()).toMatchObject({ 2: 96 });
+
+  await vi.advanceTimersByTimeAsync(500);
+  expect(shown()).toEqual({});
+});
+
 test("a wish for an order that has ended is forgotten", () => {
   wishes.add([1, 2], 104, command().sent);
 
@@ -133,8 +166,10 @@ test("a command that breaks counts as refused and is reported", async () => {
   report.mockRestore();
 });
 
-test("nothing is watched any more after the end", () => {
-  wishes.add([1], 104, command().sent);
+test("nothing is watched any more after the end", async () => {
+  const { sent, answer } = command();
+  wishes.add([1], 104, sent);
+  await answer(true);
 
   wishes.dispose();
   say({ asked: 104 });
