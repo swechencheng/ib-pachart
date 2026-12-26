@@ -83,7 +83,15 @@ class SessionCalendar:
     def trade_date(self, moment: float) -> dt.date:
         """The trade date a moment belongs to; inside a closed span, the date of the next session."""
         day = (dt.datetime.fromtimestamp(moment, NEW_YORK).replace(tzinfo=None) + _EVENING_SHIFT).date()
-        return day if self._kind == "always" else next_business_day(day)
+        return self._business_day(day, ONE_DAY)
+
+    def next_trade_date(self, day: dt.date) -> dt.date:
+        """The trade date after `day`."""
+        return self._business_day(day + ONE_DAY, ONE_DAY)
+
+    def previous_trade_date(self, day: dt.date) -> dt.date:
+        """The trade date before `day`."""
+        return self._business_day(day - ONE_DAY, -ONE_DAY)
 
     def session_at(self, moment: float) -> Session | None:
         """The session trading at `moment`, or None while the market is closed."""
@@ -111,6 +119,12 @@ class SessionCalendar:
         first = _new_york_date(start) - ONE_DAY * _LOOK_AROUND_DAYS
         last = _new_york_date(end) + ONE_DAY * _LOOK_AROUND_DAYS
         return tuple(item for item in self._sessions(first, last) if item.close > start and item.open <= end)
+
+    def _business_day(self, day: dt.date, step: dt.timedelta) -> dt.date:
+        """`day` itself when it has a session of its own, else the nearest one in the direction of `step`."""
+        while self._kind != "always" and not is_business_day(day):
+            day += step
+        return day
 
     # --- building ------------------------------------------------------------------------------
 
@@ -197,11 +211,11 @@ def _closing_time(day: dt.date) -> dt.time | None:
     return EARLY_CLOSE if day in early_closes(day.year) else SESSION_CLOSE
 
 
-def next_business_day(day: dt.date) -> dt.date:
-    """`day` itself when it has its own trade date, else the next day that has one."""
-    while day.weekday() >= _SATURDAY or day in full_closures(day.year) or day in holiday_halts(day.year):
-        day += ONE_DAY
-    return day
+def is_business_day(day: dt.date) -> bool:
+    """True when `day` has a trade date of its own (weekdays that are no US holiday)."""
+    if day.weekday() >= _SATURDAY:
+        return False
+    return day not in full_closures(day.year) and day not in holiday_halts(day.year)
 
 
 @lru_cache(maxsize=64)
