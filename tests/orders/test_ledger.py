@@ -1,3 +1,4 @@
+import contextlib
 import sqlite3
 import stat
 from dataclasses import fields, replace
@@ -252,7 +253,7 @@ def test_a_file_that_is_no_ledger_is_refused(tmp_path):
 def test_a_ledger_of_a_newer_program_is_refused(tmp_path):
     path = tmp_path / "paper.db"
     Ledger(path).close()
-    with sqlite3.connect(path) as db:
+    with contextlib.closing(sqlite3.connect(path)) as db:
         db.execute(f"PRAGMA user_version = {SCHEMA_VERSION + 1}")
 
     with pytest.raises(StoreError, match="newer"):
