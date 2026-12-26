@@ -69,10 +69,13 @@ class Connection:
         ib.RaiseRequestErrors = True
         ib.TimezoneTWS = "UTC"
         ib.errorEvent -= ib._onError  # it would ask for an account summary after 1101 and 1102
-        ib.errorEvent += self._on_message
-        ib.updateEvent += self._on_traffic
-        ib.client.apiError += self._on_broken
-        ib.disconnectedEvent += self._on_disconnected
+
+    def listen(self) -> None:
+        """Hear the IB object from now on. The owner has to come first: then it hears a message before what
+        follows from it, and nothing after the end."""
+        self.ib.errorEvent += self._on_message
+        self.ib.updateEvent += self._on_traffic
+        self.ib.client.apiError += self._on_broken
 
     @property
     def is_usable(self) -> bool:
@@ -117,7 +120,6 @@ class Connection:
             transport.abort()
 
     def _silence(self) -> None:
-        self.ib.client.apiError -= self._on_broken
         for name in self.ib.events:
             getattr(self.ib, name).clear()
 
@@ -130,11 +132,6 @@ class Connection:
         """The library tells this before it clears up. A connection that never came raises by itself."""
         if self.phase is not Phase.OPENING:
             self.finish(End("the gateway closed the connection", detail=text))
-
-    def _on_disconnected(self) -> None:
-        """Only heard when somebody on our side has disconnected the IB object."""
-        if self.phase is not Phase.OPENING:
-            self.finish(End("starting the connection again"))
 
     def _on_message(self, _request: int, code: int, text: str, _contract: object = None) -> None:
         self.farms = self.farms.after(code, text)

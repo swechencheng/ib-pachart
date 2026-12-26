@@ -447,13 +447,16 @@ async def test_a_loss_around_the_end_of_restore_is_never_followed_by_ready(start
     assert owner.states[-1] == CLOSED
 
 
-async def test_an_ib_object_that_somebody_disconnects_is_replaced(start, link, owner, clock):
+async def test_an_ib_object_that_somebody_disconnects_is_replaced(start, link, clock):
+    """Nobody but the link should do so."""
     await start()
 
     link.ib.disconnect()
-    assert owner.states[-1] == "down: starting the connection again"
+
+    await clock.advance(5)
+    assert link.state is LinkState.DOWN
     await clock.advance(3)
-    assert owner.states[-1] == "ready"
+    assert (link.state, link.epoch) == (LinkState.READY, 2)
 
 
 async def test_nobody_hears_an_old_connection(start, owner, gateway, clock):
@@ -469,6 +472,25 @@ async def test_nobody_hears_an_old_connection(start, owner, gateway, clock):
     await clock.settle()
 
     assert owner.heard == []
+
+
+async def test_the_owner_hears_the_message_that_ends_a_connection_before_the_end(start, owner, gateway):
+    attach = owner.attach
+
+    def attach_and_listen(ib, epoch):
+        attach(ib, epoch)
+        ib.errorEvent += lambda _request, code, *_: owner.heard.append(f"message {code}")
+
+    owner.attach = attach_and_listen
+    owner.work = forever
+    await start()
+
+    gateway.line.error(1100)
+
+    assert owner.heard[-2:] == [
+        "message 1100",
+        "down: the gateway lost the connection to IBKR while loading",
+    ]
 
 
 async def test_the_owner_never_hears_the_library_clear_up(start, owner, gateway, clock):

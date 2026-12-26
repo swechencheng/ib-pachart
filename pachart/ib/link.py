@@ -56,9 +56,10 @@ class LinkOwner(Protocol):
     return at once."""
 
     def attach(self, ib: IB, epoch: int) -> None:
-        """A new IB object is about to be connected: subscribe to its events now. When the connection ends the
-        link takes all listeners off `ib.events`, so they never hear an old connection, nor the library
-        clearing up behind it. Listeners on single tickers, bars or trades are the owner's own business."""
+        """A new IB object is about to be connected: subscribe to its events now. What comes before `restore`
+        may be from a gateway that the guard turns away. When the connection ends the link takes all listeners
+        off `ib.events` before it says DOWN: they hear neither an old connection nor the library clearing up.
+        Listeners on single tickers, bars or trades are the owner's own business."""
 
     async def restore(self, ib: IB) -> None:
         """Connected, checked, and IBKR is there: load the state. The link is READY when this returns. An
@@ -134,7 +135,7 @@ class Link:
     @property
     def ib(self) -> IB | None:
         """The connected and checked IB object, None when there is none. It is there before the link is READY,
-        because `restore` needs it; orders may only go out in READY. To disconnect it is to start afresh."""
+        because `restore` needs it; orders may only go out in READY. Only the link disconnects it."""
         connection = self._connection
         return connection.ib if connection and connection.is_usable else None
 
@@ -202,6 +203,7 @@ class Link:
         """Make the connection and check where it leads."""
         ib = connection.ib
         self._owner.attach(ib, self._epoch)
+        connection.listen()
         connecting = ib.connectAsync(
             self._gateway.host,
             self._gateway.port,
