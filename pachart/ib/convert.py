@@ -105,16 +105,17 @@ def listing(details: ContractDetails, instrument: Instrument) -> Listing:
             con_id=contract.conId,
             symbol=contract.symbol,
             local_symbol=name,
-            last_trade_date=_last_trade_date(contract, details),
+            last_trade_date=_last_trade_date(details, contract),
         ),
         trading_hours=details.tradingHours,
         zone=details.timeZoneId,
     )
 
 
-def _last_trade_date(contract: Contract, details: ContractDetails) -> dt.date:
-    """IBKR sometimes writes a time and a zone behind the date, or only the month."""
-    for text in (contract.lastTradeDateOrContractMonth, details.realExpirationDate):
+def _last_trade_date(details: ContractDetails, contract: Contract) -> dt.date:
+    """The date of the contract itself is second best: a setting of the gateway decides about its form and
+    time zone, and it can be only a month."""
+    for text in (details.realExpirationDate, contract.lastTradeDateOrContractMonth):
         day = text[:8]
         if len(day) == 8 and day.isdigit():
             return dt.date(int(day[:4]), int(day[4:6]), int(day[6:]))

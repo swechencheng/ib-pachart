@@ -129,16 +129,19 @@ def test_contract_details_become_a_listing():
     assert convert.listing(details(), MES) == Listing(MESH7, HOURS, "US/Central")
 
 
-def test_a_time_behind_the_last_trade_date_is_ignored():
-    listing = convert.listing(details(lastTradeDateOrContractMonth="20270319 08:30:00 US/Central"), MES)
-
-    assert listing.contract.last_trade_date == dt.date(2027, 3, 19)
-
-
-def test_the_real_expiration_date_helps_out_when_the_contract_only_names_a_month():
-    given = details(lastTradeDateOrContractMonth="202706", realExpirationDate="20270617")
+def test_the_real_expiration_date_counts_more_than_the_date_of_the_contract():
+    """A setting of the gateway decides in which form and time zone the contract writes its date."""
+    given = details(
+        lastTradeDateOrContractMonth="20270618 00:30:00 Asia/Tokyo", realExpirationDate="20270617"
+    )
 
     assert convert.listing(given, MES).contract.last_trade_date == dt.date(2027, 6, 17)
+
+
+def test_the_date_of_the_contract_helps_out_and_a_time_behind_it_is_ignored():
+    given = details(lastTradeDateOrContractMonth="20270319 08:30:00 US/Central", realExpirationDate="")
+
+    assert convert.listing(given, MES).contract.last_trade_date == dt.date(2027, 3, 19)
 
 
 def test_details_without_a_tick_size_are_accepted():
