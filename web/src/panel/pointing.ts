@@ -10,7 +10,7 @@ type Lines = ReadonlySignal<Preview | null>;
 const pointed = signal<Lines | null>(null);
 const focused = signal<Lines | null>(null);
 
-export interface Pointing {
+interface Pointing {
   /** The key has done its work: nothing is shown until the trader points at it again. */
   readonly forget: () => void;
   readonly handlers: {

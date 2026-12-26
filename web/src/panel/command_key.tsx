@@ -5,7 +5,7 @@ import { useAsSignal } from "./as_signal.ts";
 import { useFresh } from "./fresh.ts";
 import { type ReadDeed, usePress } from "./press.ts";
 
-export interface CommandKeyProps {
+interface CommandKeyProps {
   /** Why the key is off, as a sentence; empty when it is on. */
   readonly obstacle: string;
   /** What a press does by what is painted now. It is only asked while the key is on. */

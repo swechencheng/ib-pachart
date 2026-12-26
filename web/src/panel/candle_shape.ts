@@ -13,7 +13,7 @@ export interface CandleShape {
   readonly isUp: boolean;
 }
 
-export interface CandleShapes {
+interface CandleShapes {
   readonly final: CandleShape | null;
   readonly running: CandleShape | null;
 }

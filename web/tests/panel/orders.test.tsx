@@ -196,3 +196,15 @@ test("an entry that is still being sent has no Fill now yet", () => {
 
   expect(stage.all(".order-fill")).toHaveLength(0);
 });
+
+test("while an entry goes to another price it has no Fill now", async () => {
+  const stage = open(tradeOf([waitingGroup()]));
+
+  typeInto(field(stage, "Price of Buy stop 1"), "6913");
+  strike(field(stage, "Price of Buy stop 1"), "Enter");
+  await stage.pass(0);
+  stage.frame();
+
+  expect(rows(stage)[0]).toBe("Buy stop 1 | 6913.00 | changing");
+  expect(stage.all(".order-fill")).toHaveLength(0);
+});

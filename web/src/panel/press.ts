@@ -42,7 +42,7 @@ export function usePress(read: ReadDeed): Press {
   return useMemo(() => createPress(() => newest.current()), []);
 }
 
-export function createPress(read: ReadDeed): Press {
+function createPress(read: ReadDeed): Press {
   const { isWaiting, run } = createOnce();
   let picture: Picture | null = null;
 

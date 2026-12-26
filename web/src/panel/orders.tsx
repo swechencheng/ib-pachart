@@ -38,16 +38,17 @@ export function Orders(): JSX.Element | null {
 function OrderRow({ line, wishes }: { readonly line: OrderLine; readonly wishes: Wishes }): JSX.Element {
   const name = `${lineName(line)} ${line.quantity}`; // as on the chart
   const wish = wishes.prices.value.get(line.orderIds[0] ?? 0) ?? null;
+  const state = stateWords(line, wish !== null);
   const isClosing = shownGroups.value.some((group) => group.isClosing && line.groupIds.includes(group.id));
   return (
     <div class="order-row" data-role={line.role} data-status={line.status} title={line.note || undefined}>
       <span class="order-words">
         <span class="order-name">{name}</span>
         <small class="order-state" title={confirmedText(line, wish ?? line.asked)}>
-          {stateWords(line, wish !== null)}
+          {state}
         </small>
       </span>
-      {line.role === "entry" && line.status === "working" && line.orderIds.length === 1 && <FillNow line={line} />}
+      {line.role === "entry" && state === "" && line.orderIds.length === 1 && <FillNow line={line} />}
       <OrderPrice name={name} line={line} wish={wish} wishes={wishes} isOff={linkObstacle.value !== "" || isClosing} />
       <CommandKey class="row-key" label={`Cancel ${name}`} obstacle={linkObstacle.value || (isClosing ? CLOSING : cancelObstacle(line))} read={() => () => cancelLine(line)}>
         ×

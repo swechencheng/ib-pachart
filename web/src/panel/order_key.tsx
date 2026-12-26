@@ -11,7 +11,7 @@ import { painted, shownOnPanel } from "./painted.ts";
 import { usePointing } from "./pointing.ts";
 import { type Deed, usePress } from "./press.ts";
 
-export interface OrderKeyProps {
+interface OrderKeyProps {
   readonly kind: KeyKind;
   readonly side: Side;
 }
