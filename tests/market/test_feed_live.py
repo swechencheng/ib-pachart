@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import time
+from collections import defaultdict
+
 import pytest
 
-from pachart.market.bars import Bar
+from pachart.market.bars import Bar, bar_start
 from pachart.market.ports import LinkState, Print, Quote, Stream
 from tests.market.fake_source import H7, Z6, at
 from tests.market.stage import prices
@@ -218,6 +221,38 @@ async def test_many_short_cuts_do_not_make_many_questions(stage_at):
     assert len(stage.market.questions) <= 5
     await stage.until("2027-01-20 12:03")
     assert prices(stage.chart().bars) == stage.truth(H7, "2027-01-13 18:00")
+
+
+# --- many prices ----------------------------------------------------------------------------------------
+
+
+async def test_a_price_costs_the_same_however_long_the_chart_is(stage_at):
+    """200 000 prices of three symbols, 300 of them in a second. If the bars of 40 sessions were copied for
+    each one, that would take many times as long as this test allows."""
+    stage = stage_at(symbols=("MES", "ES", "MNQ"), sessions=40)
+    await stage.start(30)
+    stage.market.is_silent = True
+    stage.market.trouble = lambda question: "history knows nothing of these prices"
+    streams = [
+        (stage.feed.contract(symbol).con_id, stream) for symbol in stage.feed.symbols for stream in Stream
+    ]
+    traded = defaultdict(list)
+
+    begin = time.process_time()
+    for second in range(667):
+        now = stage.clock.now()
+        for index in range(300):
+            con_id, stream = streams[index % 6]
+            ticks = 27_260 + (7 * index + second) % 23
+            stage.market.listener.on_print(Print(con_id, stream, ticks, int(now), now + index / 300))
+            if con_id == H7.con_id:
+                traded[bar_start(now)].append(ticks)
+        await stage.clock.advance(1)
+    assert time.process_time() - begin < 5
+
+    bar = stage.chart().bars[-2]
+    assert (bar.high, bar.low) == (max(traded[bar.time]), min(traded[bar.time]))
+    assert len(traded[bar.time]) == 30_000
 
 
 # --- streams --------------------------------------------------------------------------------------------
