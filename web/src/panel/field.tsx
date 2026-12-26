@@ -1,0 +1,111 @@
+/** A field for a number: contracts, a distance, a price. */
+
+import type { ReadonlySignal } from "@preact/signals";
+import type { JSX, TargetedKeyboardEvent } from "preact";
+import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
+import { createEdit, type Edit, type EditOptions } from "./edit.ts";
+
+export interface FieldProps extends EditOptions {
+  /** What the number is, for a screen reader. */
+  readonly label: string;
+  readonly isOff?: ReadonlySignal<boolean>;
+  /** Tells whether the text means nothing at the moment. */
+  readonly onWrong?: (isWrong: boolean) => void;
+  /** What an empty field begins with when somebody clicks into it. */
+  readonly start?: () => number | null;
+  /** The field was opened to be typed into. */
+  readonly takesFocus?: boolean;
+  /** Enter, Escape or leaving have ended the typing. */
+  readonly onDone?: (by: "key" | "leaving") => void;
+}
+
+const BIG_STEP = 4;
+
+export function Field(props: FieldProps): JSX.Element {
+  const edit = useEdit(props);
+  const input = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (props.takesFocus === true) input.current?.focus();
+  }, []);
+  return (
+    <input
+      ref={input}
+      class="field"
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      spellcheck={false}
+      aria-label={props.label}
+      aria-invalid={edit.isWrong}
+      disabled={props.isOff}
+      value={edit.text}
+      onFocus={({ currentTarget }) => begin(currentTarget, edit, props)}
+      onInput={({ currentTarget }) => edit.type(currentTarget.value)}
+      onKeyDown={(event) => onKey(event, edit, props)}
+      onBlur={() => {
+        edit.finish();
+        props.onDone?.("leaving");
+      }}
+    />
+  );
+}
+
+/** What is typed belongs to this field and is forgotten with it. The functions may change with every rendering. */
+function useEdit(props: FieldProps): Edit {
+  const newest = useRef(props);
+  newest.current = props;
+  const edit = useMemo(
+    () =>
+      createEdit({
+        value: props.value,
+        counts: props.counts,
+        write: (value) => newest.current.write(value),
+        read: (text) => newest.current.read(text),
+        step: (from, by) => newest.current.step(from, by),
+        apply: (value) => newest.current.apply(value),
+      }),
+    [],
+  );
+  // The browser tells a field that vanishes that it was left. By then the edit has to be over.
+  useLayoutEffect(() => () => edit.stop(), []);
+  useLayoutEffect(() => edit.isWrong.subscribe((isWrong) => newest.current.onWrong?.(isWrong)), []);
+  return edit;
+}
+
+function begin(field: HTMLInputElement, edit: Edit, { value, start, apply }: FieldProps): void {
+  const first = value.peek() === null ? (start?.() ?? null) : null;
+  if (first !== null) apply(first);
+  edit.begin();
+  selectSoon(field);
+}
+
+/** A new text is in the field only a moment after its signal has changed. */
+function selectSoon(field: HTMLInputElement): void {
+  field.select();
+  setTimeout(() => field.select());
+}
+
+function onKey(event: TargetedKeyboardEvent<HTMLInputElement>, edit: Edit, { onDone }: FieldProps): void {
+  const field = event.currentTarget;
+  const size = event.shiftKey ? BIG_STEP : 1;
+  switch (event.key) {
+    case "ArrowUp":
+      edit.step(size);
+      break;
+    case "ArrowDown":
+      edit.step(-size);
+      break;
+    case "Enter":
+      edit.finish();
+      selectSoon(field);
+      onDone?.("key");
+      break;
+    case "Escape":
+      edit.giveUp();
+      onDone?.("key");
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+}

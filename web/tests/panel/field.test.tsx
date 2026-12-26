@@ -1,0 +1,148 @@
+// @vitest-environment happy-dom
+import { signal } from "@preact/signals";
+import type { JSX } from "preact";
+import { expect, test } from "vitest";
+import { Field } from "../../src/panel/field.tsx";
+import { openStage, type Stage, strike, typeInto } from "./stage.ts";
+
+const price = signal<number | null>(100);
+const isThere = signal(true);
+const isOff = signal(false);
+let applied: number[] = [];
+let done: string[] = [];
+
+function Page(): JSX.Element {
+  return (
+    <>
+      {isThere.value && (
+        <Field
+          label="Price"
+          counts="at the end"
+          value={price}
+          isOff={isOff}
+          write={(value) => value.toFixed(1)}
+          read={(text) => (/^\d+(\.0)?$/.test(text) ? Number(text) : null)}
+          step={(from, by) => from + by}
+          apply={(value) => void applied.push(value)}
+          start={() => 77}
+          onDone={(by) => void done.push(by)}
+        />
+      )}
+    </>
+  );
+}
+
+function open(): { stage: Stage; field: HTMLInputElement } {
+  [price.value, isThere.value, isOff.value, applied, done] = [100, true, false, [], []];
+  const stage = openStage(<Page />);
+  return { stage, field: stage.get<HTMLInputElement>("input") };
+}
+
+test("a field has a name and shows its value", () => {
+  const { stage, field } = open();
+  expect(field.getAttribute("aria-label")).toBe("Price");
+  expect(field.value).toBe("100.0");
+
+  stage.frame(() => (price.value = 101));
+
+  expect(field.value).toBe("101.0");
+});
+
+test("clicking into it selects everything, so that typing replaces it", () => {
+  const { field } = open();
+
+  field.focus();
+
+  expect([field.selectionStart, field.selectionEnd]).toEqual([0, 5]);
+});
+
+test("Enter applies and selects again", async () => {
+  const { stage, field } = open();
+
+  typeInto(field, "105");
+  expect(applied).toEqual([]);
+  strike(field, "Enter");
+  await stage.pass(0);
+
+  expect(applied).toEqual([105]);
+  expect([field.selectionStart, field.selectionEnd]).toEqual([0, 5]);
+});
+
+test("leaving applies, Escape turns back", () => {
+  const { stage, field } = open();
+  typeInto(field, "105");
+  stage.frame(() => field.blur());
+  expect(applied).toEqual([105]);
+
+  typeInto(field, "999");
+  strike(field, "Escape");
+  stage.frame(() => field.blur());
+
+  expect(applied).toEqual([105]);
+  expect(field.value).toBe("100.0");
+});
+
+test("nonsense is marked while it is there", () => {
+  const { field } = open();
+
+  typeInto(field, "abc");
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+
+  strike(field, "Enter");
+  expect(field.getAttribute("aria-invalid")).toBe("false");
+  expect(field.value).toBe("100.0");
+});
+
+test("the arrows move by one, with shift by four, and leave the cursor and the page alone", () => {
+  const { field } = open();
+  field.focus();
+
+  expect(strike(field, "ArrowUp")).toBe(false);
+  expect(field.value).toBe("101.0");
+  strike(field, "ArrowUp", true);
+  expect(field.value).toBe("105.0");
+  strike(field, "ArrowDown");
+
+  expect(field.value).toBe("104.0");
+  expect(strike(field, "ArrowLeft")).toBe(true);
+});
+
+test("a field that vanishes while somebody types sends nothing, although the browser tells that it was left", () => {
+  const { stage, field } = open();
+  typeInto(field, "105");
+  const lose = (): void => void field.dispatchEvent(new FocusEvent("blur"));
+
+  stage.frame(() => (isThere.value = false));
+  lose();
+
+  expect(applied).toEqual([]);
+});
+
+test("a field can be off", () => {
+  const { stage, field } = open();
+
+  stage.frame(() => (isOff.value = true));
+
+  expect(field.disabled).toBe(true);
+});
+
+test("an empty field begins with a proposal", () => {
+  const { stage, field } = open();
+  stage.frame(() => (price.value = null));
+
+  stage.frame(() => field.focus());
+
+  expect(applied).toEqual([77]);
+});
+
+test("it says when the typing is over, and how", () => {
+  const { stage, field } = open();
+
+  typeInto(field, "105");
+  expect(done).toEqual([]);
+  strike(field, "Enter");
+  strike(field, "Escape");
+  stage.frame(() => field.blur());
+
+  expect(done).toEqual(["key", "key", "leaving"]);
+});

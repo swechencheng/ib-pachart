@@ -136,3 +136,22 @@ export function spaceUp(key: HTMLButtonElement): void {
     if (!key.disabled) key.dispatchEvent(new MouseEvent("click", { ...pointer, detail: 0 }));
   });
 }
+
+// --- typing ---
+
+export function typeInto(field: HTMLInputElement, text: string): void {
+  react(() => {
+    field.focus();
+    field.value = text;
+    field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+  });
+}
+
+/** Presses a key in a field. Returns whether the browser would go on with what the key usually does. */
+export function strike(field: HTMLElement, key: string, shiftKey = false): boolean {
+  let isAllowed = true;
+  react(() => {
+    isAllowed = field.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true }));
+  });
+  return isAllowed;
+}

@@ -1,0 +1,106 @@
+/** Where the stop and the target of the next entry go. The keys above follow as soon as the server has answered. */
+
+import { computed, useSignal } from "@preact/signals";
+import type { JSX } from "preact";
+import { useLayoutEffect, useRef } from "preact/hooks";
+import type { ExitRule, StopMode } from "../protocol.ts";
+import { exitRule } from "../settings.ts";
+import { ruleNow } from "../trade/actions.ts";
+import { Field } from "./field.tsx";
+import { distanceProblem } from "./inputs.ts";
+
+const MAX_TICKS = 1000;
+const TARGETS: readonly number[] = [1, 2, 3, 0];
+
+const rule = computed(ruleNow);
+const ticks = computed(() => rule.value.ticks);
+
+const change = (part: Partial<ExitRule>): void => void (exitRule.value = { ...rule.peek(), ...part });
+
+export function StopChoice(): JSX.Element {
+  const chooses = (mode: StopMode): { "aria-pressed": boolean; onClick: () => void } => ({
+    "aria-pressed": rule.value.mode === mode,
+    onClick: () => change({ mode }),
+  });
+  return (
+    <>
+      <span>Stop</span>
+      <div class="choice" role="group" aria-label="Stop">
+        <button type="button" title="Behind the leg the signal bar belongs to" {...chooses("swing")}>
+          Swing
+        </button>
+        <button type="button" title="Behind the signal bar" {...chooses("bar")}>
+          Bar
+        </button>
+        <DistanceKey isChosen={rule.value.mode === "ticks"} />
+      </div>
+    </>
+  );
+}
+
+export function TargetChoice(): JSX.Element {
+  const { r } = rule.value;
+  const targets = TARGETS.includes(r) ? TARGETS : [...TARGETS, r];
+  return (
+    <>
+      <span>Target</span>
+      <div class="choice" role="group" aria-label="Target">
+        {targets.map((multiple) => (
+          <button key={multiple} type="button" aria-pressed={multiple === r} onClick={() => change({ r: multiple })}>
+            {multiple === 0 ? "None" : `${multiple}R`}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** The first press chooses the distance, one more lets the trader change its number in the same place. */
+function DistanceKey({ isChosen }: { readonly isChosen: boolean }): JSX.Element {
+  const isOpen = useSignal(false);
+  const wasLeftByKey = useRef(false);
+  const key = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    // Whoever types with the keyboard goes on from here.
+    if (wasLeftByKey.current) key.current?.focus();
+    wasLeftByKey.current = false;
+  }, [isOpen.value]);
+
+  if (isOpen.value) {
+    return (
+      <Field
+        label="Distance of the stop in ticks"
+        counts="at once"
+        value={ticks}
+        takesFocus
+        write={String}
+        read={readDistance}
+        step={(from, by) => allowed(from + by)}
+        apply={(distance) => change({ ticks: distance })}
+        onWrong={(isWrong) => (distanceProblem.value = isWrong ? `Stop: a distance from 1 to ${MAX_TICKS} ticks.` : "")}
+        onDone={(by) => {
+          wasLeftByKey.current ||= by === "key";
+          isOpen.value = false;
+        }}
+      />
+    );
+  }
+  return (
+    <button
+      ref={key}
+      type="button"
+      aria-pressed={isChosen}
+      title={isChosen ? "Press again to change the distance" : "A fixed distance from the entry"}
+      onClick={() => (isChosen ? (isOpen.value = true) : change({ mode: "ticks" }))}
+    >
+      {ticks} ticks
+    </button>
+  );
+}
+
+function readDistance(text: string): number | null {
+  const typed = text.trim();
+  return /^\d+$/.test(typed) ? allowed(Number(typed)) : null;
+}
+
+const allowed = (distance: number): number | null => (distance >= 1 && distance <= MAX_TICKS ? distance : null);

@@ -1,0 +1,144 @@
+// @vitest-environment happy-dom
+import { expect, test } from "vitest";
+import { Ticket } from "../../src/panel/ticket.tsx";
+import { reason } from "../../src/panel/faces.ts";
+import { chosenQuantity, exitRule } from "../../src/settings.ts";
+import { trade } from "../../src/state.ts";
+import { EMPTY_TRADE } from "../fake_page.ts";
+import { longTrade } from "../orders/build.ts";
+import { click, openStage, type Stage, strike, typeInto } from "./stage.ts";
+
+const open = (prepare: () => void = () => {}): Stage => openStage(<Ticket />, prepare);
+const isPressed = (stage: Stage, name: string): boolean => stage.key(name).getAttribute("aria-pressed") === "true";
+const field = (stage: Stage, label: string): HTMLInputElement => stage.get<HTMLInputElement>(`input[aria-label="${label}"]`);
+const press = (stage: Stage, name: string): void => stage.frame(() => stage.key(name).click());
+
+// --- contracts ---
+
+test("contracts: one more, one less, within what the server allows", () => {
+  const stage = open(() => (trade.value = { ...EMPTY_TRADE, limits: { ...EMPTY_TRADE.limits, maxContracts: 2 } }));
+  expect(field(stage, "Contracts").value).toBe("1");
+  expect(stage.key("One contract less").disabled).toBe(true);
+
+  press(stage, "One contract more");
+  expect(chosenQuantity.value).toBe(2);
+  expect(field(stage, "Contracts").value).toBe("2");
+  expect(stage.key("One contract more").disabled).toBe(true);
+
+  press(stage, "One contract less");
+  expect(chosenQuantity.value).toBe(1);
+});
+
+test("a typed number counts at once, so that a key pressed next to it already uses it", () => {
+  const stage = open();
+
+  typeInto(field(stage, "Contracts"), "3");
+  stage.frame();
+  click(stage.key("Buy"));
+
+  expect(stage.server.commands).toMatchObject([{ c: "market", quantity: 3 }]);
+});
+
+test("an empty or impossible number keeps entries away and says what is wrong; leaving the field turns it back", () => {
+  const stage = open(() => (chosenQuantity.value = 2));
+  for (const text of ["", "0", "6", "1.5", "two"]) {
+    typeInto(field(stage, "Contracts"), text);
+    stage.frame();
+    expect([text, reason.value, stage.key("Buy").disabled]).toEqual([text, "Contracts: a number from 1 to 5.", true]);
+  }
+
+  stage.frame(() => field(stage, "Contracts").blur());
+
+  expect(field(stage, "Contracts").value).toBe("2");
+  expect(reason.value).toBe("");
+  expect(stage.key("Buy").disabled).toBe(false);
+});
+
+test("the arrow keys count contracts too", () => {
+  const stage = open();
+
+  strike(field(stage, "Contracts"), "ArrowUp");
+  expect(chosenQuantity.value).toBe(2);
+  strike(field(stage, "Contracts"), "ArrowDown");
+  strike(field(stage, "Contracts"), "ArrowDown");
+
+  expect(chosenQuantity.value).toBe(1);
+});
+
+test("a wrong number is forgotten together with the panel", () => {
+  const stage = open();
+  typeInto(field(stage, "Contracts"), "99");
+  stage.frame();
+  expect(reason.value).not.toBe("");
+
+  stage.remove();
+  stage.frame();
+
+  expect(reason.value).toBe("");
+});
+
+// --- the exit rule ---
+
+test("the server's rule counts until the trader chooses one", () => {
+  const stage = open();
+  expect([isPressed(stage, "Swing"), isPressed(stage, "Bar"), isPressed(stage, "20 ticks")]).toEqual([true, false, false]);
+  expect([isPressed(stage, "1R"), isPressed(stage, "2R"), isPressed(stage, "None")]).toEqual([false, true, false]);
+
+  press(stage, "Bar");
+  expect(exitRule.value).toEqual({ mode: "bar", ticks: 20, r: 2 });
+  press(stage, "3R");
+  expect(exitRule.value).toEqual({ mode: "bar", ticks: 20, r: 3 });
+  press(stage, "None");
+
+  expect(exitRule.value).toEqual({ mode: "bar", ticks: 20, r: 0 });
+  expect([isPressed(stage, "Bar"), isPressed(stage, "None"), isPressed(stage, "3R")]).toEqual([true, true, false]);
+});
+
+test("a target from the configuration that has no key of its own gets one", () => {
+  const stage = open(() => (exitRule.value = { mode: "swing", ticks: 20, r: 1.5 }));
+
+  expect(isPressed(stage, "1.5R")).toBe(true);
+});
+
+test("the first press on the distance chooses it, the second one opens a field for the number", async () => {
+  const stage = open();
+  press(stage, "20 ticks");
+  expect(exitRule.value).toEqual({ mode: "ticks", ticks: 20, r: 2 });
+  expect(stage.all('input[aria-label="Distance of the stop in ticks"]')).toHaveLength(0);
+
+  press(stage, "20 ticks");
+  await stage.pass(0);
+  const distance = field(stage, "Distance of the stop in ticks");
+  expect(document.activeElement).toBe(distance);
+  typeInto(distance, "12");
+  expect(exitRule.value?.ticks).toBe(12);
+  stage.frame(() => void strike(distance, "Enter"));
+  await stage.pass(0);
+
+  expect(isPressed(stage, "12 ticks")).toBe(true);
+  expect(document.activeElement).toBe(stage.key("12 ticks"));
+});
+
+test("a wrong distance keeps entries away; leaving turns it back and closes the field", () => {
+  const stage = open(() => (exitRule.value = { mode: "ticks", ticks: 20, r: 2 }));
+  press(stage, "20 ticks");
+  typeInto(field(stage, "Distance of the stop in ticks"), "0");
+  stage.frame();
+  expect(reason.value).toBe("Stop: a distance from 1 to 1000 ticks.");
+
+  stage.frame(() => field(stage, "Distance of the stop in ticks").blur());
+  stage.frame();
+
+  expect(reason.value).toBe("");
+  expect(exitRule.value?.ticks).toBe(20);
+  expect(isPressed(stage, "20 ticks")).toBe(true);
+});
+
+// --- at market ---
+
+test("the market keys say what they do to a position", () => {
+  const stage = open(() => (trade.value = longTrade()));
+
+  expect(stage.key("Add").textContent).toBe("Add6910.25");
+  expect(stage.key("Exit").textContent).toBe("Exit6910.00");
+});
