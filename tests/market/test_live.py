@@ -194,9 +194,9 @@ def test_a_bar_with_a_gap_waits_for_history(live):
 def test_history_after_the_gap_makes_the_bar_in_progress_whole_again(live):
     play(live, fast(T0 + 10, 100))
     cut(live, back=T0 + 100)
-    assert live.has_gap
+    assert live.missing_until == T0 + 100
     live.absorb(answer(told(T0, 100, 120, 80, 103), asked=T0 + 104, start=T0), T0 + 105)
-    assert not live.has_gap
+    assert live.missing_until == 0
 
     play(live, fast(T0 + 298, 104), exact(T0 + 299, 104))
 
@@ -209,7 +209,7 @@ def test_history_that_does_not_reach_into_the_live_time_leaves_the_gap(live):
 
     live.absorb(answer(told(T0, 100, 120, 80, 103), asked=T0 + 101, start=T0), T0 + 102)
 
-    assert live.has_gap
+    assert live.missing_until == T0 + 100
 
 
 def test_without_history_a_bar_with_a_gap_is_given_up_silently(live):
@@ -311,6 +311,16 @@ def test_a_connection_that_was_there_before_the_open_has_no_gap(live):
     assert live.settle(T3 + 301.5).is_final
 
 
+def test_the_first_exact_trade_after_the_open_is_the_open_of_the_session(live):
+    """The first sample comes earlier, but it may already be the second trade."""
+    live.interrupt()
+
+    live.on_print(Print(1, Stream.FAST, 111, T3, T3 + 0.2), opened=T3)
+    live.on_print(Print(1, Stream.EXACT, 110, T3, T3 + 0.5), opened=T3)
+
+    assert live.running_bar == Bar(T3, 110, 111, 110, 111)
+
+
 def test_prices_that_begin_long_after_the_open_leave_a_gap(live):
     live.interrupt()
 
@@ -325,13 +335,12 @@ def test_a_stream_that_was_opened_again_is_no_gap_while_others_deliver(live):
     play(live, exact(T0 + 10, 100), fast(T0 + 11, 100))
 
     live.on_gap(T0 + 12)
-    assert not live.has_gap
+    live.feel(T0 + 13)
+    assert live.missing_until == 0
 
     live.on_gap(T0 + 20)
-    assert not live.is_alive
     live.feel(T0 + 21)
-    assert live.is_alive
-    assert live.has_gap
+    assert live.missing_until == T0 + 21
 
 
 # --- history --------------------------------------------------------------------------------------------

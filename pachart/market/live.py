@@ -97,14 +97,11 @@ class LiveBars:
         return self._last_life
 
     @property
-    def is_alive(self) -> bool:
-        """Whether prices have arrived since the last interruption."""
-        return self._race is not None
-
-    @property
-    def has_gap(self) -> bool:
-        """Whether history has not yet reached the time from which on prices have arrived live."""
-        return self._race is not None and self._covered_until() < self._live_since
+    def missing_until(self) -> float:
+        """Prices before this moment were missed, and history has not told them yet; 0 when none were."""
+        if self._race is None or self._covered_until() >= self._live_since:
+            return 0.0
+        return self._live_since
 
     # --- what happens -----------------------------------------------------------------------------------
 
@@ -117,8 +114,8 @@ class LiveBars:
         """A sign of life, in a market that has been open since `opened`: before that nothing was missed."""
         race = self._race
         if race is None:
-            race = self._race = StreamRace(since=now)
             self._live_since = now if now - opened > SHORT_QUIET else opened
+            race = self._race = StreamRace(since=self._live_since)
         elif now - max(self._last_life, opened) > QUIET_LIMIT:
             self._live_since = now
         self._last_life = now
