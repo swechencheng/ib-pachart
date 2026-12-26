@@ -10,7 +10,7 @@ _SETTLE_ROUNDS = 25  # loop turns after which every task has reacted to a step
 
 
 class FakeClock:
-    """A clock that moves only when a test advances it. Sleepers wake in the right order and at the right time."""
+    """A clock that moves only when a test advances it. Sleepers wake in the right order, right on time."""
 
     def __init__(self, now: float = 1_798_000_000.0) -> None:
         self._now = now
