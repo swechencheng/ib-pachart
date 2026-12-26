@@ -45,7 +45,7 @@ Not wanted: volume studies, more indicators, alerts, a strategy that trades alon
 | `pachart/app.py`, `cli.py` | wiring and start | everything |
 | `web/` | the page (TypeScript, Vite) | |
 
-Two ports separate the logic from IBKR: `market/source.py` (`MarketSource`) and `orders/broker.py` (`Broker`).
+Two ports separate the logic from IBKR: `market/ports.py` (`MarketSource`) and `orders/broker.py` (`Broker`).
 Everything above a port runs against the simulator as well, which is how it is tested.
 
 Rules for the whole code base: prices are whole ticks (`int`) everywhere inside; decimals exist only in `ib/`
@@ -301,8 +301,9 @@ Black. Candles green and red, muted. Colour carries meaning, one family per kind
 | amber `#FFB74D` | today | high and low solid, open dotted |
 | order roles | entry blue `#3D8BFF`, stop red `#FF5C5C`, target green `#2FD08A` | full line, label at the axis |
 
-Levels are thin rays that start at the bar that made them, with a two-letter tag at the right end (YH, YL, YC, TH,
-TL, TO). The switches are chips in the header in the colours of the lines, so they are the legend too.
+Levels are thin rays that start at the bar that made them. They carry no permanent label, because six tags at the right
+edge would cover the newest candles; name and price appear while the crosshair is on the line. The switches in the header
+have the colours of the lines, so they are the legend too.
 
 ### 5.3 Layout
 
@@ -313,9 +314,10 @@ TL, TO). The switches are chips in the header in the colours of the lines, so th
 
 ### 5.4 Countdown
 
-A ring with large digits at the top of the panel, the digits also below the price label on the axis, on the phone in
-the header. Amber from 30 s, red from 10 s. It follows the server's clock (offset from ping round trips), not the
-device's. When the market is closed it shows when the market opens.
+Large digits at the top of the panel with five blocks below them, one per minute, of which the running one drains; the digits
+also stand below the price label on the axis, and on the phone in the line above the chart. Amber from 30 s, red from 10 s. It
+follows the server's clock (offset from ping round trips), not the device's. When the market is closed it shows when the
+market opens.
 
 ### 5.5 Drawing tools
 
