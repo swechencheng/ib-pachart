@@ -47,6 +47,12 @@ interface Ray extends Look {
   readonly since: number;
 }
 
+/** Of a bar, in pixels from the upper edge of the pane. */
+interface Ends {
+  readonly top: number;
+  readonly bottom: number;
+}
+
 type Scope = Parameters<Parameters<CanvasRenderingTarget2D["useBitmapCoordinateSpace"]>[0]>[0];
 
 /** Shows the levels until the result is called. */
@@ -69,11 +75,14 @@ export function showLevels(
       for (const ray of rays(scope.mediaSize.height)) drawRay(scope, ray, startOf(ray));
     });
   const drawNames = (target: CanvasRenderingTarget2D): void => {
-    const pointer = crosshair;
-    if (pointer === null) return;
+    const [pointer, newest] = [crosshair, bars.bars.at(-1)];
+    if (pointer === null || newest === undefined) return;
     target.useMediaCoordinateSpace(({ context, mediaSize }) => {
       const near = rays(mediaSize.height).filter(({ y }) => Math.abs(y - pointer) <= NEAR);
-      drawRows(context, near, mediaSize.width - MARGIN, textOf);
+      if (near.length === 0) return;
+      const ends = { top: yOf(newest.high) ?? 0, bottom: yOf(newest.low) ?? 0 };
+      const place = { top: topOfRows(near, ends, mediaSize.height), right: mediaSize.width - MARGIN };
+      drawRows(context, near, place, textOf);
     });
   };
   const views = [paneView("the levels", "bottom", drawLines), paneView("the names of the levels", "top", drawNames)];
@@ -109,16 +118,33 @@ function drawRay({ context, bitmapSize, horizontalPixelRatio, verticalPixelRatio
   context.stroke();
 }
 
-/** One row for each level, the highest first, above all of their lines or, near the upper edge, below them. */
-function drawRows(context: CanvasRenderingContext2D, rays: readonly Ray[], right: number, textOf: (ticks: number) => string): void {
-  const rows = rays.toSorted((a, b) => b.price - a.price);
-  const [highest, lowest] = [rows[0], rows.at(-1)];
-  if (highest === undefined || lowest === undefined) return;
-  const above = highest.y - GAP - rows.length * ROW;
-  const top = above >= 0 ? above : lowest.y + GAP;
+/**
+ * Where the names begin: above all of their lines or below them. The chips of the orders are on that side of a line that
+ * is away from the market, so the names take the other one, unless they would hide the newest bar there. The ends of a
+ * bar only move outwards. That keeps the names from jumping to and fro with the price.
+ */
+function topOfRows(rays: readonly Ray[], newest: Ends, pane: number): number {
+  const height = rays.length * ROW;
+  const heights = rays.map(({ y }) => y);
+  const [highest, lowest] = [Math.min(...heights), Math.max(...heights)];
+  const [above, below] = [highest - GAP - height, lowest + GAP];
+  const isFarBelow = newest.top > below + height;
+  const isCloseAbove = newest.bottom < highest && newest.bottom > above;
+  const isBelow = (isFarBelow || isCloseAbove || above < 0) && below + height <= pane;
+  return isBelow ? below : above;
+}
+
+/** One row for each level, the highest first. */
+function drawRows(
+  context: CanvasRenderingContext2D,
+  rays: readonly Ray[],
+  { top, right }: { readonly top: number; readonly right: number },
+  textOf: (ticks: number) => string,
+): void {
   context.font = FONT;
   context.textAlign = "right";
   context.textBaseline = "middle";
+  const rows = rays.toSorted((a, b) => b.price - a.price);
   rows.forEach(({ text, colour, price }, index) => {
     const words = `${text} ${textOf(price)}`;
     const width = Math.ceil(context.measureText(words).width) + 2 * PADDING;

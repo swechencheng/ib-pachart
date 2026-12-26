@@ -136,6 +136,36 @@ test("two levels under the crosshair are both told, the higher one above the oth
   expect(heightOf("Today high")).toBeLessThan(yOf(28_020.5));
 });
 
+/** Where the name of a level is when the crosshair is on its line, seen from the line: negative is above it. */
+function nameFrom(price: number): number {
+  draw({ name: "todayHigh", price, since: at(170) });
+  scene.point(300, yOf(price));
+  const [text] = textsIn(scene.stage.frame());
+  return Number(text?.args[2]) - yOf(price);
+}
+
+test("the name is on the side of the market, for the chips of the orders are on the other side of a line", () => {
+  scene.candles.priceScale().setVisibleRange({ from: 6990, to: 7020 });
+  const { high, low } = scene.last();
+
+  expect(nameFrom(high + 25)).toBeGreaterThan(0);
+  expect(nameFrom(low - 25)).toBeLessThan(0);
+});
+
+test("the name does not hide the newest bar", () => {
+  const { high, low } = scene.last();
+
+  expect(nameFrom(high + 1)).toBeLessThan(0);
+  expect(nameFrom(low - 1)).toBeGreaterThan(0);
+});
+
+test("near the lower edge the name is above the line, however near the newest bar is", () => {
+  scene.candles.priceScale().setVisibleRange({ from: 7006, to: 7016 });
+  const { height } = scene.chart.paneSize();
+
+  expect(nameFrom(Number(scene.candles.coordinateToPrice(height - 4)) * 4)).toBeLessThan(0);
+});
+
 test("near the upper edge the name is under the line", () => {
   scene.candles.priceScale().setVisibleRange({ from: 7000, to: 7007 });
   const [top] = [Number(scene.candles.coordinateToPrice(6)) * 4];
