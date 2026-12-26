@@ -98,8 +98,8 @@ def ibkr_order(
     """The order as IBKR wants it. A change sends the same order again with other terms and its permanent id.
     It is built from the spec as well: what IBKR echoes has fields filled in that it refuses to take back.
 
-    The library sends a new order without its client id, and says itself that the fills of such an order can go
-    to the wrong client. `outsideRth` belongs to stops only: IBKR complains about it on other orders."""
+    The library leaves the client id of a new order out, and says itself that the fills can then go to the
+    wrong client. `outsideRth` belongs to stops only: IBKR complains about it on other orders."""
     is_stop = spec.type is OrderType.STOP
     limit = terms.limit if is_stop else terms.price
     group = "" if spec.parent_id else spec.oca  # IBKR puts the children of one parent into a group itself
