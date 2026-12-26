@@ -1,28 +1,28 @@
 /** The prices the trader is choosing for an order, as rows. The panel shows the same signals in its fields. */
 
 import { computed, type ReadonlySignal } from "@preact/signals";
-import type { Side } from "../protocol.ts";
 import { isPriceTicketOpen, isReversing } from "../settings.ts";
-import { draftPair, draftPrice, lastPrice, market, type PairDraft, position } from "../state.ts";
+import { draftPair, draftPrice, lastPrice, market, type PairDraft, position, trade } from "../state.ts";
 import { enterAt, enterPair, quantityNow, ruleNow, type Shown } from "../trade/actions.ts";
-import { orderTypeAt } from "../trade/intent.ts";
 import type { Busy } from "./busy.ts";
 import { draftRow, pairRows } from "./draft_rows.ts";
+import { buyOffer, sellOffer } from "./offers.ts";
 import { obstacle } from "./readiness.ts";
 import type { Grip, Row } from "./rows.ts";
 
 const DRAFT = "draft";
 const PAIR = "pair";
 
-const typeAt = (side: Side): ReadonlySignal<"STP" | "LMT"> =>
-  computed(() => orderTypeAt(side, draftPrice.value ?? 0, lastPrice.value ?? 0));
-const buyType = typeAt(1);
-const sellType = typeAt(-1);
+const isEntryWaiting = computed(() => {
+  const contractId = market.value?.contract.id;
+  return trade.value?.groups.some((group) => group.contractId === contractId && group.legs.some(({ role }) => role === "entry")) ?? false;
+});
 
 const pairObstacle = computed<string>(() => {
   const [pair, last] = [draftPair.value, lastPrice.value];
   if (obstacle.value !== "") return obstacle.value;
   if (position.value !== null) return "Only possible without a position.";
+  if (isEntryWaiting.value) return "Only possible while no other entry waits.";
   const isInside = pair === null || last === null || (pair.lower < last && last < pair.upper);
   return isInside ? "" : "The market has already left this range.";
 });
@@ -51,10 +51,9 @@ export function createDrafts(busy: Busy): ReadonlySignal<readonly Row[]> {
     const row = draftRow(price, {
       grid,
       quantity: facts.quantity,
-      obstacle: obstacle.value,
       isBusy: busy.has(DRAFT),
-      buyType: buyType.value,
-      sellType: sellType.value,
+      buy: buyOffer.value,
+      sell: sellOffer.value,
       enter: (side, type, at) => void enterDraft(busy, at, () => enterAt(side, type, at, facts)),
       remove: () => void (draftPrice.value = null),
       grip: priceGrip(price),

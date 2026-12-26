@@ -11,7 +11,7 @@ import { createDrafts } from "./drafts.ts";
 import { createOrderDrag } from "./order_drag.ts";
 import { orderRows } from "./order_rows.ts";
 import { positionRow, previewRows, previewTints, type Tint } from "./preview_rows.ts";
-import { isReady } from "./readiness.ts";
+import { linkObstacle } from "./readiness.ts";
 import type { Row } from "./rows.ts";
 import { createWishes, type Wishes } from "./wishes.ts";
 
@@ -64,7 +64,7 @@ function orders(wishes: Wishes, busy: Busy): Rows {
       wishes: wishes.prices.value,
       held: drag.held.value,
       objection: drag.objection.value,
-      isReady: isReady.value,
+      obstacle: linkObstacle.value,
       isBusy: (line) => idsOf(line).some((id) => busy.has(id)),
       cancel: (line) => void busy.run(idsOf(line), () => cancelLine(line)),
       gripOf: drag.gripOf,

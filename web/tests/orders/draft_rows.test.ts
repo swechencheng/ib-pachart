@@ -1,17 +1,18 @@
 import { expect, test, vi } from "vitest";
-import { draftRow, pairRows, type PairFacts, type PriceDraftFacts } from "../../src/orders/draft_rows.ts";
+import { draftRow, type Offer, pairRows, type PairFacts, type PriceDraftFacts } from "../../src/orders/draft_rows.ts";
 import type { Row } from "../../src/orders/rows.ts";
 import { MES } from "../fake_page.ts";
 
 const grip = { move: vi.fn(), drop: vi.fn(), cancel: vi.fn() };
 
+const offer = (type: Offer["type"], values: Partial<Offer> = {}): Offer => ({ type, intent: "open", obstacle: "", ...values });
+
 const draft = (values: Partial<PriceDraftFacts> = {}): Row =>
   draftRow(27620, {
     grid: MES,
     quantity: 1,
-    buyType: "LMT",
-    sellType: "STP",
-    obstacle: "",
+    buy: offer("LMT"),
+    sell: offer("STP"),
     isBusy: false,
     enter: vi.fn(),
     remove: vi.fn(),
@@ -26,6 +27,7 @@ const pair = (values: Partial<PairFacts> = {}): readonly Row[] =>
   );
 
 const keyTexts = (row: Row | undefined): readonly string[] => (row?.keys ?? []).map((key) => key.text);
+const obstacles = (row: Row | undefined): readonly string[] => (row?.keys ?? []).map((key) => key.obstacle);
 
 test("a price that is being chosen is a dashed line with an order for each side", () => {
   const row = draft();
@@ -34,10 +36,36 @@ test("a price that is being chosen is a dashed line with an order for each side"
   expect(row.strokes).toEqual([{ price: 27620, dash: "dashed", isThin: false, label: "hollow" }]);
   expect(keyTexts(row)).toEqual(["Buy limit 1", "Sell stop 1", "×"]);
   expect(row.keys.map((key) => key.look)).toEqual(["buy", "sell", "close"]);
+  expect(row.keys.map((key) => key.title)).toEqual(["Buy limit 1 at 6905.00", "Sell stop 1 at 6905.00", "Remove this price"]);
 });
 
 test("above the market the orders have other names", () => {
-  expect(keyTexts(draft({ buyType: "STP", sellType: "LMT", quantity: 3 }))).toEqual(["Buy stop 3", "Sell limit 3", "×"]);
+  expect(keyTexts(draft({ buy: offer("STP"), sell: offer("LMT"), quantity: 3 }))).toEqual(["Buy stop 3", "Sell limit 3", "×"]);
+});
+
+test("more contracts in the direction of the position are an order like any other", () => {
+  expect(draft({ buy: offer("LMT", { intent: "add" }) }).keys[0]).toMatchObject({ text: "Buy limit 1", title: "Buy limit 1 at 6905.00" });
+});
+
+test.each([
+  ["exit", "Exit at stop", "Exit with a stop at 6905.00"],
+  ["reverse", "Reverse at stop", "Exit with a stop at 6905.00 and sell 2 there"],
+] as const)("against the position a key says what becomes of it: %s", (intent, text, title) => {
+  expect(draft({ quantity: 2, sell: offer("STP", { intent }) }).keys[1]).toMatchObject({ text, title, look: "sell" });
+});
+
+test("a position that was sold is left and turned around by buying", () => {
+  const texts = (intent: Offer["intent"]): string | undefined => draft({ buy: offer("STP", { intent }) }).keys[0]?.title;
+
+  expect(texts("exit")).toBe("Exit with a stop at 6905.00");
+  expect(texts("reverse")).toBe("Exit with a stop at 6905.00 and buy 1 there");
+});
+
+test("an order that is not possible says why, the other one can still be sent", () => {
+  const row = draft({ sell: offer("LMT", { intent: "exit", obstacle: "To take profit there, move the target." }) });
+
+  expect(keyTexts(row)).toEqual(["Buy limit 1", "Exit at limit", "×"]);
+  expect(obstacles(row)).toEqual(["", "To take profit there, move the target.", ""]);
 });
 
 test("a key sends what is written on it", () => {
@@ -55,18 +83,20 @@ test("a key sends what is written on it", () => {
 
 test("the last key takes the draft away, whatever keeps the orders from being sent", () => {
   const remove = vi.fn();
-  const { keys } = draft({ remove, obstacle: "Orders are not connected." });
+  const obstacle = "Orders are not connected.";
+  const row = draft({ remove, buy: offer("LMT", { obstacle }), sell: offer("STP", { obstacle }) });
 
-  keys.at(-1)?.press();
+  row.keys.at(-1)?.press();
 
-  expect(keys.map((key) => key.isOff)).toEqual([true, true, false]);
-  expect(keys[0]?.title).toBe("Orders are not connected.");
+  expect(obstacles(row)).toEqual([obstacle, obstacle, ""]);
   expect(remove).toHaveBeenCalledOnce();
 });
 
 test("while an order of the draft is on its way no second one can be sent", () => {
-  expect(draft({ isBusy: true }).keys.map((key) => key.isOff)).toEqual([true, true, false]);
-  expect(draft({ isBusy: true }).state).toBe("pending");
+  const row = draft({ isBusy: true });
+
+  expect(obstacles(row)).toEqual(["Waiting for the server.", "Waiting for the server.", ""]);
+  expect(row.state).toBe("pending");
 });
 
 test("a pair is a buy stop above and a sell stop below that each know the risk", () => {
@@ -89,8 +119,9 @@ test("the pair is sent with the prices on the chart", () => {
 test("a pair that is not possible says why and can still be taken away", () => {
   const [upper] = pair({ obstacle: "Only without a position." });
 
-  expect(upper?.keys.map((key) => [key.title, key.isOff])).toEqual([
-    ["Only without a position.", true],
-    ["Remove both lines", false],
+  expect(upper?.keys.map((key) => [key.title, key.obstacle])).toEqual([
+    ["Send both orders", "Only without a position."],
+    ["Remove both lines", ""],
   ]);
+  expect(obstacles(pair({ isBusy: true })[0])).toEqual(["Waiting for the server.", ""]);
 });

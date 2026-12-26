@@ -65,9 +65,9 @@ function Key({ shown }: { readonly shown: ChipKey }): JSX.Element {
       type="button"
       class="order-chip-key"
       data-look={shown.look}
-      title={shown.title}
+      title={shown.obstacle || shown.title}
       aria-label={shown.look === "close" ? shown.title : undefined}
-      disabled={shown.isOff}
+      disabled={shown.obstacle !== ""}
       onPointerDown={() => void (pressed.current = shown)}
       // A space that is typed later must not press it again.
       onMouseDown={(event) => event.preventDefault()}

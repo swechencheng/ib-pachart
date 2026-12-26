@@ -12,7 +12,7 @@ import { choosePrice } from "./drafts.ts";
 import type { PlacedMark } from "./fill_painter.ts";
 import { type Hold, listenToHolds } from "./gesture.ts";
 import { PLUS_WIDTH } from "./measures.ts";
-import { obstacle } from "./readiness.ts";
+import { canOrder } from "./offers.ts";
 import type { Row } from "./rows.ts";
 
 export interface PointerOptions {
@@ -67,7 +67,7 @@ export function createPointer({ chart, rows, fillAt }: PointerOptions): Pointer 
     return row === null ? null : { row, price: row.price };
   };
   const isForPlus = (spot: Spot): boolean =>
-    spot.isOnPane && activeTool.peek() === null && obstacle.peek() === "" && foundAt(spot) === null;
+    spot.isOnPane && activeTool.peek() === null && canOrder.peek() && foundAt(spot) === null;
   const isOnPlus = (spot: Spot): boolean => isForPlus(spot) && spot.x >= chart.chart.paneSize().width - PLUS_WIDTH;
 
   const refresh = (): void => {

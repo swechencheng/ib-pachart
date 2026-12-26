@@ -1,6 +1,7 @@
 /**
- * Why a line must not be dropped at a price. The server refuses most of it as well, but only after the finger has
- * let go; and a waiting entry that is pulled through the market would be filled at once, which nobody expects.
+ * Why a line must not be dropped at a price, or cannot be cancelled. The server refuses most of it as well, but only
+ * after the finger has let go; and a waiting entry that is pulled through the market would be filled at once, which
+ * nobody expects.
  */
 
 import type { Side } from "../protocol.ts";
@@ -14,6 +15,17 @@ export interface MarketPrices {
 }
 
 type Where = "above" | "below";
+
+/** From then on the orders of the position belong to the server. */
+export const CLOSING = "The position is being closed.";
+
+/** A sentence for the trader, empty when he can cancel the line. */
+export function cancelObstacle({ role, status }: OrderLine): string {
+  if (status === "cancelling") return "It is being cancelled already.";
+  if (status === "unknown") return "It is not known what became of this order.";
+  if (role === "exit") return "The order that closes the position cannot be cancelled.";
+  return role === "stop" && status === "held" ? "An entry never waits without a stop. Cancel the entry." : "";
+}
 
 /** A sentence for the trader, empty when the price is fine. */
 export function objectionTo(line: OrderLine, price: number, market: MarketPrices, brackets: readonly Bracket[]): string {

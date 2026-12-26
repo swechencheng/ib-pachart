@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import type { ChipKey, Row } from "../../src/orders/rows.ts";
 import { createScene, type Scene } from "../../src/orders/scene.ts";
 import type { Position, Status } from "../../src/protocol.ts";
-import { chosenQuantity } from "../../src/settings.ts";
+import { chosenQuantity, isReversing } from "../../src/settings.ts";
 import * as state from "../../src/state.ts";
 import { answerQuestion, CONTRACT, type FakeServer, MES, openPage, positionOf } from "../fake_page.ts";
 import { group, leg, longTrade, openGroup, tradeOf, waitingGroup } from "./build.ts";
@@ -81,6 +81,7 @@ describe("what is on the chart", () => {
 
   test("the running result follows the price without building the rows anew", () => {
     state.trade.value = longTrade();
+    state.draftPrice.value = 27600;
     const before = scene.rows.value;
     expect(textOf(rowOf("position"))).toBe("+$17.50");
 
@@ -118,9 +119,9 @@ describe("cancelling a line", () => {
     keyOf("entry-1", "×").press();
 
     expect(page.commands).toEqual([{ c: "cancel", orderIds: [1, 5], force: false }]);
-    expect(keyOf("entry-1", "×").isOff).toBe(true);
+    expect(keyOf("entry-1", "×").obstacle).toBe("Waiting for the server.");
     await answered();
-    expect(keyOf("entry-1", "×").isOff).toBe(false);
+    expect(keyOf("entry-1", "×").obstacle).toBe("");
   });
 
   test("the stop of an open position only after a question", async () => {
@@ -137,16 +138,16 @@ describe("cancelling a line", () => {
 
 describe("without a connection", () => {
   test.each([
-    ["the page has lost the server", () => void (state.connection.value = "lost")],
-    ["the desk has lost the gateway", () => void (state.trade.value = longTrade({ link: "down" }))],
-  ])("the lines stay but nobody can move or cancel them: %s", (_, breaks) => {
+    ["Not connected to the server.", () => void (state.connection.value = "lost")],
+    ["Orders are not connected.", () => void (state.trade.value = longTrade({ link: "down" }))],
+  ])("the lines stay but nobody can move or cancel them: %s", (why, breaks) => {
     state.trade.value = longTrade();
 
     breaks();
 
     expect(keys()).toEqual(["position", "target-11", "stop-12"]);
     expect(rowOf("stop-12").grip).toBeNull();
-    expect(keyOf("stop-12", "×").isOff).toBe(true);
+    expect(keyOf("stop-12", "×").obstacle).toBe(why);
   });
 });
 
@@ -166,7 +167,7 @@ describe("a price the trader is choosing", () => {
 
     keyOf("draft", "Buy limit 2").press();
     expect(rowOf("draft").state).toBe("pending");
-    expect(keyOf("draft", "Sell stop 2").isOff).toBe(true);
+    expect(keyOf("draft", "Sell stop 2").obstacle).toBe("Waiting for the server.");
     await answered();
 
     expect(page.commands).toMatchObject([{ c: "at", side: 1, type: "LMT", price: 27600, quantity: 2, position: 0 }]);
@@ -239,8 +240,7 @@ describe("a price the trader is choosing", () => {
 
     breaks();
 
-    expect(keyOf("draft", "Buy limit 1")).toMatchObject({ isOff: true, title: why });
-    expect(keyOf("draft", "×").isOff).toBe(false);
+    expect(rowOf("draft").keys.map(({ obstacle }) => obstacle)).toEqual([why, why, ""]);
   });
 
   test("the reason for a blocked day comes from the server", () => {
@@ -248,7 +248,67 @@ describe("a price the trader is choosing", () => {
     state.trade.value = tradeOf([], { day: { ...day, blocked: "Three losing trades today." } });
     state.draftPrice.value = 27600;
 
-    expect(keyOf("draft", "Buy limit 1").title).toBe("Three losing trades today.");
+    expect(keyOf("draft", "Buy limit 1").obstacle).toBe("Three losing trades today.");
+  });
+});
+
+describe("a price that is chosen while a position is open", () => {
+  const AGAINST_PROFIT = "To take profit there, move the target.";
+  const offers = (): readonly (readonly [string, string])[] => rowOf("draft").keys.slice(0, 2).map(({ text, obstacle }) => [text, obstacle]);
+
+  beforeEach(() => {
+    state.trade.value = longTrade();
+    state.draftPrice.value = 27620; // below the market at 27640
+  });
+
+  test("below the market is the place for more contracts or for the stop of all", async () => {
+    expect(offers()).toEqual([["Buy limit 1", ""], ["Exit at stop", ""]]);
+
+    keyOf("draft", "Exit at stop").press();
+    await answered();
+
+    expect(page.commands).toMatchObject([{ c: "at", side: -1, type: "STP", price: 27620, position: 2, reverse: false }]);
+    expect(state.draftPrice.value).toBeNull();
+  });
+
+  test("above it profit is taken with the target, not with an order of its own", () => {
+    state.draftPrice.value = 27660;
+
+    expect(offers()).toEqual([["Buy stop 1", ""], ["Exit at limit", AGAINST_PROFIT]]);
+  });
+
+  test("a short position is mirrored", () => {
+    state.trade.value = tradeOf([], { positions: [positionOf(-1)] });
+
+    expect(offers()).toEqual([["Exit at limit", AGAINST_PROFIT], ["Sell stop 1", ""]]);
+  });
+
+  test("can turn the position around when the ticket says so", async () => {
+    isReversing.value = true;
+
+    keyOf("draft", "Reverse at stop").press();
+    await answered();
+
+    expect(page.commands).toMatchObject([{ side: -1, type: "STP", position: 2, reverse: true }]);
+    state.draftPrice.value = 27660;
+    expect(offers()).toEqual([["Buy stop 1", ""], ["Reverse at limit", AGAINST_PROFIT]]);
+  });
+
+  test("the limits of the day bar new trades, never the way out", () => {
+    const { day } = longTrade();
+    const blocked = "Three losing trades today.";
+    state.trade.value = longTrade({ day: { ...day, blocked } });
+
+    expect(offers()).toEqual([["Buy limit 1", blocked], ["Exit at stop", ""]]);
+    isReversing.value = true;
+    expect(offers()).toEqual([["Buy limit 1", blocked], ["Reverse at stop", blocked]]);
+  });
+
+  test("offers nothing any more once the position is being closed", () => {
+    state.trade.value = longTrade({ groups: [{ ...openGroup(), isClosing: true }] });
+
+    const why = "The position is being closed.";
+    expect(offers()).toEqual([["Buy limit 1", why], ["Exit at stop", why]]);
   });
 });
 
@@ -297,12 +357,20 @@ describe("a breakout pair", () => {
   test("is not offered with an open position", () => {
     state.trade.value = longTrade();
 
-    expect(keyOf("pair-upper", "Set both")).toMatchObject({ isOff: true, title: "Only possible without a position." });
+    expect(keyOf("pair-upper", "Set both").obstacle).toBe("Only possible without a position.");
+  });
+
+  test("is not offered while another entry waits, the exits of a trade are none", () => {
+    state.trade.value = tradeOf([waitingGroup()]);
+    expect(keyOf("pair-upper", "Set both").obstacle).toBe("Only possible while no other entry waits.");
+
+    state.trade.value = tradeOf([{ ...waitingGroup(), contractId: 7 }]);
+    expect(keyOf("pair-upper", "Set both").obstacle).toBe("");
   });
 
   test.each([27650, 27660, 27630])("is not offered when the market has reached one of the prices: %s", (price) => {
     state.lastPrice.value = price;
 
-    expect(keyOf("pair-upper", "Set both")).toMatchObject({ isOff: true, title: "The market has already left this range." });
+    expect(keyOf("pair-upper", "Set both").obstacle).toBe("The market has already left this range.");
   });
 });

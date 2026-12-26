@@ -249,6 +249,18 @@ describe("giving up", () => {
   });
 });
 
+test("a position that begins to be closed takes its lines out of the hand", async () => {
+  const grip = pull("stop-12", 27620);
+
+  state.trade.value = longTrade({ groups: [{ ...openGroup(), isClosing: true }] });
+  expect(rowOf("stop-12").grip).toBeNull();
+  grip.cancel(); // as the pointer does with a row that cannot be held any more
+  await answered();
+
+  expect(rowOf("stop-12")).toMatchObject({ price: 27614, state: "calm" });
+  expect(page.commands).toEqual([]);
+});
+
 test("an entry moves with the orders that wait behind it in mind", async () => {
   state.trade.value = tradeOf([waitingGroup()]);
 

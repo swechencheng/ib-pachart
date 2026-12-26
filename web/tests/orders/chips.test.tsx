@@ -36,7 +36,7 @@ const chipKey = (text: string, values: Partial<ChipKey> = {}): ChipKey => ({
   text,
   title: `${text} it`,
   look: "plain",
-  isOff: false,
+  obstacle: "",
   press: () => void pressed.push(text),
   ...values,
 });
@@ -126,7 +126,7 @@ describe("a key on a chip", () => {
   });
 
   test("that is off cannot be pressed and says why", () => {
-    show([row({ keys: [chipKey("Buy limit 1", { isOff: true, title: "The market is closed." })] })]);
+    show([row({ keys: [chipKey("Buy limit 1", { obstacle: "The market is closed." })] })]);
 
     button().click();
 
@@ -145,9 +145,10 @@ describe("a key on a chip", () => {
   });
 
   test("a cross is read as what it does", () => {
-    show([row({ keys: [chipKey("×", { title: "Cancel Stop 2", look: "close" })] })]);
+    show([row({ keys: [chipKey("×", { title: "Cancel Stop 2", look: "close", obstacle: "The position is being closed." })] })]);
 
     expect(button().getAttribute("aria-label")).toBe("Cancel Stop 2");
+    expect(button().title).toBe("The position is being closed.");
     expect(button().dataset["look"]).toBe("close");
   });
 });

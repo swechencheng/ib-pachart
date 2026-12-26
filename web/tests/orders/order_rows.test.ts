@@ -17,7 +17,7 @@ function rowsOf(groups: readonly Group[], values: Partial<OrderRowFacts> = {}): 
     wishes: new Map(),
     held: null,
     objection: "",
-    isReady: true,
+    obstacle: "",
     isBusy: () => false,
     cancel: vi.fn(),
     gripOf: () => grip,
@@ -95,17 +95,37 @@ test.each(["working", "changing", "held"] as const)("an order that is %s can be 
   expect(only({ status }).grip).toBe(grip);
 });
 
+const obstacleOf = (row: Row | undefined): string | undefined => row?.keys[0]?.obstacle;
+
 test("nothing can be done while the orders are not connected", () => {
-  const row = only({}, { isReady: false });
+  const row = only({}, { obstacle: "Orders are not connected." });
 
   expect(row.grip).toBeNull();
-  expect(row.keys.map((key) => key.isOff)).toEqual([true]);
+  expect(obstacleOf(row)).toBe("Orders are not connected.");
 });
 
-test("a closing order at the market belongs to the engine", () => {
+test("an order that closes the position belongs to the server", () => {
   const [row] = rowsOf([group("a", [leg(1, "exit", 27640, { quantity: 2 })])]);
 
   expect(row).toMatchObject({ name: "Sell to close 2", tone: "exit", grip: null });
+  expect(obstacleOf(row)).toBe("The order that closes the position cannot be cancelled.");
+});
+
+test("the stop of a waiting entry can be moved, but only be cancelled with the entry", () => {
+  const [entry, target, stop] = rowsOf([waitingGroup()]);
+
+  expect(stop?.grip).toBe(grip);
+  expect([entry, target, stop].map(obstacleOf)).toEqual(["", "", "An entry never waits without a stop. Cancel the entry."]);
+});
+
+test("while a position is being closed its orders cannot be moved or cancelled, those of others can", () => {
+  const rows = rowsOf([{ ...openGroup(), isClosing: true }, waitingGroup()]);
+  const [target, stop, entry] = rows;
+
+  expect([target, stop].map(obstacleOf)).toEqual(["The position is being closed.", "The position is being closed."]);
+  expect([target?.grip, stop?.grip]).toEqual([null, null]);
+  expect(entry).toMatchObject({ name: "Buy stop 1", grip });
+  expect(obstacleOf(entry)).toBe("");
 });
 
 test("an order without a price has no line", () => {
@@ -118,11 +138,11 @@ test("the key cancels the line and cannot be pressed when that is under way", ()
   const [key] = only({}, { cancel }).keys;
   key?.press();
 
-  expect(key).toMatchObject({ look: "close", title: "Cancel Stop 2", isOff: false });
+  expect(key).toMatchObject({ look: "close", title: "Cancel Stop 2", obstacle: "" });
   expect(cancel).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ orderIds: [1] }));
-  expect(only({}, { isBusy: () => true }).keys[0]?.isOff).toBe(true);
-  expect(only({ status: "cancelling" }).keys[0]?.isOff).toBe(true);
-  expect(only({ status: "unknown" }).keys[0]?.isOff).toBe(true);
+  expect(obstacleOf(only({}, { isBusy: () => true }))).toBe("Waiting for the server.");
+  expect(obstacleOf(only({ status: "cancelling" }))).toBe("It is being cancelled already.");
+  expect(obstacleOf(only({ status: "unknown" }))).toBe("It is not known what became of this order.");
 });
 
 test("what the server notes about an order is the hint of its chip", () => {

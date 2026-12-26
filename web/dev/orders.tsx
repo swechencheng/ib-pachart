@@ -109,6 +109,12 @@ const SCENES: Readonly<Record<string, () => void>> = {
       groupOf("s4", 1, [legOf(84, "stop", -1, now() - 24, { status: "changing", asked: now() - 18 })], { open: 1 }),
       groupOf("s5", 1, [legOf(85, "exit", -1, now() + 34)], { open: 1 }),
     ),
+  closing: () => {
+    // As after "Close": the target goes through the market.
+    const [target, stop] = long().legs;
+    if (target === undefined || stop === undefined) return;
+    desk.show([groupOf("long", 1, [{ ...target, asked: now() - 4, status: "changing" }, stop], { open: 2, isClosing: true })], [positionAt(2, now() - 5)]);
+  },
   draft: () => void (state.draftPrice.value = now() - 11),
   pair: () => void (state.draftPair.value = { upper: now() + 10, lower: now() - 9 }),
   preview: () => void (state.preview.value = { side: 1, entry: now() + 6, stop: now() - 11, target: now() + 40 }),

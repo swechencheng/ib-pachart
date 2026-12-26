@@ -1,19 +1,28 @@
-/** Whether the page can change orders, and why it cannot send a new one. */
+/** Whether the page can change orders, and why it cannot: sentences that are empty when it can. */
 
 import { computed } from "@preact/signals";
 import { connection, market, pad, status, trade } from "../state.ts";
 
-/** Lines can be moved and cancelled. */
-export const isReady = computed(() => connection.value === "live" && trade.value?.link === "ready");
-
-/** Why no entry can be sent now, as a sentence; empty when one can. */
-export const obstacle = computed<string>(() => {
+/** Why nothing can be changed at all. */
+export const linkObstacle = computed<string>(() => {
   if (connection.value !== "live") return "Not connected to the server.";
-  if (trade.value?.link !== "ready") return "Orders are not connected.";
+  return trade.value?.link === "ready" ? "" : "Orders are not connected.";
+});
+
+/** Lines can be moved and cancelled. */
+export const isReady = computed(() => linkObstacle.value === "");
+
+/** Why no order can be sent that only ends the position. */
+export const exitObstacle = computed<string>(() => {
   const hours = status.value?.markets[market.value?.symbol ?? ""];
+  if (linkObstacle.value !== "") return linkObstacle.value;
   if (hours?.isOpen === false) return "The market is closed.";
-  if (hours?.isStale === true) return "There are no new prices.";
-  if (trade.value.day.blocked !== "") return trade.value.day.blocked;
+  return hours?.isStale === true ? "There are no new prices." : "";
+});
+
+/** Why no entry can be sent. The limits of the day bar new trades, never the way out. */
+export const obstacle = computed<string>(() => {
+  const why = exitObstacle.value || (trade.value?.day.blocked ?? "");
   // The server takes the stop of every entry from the finished bars.
-  return pad.value === null ? "There is no finished bar yet." : "";
+  return why || (pad.value === null ? "There is no finished bar yet." : "");
 });

@@ -21,9 +21,13 @@ export interface ChipKey {
   /** For the ear and as a hint: what a press does. */
   readonly title: string;
   readonly look: "buy" | "sell" | "plain" | "close";
-  readonly isOff: boolean;
+  /** Why it is off, as a sentence; empty when it is on. */
+  readonly obstacle: string;
   readonly press: () => void;
 }
+
+/** Why a key is off while its command is on its way. */
+export const WAITING = "Waiting for the server.";
 
 /** Pulls a row to another price. One grip lives as long as one drag. */
 export interface Grip {

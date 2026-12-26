@@ -3,7 +3,8 @@
 import { priceText } from "../format.ts";
 import type { InstrumentInfo } from "../protocol.ts";
 import { lineName, type OrderLine } from "../trade/lines.ts";
-import type { Grip, Row, Stroke } from "./rows.ts";
+import { cancelObstacle, CLOSING } from "./objection.ts";
+import { type Grip, type Row, type Stroke, WAITING } from "./rows.ts";
 import { amountAt, type WorthFacts } from "./worth.ts";
 
 /** A line that is being dragged. */
@@ -22,7 +23,8 @@ export interface OrderRowFacts extends WorthFacts {
   readonly held: Held | null;
   /** Why the held line may not be dropped where it is, empty when it may. */
   readonly objection: string;
-  readonly isReady: boolean;
+  /** Why no order can be changed at all, empty when they can. */
+  readonly obstacle: string;
   /** Whether a command for this line is on its way. */
   readonly isBusy: (line: OrderLine) => boolean;
   readonly cancel: (line: OrderLine) => void;
@@ -106,7 +108,8 @@ function handRow(parts: readonly OrderLine[], facts: OrderRowFacts): Row | null 
 
 function frameOf(line: OrderLine, price: number, facts: OrderRowFacts): Omit<Row, "strokes" | "isPriceShown" | "state" | "hint"> {
   const name = `${lineName(line)} ${line.quantity}`;
-  const isEnding = line.status === "cancelling" || line.status === "unknown";
+  const isClosing = facts.groups.some((group) => group.isClosing && line.groupIds.includes(group.id));
+  const obstacle = facts.obstacle || (isClosing ? CLOSING : "");
   return {
     key: line.key,
     kind: "order",
@@ -122,11 +125,11 @@ function frameOf(line: OrderLine, price: number, facts: OrderRowFacts): Omit<Row
         text: "×",
         title: `Cancel ${name}`,
         look: "close",
-        isOff: !facts.isReady || isEnding || facts.isBusy(line),
+        obstacle: obstacle || cancelObstacle(line) || (facts.isBusy(line) ? WAITING : ""),
         press: () => facts.cancel(line),
       },
     ],
-    grip: facts.isReady && isMovable(line) ? facts.gripOf(line) : null,
+    grip: obstacle === "" && isMovable(line) ? facts.gripOf(line) : null,
   };
 }
 
