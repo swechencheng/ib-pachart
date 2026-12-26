@@ -1,17 +1,20 @@
-"""How the broker gets its picture of the orders, at the start and whenever it is in doubt."""
+"""How the broker gets a complete picture of the orders: at the start, after an outage, and in doubt."""
 
 from __future__ import annotations
 
+import asyncio
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
 from ib_async._pb.Contract_pb2 import Contract
 
-from pachart.ib.orders import IbBroker
+from pachart.errors import NotConnected
 from pachart.market.ports import LinkState
 from pachart.orders.broker import (
     BrokerPosition,
     Commission,
+    Filled,
     LinkChanged,
     Notice,
     OrderReport,
@@ -19,54 +22,29 @@ from pachart.orders.broker import (
     Restored,
 )
 from pachart.orders.model import Side
-from tests.ib.fake_gateway import REQ_OPEN_ORDERS
+from tests.ib.fake_gateway import REAL_ACCOUNT, REQ_OPEN_ORDERS
 from tests.ib.order_gateway import CLIENT_ID, CON_ID, REQ_COMPLETED_ORDERS, REQ_EXECUTIONS, REQ_POSITIONS
-from tests.ib.order_samples import BRACKET
+from tests.ib.order_samples import BRACKET, EXIT, STOP
 
 MESH7 = Contract(secType="FUT", conId=CON_ID, symbol="MES", localSymbol="MESH7")
-WORKING, UNSURE, FILLED, CANCELLED = (
-    OrderState.WORKING,
-    OrderState.UNSURE,
-    OrderState.FILLED,
-    OrderState.CANCELLED,
-)
-EMPTY = Restored((), (), (), (), ())
-CATCHING_UP = "IBKR is back, reading orders and fills"
 LISTS = (REQ_OPEN_ORDERS, REQ_EXECUTIONS, REQ_POSITIONS, REQ_COMPLETED_ORDERS)
+MOVED = replace(STOP, price=27629)
 
+DOWN, CONNECTING, DEGRADED, READY = LinkState
+WORKING, UNSURE = OrderState.WORKING, OrderState.UNSURE
+FILLED, CANCELLED = OrderState.FILLED, OrderState.CANCELLED
 
-@pytest.fixture
-async def ready(broker, connect, heard) -> IbBroker:
-    await connect(broker)
-    assert broker.state is LinkState.READY
-    heard.clear()
-    return broker
-
-
-@pytest.fixture
-async def trade(ready, desk, heard, clock) -> IbBroker:
-    """An entry that was filled, with a target and a stop that work."""
-    ready.place(BRACKET)
-    await clock.settle()
-    desk.acknowledge(11)
-    desk.acknowledge(12, 13, word="PreSubmitted", why_held="child")
-    desk.status(11, "Filled", filled=2)
-    desk.acknowledge(12, 13)
-    heard.clear()
-    return ready
+EMPTY = Restored((), (), (), (), ())
+IBKR_LOST = LinkChanged(DEGRADED, "the gateway has lost the connection to IBKR")
+CATCHING_UP = LinkChanged(DEGRADED, "IBKR is back, reading orders and fills")
 
 
 def pictures(heard: list) -> list[Restored]:
     return [event for event in heard if isinstance(event, Restored)]
 
 
-def states(reports: tuple[OrderReport, ...]) -> list[tuple[int, OrderState]]:
-    return [(report.order_id, report.state) for report in reports]
-
-
-def readings(desk) -> int:
-    """How often the open orders were asked for on the present connection."""
-    return desk.line.requests.count(REQ_OPEN_ORDERS)
+def states(events) -> list[tuple[int, OrderState]]:
+    return [(event.order_id, event.state) for event in events if isinstance(event, OrderReport)]
 
 
 def lose_ibkr(desk) -> None:
@@ -74,9 +52,18 @@ def lose_ibkr(desk) -> None:
 
 
 def get_ibkr_back(desk) -> None:
-    desk.line.error(
-        1102, "Connectivity between IBKR and Trader Workstation has been restored - data maintained."
-    )
+    desk.line.error(1102, "Connectivity between IBKR and Trader Workstation has been restored.")
+
+
+@pytest.fixture
+async def bracket(ready, desk, heard, clock):
+    """An entry that waits for its price; its exits wait for its fill."""
+    ready.place(BRACKET)
+    await clock.settle()
+    desk.acknowledge(11)
+    desk.acknowledge(12, 13, word="PreSubmitted", why_held="child")
+    heard.clear()
+    return ready
 
 
 # --- the first picture -----------------------------------------------------------------------------------
@@ -85,13 +72,11 @@ def get_ibkr_back(desk) -> None:
 async def test_the_link_is_ready_right_after_the_first_picture(broker, connect, heard, desk):
     await connect(broker)
 
-    assert heard == [LinkChanged(LinkState.CONNECTING), EMPTY, LinkChanged(LinkState.READY)]
+    assert heard == [LinkChanged(CONNECTING), EMPTY, LinkChanged(READY)]
     assert [request for request in desk.line.requests if request in LISTS] == list(LISTS)
 
 
-async def test_the_picture_has_everything_that_ibkr_knows_of_our_orders(
-    trade, desk, make_broker, connect, heard
-):
+async def test_the_picture_has_all_that_ibkr_knows_of_our_orders(trade, desk, make_broker, connect, heard):
     desk.execute(11, 2, 6912.25, "e1.01", is_told=False)
     desk.charge("e1.01", 1.24, is_told=False)
     desk.finish(11, "Filled Size: 2", orderId=0, filledQuantity="2")
@@ -101,17 +86,15 @@ async def test_the_picture_has_everything_that_ibkr_knows_of_our_orders(
 
     (picture,) = pictures(heard)
     assert states(picture.open) == [(12, WORKING), (13, WORKING)]
-    assert picture.finished == (
-        OrderReport(0, 911, "pachart_g1_entry", CON_ID, FILLED, quantity=2, filled=2, price=27649),
+    assert picture.finished == (OrderReport(0, 911, "pachart_g1_entry", CON_ID, FILLED, 2, 2, 27649),)
+    assert picture.fills == (
+        Filled("e1.01", 11, "pachart_g1_entry", CON_ID, Side.BUY, 2, 27649, picture.fills[0].moment),
     )
-    assert [(fill.exec_id, fill.order_id, fill.side, fill.price) for fill in picture.fills] == [
-        ("e1.01", 11, Side.BUY, 27649)
-    ]
+    assert picture.commissions == (Commission("e1.01", Decimal("1.24")),)
     assert picture.positions == (BrokerPosition(CON_ID, 2),)
-    assert heard[-1] == Commission("e1.01", Decimal("1.24")) or picture.commissions
 
 
-async def test_the_fills_of_a_week_are_asked_for_and_only_our_own(ready, desk):
+async def test_our_own_fills_of_a_week_are_asked_for(ready, desk):
     (wanted,) = desk.filters
 
     assert (wanted.clientId, wanted.lastNDays) == (CLIENT_ID, 7)
@@ -122,17 +105,359 @@ async def test_what_happens_while_the_picture_is_made_is_part_of_it(
     trade, desk, make_broker, connect, heard, clock
 ):
     desk.withheld = {REQ_POSITIONS}
-    broker = make_broker()
-    await connect(broker)
+    await connect(make_broker())
     desk.refuse(13, 399, "held until the market opens")
     desk.execute(13, 2, 6902.25, "e2.01")
     desk.status(13, "Filled", filled=2)
-    assert heard == [LinkChanged(LinkState.CONNECTING)]
+    assert heard == [LinkChanged(CONNECTING)]
 
     desk.answer(REQ_POSITIONS)
     await clock.advance(1)
-    picture, *after = heard[1:]
 
+    picture = heard[1]
     assert (states(picture.open), states(picture.finished)) == ([(12, WORKING)], [(13, FILLED)])
     assert [fill.exec_id for fill in picture.fills] == ["e2.01"]
-    assert after[:2] == [Notice(13, 399, "held until the market opens"), LinkChanged(LinkState.READY)]
+    assert heard[2:] == [Notice(13, 399, "held until the market opens"), LinkChanged(READY)]
+
+
+@pytest.mark.parametrize(
+    ("missing", "seconds", "reason"),
+    [
+        (REQ_OPEN_ORDERS, 10, "open orders: no answer within 10 s"),
+        (REQ_EXECUTIONS, 20, "executions: no answer within 20 s"),
+        (REQ_POSITIONS, 10, "positions: no answer within 10 s"),
+    ],
+)
+async def test_there_is_no_picture_without_one_of_the_lists(
+    broker, connect, desk, heard, clock, missing, seconds, reason
+):
+    desk.withheld = {missing}
+    await connect(broker)
+    await clock.advance(seconds)
+    assert heard == [LinkChanged(CONNECTING), LinkChanged(DOWN, reason)]
+
+    desk.withheld = set()
+    await clock.advance(5)
+
+    assert heard[2:] == [LinkChanged(CONNECTING), EMPTY, LinkChanged(READY)]
+
+
+async def test_a_gateway_with_the_wrong_account_is_not_asked_and_not_heard(broker, connect, desk, heard):
+    desk.accounts = REAL_ACCOUNT
+
+    await connect(broker)
+
+    assert heard == [
+        LinkChanged(CONNECTING),
+        LinkChanged(DOWN, "the gateway is not logged in to one demo account"),
+    ]
+    assert not set(LISTS) & set(desk.line.requests)
+
+
+async def test_after_the_end_the_broker_is_down(broker, connect, heard):
+    task = await connect(broker)
+
+    task.cancel()
+    await asyncio.wait([task])
+
+    assert task.cancelled()
+    assert heard[-1] == LinkChanged(DOWN, "stopped")
+    assert broker.state is DOWN
+
+
+# --- the finished orders can be late ---------------------------------------------------------------------
+
+
+@pytest.fixture
+async def impatient(trade, desk, make_broker, connect, heard, clock):
+    """A new connection that got no list of the finished orders; the stop is one of them."""
+    desk.finish(13, "Cancelled by Trader")
+    desk.withheld = {REQ_COMPLETED_ORDERS}
+    broker = make_broker()
+    await connect(broker)
+    await clock.advance(9)
+    assert broker.state is CONNECTING
+    await clock.advance(1)
+    return broker
+
+
+async def test_the_broker_goes_on_without_the_finished_orders(impatient, heard, caplog):
+    (picture,) = pictures(heard)
+
+    assert (states(picture.open), picture.finished) == ([(12, WORKING)], ())
+    assert impatient.state is READY
+    messages = [record.getMessage() for record in caplog.get_records("setup")]
+    assert messages == ["finished orders: no answer within 10 s; going on without them"]
+
+
+async def test_the_finished_orders_are_told_when_they_come_at_last(impatient, desk, heard, clock):
+    desk.withheld = set()
+    desk.answer(REQ_COMPLETED_ORDERS)
+    await clock.advance(60)
+
+    _, picture = pictures(heard)
+    assert (states(picture.open), states(picture.finished)) == ([(12, WORKING)], [(13, CANCELLED)])
+
+
+async def test_a_late_list_without_anything_new_is_not_told(impatient, desk, heard, clock):
+    desk.finished.clear()
+    desk.answer(REQ_COMPLETED_ORDERS)
+    await clock.advance(60)
+
+    assert len(pictures(heard)) == 1
+
+
+async def test_nobody_waits_twice_for_the_finished_orders(impatient, desk, heard, clock):
+    impatient.refresh()
+    await clock.advance(0)
+
+    assert len(pictures(heard)) == 2
+    assert desk.line.requests.count(REQ_COMPLETED_ORDERS) == 1
+
+
+async def test_a_loss_ends_the_waiting_without_a_word(impatient, desk, clock, caplog):
+    desk.withheld = set()
+
+    desk.line.hang_up()
+    await clock.advance(3)
+
+    assert impatient.state is READY
+    (message,) = [record.getMessage() for record in caplog.records]
+    assert "the gateway closed the connection" in message
+
+
+# --- asked for a new picture -----------------------------------------------------------------------------
+
+
+async def test_a_refresh_is_answered_by_one_picture(trade, heard, clock):
+    trade.refresh()
+    trade.refresh()
+    await clock.advance(60)
+
+    (picture,) = heard
+    assert (states(picture.open), states(picture.finished)) == (
+        [(12, WORKING), (13, WORKING)],
+        [(11, FILLED)],
+    )
+
+
+async def test_news_during_a_refresh_are_told_at_once_and_the_picture_agrees(trade, desk, heard, clock):
+    desk.withheld = {REQ_POSITIONS}
+    trade.refresh()
+    await clock.advance(1)
+    desk.status(13, "Cancelled")
+    assert states(heard) == [(13, CANCELLED)]
+
+    desk.answer(REQ_POSITIONS)
+    await clock.advance(1)
+
+    (picture,) = pictures(heard)
+    assert states(picture.open) == [(12, WORKING)]
+    assert states(picture.finished) == [(11, FILLED), (13, CANCELLED)]
+
+
+async def test_a_refresh_without_a_connection_does_nothing(broker, connect, heard, clock):
+    broker.refresh()
+    await connect(broker)
+    await clock.advance(60)
+
+    assert pictures(heard) == [EMPTY]
+
+
+async def test_a_refresh_that_fails_is_repeated(trade, desk, heard, clock, caplog):
+    desk.withheld = {REQ_EXECUTIONS}
+    trade.refresh()
+    await clock.advance(20)
+    assert (heard, trade.state) == ([], READY)
+    assert "executions: no answer within 20 s; orders and fills are read again in 5 s" in caplog.text
+
+    desk.withheld = set()
+    await clock.advance(5)
+
+    assert len(pictures(heard)) == 1
+
+
+async def test_without_the_open_orders_only_a_new_connection_helps(trade, desk, heard, clock):
+    desk.withheld = {REQ_OPEN_ORDERS}
+    trade.refresh()
+    await clock.advance(10)
+    assert heard == [LinkChanged(DOWN, "open orders: no answer within 10 s")]
+
+    desk.withheld = set()
+    await clock.advance(60)
+
+    (picture,) = pictures(heard)
+    assert states(picture.open) == [(12, WORKING), (13, WORKING)]
+    assert heard[1:] == [LinkChanged(CONNECTING), picture, LinkChanged(READY)]
+
+
+async def test_a_change_that_got_lost_shows_in_the_next_picture(trade, desk, heard, clock):
+    trade.modify(MOVED)
+    await clock.advance(10)
+    trade.refresh()
+    await clock.advance(1)
+
+    (picture,) = pictures(heard)
+    assert [report.price for report in picture.open] == [27689, 27609]
+    trade.modify(MOVED)  # and can be tried again
+
+
+async def test_order_numbers_are_above_every_order_that_is_still_listed(trade, desk, clock):
+    desk.execute(12, 2, 6922.25, "e3.01", is_told=False, orderId=500)
+    trade.refresh()
+    await clock.advance(1)
+    trade.cancel(1)
+
+    assert trade.next_order_ids(1)[0] > 500
+
+
+# --- in doubt --------------------------------------------------------------------------------------------
+
+
+async def test_a_doubt_is_settled_by_one_look_at_the_lists(trade, desk, heard, clock):
+    desk.refuse(13, 10331, "Something new")
+    assert states(heard) == [(13, UNSURE)]
+
+    await clock.advance(60)
+
+    (picture,) = pictures(heard)
+    assert states(picture.open) == [(12, WORKING), (13, WORKING)]
+
+
+async def test_the_exits_of_an_entry_that_never_filled_are_gone_after_a_while(bracket, desk, heard, clock):
+    desk.status(11, "Cancelled")
+    desk.status(12, "Cancelled", is_told=False)
+    desk.status(13, "Cancelled", is_told=False)
+    await clock.advance(1.9)
+    assert states(heard) == [(11, CANCELLED)]
+
+    await clock.advance(0.1)
+
+    (picture,) = pictures(heard)
+    assert picture.open == ()
+    assert states(picture.finished) == [(11, CANCELLED), (12, CANCELLED), (13, CANCELLED)]
+
+
+async def test_after_the_cancel_of_an_unknown_order_the_lists_are_read(ready, desk, heard, clock):
+    ready.cancel(57)
+    await clock.settle()
+    desk.refuse(57, 10147, "OrderId 57 that needs to be cancelled is not found.")
+    await clock.advance(60)
+
+    assert heard == [EMPTY]
+
+
+# --- IBKR is lost ----------------------------------------------------------------------------------------
+
+
+async def test_after_an_outage_the_broker_is_ready_only_with_a_new_picture(trade, desk, heard, clock):
+    lose_ibkr(desk)
+    with pytest.raises(NotConnected, match="the gateway has lost the connection to IBKR"):
+        trade.place([EXIT])
+    get_ibkr_back(desk)
+    assert heard == [IBKR_LOST, CATCHING_UP]
+    with pytest.raises(NotConnected, match="reading orders and fills"):
+        trade.place([EXIT])
+
+    await clock.advance(1)
+
+    (picture,) = pictures(heard)
+    assert heard[2:] == [picture, LinkChanged(READY)]
+    assert states(picture.open) == [(12, WORKING), (13, WORKING)]
+
+
+async def test_a_picture_after_an_outage_is_tried_until_it_is_complete(trade, desk, heard, clock):
+    lose_ibkr(desk)
+    desk.withheld = {REQ_EXECUTIONS}
+    get_ibkr_back(desk)
+    await clock.advance(20)
+    desk.line.error(2103, "Market data farm connection is broken:usfarm")
+    assert heard == [IBKR_LOST, CATCHING_UP]
+
+    desk.withheld = set()
+    await clock.advance(5)
+
+    (picture,) = pictures(heard)
+    farm = "IBKR data farm down: usfarm (market data)"
+    assert heard[2:] == [picture, LinkChanged(READY, farm)]
+
+
+async def test_what_was_read_around_an_outage_does_not_count(trade, desk, heard, clock):
+    """IBKR's lists can come empty then."""
+    desk.withheld = {REQ_OPEN_ORDERS}
+    trade.refresh()
+    await clock.advance(1)
+    known, desk.words = desk.words, {}
+    lose_ibkr(desk)
+    get_ibkr_back(desk)
+    desk.withheld = set()
+    desk.answer(REQ_OPEN_ORDERS)
+    await clock.settle()
+    desk.words = known
+    await clock.advance(60)
+
+    (picture,) = pictures(heard)
+    assert states(picture.open) == [(12, WORKING), (13, WORKING)]
+
+
+async def test_an_order_that_went_out_into_an_outage_is_unknown_and_never_sent_again(
+    trade, desk, heard, clock
+):
+    trade.place([EXIT])
+    await clock.settle()
+    lose_ibkr(desk)
+    await clock.advance(30)
+    get_ibkr_back(desk)
+    await clock.advance(1)
+
+    (picture,) = pictures(heard)
+    assert states((*picture.open, *picture.finished)) == [(12, WORKING), (13, WORKING), (11, FILLED)]
+    assert len(desk.sent) == 1
+
+
+async def test_a_new_reason_of_the_link_is_told(trade, desk, heard):
+    desk.line.error(2103, "Market data farm connection is broken:usfarm")
+
+    assert heard == [LinkChanged(READY, "IBKR data farm down: usfarm (market data)")]
+
+
+# --- the connection is lost ------------------------------------------------------------------------------
+
+
+async def test_a_fill_while_nobody_was_connected_is_in_the_next_picture(bracket, desk, heard, clock):
+    desk.line.hang_up()
+    desk.execute(11, 2, 6912.25, "e1.01")
+    desk.finish(11, "Filled Size: 2", orderId=0, filledQuantity="2")
+    desk.status(12, "Submitted")
+    desk.status(13, "Submitted")
+
+    await clock.advance(10)
+
+    (picture,) = pictures(heard)
+    assert heard == [
+        LinkChanged(DOWN, "the gateway closed the connection"),
+        LinkChanged(CONNECTING),
+        picture,
+        LinkChanged(READY),
+    ]
+    assert states(picture.open) == [(12, WORKING), (13, WORKING)]
+    assert [(fill.exec_id, fill.order_id, fill.quantity) for fill in picture.fills] == [("e1.01", 11, 2)]
+
+
+async def test_a_bracket_of_which_nothing_arrived_is_in_neither_list(ready, desk, heard, clock):
+    ready.place(BRACKET)
+    desk.line.hang_up()
+    await clock.advance(10)
+
+    assert pictures(heard) == [EMPTY]
+
+
+@pytest.mark.parametrize("is_fill_first", [True, False])
+async def test_a_fill_and_its_status_come_in_any_order(trade, desk, heard, is_fill_first):
+    steps = [lambda: desk.execute(13, 2, 6902.25), lambda: desk.status(13, "Filled", filled=2)]
+    for step in steps if is_fill_first else reversed(steps):
+        step()
+
+    kinds = [Filled, OrderReport] if is_fill_first else [OrderReport, Filled]
+    assert [type(event) for event in heard] == kinds
+    assert states(heard) == [(13, FILLED)]

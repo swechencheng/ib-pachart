@@ -75,7 +75,7 @@ class IbBroker:
         )
         self._loop = ReadingLoop(self._read_again, lambda: self._picture.orders.is_unclear, clock)
         self._picture = self._new_picture()
-        self._listener: BrokerListener | None = None
+        self._listener: BrokerListener = lambda _event: None
         self._early: list[BrokerEvent] | None = []  # news before the first picture of a connection
         self._state, self._reason = LinkState.DOWN, "not started"
         self._is_complete = False  # the picture, and nothing can have happened since without our knowledge
@@ -276,8 +276,6 @@ class IbBroker:
 
     def _tell(self, event: BrokerEvent) -> None:
         """A mistake of the desk must not keep the next news from it."""
-        if self._listener is None:
-            return
         try:
             self._listener(event)
         except Exception:
