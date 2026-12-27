@@ -497,13 +497,21 @@ def test_a_trade_that_the_trader_wants_without_a_stop_does_not_hold_the_desk(sta
     assert (stage.leg(STOP), stage.desk.is_at_rest()) == (None, True)
 
 
-def test_without_a_connection_there_is_nothing_to_wait_for(stage):
+def test_a_missing_stop_holds_the_desk_also_while_the_broker_is_away(stage):
+    """It is often back in a second, and nobody else would replace the stop."""
     stage.open()
-    stage.do(Cancel((stage.leg(TARGET).order_id,)))
-
+    stage.wait(3)
     stage.broker.disconnect()
-
     assert stage.desk.is_at_rest()
+    stage.broker.connect()
+
+    stage.broker.end(stage.leg(STOP).order_id)
+    stage.broker.disconnect()
+    assert not stage.desk.is_at_rest()
+    stage.broker.connect()
+    stage.wait(5)
+
+    assert (stage.prices(STOP), stage.desk.is_at_rest()) == ([1000], True)
 
 
 # --- symbols of the past --------------------------------------------------------------------------------

@@ -64,6 +64,21 @@ def test_the_desk_is_there_again_soon_after_a_short_trouble(stage, broken):
     assert stage.position == 0
 
 
+def test_the_desk_does_not_leave_before_a_missing_stop_could_be_saved_and_sent(stage, broken):
+    """Somebody holds the file for a moment, and the program is told to stop in the same one."""
+    stage.open()
+    stage.wait(3)
+    broken(True)
+    stage.broker.end(stage.leg(STOP).order_id)
+    stage.wait(3)
+    assert (stage.leg(STOP), stage.desk.is_at_rest()) == (None, False)
+
+    broken(False)
+    stage.wait(5)
+
+    assert (stage.prices(STOP), stage.desk.is_at_rest()) == ([1000], True)
+
+
 def test_news_are_kept_until_they_can_be_saved(stage, broken):
     stage.buy()
     broken(True)

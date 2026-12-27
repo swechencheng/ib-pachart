@@ -105,7 +105,7 @@ class TradingDesk:
 
     def is_at_rest(self) -> bool:
         now = self._clock.now()
-        return not self._is_ready or all(is_at_rest(group, now) for group in self._state.living)
+        return all(is_at_rest(group, now) for group in self._state.living)
 
     async def run(self) -> None:
         await self._broker.run()
