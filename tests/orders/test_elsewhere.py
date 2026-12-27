@@ -5,7 +5,7 @@ import pytest
 from pachart.config import AccountKind, TradingConfig
 from pachart.errors import CommandRejected
 from pachart.market.instruments import CATALOGUE
-from pachart.orders.book import Closing, LegState, Repair, Way
+from pachart.orders.book import Closing, LegState, Repair, Way, by_word
 from pachart.orders.commands import ClosedElsewhere
 from pachart.orders.elsewhere import (
     ODD_SECONDS,
@@ -15,7 +15,7 @@ from pachart.orders.elsewhere import (
     reconsidered,
     shares,
 )
-from pachart.orders.model import Side
+from pachart.orders.model import Role, Side
 from pachart.orders.outlook import Books, Outlook
 from pachart.orders.state import Lack, State
 from tests.fakes import FakeClock
@@ -85,6 +85,17 @@ def test_what_was_missing_before_a_fill_of_ours_is_missing_until_the_account_has
     found = lacking(state, replace(outlook, now=START + later))
 
     assert found == ({MES.con_id: count} if count else {})
+
+
+def test_what_the_trader_says_about_an_order_explains_what_was_missing(outlook):
+    """The account has known all the time that the stop was filled, so nothing is missing any more."""
+    group = trade("g1", BUY, 3)
+    word = by_word(group, 1, 980, START + 60, group.newest(Role.STOP))
+    lacks = {MES.con_id: Lack(1, START + 10)}
+
+    state = replace(state_of(group.with_fill(word), account={MES.con_id: 2}), lacks=lacks)
+
+    assert lacking(state, replace(outlook, now=START + 61)) == {}
 
 
 def test_every_contract_is_looked_at_by_itself(outlook):

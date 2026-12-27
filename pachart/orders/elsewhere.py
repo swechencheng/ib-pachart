@@ -87,8 +87,9 @@ def _still_lacking(lack: Lack | None, here: int, fills: Iterable[Fill]) -> int:
 
 
 def _just_filled(state: State, con_id: int, now: float) -> tuple[Fill, ...]:
-    """The executions of our orders that the account may not know yet."""
-    ours = (fill for fill in state.fills if fill.con_id == con_id and fill.order_id)
+    """The executions of our orders that the account may not know yet. What the trader says about an order is
+    none of them: the account has known that all the time."""
+    ours = (fill for fill in state.fills if fill.con_id == con_id and fill.order_id and not fill.is_word)
     return tuple(fill for fill in ours if now - fill.moment < ODD_SECONDS)
 
 
