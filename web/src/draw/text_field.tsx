@@ -33,12 +33,12 @@ const OPENING_MS = 500;
 const PART_OF_INPUT = 229;
 
 /** Looks after the field until the result is called. What was typed is never lost, only Escape drops it. */
-function write(field: HTMLTextAreaElement, { text, chart, layer }: FieldProps): () => void {
+function write(field: HTMLTextAreaElement, { text: { id }, chart, layer }: FieldProps): () => void {
   const openedAt = performance.now();
   const listening = new AbortController();
   const { signal } = listening;
   const end = (words: string | null): void => {
-    if (layer.writing.peek() === text) layer.endWriting(words);
+    if (layer.writing.peek()?.id === id) layer.endWriting(words);
   };
   const focus = (): void => field.focus({ preventScroll: true });
 
@@ -64,7 +64,7 @@ function write(field: HTMLTextAreaElement, { text, chart, layer }: FieldProps): 
   window.addEventListener("pointerdown", onPress, { signal, capture: true });
   window.addEventListener("pagehide", () => end(field.value), { signal, capture: true });
 
-  const place = (): void => placeAt(field, text, chart, layer);
+  const place = (): void => placeAt(field, chart, layer);
   place();
   const stopPlacing = chart.onPaint(place);
   focus();
@@ -76,7 +76,9 @@ function write(field: HTMLTextAreaElement, { text, chart, layer }: FieldProps): 
   };
 }
 
-function placeAt(field: HTMLElement, { points: [point] }: Drawing, chart: PriceChart, { axis }: DrawingLayer): void {
+/** The place of the text can change under the field, when the contract rolls. */
+function placeAt(field: HTMLElement, chart: PriceChart, { axis, writing }: DrawingLayer): void {
+  const point = writing.peek()?.points[0];
   if (point === undefined) return;
   const [x, y] = [axis.xOf(point.time), chart.yOf(point.ticks)];
   if (x === null || y === null) return;

@@ -1,11 +1,29 @@
 /** The text that is being written. Its words stand in a field above the chart meanwhile and not on the canvas. */
 
-import type { Signal } from "@preact/signals";
+import { computed, type ReadonlySignal, signal } from "@preact/signals";
 import type { Book } from "./book.ts";
-import type { Drawing } from "./drawing.ts";
+import { type Drawing, shiftedOne } from "./drawing.ts";
 import { fromLibrary } from "./library.ts";
 import type { Surface } from "./manager.ts";
 import type { Sync } from "./sync.ts";
+
+/** The text in the field, with its old words. A new one comes into the book only with its words. */
+export interface OpenText {
+  readonly now: ReadonlySignal<Drawing | null>;
+  set(text: Drawing | null): void;
+}
+
+/** A roll moves what is in the book, so a new text has to follow by itself. */
+export function createOpenText({ shiftedBy }: Pick<Book, "shiftedBy">): OpenText {
+  /** In the prices from before all shifts. */
+  const text = signal<Drawing | null>(null);
+  return {
+    now: computed(() => (text.value === null ? null : shiftedOne(text.value, shiftedBy.value))),
+    set(opened) {
+      text.value = opened === null ? null : shiftedOne(opened, -shiftedBy.peek());
+    },
+  };
+}
 
 export interface WritingOptions {
   readonly surface: Surface;
@@ -21,19 +39,18 @@ export interface Writing {
   end(words: string | null): void;
 }
 
-/** `open` holds the text with its old words. A new one comes into the book only with its words. */
-export function writingInto(open: Signal<Drawing | null>, { surface, book, sync, tickSize }: WritingOptions): Writing {
+export function writingInto(open: OpenText, { surface, book, sync, tickSize }: WritingOptions): Writing {
   return {
     start(id) {
       const text = surface.manager.get(id);
       if (text?.kind !== "text" || text.locked === true) return;
-      open.value = fromLibrary(text, tickSize);
+      open.set(fromLibrary(text, tickSize));
       sync.show();
     },
     end(words) {
-      const text = open.peek();
+      const text = open.now.peek();
       if (text === null) return;
-      open.value = null;
+      open.set(null);
       if (words === null) return sync.show();
       const drawings = book.drawings.peek();
       sync.write(words.trim() === "" ? drawings.filter(({ id }) => id !== text.id) : withWords(drawings, text, words));

@@ -46,11 +46,11 @@ export function withLook(drawing: Drawing, change: Partial<Look>): Drawing {
 
 /** The prices of another contract are higher or lower by so many ticks; distances stay as they are. */
 export function shifted(drawings: readonly Drawing[], ticks: number): readonly Drawing[] {
-  if (ticks === 0) return drawings;
-  return drawings.map((drawing) => ({
-    ...drawing,
-    points: drawing.points.map((point) => ({ ...point, ticks: point.ticks + ticks })),
-  }));
+  return ticks === 0 ? drawings : drawings.map((drawing) => shiftedOne(drawing, ticks));
+}
+
+export function shiftedOne(drawing: Drawing, ticks: number): Drawing {
+  return { ...drawing, points: drawing.points.map((point) => ({ ...point, ticks: point.ticks + ticks })) };
 }
 
 export function isSameDrawing(a: Drawing, b: Drawing): boolean {

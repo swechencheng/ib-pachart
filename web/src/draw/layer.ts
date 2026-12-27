@@ -1,6 +1,6 @@
 /** The drawings of one book on a chart: what the trader can do with them there, and what the page can. */
 
-import { type ReadonlySignal, signal } from "@preact/signals";
+import type { ReadonlySignal } from "@preact/signals";
 import type { Scene } from "lightweight-charts-drawing";
 import type { PriceChart } from "../chart/api.ts";
 import type { Hours } from "../data/sessions.ts";
@@ -15,7 +15,7 @@ import { createSurface } from "./manager.ts";
 import { guarded, type Report } from "./report.ts";
 import { createSync } from "./sync.ts";
 import type { TimeAxis } from "./time_axis.ts";
-import { withoutOpenWords, type Writing, writingInto } from "./writing.ts";
+import { createOpenText, withoutOpenWords, type Writing, writingInto } from "./writing.ts";
 
 export interface LayerOptions {
   readonly hours: () => Hours;
@@ -45,10 +45,10 @@ export function createLayer(chart: PriceChart, book: Book, { hours, grid, report
   const surface = createSurface(chart, { hours, grid: () => grid, report });
   const { manager } = surface;
   const { tickSize } = grid;
-  const open = signal<Drawing | null>(null);
-  const sync = createSync(surface, book, tickSize, (drawings) => withoutOpenWords(drawings, open.peek()));
+  const open = createOpenText(book);
+  const sync = createSync(surface, book, tickSize, (drawings) => withoutOpenWords(drawings, open.now.peek()));
   const writing = writingInto(open, { surface, book, sync, tickSize });
-  const gestures = createGestures(chart, surface, sync, () => open.peek() !== null);
+  const gestures = createGestures(chart, surface, sync, () => open.now.peek() !== null);
   const { isMoving, arm, cancel } = gestures;
 
   manager.on("tool", guarded(report, "changing the tool", (kind) => void (activeTool.value = kind)));
@@ -64,7 +64,7 @@ export function createLayer(chart: PriceChart, book: Book, { hours, grid, report
     axis: surface.axis,
     selection: sync.selection,
     isMoving,
-    writing: open,
+    writing: open.now,
     arm,
     cancel,
     select: (ids) => manager.select(ids),

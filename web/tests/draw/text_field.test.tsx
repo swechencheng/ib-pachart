@@ -160,6 +160,20 @@ test("the field moves with the chart", () => {
   expect(field().style.getPropertyValue("--y")).toBe(`${desk.y(27_640)}px`);
 });
 
+test("the field goes along with a roll, and the words stay in it", () => {
+  place();
+  type("wedge");
+
+  react(() => desk.book.shift(16));
+  desk.chart.repaint();
+
+  expect(field().style.getPropertyValue("--y")).toBe(`${desk.y(27_656)}px`);
+  expect(document.activeElement).toBe(field());
+  pressKey("Enter");
+  expect(isOpen()).toBe(false);
+  expect(desk.book.drawings.value).toMatchObject([{ text: "wedge", points: [at(5, 27_656)] }]);
+});
+
 test("what is typed is kept when the field has to go", () => {
   open();
   type("new");

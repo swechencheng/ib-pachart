@@ -536,6 +536,17 @@ test("a change from outside does not end the writing", () => {
   expect(drawings().map(({ text }) => text)).toEqual(["new", ""]);
 });
 
+test("a new text that is being written moves with a roll, although it is not in the book yet", () => {
+  layer.arm("text");
+  click(chart, x(5), y(27_640));
+
+  book.shift(200);
+
+  expect(layer.writing.value).toMatchObject({ points: [at(5, 27_840)] });
+  layer.endWriting("wedge");
+  expect(drawings()).toMatchObject([{ text: "wedge", points: [at(5, 27_840)] }]);
+});
+
 test("a text that is being written moves with a roll", () => {
   book.open([NOTE]);
   layer.startWriting("note");

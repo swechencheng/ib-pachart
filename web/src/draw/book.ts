@@ -1,6 +1,6 @@
 /** The drawings of the watched index, with what can be taken back and done again. Everything else shows or saves them. */
 
-import { computed, type ReadonlySignal, signal } from "@preact/signals";
+import { batch, computed, type ReadonlySignal, signal } from "@preact/signals";
 import { areSameDrawings, type Drawing, shifted } from "./drawing.ts";
 
 const MAX_STEPS = 100;
@@ -26,6 +26,8 @@ export interface Book {
   open(drawings: List): void;
   /** The chart shows another contract, whose prices are higher by so many ticks. */
   shift(ticks: number): void;
+  /** All shifts together, for a drawing that is not in the book yet. */
+  readonly shiftedBy: ReadonlySignal<number>;
   /** The last `count` steps in each direction, to go on with them after a refresh. */
   steps(count: number): Steps;
   restore(steps: Steps): void;
@@ -35,6 +37,7 @@ const EMPTY: Steps = { past: [], present: [], future: [] };
 
 export function createBook(): Book {
   const steps = signal(EMPTY);
+  const shiftedBy = signal(0);
   return {
     drawings: computed(() => steps.value.present),
     record(next) {
@@ -62,8 +65,12 @@ export function createBook(): Book {
     shift(ticks) {
       const { past, present, future } = steps.peek();
       const move = (list: List): List => shifted(list, ticks);
-      steps.value = { past: past.map(move), present: move(present), future: future.map(move) };
+      batch(() => {
+        steps.value = { past: past.map(move), present: move(present), future: future.map(move) };
+        shiftedBy.value += ticks;
+      });
     },
+    shiftedBy,
     steps(count) {
       const { past, present, future } = steps.peek();
       return { past: past.slice(-count), present, future: future.slice(0, count) };

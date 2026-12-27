@@ -86,8 +86,10 @@ test("a shift for another contract goes through all steps", () => {
   book.record([one]);
   book.record([one, two]);
   book.undo();
-  book.shift(40);
+  book.shift(50);
+  book.shift(-10);
 
+  expect(book.shiftedBy.value).toBe(40);
   expect(book.drawings.value).toEqual(shifted([one], 40));
   book.redo();
   expect(book.drawings.value).toEqual(shifted([one, two], 40));
