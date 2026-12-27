@@ -190,6 +190,10 @@ class OrderRecord:
     def asked_for(self, terms: Terms, now: float) -> OrderRecord:
         return replace(self, asked=terms, sent_at=now)
 
+    def interrupted(self) -> OrderRecord:
+        """IBKR was lost. If a change that was on its way has arrived, the next lists show it."""
+        return replace(self, asked=None)
+
     def answered(self, code: int, text: str) -> tuple[OrderRecord, Refused | Notice | None]:
         """IBKR sent a code about the order. The second value is what others have to hear about it."""
         if self.end is not None:

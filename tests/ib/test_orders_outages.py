@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from pachart.errors import NotConnected
@@ -10,7 +12,7 @@ from pachart.orders.broker import LinkChanged, OrderState, Restored
 from tests.ib.fake_gateway import REQ_OPEN_ORDERS
 from tests.ib.order_gateway import REQ_EXECUTIONS
 from tests.ib.order_news import pictures, states
-from tests.ib.order_samples import BRACKET, ENTRY, EXIT
+from tests.ib.order_samples import BRACKET, ENTRY, EXIT, STOP
 
 DOWN, CONNECTING, DEGRADED, READY = LinkState
 PENDING, HELD, WORKING = OrderState.PENDING, OrderState.HELD, OrderState.WORKING
@@ -126,6 +128,24 @@ async def test_what_was_read_around_an_outage_does_not_count(trade, desk, heard,
 
     (picture,) = pictures(heard)
     assert states(picture.open) == [(12, WORKING), (13, WORKING)]
+
+
+@pytest.mark.parametrize("arrives", [False, True])
+async def test_a_change_that_went_out_into_an_outage_is_not_waited_for(trade, desk, heard, clock, arrives):
+    """The first picture after it shows whether it has arrived, and the next change can go out at once."""
+    trade.modify(replace(STOP, price=27629))
+    await clock.settle()
+    lose_ibkr(desk)
+    if arrives:
+        desk.confirm(13)
+    get_ibkr_back(desk)
+    await clock.advance(1)
+    trade.modify(replace(STOP, price=27630))
+    await clock.settle()
+
+    prices = {report.order_id: report.price for report in pictures(heard)[0].open}
+    assert prices[13] == (27629 if arrives else STOP.price)
+    assert [sent.trigger for sent in desk.sent] == [6907.25, 6907.5]
 
 
 async def test_an_order_that_went_out_into_an_outage_is_unknown_and_never_sent_again(

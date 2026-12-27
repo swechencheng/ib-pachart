@@ -230,6 +230,7 @@ class IbBroker:
         if state is not LinkState.READY:
             self._is_complete = False
             self._outages += 1
+            self._picture.orders.interrupt()
             self._announce(state, reason)
         elif self._is_complete:
             self._announce(state, reason)

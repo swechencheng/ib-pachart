@@ -324,6 +324,21 @@ async def test_an_entry_that_is_sent_into_an_outage_without_a_word_from_the_gate
     assert (stand.position, stand.groups, stand.orders()) == (0, (), [])
 
 
+@pytest.mark.parametrize("seconds", [3, 40])
+@pytest.mark.parametrize("told_after", [0, 1, 20])
+async def test_a_stop_that_is_moved_into_an_outage_is_moved_after_it(stand, seconds, told_after):
+    """The change is lost, whether the gateway knows of the outage by then or not."""
+    await stand.open()
+    stand.ibkr.habits.latency = 0.3
+    stand.press(Move((stand.leg(STOP).order_id,), 1010))
+    stand.ibkr.lose_ibkr(told_after=told_after)
+    await stand.wait(seconds)
+    stand.ibkr.find_ibkr()
+    await stand.check()
+
+    assert (stand.prices(STOP), stand.order(STOP).trigger) == ([1010], 1010)
+
+
 async def test_an_entry_that_never_left_the_gateway(stand):
     """What others have seen five times in five: it stays `ApiPending` and is never created."""
     stand.ibkr.lose_ibkr(told_after=17)

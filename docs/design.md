@@ -299,7 +299,8 @@ wish. A reconciler (`orders/plan.py`) looks at a group after every event and ret
 - one change in flight per order; a newer wish replaces a wish that has not been sent;
 - an order is changed only after the exchange has taken it. While it is `pending`, which means that the broker has it and
   the exchange does not (at the weekend for hours), it can be cancelled and nothing else;
-- a refused change puts the wish back to the confirmed terms and tells the user; one that got lost is sent once more;
+- a refused change puts the wish back to the confirmed terms and tells the user; one that got lost is sent once more, and
+  after an outage without counting that;
 - an order that ends remembers where it was to go, and what takes its place goes there: the new stop, or the market order of
   "Fill now" with its exits. Only when the broker has refused the order its last confirmed price counts;
 - no answer within 10 s: the desk reads all lists of the broker again, later once a minute.

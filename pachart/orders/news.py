@@ -236,14 +236,16 @@ def _adopted(group: Group, leg: Leg, report: OrderReport, reading: Reading, now:
         is_pending = leg.cancel_sent and leg.state is LegState.CANCELLING
         leg = replace(leg, cancel_sent=is_pending)
         if leg.asked is not None:
-            return _change_lost(group, leg)
+            return _change_lost(group, leg, is_explained=reading.is_new_link)
     return group.with_leg(leg)
 
 
-def _change_lost(group: Group, leg: Leg) -> Group:
-    """A change was sent and never took effect. The wish stays for one more try."""
-    if leg.tries + 1 < _MAX_TRIES:
-        return group.with_leg(replace(leg, asked=None, tries=leg.tries + 1))
+def _change_lost(group: Group, leg: Leg, *, is_explained: bool) -> Group:
+    """A change was sent and never took effect. The wish stays for one more try, and a try does not count when
+    the connection broke: that `is_explained`, so the next one can do better."""
+    tries = leg.tries if is_explained else leg.tries + 1
+    if tries < _MAX_TRIES:
+        return group.with_leg(replace(leg, asked=None, tries=tries))
     return _change_failed(group, replace(leg, note=_NOT_CONFIRMED))
 
 

@@ -81,6 +81,10 @@ class OrderTable:
     def drop(self, order_id: int) -> None:
         self._orders.pop(order_id, None)
 
+    def interrupt(self) -> None:
+        """The way to IBKR is broken, so no change is waited for any longer."""
+        self._orders = {order_id: record.interrupted() for order_id, record in self._orders.items()}
+
     def withdraw(self, order_id: int) -> None:
         """The order is about to be cancelled, whether it is known here or not."""
         self._awaited.add(order_id)

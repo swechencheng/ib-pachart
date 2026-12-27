@@ -313,19 +313,27 @@ def test_a_change_on_its_way_waits_for_a_later_reading():
     assert after.leg(STOP_ID).asked == Terms(1, 985)
 
 
-@pytest.mark.parametrize(("is_new_link", "now"), [(False, LATE), (True, NOW)])
-def test_a_change_that_got_lost_is_wished_again_once(is_new_link, now):
+def test_a_change_that_got_lost_is_wished_again_once():
     group = changed(opened(bracket()), STOP_ID, asked=Terms(1, 985), wanted=985, since=NOW)
-    listed = reading([report_of(group, STOP_ID, OrderState.WORKING)], is_new_link=is_new_link)
+    listed = reading([report_of(group, STOP_ID, OrderState.WORKING)])
 
-    first = news.read(group, listed, now)
-    again = changed(first, STOP_ID, asked=Terms(1, 985), since=now)
-    second = news.read(again, listed, now + news.CONFIRM_SECONDS)
+    first = news.read(group, listed, LATE)
+    again = changed(first, STOP_ID, asked=Terms(1, 985), since=LATE)
+    second = news.read(again, listed, LATE + news.CONFIRM_SECONDS)
 
     assert (first.leg(STOP_ID).asked, first.leg(STOP_ID).wanted) == (None, 985)
     assert (second.leg(STOP_ID).asked, second.leg(STOP_ID).wanted) == (None, None)
     assert second.leg(STOP_ID).refused == Terms(1, 985)
     assert "not confirm" in second.leg(STOP_ID).note
+
+
+def test_a_change_that_got_lost_with_the_connection_is_wished_again_however_often():
+    group = changed(opened(bracket()), STOP_ID, asked=Terms(1, 985), wanted=985, tries=1, since=NOW)
+    listed = reading([report_of(group, STOP_ID, OrderState.WORKING)], is_new_link=True)
+
+    leg = news.read(group, listed, NOW).leg(STOP_ID)
+
+    assert (leg.asked, leg.wanted, leg.refused, leg.tries) == (None, 985, None, 1)
 
 
 def test_a_cancel_that_got_lost_is_sent_again():
