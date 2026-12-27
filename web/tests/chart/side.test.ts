@@ -25,12 +25,26 @@ const textsIn = (strokes: readonly Stroke[]): string[] => strokes.filter(({ name
 const linesOf = (strokes: readonly Stroke[], colour: string): readonly Stroke[] =>
   strokes.filter(({ name, line }) => name === "stroke" && line === colour);
 
-test("a side chart has its name and nothing else beside the canvas", () => {
+test("a side chart has its name, the way back to the newest bar, and nothing else beside the canvas", () => {
   open("15m");
 
-  expect(Array.from(page.root.children, ({ className }) => className)).toEqual(["chart-canvas", "readout"]);
+  expect(Array.from(page.root.children, ({ className }) => className)).toEqual(["chart-canvas", "readout", "latest"]);
   expect(page.root.querySelector(".readout")?.textContent).toBe("15m");
   expect(page.root.querySelector("a")).toBeNull();
+});
+
+test("who has scrolled back finds the newest bar with one press", () => {
+  open("1h");
+  const key = page.root.querySelector<HTMLButtonElement>(".latest");
+  expect(key?.hidden).toBe(true);
+
+  page.root.querySelector(".tv-lightweight-charts")?.dispatchEvent(new WheelEvent("wheel", { deltaX: -3000, cancelable: true }));
+  page.settle();
+  expect(key?.hidden).toBe(false);
+
+  key?.click();
+  page.settle();
+  expect(key?.hidden).toBe(true);
 });
 
 test("its average has the look that it has on the five-minute chart", () => {

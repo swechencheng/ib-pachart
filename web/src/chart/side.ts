@@ -4,6 +4,7 @@ import { live } from "../data/live.ts";
 import { appendCanvas } from "./canvas.ts";
 import { createCore } from "./core.ts";
 import { showLastPrice } from "./last_price.ts";
+import { showLatestKey } from "./latest_key.ts";
 import { createTickScale } from "./scale.ts";
 import { grid, textOf, tickSize } from "./units.ts";
 
@@ -20,24 +21,26 @@ export function createSideChart(root: HTMLElement, frame: "15m" | "1h"): { dispo
     grid,
   });
   const { yOf } = createTickScale(core.candles, tickSize);
-  const stopPrice = showLastPrice(core, { market: live.store, shown: live.bars["5m"], hasCountdown: false, yOf, textOf });
-  const name = appendName(root, frame);
+  const stops = [
+    showLastPrice(core, { market: live.store, shown: live.bars["5m"], hasCountdown: false, yOf, textOf }),
+    showName(root, frame),
+    showLatestKey(root, core),
+  ];
   return {
     dispose() {
-      stopPrice();
-      name.remove();
+      for (const stop of stops) stop();
       core.dispose();
       canvas.remove();
     },
   };
 }
 
-function appendName(root: HTMLElement, text: string): HTMLElement {
+function showName(root: HTMLElement, text: string): () => void {
   const place = document.createElement("div");
   place.className = "readout";
   const name = document.createElement("strong");
   name.textContent = text;
   place.append(name);
   root.append(place);
-  return place;
+  return () => place.remove();
 }
