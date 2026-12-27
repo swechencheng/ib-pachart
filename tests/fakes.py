@@ -45,6 +45,12 @@ class FakeClock:
         self._now = end
         await self.settle()
 
+    def doze(self, seconds: float) -> None:
+        """The computer sleeps: the time of day goes on, but `monotonic` and every timer stand still."""
+        self._now += seconds
+        self._start += seconds
+        self._sleepers = [(moment + seconds, order, woken) for moment, order, woken in self._sleepers]
+
     async def settle(self) -> None:
         """Let every task run until it waits for something."""
         for _ in range(_SETTLE_ROUNDS):

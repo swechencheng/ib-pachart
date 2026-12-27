@@ -104,6 +104,24 @@ async def test_over_the_weekend_it_waits_for_sunday_evening(stage_at):
     assert stage.chart().bars[-2].time == at("2027-01-24 18:00")
 
 
+@pytest.mark.parametrize(
+    ("asleep", "awake"),
+    [("2027-01-20 17:21", "2027-01-20 18:30"), ("2027-01-22 23:01", "2027-01-25 09:31")],
+    ids=["over the daily break", "over the weekend"],
+)
+async def test_a_computer_that_slept_over_the_opening_soon_knows_that_the_market_is_open(
+    stage_at, asleep, awake
+):
+    """Timers stand still while it sleeps. A page that says "Market closed" sends no orders."""
+    stage = stage_at(asleep)
+    await stage.start(10)
+
+    stage.clock.doze(at(awake) - stage.clock.now())
+    await stage.clock.advance(10)
+
+    assert stage.feed.status().markets["MES"].is_open
+
+
 async def test_a_holiday_halt_belongs_to_the_session_of_the_next_day(stage_at):
     stage = stage_at("2027-01-18 12:57")  # Martin Luther King Day
     await stage.start(50)

@@ -47,7 +47,7 @@ KEPT_SECONDS: Final = 90 * 86_400
 _BUSY_SECONDS: Final = 10  # so long after the end of a bar its last trades and its history arrive
 _BUSY_STEP: Final = 0.5
 _STEP: Final = 2.0
-_REST_STEP: Final = 300.0  # markets open on a multiple of five minutes
+_REST_STEP: Final = 10.0  # a longer timer ends too late when the computer has slept over the opening
 _ENDED: Final = "the connection for prices has ended"
 
 _log = logging.getLogger("pachart.market")
