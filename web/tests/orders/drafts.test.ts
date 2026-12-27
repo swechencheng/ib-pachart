@@ -59,8 +59,11 @@ describe("a price the trader is choosing", () => {
     expect(why()).toEqual(["", ""]);
 
     state.ask.value = 27630;
-
     expect(why()).toEqual(["The limit lies 1.25 beyond the market.", ""]);
+
+    state.draftPrice.value = 27645;
+    state.bid.value = 27650;
+    expect(why()).toEqual(["", "The limit lies 1.25 beyond the market."]);
   });
 
   test("stays after a refusal", async () => {
@@ -202,6 +205,16 @@ describe("a price that is chosen while a position is open", () => {
     chosenQuantity.value = 4;
 
     expect(offers()).toEqual([["Buy limit 4", "That would be 6 contracts, the limit is 5."], ["Exit at stop", ""]]);
+  });
+
+  test("the limit counts the contracts of the whole symbol, also those of an older contract", () => {
+    const more = openGroup("x", 21, 3);
+    const obstacle = (): string => view.keyOf("draft", "Buy limit 1").obstacle;
+
+    state.trade.value = longTrade({ groups: [openGroup(), { ...more, symbol: "MBT", contractId: 7 }] });
+    expect(obstacle()).toBe("");
+    state.trade.value = longTrade({ groups: [openGroup(), { ...more, contractId: 7 }] });
+    expect(obstacle()).toBe("That would be 6 contracts, the limit is 5.");
   });
 
   test("the limits of the day bar new trades, never the way out", () => {

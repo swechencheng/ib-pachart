@@ -58,7 +58,7 @@ export function exitsObjection(plan: Plan, groups: readonly Group[], textOf: Tex
   const first = Math.max(...stops);
   if (first > 0 || (first === 0 && intent === "add")) return `The stop at ${at(first)} comes first.`;
   const target = Math.min(...leadsOf("target"));
-  return intent === "add" && target <= 0 ? `The target at ${at(target)} comes first.` : "";
+  return target <= 0 ? `The target at ${at(target)} comes first.` : "";
 }
 
 /** Where the stops or the targets of the open trades are going to be. */

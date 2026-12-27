@@ -93,7 +93,10 @@ describe("the exits of the position", () => {
   });
 
   test("the exits of an entry that waits are none of the position", () => {
-    expect(why(plan("open", 1, 80), [trade([leg("stop", 90)], { open: 0 })])).toBe("");
+    const groups = [...long, trade([leg("stop", 95, { status: "changing" })], { open: 0 }), waiting(1, 105)];
+
+    expect(why(plan("add", 1, 93), groups)).toBe("");
+    expect(why(plan("exit", -1, 90), groups)).toBe("The stop is already at 90.");
   });
 });
 
