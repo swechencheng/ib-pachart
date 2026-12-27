@@ -6,6 +6,8 @@ import asyncio
 import logging
 import threading
 import time
+from collections.abc import Callable
+from functools import partial
 
 import pytest
 
@@ -77,6 +79,30 @@ async def test_time_that_passed_while_the_computer_slept_does_not_count(monkeypa
     dog._watch(SilentLoop())
 
     assert len(asked) == 1
+    assert leave.codes == []
+
+
+def test_short_hangs_do_not_add_up(monkeypatch):
+    """Else a program that has run for weeks would end for nothing."""
+    leave = Exit()
+    dog = watchdog(leave, limit=3 * TICK)
+    unanswered: list[Callable[[], object]] = []
+
+    class SlowLoop:
+        def call_soon_threadsafe(self, callback, *args) -> None:
+            unanswered.append(partial(callback, *args))
+
+    ticks = iter(range(30))
+
+    def tick(_seconds: float) -> bool:
+        number = next(ticks, None)
+        if number is not None and number % 3 == 2:  # two ticks in vain, then an answer
+            unanswered.pop()()
+        return number is None
+
+    monkeypatch.setattr(dog._stopped, "wait", tick)
+    dog._watch(SlowLoop())
+
     assert leave.codes == []
 
 
