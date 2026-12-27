@@ -19,7 +19,7 @@ from pachart.orders.commands import (
 )
 from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.setups import ExitRule
-from pachart.orders.view import Level
+from pachart.orders.view import Level, Note
 from tests.orders.stage import RULE, Stage, at, now
 
 BUY, SELL = Side.BUY, Side.SELL
@@ -492,6 +492,9 @@ def test_an_overdue_stop_closes_the_trade(stage):
 
     assert is_empty(stage)
     assert stage.broker.sent[-1] == "change target: sell 1 at 959"
+    assert stage.notes[-1] == Note(
+        Level.BAD, "MES closed at 244.75: the market had jumped over its stop 250.00"
+    )
 
 
 def test_an_overdue_stop_is_announced_until_the_trade_is_flat(stage):
@@ -523,6 +526,9 @@ def test_the_late_fill_of_an_overdue_stop_ends_the_close(stage):
     stage.wait(5)
 
     assert is_empty(stage)
+    assert stage.notes[-1] == Note(
+        Level.BAD, "MES stop 250.00 filled at 247.50: the market had jumped over it"
+    )
 
 
 def test_a_stop_is_not_overdue_when_the_market_comes_back(stage):

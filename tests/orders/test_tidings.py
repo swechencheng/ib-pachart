@@ -92,6 +92,21 @@ def test_a_closed_trade_is_told_without_the_price_that_closed_it():
     assert told(leaving, by_market) == [(Level.INFO, "MES closed at 251.00")]
 
 
+def test_the_end_of_a_trade_whose_stop_the_market_has_jumped_over_is_bad_news_with_its_reason():
+    overdue = replace(changed(LONG, TARGET_ID, terms=Terms(1, 940)), is_overdue=True, closing=Closing())
+    by_target = overdue.with_fill(fill_of(overdue, TARGET_ID, price=960))
+    leaving = with_exit(replace(LONG, is_overdue=True))
+    by_market = leaving.with_fill(fill_of(leaving, EXIT_ID, price=960))
+    by_stop = overdue.with_fill(fill_of(overdue, STOP_ID, price=960))
+
+    closed = "MES closed at 240.00: the market had jumped over its stop 245.00"
+    assert told(overdue, by_target) == [(Level.BAD, closed)]
+    assert told(leaving, by_market) == [(Level.BAD, closed)]
+    assert told(overdue, by_stop) == [
+        (Level.BAD, "MES stop 245.00 filled at 240.00: the market had jumped over it")
+    ]
+
+
 # --- refusals -------------------------------------------------------------------------------------------
 
 

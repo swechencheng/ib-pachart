@@ -279,6 +279,10 @@ class Group:
     def leg(self, order_id: int) -> Leg | None:
         return next((leg for leg in self.legs if leg.order_id == order_id), None)
 
+    def newest(self, role: Role) -> Leg | None:
+        """The order of this role that was placed last, also when it is over."""
+        return next((leg for leg in reversed(self.legs) if leg.role is role), None)
+
     def living(self, *roles: Role) -> tuple[Leg, ...]:
         """The orders that are not over, of these roles or of all."""
         return tuple(leg for leg in self.legs if not leg.is_over and (not roles or leg.role in roles))

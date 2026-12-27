@@ -92,11 +92,20 @@ def _fill(before: Group, after: Group, leg: Leg, instrument: Instrument) -> Note
     count = "" if leg.filled == size == 1 else str(leg.filled)
     if leg.filled < size:
         count = f"{leg.filled} of {size}"
-    level = Level.GOOD if leg.role in (Role.ENTRY, Role.TARGET) else Level.INFO
-    if leg.role is Role.EXIT or (leg.role is Role.TARGET and before.closing is not None):
-        return Note(level, f"{instrument.symbol}{f': {count}' if count else ''} closed at {price}")
-    name = words.name(instrument, leg)
-    return Note(level, f"{name}: {count} filled at {price}" if count else f"{name} filled at {price}")
+    is_close = leg.role is Role.EXIT or (leg.role is Role.TARGET and before.closing is not None)
+    name, done = (instrument.symbol, "closed") if is_close else (words.name(instrument, leg), "filled")
+    text = f"{name}: {count} {done} at {price}" if count else f"{name} {done} at {price}"
+    if after.is_overdue and leg.role is not Role.ENTRY:
+        return Note(Level.BAD, f"{text}: the market had jumped over {_passed_stop(after, leg, instrument)}")
+    return Note(Level.GOOD if leg.role in (Role.ENTRY, Role.TARGET) else Level.INFO, text)
+
+
+def _passed_stop(group: Group, leg: Leg, instrument: Instrument) -> str:
+    """What the stop of a trade is called in the news about the order that has closed it."""
+    stop = group.newest(Role.STOP)
+    if leg.role is Role.STOP or stop is None or stop.terms.price is None:
+        return "it"
+    return f"its stop {words.price(instrument, stop.terms.price)}"
 
 
 def _end(before: Group, after: Group, old: Leg, leg: Leg, name: str, said: str) -> Note | None:

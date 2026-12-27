@@ -150,7 +150,7 @@ def _repair(group: Group, facts: Facts) -> tuple[Group, Note | None]:
 def _with_new_stop(group: Group, facts: Facts) -> tuple[Group, Note | None]:
     """Exits at their last prices. When the market has reached the stop, the trade is closed instead, unless
     it is the close that has just failed."""
-    stop, has_failed = _newest(group, Role.STOP), group.repair is Repair.BACK
+    stop, has_failed = group.newest(Role.STOP), group.repair is Repair.BACK
     group = replace(group, repair=Repair.SPENT)
     if stop is None or stop.terms.price is None or stop.side is not group.exit_side:
         return group, None
@@ -174,15 +174,11 @@ def _with_new_stop(group: Group, facts: Facts) -> tuple[Group, Note | None]:
 
 def _lasting_target(group: Group) -> int | None:
     """The price of the target that lives, or that vanished together with the stop."""
-    target = _newest(group, Role.TARGET)
+    target = group.newest(Role.TARGET)
     is_gone_for_good = {LegState.FILLED, LegState.REJECTED}
     if target is None or target.cancel_wanted or target.state in is_gone_for_good:
         return None
     return target.aim
-
-
-def _newest(group: Group, role: Role) -> Leg | None:
-    return next((leg for leg in reversed(group.legs) if leg.role is role), None)
 
 
 # --- closing --------------------------------------------------------------------------------------------

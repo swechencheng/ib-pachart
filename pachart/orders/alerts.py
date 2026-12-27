@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pachart.market.contracts import FuturesContract
 from pachart.orders import words
 from pachart.orders.book import Group, Leg, LegState
-from pachart.orders.model import OrderType, Role
+from pachart.orders.model import Role
 from pachart.orders.moments import ODD_SECONDS
 from pachart.orders.outlook import Ending, Outlook
 from pachart.orders.position import opened
@@ -60,8 +60,8 @@ def _holding(contract: FuturesContract, state: State) -> str:
 
 
 def _overdue(group: Group, outlook: Outlook) -> str:
-    stop = next(leg for leg in reversed(group.legs) if leg.type is OrderType.STOP)
-    name = words.name(outlook.instruments[group.symbol], stop)
+    stop = group.newest(Role.STOP)
+    name = "its stop" if stop is None else words.name(outlook.instruments[group.symbol], stop)
     what = "close it by hand" if group.closing is None else "the desk is closing the trade"
     return f"the market went beyond {name} and it was not filled: {what}"
 
