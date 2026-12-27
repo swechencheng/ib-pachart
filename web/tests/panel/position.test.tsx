@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, test } from "vitest";
 import { PositionCard } from "../../src/panel/position.tsx";
-import type { Trade } from "../../src/protocol.ts";
+import type { Alert, Trade } from "../../src/protocol.ts";
 import { chosenQuantity, isReversing } from "../../src/settings.ts";
 import { connection, lastPrice, status, trade } from "../../src/state.ts";
 import { CONTRACT, EMPTY_TRADE, positionOf } from "../fake_page.ts";
@@ -290,17 +290,27 @@ test("the switch for opposite entries", () => {
 
 // --- the account ---
 
+const differs: Alert = { kind: "mismatch", subject: "MES", level: "warn", text: "the account holds something else" };
+const holding = (atBroker: number, alerts: readonly Alert[] = [differs]): Trade => longTrade({ positions: [{ ...positionOf(2), atBroker }], alerts });
+
 test("another position in the account is said in one line below the keys", () => {
   const stage = open(longTrade());
   expect(stage.all(".position-account")).toHaveLength(0);
 
-  stage.frame(() => (trade.value = longTrade({ positions: [{ ...positionOf(2), atBroker: 3 }] })));
+  stage.frame(() => (trade.value = holding(3)));
   expect(stage.text(".position-account")).toBe("The account holds long 3 in this contract.");
   expect(stage.get(".position").lastElementChild).toBe(stage.get(".position-account"));
 
-  stage.frame(() => (trade.value = longTrade({ positions: [{ ...positionOf(2), atBroker: 0 }] })));
+  stage.frame(() => (trade.value = holding(0)));
   expect(stage.text(".position-account")).toBe("The account holds nothing in this contract.");
+});
 
-  stage.frame(() => (trade.value = longTrade({ positions: [{ ...positionOf(2), atBroker: 2 }] })));
+test("with every fill the account and the desk differ for a moment: nothing appears and pushes the orders down", () => {
+  const stage = open(longTrade());
+
+  stage.frame(() => (trade.value = holding(0, [])));
+  expect(stage.all(".position-account")).toHaveLength(0);
+
+  stage.frame(() => (trade.value = holding(0, [{ ...differs, subject: "ES" }])));
   expect(stage.all(".position-account")).toHaveLength(0);
 });
