@@ -50,6 +50,10 @@ export const waitingGroup = (id = "w", firstId = 1, quantity = 1): Group =>
     { quantity, open: 0 },
   );
 
+/** A short entry that waits while a long position is open: where the stop of the position is, it turns it around. */
+export const reversal = (price: number): Group =>
+  group("r", [leg(31, "entry", price, { side: -1 }), leg(32, "stop", price + 17, { side: 1, status: "held" })], { side: -1, open: 0 });
+
 /** An open long with its stop at 27614 and its target at 27671; the entry was at 27633. */
 export const openGroup = (id = "o", firstId = 11, quantity = 2): Group =>
   group(id, [leg(firstId, "target", 27671, { quantity }), leg(firstId + 1, "stop", 27614, { quantity })], {

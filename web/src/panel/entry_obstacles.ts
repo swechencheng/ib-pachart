@@ -1,7 +1,8 @@
 /** Why the key of an entry is off, as a sentence. The desk would refuse the same, but only after the press. */
 
+import { computed } from "@preact/signals";
 import { CLOSING } from "../orders/objection.ts";
-import type { Side } from "../protocol.ts";
+import type { Leg, Side } from "../protocol.ts";
 import { excessOf, type Intent } from "../trade/intent.ts";
 import { aimsOf } from "./exits.ts";
 import type { KeyKind, Way } from "./names.ts";
@@ -17,10 +18,19 @@ export function commonObstacle(intent: Intent): string {
   return newTradeObstacle.value || closing || painted.inputProblem.value;
 }
 
+/** The desk turns a position around with one entry, and keeps that where the last stop of the position is. */
+export const reversalObstacle = computed<string>(() => {
+  const side = -Math.sign(painted.position.value?.quantity ?? 0);
+  const lastStop = Math.max(...aimsOf(shownGroups.value, "stop").map((aim) => aim * side)) * side;
+  const isReversal = (leg: Leg): boolean => leg.role === "entry" && leg.side === side && (leg.asked ?? leg.price) === lastStop;
+  return shownGroups.value.some(({ legs }) => legs.some(isReversal)) ? "A reversal is already waiting." : "";
+});
+
 /** What keeps this key alone off. */
 export function objectionTo(kind: KeyKind, way: Way, side: Side, intent: Intent, setup: Setup | null): string {
   if (kind === "price" && painted.priceProblem.value !== "") return painted.priceProblem.value;
   if (way === "limit" && isAgainstPosition(intent)) return "To take profit there, move the target.";
+  if (intent === "reverse" && reversalObstacle.value !== "") return reversalObstacle.value;
   const [total, most] = [contractsOn(side) + painted.quantity.value, painted.trade.value?.limits.maxContracts ?? Infinity];
   if (intent !== "exit" && total > most) return `That would be ${total} contracts, the limit is ${most}.`;
   if (setup !== null) {

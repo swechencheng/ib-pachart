@@ -7,7 +7,7 @@ import { server } from "../../src/net/api.ts";
 import { chosenQuantity, exitRule, isReversing } from "../../src/settings.ts";
 import { ask, connection, draftPrice, lastPrice, market, pad, status, trade } from "../../src/state.ts";
 import { EMPTY_TRADE, positionOf, SIGNAL_BAR } from "../fake_page.ts";
-import { leg, longTrade, openGroup, tradeOf, waitingGroup } from "../orders/build.ts";
+import { leg, longTrade, openGroup, reversal, tradeOf, waitingGroup } from "../orders/build.ts";
 import { openStage, type Stage } from "./stage.ts";
 
 let stage: Stage;
@@ -366,6 +366,22 @@ test("a position is not turned around where a nearer stop would have ended it be
   lastBar(27648, 27613);
 
   expect(faceOf("now", -1).obstacle.value).toBe("The stop at 6903.50 comes first.");
+});
+
+test("a position is turned around by one entry, which waits where its last stop is", () => {
+  stage.frame(() => (isReversing.value = true));
+  const obstacles = (): readonly string[] => (["now", "close", "market"] as const).map((kind) => faceOf(kind, -1).obstacle.value);
+  desk(longTrade({ groups: [openGroup(), reversal(27613)] })); // it waits since before the position, for itself
+  expect(obstacles()).toEqual(["", "", ""]);
+
+  desk(longTrade({ groups: [openGroup(), reversal(27614)] }));
+
+  const why = "A reversal is already waiting.";
+  expect(obstacles()).toEqual([why, why, why]);
+  expect([reason.value, isReasonMinor.value]).toEqual([why, true]);
+  expect(faceOf("now", 1).obstacle.value).toBe("");
+  stage.frame(() => (isReversing.value = false));
+  expect(faceOf("now", -1).obstacle.value).toBe("");
 });
 
 test("why the key that leaves is off is told before why the one that adds is", () => {

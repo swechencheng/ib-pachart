@@ -5,7 +5,7 @@ import type { Alert, Command, Trade } from "../../src/protocol.ts";
 import { chosenQuantity, isReversing } from "../../src/settings.ts";
 import { connection, lastPrice, market, status, trade } from "../../src/state.ts";
 import { CONTRACT, EMPTY_TRADE, MES, positionOf } from "../fake_page.ts";
-import { group, leg, longTrade, openGroup, tradeOf } from "../orders/build.ts";
+import { group, leg, longTrade, openGroup, reversal, tradeOf } from "../orders/build.ts";
 import { click, openStage, pressDown, pressEnter, release, type Stage } from "./stage.ts";
 
 const open = (value: Trade, prepare: () => void = () => {}): Stage =>
@@ -218,6 +218,13 @@ test("Break even of a short goes below the average", () => {
 });
 
 // --- reverse, trailing, opposite entries ---
+
+test("Reverse is off while an entry waits to turn the position around", () => {
+  const stage = open(longTrade({ groups: [openGroup(), reversal(27614)] }));
+
+  expect(stage.key("Reverse").title).toBe("A reversal is already waiting.");
+  expect(isOff(stage, "Close")).toBe(false);
+});
 
 test("Reverse closes and opens the other way with the numbers of the ticket, whatever the switch says", async () => {
   const stage = open(longTrade(), () => (chosenQuantity.value = 1));
