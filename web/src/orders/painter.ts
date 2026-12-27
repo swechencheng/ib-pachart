@@ -85,34 +85,44 @@ export function createPainter({ chart, picture, textOf }: PainterOptions): ISeri
 
 // --- what there is to draw ------------------------------------------------------------------------------
 
-const colourOf = ({ tone, state }: Row, { label }: Stroke): string =>
-  state === "wrong" && label === "hollow" ? theme.alarm : COLOURS[tone];
+interface RowStroke {
+  readonly row: Row;
+  readonly stroke: Stroke;
+}
 
+const strokesOf = (rows: readonly Row[]): readonly RowStroke[] => rows.flatMap((row) => row.strokes.map((stroke) => ({ row, stroke })));
+
+const isBroken = ({ stroke }: RowStroke): boolean => stroke.dash !== "solid";
+const solidFirst = (a: RowStroke, b: RowStroke): number => Number(isBroken(a)) - Number(isBroken(b));
+
+const colourOf = ({ row, stroke }: RowStroke): string =>
+  row.state === "wrong" && stroke.label === "hollow" ? theme.alarm : COLOURS[row.tone];
+
+/** At one price a broken line lies on a solid one, so that both are seen, and an older order on a newer one. */
 function linesOf({ rows, strong }: Picture, { chart, yOf }: PriceChart): readonly Line[] {
   const { height } = chart.paneSize();
-  return rows.flatMap((row) =>
-    row.strokes.flatMap((stroke) => {
-      const y = yOf(stroke.price);
-      if (!isInPane(y, height)) return [];
-      const width = (stroke.isThin ? THIN : NORMAL) + (row.key === strong ? STRONGER : 0);
-      return [{ y, colour: colourOf(row, stroke), dash: stroke.dash, width }];
-    }),
-  );
+  const newestFirst = strokesOf(rows).toReversed();
+  return newestFirst.toSorted(solidFirst).flatMap((item) => {
+    const { row, stroke } = item;
+    const y = yOf(stroke.price);
+    if (!isInPane(y, height)) return [];
+    const width = (stroke.isThin ? THIN : NORMAL) + (row.key === strong ? STRONGER : 0);
+    return [{ y, colour: colourOf(item), dash: stroke.dash, width }];
+  });
 }
 
 /** Every price once, however many orders there are at it: the chips tell what they are. */
 function labelsOf({ rows, isPale }: Picture, { chart, yOf }: PriceChart, textOf: (ticks: number) => string): readonly Label[] {
   const { height } = chart.paneSize();
   const byPrice = new Map<number, Label>();
-  for (const row of rows) {
-    for (const stroke of row.strokes) {
-      const y = yOf(stroke.price);
-      if (stroke.label === "none" || !isInPane(y, height)) continue;
-      const isFull = stroke.label === "full" && !isPale;
-      const known = byPrice.get(stroke.price);
-      if (known !== undefined && (known.isFull || !isFull)) continue;
-      byPrice.set(stroke.price, { text: textOf(stroke.price), y, colour: colourOf(row, stroke), isFull });
-    }
+  for (const item of strokesOf(rows).toSorted(solidFirst)) {
+    const { price, label } = item.stroke;
+    const y = yOf(price);
+    if (label === "none" || !isInPane(y, height)) continue;
+    const isFull = label === "full" && !isPale;
+    const known = byPrice.get(price);
+    if (known !== undefined && (known.isFull || !isFull)) continue;
+    byPrice.set(price, { text: textOf(price), y, colour: colourOf(item), isFull });
   }
   return [...byPrice.values()];
 }

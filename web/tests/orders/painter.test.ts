@@ -42,7 +42,8 @@ describe("lines", () => {
       expect(Number.isInteger(top)).toBe(true);
       expect(Number.isInteger(width)).toBe(true);
     }
-    expect(Math.abs((drawn[0]?.points[0]?.[1] ?? 0) - 344 * ratio)).toBeLessThanOrEqual(1);
+    const farthest = Math.max(...drawn.map(({ points }) => points[0]?.[1] ?? 0));
+    expect(Math.abs(farthest - 344 * ratio)).toBeLessThanOrEqual(1);
   });
 
   test("what is only wished is dashed, what is in between dotted, both are thinner on a sharp screen", () => {
@@ -58,9 +59,10 @@ describe("lines", () => {
   test("the line under the pointer is stronger than the others", () => {
     const rows = [row(), row({ key: "target-11", tone: "target", strokes: [stroke(27671)] })];
 
-    const [stop, target] = paint({ rows, strong: "stop-12" }).drawn;
+    const { drawn } = paint({ rows, strong: "stop-12" });
 
-    expect(stop?.width).toBeGreaterThan(target?.width ?? 0);
+    const widthOf = (colour: string): number | undefined => drawn.find((line) => line.colour === colour)?.width;
+    expect(widthOf(theme.stop)).toBeGreaterThan(widthOf(theme.target) ?? 0);
   });
 
   test("where it may not be dropped the wished line has the colour of an alarm, the order keeps its own", () => {
@@ -75,6 +77,26 @@ describe("lines", () => {
     const { drawn } = paint({ rows: [row()], isPale: true });
 
     expect(drawn[0]?.alpha).toBeLessThan(0.6);
+  });
+
+  const entry = row({ key: "entry-3", tone: "entry" });
+  const waiting = row({ strokes: [stroke(27614, { dash: "dashed", isThin: true })] });
+
+  test.each([
+    ["the entry", [entry, waiting]],
+    ["the stop", [waiting, entry]],
+  ])("an entry at the price of a stop that waits: both are seen, and the label is that of the entry, %s first", (_, rows) => {
+    const { drawn, labels } = paint({ rows });
+
+    expect(drawn.map(({ colour, dash }) => [colour, dash.length > 0])).toEqual([[theme.entry, false], [theme.stop, true]]);
+    expect(labels.map(({ back }) => back)).toEqual([theme.entry]);
+  });
+
+  test("of two solid lines at one price the older order is seen, and the label is its own", () => {
+    const { drawn, labels } = paint({ rows: [row(), entry] });
+
+    expect(drawn.at(-1)?.colour).toBe(theme.stop);
+    expect(labels.map(({ back }) => back)).toEqual([theme.stop]);
   });
 
   test("a line outside of the visible prices is not drawn, nor is anything on an empty chart", () => {

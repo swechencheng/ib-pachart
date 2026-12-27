@@ -56,15 +56,18 @@ const chipOf = (key: string): HTMLElement => {
 };
 /** The middle of a chip. */
 const heightOf = (key: string): number => Number.parseFloat(chipOf(key).style.getPropertyValue("--y")) + CHIP / 2;
-const linesAt = ({ drawn }: Painted): readonly number[] =>
-  drawn.filter(({ kind, points }) => kind === "line" && points[1]?.[0] === PANE.width).map(({ points }) => points[0]?.[1] ?? 0);
+/** From top to bottom. */
+const linesAt = ({ drawn }: Painted): readonly number[] => {
+  const lines = drawn.filter(({ kind, points }) => kind === "line" && points[1]?.[0] === PANE.width);
+  return lines.map(({ points }) => Math.round(points[0]?.[1] ?? 0)).toSorted((a, b) => a - b);
+};
 const answered = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
 
 describe("the orders on the chart", () => {
   test("have a line, a price on the axis and a chip beside the line", () => {
     const painted = show(longTrade());
 
-    expect(linesAt(painted).map(Math.round)).toEqual([268, 116, 344]);
+    expect(linesAt(painted)).toEqual([116, 268, 344]);
     expect(painted.labels.map(({ text }) => text)).toEqual(["6917.75", "6903.50"]);
     expect(chips().map(({ textContent }) => textContent)).toEqual([
       "Long 26908.25+$17.50",
@@ -80,7 +83,7 @@ describe("the orders on the chart", () => {
     chart.setTop(27_710);
     const painted = chart.paint();
 
-    expect(linesAt(painted).map(Math.round)).toEqual([308, 156, 384]);
+    expect(linesAt(painted)).toEqual([156, 308, 384]);
     expect([heightOf("target-11"), heightOf("stop-12")]).toEqual([156 - 12, 400 - 11]);
   });
 
