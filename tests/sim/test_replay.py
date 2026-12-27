@@ -43,7 +43,8 @@ class Script:
 
 
 def script(seed: int) -> Script:
-    """Forty minutes in which orders of all kinds are placed, changed and cancelled, and the price jumps."""
+    """Forty minutes in which orders of all kinds are placed, changed and cancelled. Twice the price jumps, and
+    twice the exchange falls asleep."""
     rng = Random(seed)
     tapes = {}
     for item in ITEMS:
@@ -60,6 +61,9 @@ def script(seed: int) -> Script:
         specs = _bracket(rng, item, tapes[item.contract.con_id], moment, number)
         requests.append((moment, lambda exchange, now, specs=specs: exchange.place(specs, now)))
         requests += _later(rng, specs, moment)
+    for _ in range(2):
+        moment, seconds = START + rng.uniform(0, MINUTES * 60), rng.uniform(0, 300)
+        requests.append((moment, lambda exchange, now, seconds=seconds: exchange.sleep(now + seconds)))
     return Script(tapes, sorted(requests, key=lambda request: request[0]))
 
 

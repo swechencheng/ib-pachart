@@ -36,6 +36,7 @@ from pachart.sim.path import Trade
 from pachart.sim.refusals import Refusal
 from pachart.sim.streams import ContractTape
 
+_NEED_EXCHANGE: Final = frozenset({What.LOOK, What.CANCEL, What.DROP})  # IBKR does the rest by itself
 LARGEST_PART: Final = 3
 PART_SECONDS: Final = 0.3  # between two parts of a large order
 COMMISSION_LAG: Final = 0.02  # after the fill was told
@@ -119,6 +120,11 @@ class Exchange:
         """What is on its way arrives now."""
         self._books.hurry(REQUESTS, now)
 
+    def sleep(self, until: float) -> None:
+        """Take neither orders nor cancels until then, and trade nothing. All that was to happen before now
+        must have happened."""
+        self._books.asleep_until = until
+
     def answer_time(self, now: float) -> float:
         """When a request that is sent now will be answered. It does not overtake an earlier one."""
         return max([now + self.latency, *(it.due for it in self._books.steps if it.what in REQUESTS)])
@@ -138,7 +144,8 @@ class Exchange:
     @property
     def next_due(self) -> float | None:
         """When something will happen that does not depend on the market."""
-        return self._books.steps[0].due if self._books.steps else None
+        step = self._next_step()
+        return None if step is None else self._due(step)
 
     @property
     def awaits_trades(self) -> bool:
@@ -148,11 +155,13 @@ class Exchange:
         """Let everything happen until `now`. Returns whether there was anything."""
         has_changed = False
         while True:
-            due = self.next_due
-            if self._meet_market(now if due is None else min(now, due)):
+            step = self._next_step()
+            due = math.inf if step is None else self._due(step)
+            if self._meet_market(min(now, due)):
                 has_changed = True
-            elif due is not None and due <= now:
-                self._do(self._books.steps.pop(0))
+            elif step is not None and due <= now:
+                self._books.steps.remove(step)
+                self._do(replace(step, due=due))
                 has_changed = True
             else:
                 break
@@ -183,6 +192,19 @@ class Exchange:
         """The books for the state file."""
         return self._books.as_data()
 
+    def _next_step(self) -> Step | None:
+        """An order looks at the market after all else that happens at the same moment. So a cancel that has
+        waited for the exchange comes before the order can trade."""
+        return min(self._books.steps, key=lambda it: (self._due(it), it.what is What.LOOK), default=None)
+
+    def _due(self, step: Step) -> float:
+        """When it happens. What needs the exchange waits until that is awake."""
+        order = self._books.orders.get(step.order_id)
+        is_refused = step.refusal is not None or order is None or order.is_over
+        if is_refused or step.what not in _NEED_EXCHANGE:
+            return step.due
+        return max(step.due, self._books.asleep_until)
+
     def _session(self, moment: float) -> Session:
         session = self._calendar.last_session(moment)
         assert session is not None  # this calendar has one for every day
@@ -197,6 +219,7 @@ class Exchange:
         """Let the orders meet the first trade before `until` that means something to one of them. False when
         there is none; then they have seen all trades until then."""
         books, waiting = self._books, self._waiting()
+        books.seen_until = max(books.seen_until, min(until, books.asleep_until))
         contacts = (self._first_contact(tape, orders, until) for tape, orders in waiting)
         moment = min((contact for contact in contacts if contact is not None), default=None)
         if moment is None:
@@ -249,7 +272,11 @@ class Exchange:
         self._books.add(Step(tape.calm_from(moment), What.LOOK, order.order_id))
 
     def _look(self, order: SimOrder, moment: float) -> None:
-        """Let an order look at the market: a stop at the last trade, others at the quote."""
+        """Let an order look at the market: a stop at the last trade, others at the quote. One that has been
+        pending begins to work with that."""
+        if order.state is OrderState.PENDING:
+            order = replace(order, state=OrderState.WORKING)
+            self._show(order, moment)
         tape = self._tapes(order.con_id)
         if tape is None or order.state is not OrderState.WORKING or moment < order.paused_until:
             return
@@ -353,9 +380,7 @@ class Exchange:
             case What.LOOK:
                 self._look(order, step.due)
             case What.RELEASE:
-                quantity = min(order.quantity, step.quantity)
-                self._show(replace(order, state=OrderState.WORKING, quantity=quantity), step.due)
-                self._books.add(Step(step.due, What.LOOK, order.order_id))
+                self._hand_over(replace(order, quantity=min(order.quantity, step.quantity)), step.due)
             case What.REDUCE:
                 self._reduce(order, step)
             case What.DROP:
@@ -365,7 +390,7 @@ class Exchange:
                 self._end(order, step.due, f"the {over}")
 
     def _arrive(self, order: SimOrder, step: Step) -> None:
-        """Take in a new order. It first looks at the market when all that arrived with it is there."""
+        """Take in a new order."""
         books, tape = self._books, self._tapes(order.con_id)
         parent, group = books.orders.get(order.parent_id), books.group(order)
         refusal = step.refusal or refusals.of_order(parent=parent, group=group, tape=tape, moment=step.due)
@@ -375,13 +400,18 @@ class Exchange:
             self._show(ended, step.due)
             return
         if parent is None:
-            order = replace(order, state=OrderState.WORKING)
+            self._hand_over(order, step.due)
         else:
             quantity = min(order.quantity, parent.quantity)
-            order = replace(order, state=OrderState.HELD, quantity=quantity)
-        self._show(order, step.due)
-        books.add(Step(step.due, What.LOOK, order.order_id))
+            self._show(replace(order, state=OrderState.HELD, quantity=quantity), step.due)
         books.add(Step(self._expiry(order, step.due), What.EXPIRE, order.order_id))
+
+    def _hand_over(self, order: SimOrder, moment: float) -> None:
+        """The exchange gets the order, and takes it when it is awake. The order looks at the market when all
+        that came with it is there."""
+        is_awake = moment >= self._books.asleep_until
+        self._show(replace(order, state=OrderState.WORKING if is_awake else OrderState.PENDING), moment)
+        self._books.add(Step(moment, What.LOOK, order.order_id))
 
     def _change(self, order: SimOrder | None, step: Step) -> None:
         refusal = step.refusal or refusals.of_change(order, step.quantity)

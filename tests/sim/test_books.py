@@ -140,3 +140,11 @@ def test_books_survive_the_state_file():
     )
 
     assert Books.from_data(json.loads(json.dumps(found.as_data()))) == found
+
+
+def test_the_books_of_a_program_that_knew_no_sleep_are_still_good():
+    found = books(order(1), seen_until=5.5)
+    data = found.as_data()
+    del data["asleep_until"]
+
+    assert Books.from_data(data) == found

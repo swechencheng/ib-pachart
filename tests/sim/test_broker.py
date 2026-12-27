@@ -39,7 +39,7 @@ from tests.sim.pit import CONTRACT, START
 
 BUY, SELL = Side.BUY, Side.SELL
 STOP, LIMIT, MARKET = OrderType.STOP, OrderType.LIMIT, OrderType.MARKET
-WORKING, FILLED = OrderState.WORKING, OrderState.FILLED
+PENDING, WORKING, FILLED = OrderState.PENDING, OrderState.WORKING, OrderState.FILLED
 CANCELLING, CANCELLED = OrderState.CANCELLING, OrderState.CANCELLED
 REJECTED = OrderState.REJECTED
 LATENCY = 0.1
@@ -713,3 +713,72 @@ async def test_the_answers_can_be_made_slow(account):
         told = await account.after(10)
 
     assert [moment for moment, event in told if isinstance(event, OrderReport)] == [2, 4]
+
+
+async def test_orders_and_cancels_stay_pending_while_the_exchange_sleeps(account):
+    async with account.running():
+        account.broker.sleep(60)
+        spec = account.send(LIMIT, BUY, account.price - 50)
+        sent = await account.after(10)
+        account.broker.cancel(spec.order_id)
+        cancelled = await account.after(60)
+
+    assert [(at, event.state) for at, event in sent] == [(0.1, PENDING)]
+    assert [(at, event.state) for at, event in cancelled] == [(0.05, CANCELLING), (50, CANCELLED)]
+
+
+@pytest.mark.parametrize("renew", ["refresh", "outage"])
+async def test_a_reading_does_not_wait_for_a_sleeping_exchange(account, renew):
+    async with account.running():
+        account.broker.sleep(60)
+        spec = account.send(LIMIT, BUY, account.price - 50)
+        await account.clock.advance(1)
+        account.broker.cancel(spec.order_id)
+        await account.clock.advance(1)
+        if renew == "refresh":
+            account.broker.refresh()
+        else:
+            account.broker.outage(0.1)
+        (known,) = only(Restored, await account.events(1))
+
+    assert states(known.open) == [(spec.order_id, CANCELLING)]
+
+
+async def test_what_was_traded_before_the_exchange_fell_asleep_still_counts(account):
+    async with account.running():
+        price = account.price + 10
+        account.send(LIMIT, SELL, price)
+        await account.clock.advance(1)
+        account.market.jump("MES", 40)
+        now = account.clock.now()
+        trades = account.market.tape(CONTRACT.con_id).trades(now, now + 2)
+        passed = next(trade.moment for trade in trades if trade.ticks > price)
+        await account.clock.advance(passed + 0.001 - now)
+        account.broker.sleep(60)
+        fills = only(Filled, await account.events(1))
+
+    assert [fill.price for fill in fills] == [price]
+
+
+async def test_the_exchange_sleeps_on_when_the_program_is_started_again(clock, path):
+    first = Account(clock, path)
+    async with first.running():
+        first.broker.sleep(600)
+
+    second = Account(clock, path)
+    async with second.running():
+        second.send(LIMIT, BUY, second.price - 50)
+        (report,) = await second.events(1)
+
+    assert report.state is PENDING
+
+
+async def test_a_sleep_ends_at_once_when_it_is_ordered_for_no_time_at_all(account):
+    async with account.running():
+        account.broker.sleep(600)
+        account.send(LIMIT, BUY, account.price - 50)
+        await account.clock.advance(1)
+        account.broker.sleep(0)
+        (report,) = await account.events(1)
+
+    assert report.state is WORKING

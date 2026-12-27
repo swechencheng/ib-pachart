@@ -249,6 +249,18 @@ async def test_the_brokers_can_be_made_slow(visitor):
     assert [report.state for report in visitor.heard(OrderReport)] == [OrderState.WORKING]
 
 
+async def test_the_exchanges_of_both_accounts_can_sleep(visitor):
+    async with visitor.present():
+        visitor.world.command("asleep", {"seconds": 30})
+        for kind in AccountKind:
+            visitor.send(OrderType.LIMIT, Side.BUY, -200, kind)
+        await visitor.clock.advance(31)
+
+    for kind in AccountKind:
+        states = [report.state for report in visitor.heard(OrderReport, kind)]
+        assert states == [OrderState.PENDING, OrderState.WORKING]
+
+
 @pytest.mark.parametrize(
     ("name", "more", "readings"),
     [("hold", {}, 1), ("silent", {}, 1), ("degrade", {}, 2), ("outage", {"what": "both"}, 2)],

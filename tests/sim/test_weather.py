@@ -114,6 +114,7 @@ class Storm:
             (
                 lambda: self.broker.outage(seconds),
                 lambda: self.broker.degrade(seconds),
+                lambda: self.broker.sleep(seconds),
                 lambda: self.broker.slow(self.rng.choice((0.0, 0.05, 0.12, 0.9, 3.0))),
                 lambda: self.broker.refuse(self.rng.choice(list(Request)), count),
                 lambda: self.market.jump("MES", self.rng.randint(-50, 50)),

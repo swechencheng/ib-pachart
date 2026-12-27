@@ -110,6 +110,10 @@ class Pit:
         self.exchange.advance(START + at)
         self.exchange.cancel(order_id, START + at)
 
+    def sleep(self, seconds: float, *, at: float) -> None:
+        self.exchange.advance(START + at)
+        self.exchange.sleep(START + at + seconds)
+
     def start_again(self, *, at: float) -> None:
         """A new program goes on with the same books, and with a clock that may be behind."""
         books = Books.from_data(self.exchange.as_data())

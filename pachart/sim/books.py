@@ -56,13 +56,15 @@ class Step:
 @dataclass(slots=True)
 class Books:
     """`steps` are in the order of time, `fills` in the order they happened. The orders have met every trade
-    before the moment `seen_until`."""
+    before the moment `seen_until`, but for those before `asleep_until`: the exchange has slept through them.
+    """
 
     orders: dict[int, SimOrder] = field(default_factory=dict)
     steps: list[Step] = field(default_factory=list)
     fills: list[Filled] = field(default_factory=list)
     positions: dict[int, int] = field(default_factory=dict)
     seen_until: float = 0.0
+    asleep_until: float = 0.0
     next_id: int = 0
 
     def add(self, step: Step) -> None:
@@ -103,9 +105,11 @@ class Books:
 
     def rewind(self, now: float) -> None:
         """Make the books fit for a clock that may be behind the one of the last run: the orders meet the
-        trades from now on, and what was about to happen then happens now."""
+        trades from now on, and what was about to happen then happens now. The rest of a sleep is as long as
+        it was."""
         if now >= self.seen_until:
             return
+        self.asleep_until -= self.seen_until - now
         self.seen_until = now
         self.orders = {
             order.order_id: replace(order, touched=None, paused_until=0.0) for order in self.orders.values()
@@ -121,6 +125,7 @@ class Books:
             "fills": [asdict(fill) for fill in self.fills],
             "positions": list(self.positions.items()),
             "seen_until": self.seen_until,
+            "asleep_until": self.asleep_until,
             "next_id": self.next_id,
         }
 
@@ -133,5 +138,6 @@ class Books:
             fills=[Filled(**{**item, "side": Side(item["side"])}) for item in data["fills"]],
             positions={int(con_id): int(quantity) for con_id, quantity in data["positions"]},
             seen_until=float(data["seen_until"]),
+            asleep_until=float(data.get("asleep_until", 0.0)),  # older files do not have it
             next_id=int(data["next_id"]),
         )

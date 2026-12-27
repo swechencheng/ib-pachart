@@ -73,10 +73,10 @@ def of_order(
 
 def of_change_when_sent(order: SimOrder | None, spec: OrderSpec) -> Refusal | None:
     """Why a change cannot succeed, as far as that is clear when it is sent. Only quantity and price of an
-    acknowledged order can be changed."""
+    order can be changed, and only when it is not on its way to the exchange any more."""
     if order is None:
         return None
-    if order.state is None:
+    if order.state in (None, OrderState.PENDING):
         return Refusal(2102, "Unable to modify this order as it is still being processed")
     if spec.type is not order.type:
         return Refusal(329, "Order modify failed. Cannot change to the new order type")

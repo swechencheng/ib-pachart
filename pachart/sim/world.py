@@ -8,6 +8,7 @@ ordered again for 0 seconds.
     outage   seconds, what    the gateway is gone, for "data", for "orders" or for "both"
     degrade  seconds          the gateways are there, but they have lost the exchange
     refuse   request, count   the next requests are refused: "place" (every order counts), "modify", "cancel"
+    asleep   seconds          the exchanges fill nothing, orders and cancels stay pending until they wake up
     silent   seconds          no prices arrive, and nobody says why
     slow     latency          every answer of the brokers takes so many seconds from now on
 """
@@ -58,6 +59,7 @@ class SimWorld:
                 "outage": (self._outage, {"seconds": seconds, "what": _one_of((_DATA, _ORDERS, _BOTH))}),
                 "degrade": (self._degrade, {"seconds": seconds}),
                 "refuse": (self._refuse, {"request": _one_of(Request), "count": _count}),
+                "asleep": (self._sleep, {"seconds": seconds}),
                 "silent": (self.market.silence, {"seconds": seconds}),
                 "slow": (self._slow, {"latency": _number(_LONGEST_LATENCY)}),
             }
@@ -91,6 +93,10 @@ class SimWorld:
     def _refuse(self, request: str, count: int) -> None:
         for broker in self._brokers.values():
             broker.refuse(Request(request), count)
+
+    def _sleep(self, seconds: float) -> None:
+        for broker in self._brokers.values():
+            broker.sleep(seconds)
 
     def _slow(self, latency: float) -> None:
         for broker in self._brokers.values():

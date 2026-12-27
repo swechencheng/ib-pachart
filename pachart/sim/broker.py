@@ -188,6 +188,14 @@ class SimBroker:
         """Refuse the next requests of a kind. In a bracket every order counts."""
         self._exchange.refuse_next(request, count)
 
+    def sleep(self, seconds: float) -> None:
+        """The exchange takes neither orders nor cancels for so long, and nothing is filled."""
+        now = self._clock.now()
+        self._advance(now)
+        self._exchange.sleep(now + seconds)
+        self._save()
+        self._alarm.ring()
+
     def slow(self, latency: float) -> None:
         """Let every answer take so long from now on."""
         self._exchange.latency = latency
