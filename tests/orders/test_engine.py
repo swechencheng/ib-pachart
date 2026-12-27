@@ -448,10 +448,27 @@ def test_the_stop_that_ends_with_its_target_comes_back_before_the_desk_leaves(st
     stage.do(Cancel((stage.leg(TARGET).order_id,)))
     assert not stage.desk.is_at_rest()
     stage.broker.arrive()
-    stage.broker.deliver(1)
+    stage.broker.deliver(2)
+    assert (stage.leg(TARGET), stage.prices(STOP)) == (None, [1000])
     assert not stage.desk.is_at_rest()
     stage.broker.holds_requests = stage.broker.holds_news = False
     stage.broker.deliver()
+    stage.wait(5)
+
+    assert (stage.prices(STOP), stage.desk.is_at_rest()) == ([1000], True)
+
+
+def test_the_desk_does_not_leave_a_trade_whose_stop_it_has_to_replace(stage):
+    """It asks first what became of the stop, and the answer can take seconds."""
+    stage.open()
+    stage.wait(3)
+    stage.broker.holds_requests = True
+
+    stage.broker.end(stage.leg(STOP).order_id)
+    stage.wait(4)
+    assert (stage.prices(STOP), stage.desk.is_at_rest()) == ([], False)
+    stage.broker.holds_requests = False
+    stage.broker.arrive()
     stage.wait(5)
 
     assert (stage.prices(STOP), stage.desk.is_at_rest()) == ([1000], True)
