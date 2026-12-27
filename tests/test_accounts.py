@@ -14,7 +14,7 @@ from pachart.config import AccountKind, TradingConfig
 from pachart.errors import CommandRejected, StoreError
 from pachart.market.ports import LinkState
 from pachart.orders.commands import Override
-from pachart.orders.view import Level, Note
+from pachart.orders.view import Alert, Level, Note
 from tests.fakes import FakeClock
 from tests.server import samples
 from tests.server.fakes import FakeDesks
@@ -162,9 +162,31 @@ def test_a_busy_other_account_is_named_with_what_is_open():
     found, _ = accounts(desks)
     desks.desks[REAL].shown = samples.busy_desk(REAL)
 
-    assert found.other() == OtherDesk(REAL, "MES +2, 4 orders")
+    text = "2 MES without a stop (MES +2, 4 orders)"
+    assert found.other() == OtherDesk(REAL, text, is_bad=True)
     found.switch(REAL)
     assert found.other() is None
+
+
+@pytest.mark.parametrize(
+    ("level", "is_busy", "expected"),
+    [
+        (Level.INFO, True, OtherDesk(REAL, "1 order")),
+        (Level.WARN, True, OtherDesk(REAL, "look here (1 order)")),
+        (Level.BAD, True, OtherDesk(REAL, "look here (1 order)", is_bad=True)),
+        (Level.WARN, False, None),
+        (Level.BAD, False, OtherDesk(REAL, "look here", is_bad=True)),
+    ],
+)
+def test_the_other_account_names_its_worst_warning(level, is_busy, expected):
+    """Its trade may have lost its stop, and nobody looks at its page."""
+    desks = FakeDesks(with_open_trades=(REAL,))
+    found, _ = accounts(desks)
+    groups = (samples.group(legs=(samples.leg(),)),) if is_busy else ()
+    alerts = (Alert("unknown", "g", level, "look here"), Alert("roll", "MES", Level.INFO, "less"))
+    desks.desks[REAL].shown = samples.quiet_desk(REAL, groups=groups, alerts=alerts)
+
+    assert found.other() == expected
 
 
 def test_one_order_alone():
@@ -188,7 +210,7 @@ def test_another_desk_that_fails_does_not_hide_the_active_one(caplog):
     found, _ = accounts(desks)
     desks.desks[REAL].failing.add("is_busy")
 
-    assert found.other() == OtherDesk(REAL, "does not answer, see the log")
+    assert found.other() == OtherDesk(REAL, "does not answer, see the log", is_bad=True)
     assert "is_busy is broken" in caplog.text
 
 
@@ -200,7 +222,7 @@ def test_a_real_account_that_cannot_be_opened_at_the_start_is_reported(caplog):
     found, _ = accounts(desks)
 
     assert found.active is PAPER
-    assert found.other() == OtherDesk(REAL, "cannot be opened: real.db is damaged")
+    assert found.other() == OtherDesk(REAL, "cannot be opened: real.db is damaged", is_bad=True)
     assert "the real account cannot be opened: real.db is damaged" in caplog.text
 
 

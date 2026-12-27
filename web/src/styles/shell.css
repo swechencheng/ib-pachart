@@ -187,6 +187,14 @@
   color: var(--warn);
 }
 
+.note[data-level="bad"] {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--alarm);
+  color: var(--ground);
+  font-weight: 600;
+}
+
 /* Gets the room that the others leave, and says as much as fits into it. */
 .view-only {
   display: grid;

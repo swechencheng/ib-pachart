@@ -147,7 +147,8 @@ def trade(view: DeskView, *, other: OtherDesk | None, config: TradingConfig) -> 
             "account": view.account,
             "link": view.link,
             "reason": mask_accounts(view.reason),
-            "other": other and {"account": other.account, "text": mask_accounts(other.text)},
+            "other": other
+            and {"account": other.account, "text": mask_accounts(other.text), "isBad": other.is_bad},
             "positions": [_position(item) for item in view.positions],
             "groups": [_group(item) for item in view.groups],
             "armed": [_armed(item) for item in view.armed],

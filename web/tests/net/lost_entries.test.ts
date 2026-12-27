@@ -58,7 +58,7 @@ test("a server that still has armed entries was not restarted, somebody has take
 test("the account that is in the background now looks after its entries itself", () => {
   const before = says.trade({ account: "real", armed: [armed()] });
 
-  expect(lostEntries(before, says.trade({ other: { account: "real", text: "1 order" } }))).toBe(0);
+  expect(lostEntries(before, says.trade({ other: { account: "real", text: "1 order", isBad: false } }))).toBe(0);
   expect(lostEntries(before, says.trade())).toBe(1);
 });
 

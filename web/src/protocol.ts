@@ -161,7 +161,7 @@ export interface Trade {
   readonly account: AccountKind;
   readonly link: LinkState;
   readonly reason: string;
-  /** The other account, when it has open trades. */
+  /** The other account, when it has open trades or a bad warning. */
   readonly other: OtherAccount | null;
   readonly positions: readonly Position[];
   readonly groups: readonly Group[];
@@ -176,7 +176,10 @@ export interface Trade {
 
 export interface OtherAccount {
   readonly account: AccountKind;
+  /** Its worst warning, and what is open in it. */
   readonly text: string;
+  /** The trader has to look at it now: a trade may have lost its stop. */
+  readonly isBad: boolean;
 }
 
 export interface Position {

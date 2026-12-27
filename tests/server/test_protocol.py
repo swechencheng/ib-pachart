@@ -294,7 +294,7 @@ def test_a_busy_desk_is_complete():
     message = trade(samples.busy_desk(AccountKind.REAL), other=OtherDesk(AccountKind.PAPER, "MES +1"))
 
     assert message["account"] == "real"
-    assert message["other"] == {"account": "paper", "text": "MES +1"}
+    assert message["other"] == {"account": "paper", "text": "MES +1", "isBad": False}
     assert message["positions"] == [
         {
             "symbol": "MES",

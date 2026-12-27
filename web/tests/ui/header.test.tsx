@@ -156,13 +156,25 @@ test("a double press leaves the real account and does not ask for it again: the 
 test("open trades of the other account are not forgotten", () => {
   expect(page.get(".account-key").dataset["other"]).toBe("false");
 
-  react(() => desk({ other: { account: "real", text: "MES +1, 2 orders" } }));
+  react(() => desk({ other: { account: "real", text: "MES +1, 2 orders", isBad: false } }));
   expect(wide(".note")).toBe("Real account: MES +1, 2 orders");
   expect(page.get(".account-key").dataset["other"]).toBe("true");
   expect(page.get(".account-key").title).toBe("Real account: MES +1, 2 orders. Press to change to it");
 
-  react(() => desk({ account: "real", other: { account: "paper", text: "2 orders" } }));
+  react(() => desk({ account: "real", other: { account: "paper", text: "2 orders", isBad: false } }));
   expect(wide(".note")).toBe("Paper account: 2 orders");
+});
+
+test("a trade of the other account that needs help is told in red, in full and aloud", () => {
+  const text = "1 MESH7 is open without a stop (MES +1, 1 order)";
+  react(() => desk({ other: { account: "real", text: "MES +1, 2 orders", isBad: false } }));
+  expect([page.get(".note").getAttribute("role"), page.get(".note").dataset["level"]]).toEqual([null, undefined]);
+
+  react(() => desk({ other: { account: "real", text, isBad: true } }));
+
+  const chip = page.get(".note");
+  expect([chip.getAttribute("role"), chip.dataset["level"], chip.title]).toEqual(["alert", "bad", `Real account: ${text}`]);
+  expect(page.get(".account-key").title).toBe(`Real account: ${text}. Press to change to it`);
 });
 
 test("a simulation says so", () => {

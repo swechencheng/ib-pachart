@@ -42,13 +42,19 @@ export function AccountKey(): JSX.Element | null {
   );
 }
 
-/** The account in the background still has open trades. */
+/** The account in the background still has open trades, or something is wrong in it that nobody sees here. */
 export function OtherAccount(): JSX.Element | null {
   const other = trade.value?.other ?? null;
   if (other === null) return null;
   const { full, short } = NAMES[other.account];
   return (
-    <span class="note" data-weight="strong" title={`${full}: ${other.text}`}>
+    <span
+      class="note"
+      data-weight="strong"
+      data-level={other.isBad ? "bad" : undefined}
+      role={other.isBad ? "alert" : undefined}
+      title={`${full}: ${other.text}`}
+    >
       <Short text={`${full}: ${other.text}`} rest={`${short}: ${other.text}`} />
     </span>
   );

@@ -21,7 +21,7 @@ from pachart.market.bars import Bar
 from pachart.market.ports import LinkState
 from pachart.orders.commands import Command
 from pachart.orders.desk import Desk, DeskListener
-from pachart.orders.view import DeskView, Note
+from pachart.orders.view import DeskView, Level, Note
 from pachart.supervision import keep_running, stop_tasks
 
 TIMER_SECONDS: Final = 0.5
@@ -33,10 +33,12 @@ _log = logging.getLogger("pachart.accounts")
 
 @dataclass(frozen=True, slots=True)
 class OtherDesk:
-    """The account that is not active, when the trader should know something about it."""
+    """The account that is not active, when the trader should know something about it. `is_bad`: he has to
+    look at it now, because a trade in it may have lost its stop."""
 
     account: AccountKind
     text: str
+    is_bad: bool = False
 
 
 class Desks(Protocol):
@@ -100,15 +102,16 @@ class Accounts:
     # --- the other account ------------------------------------------------------------------------------
 
     def other(self) -> OtherDesk | None:
-        """The account in the background, when it has open trades."""
+        """The account in the background, when it has open trades or a bad warning."""
         for kind, reason in self._closed.items():
-            return OtherDesk(kind, f"cannot be opened: {reason}")
+            return OtherDesk(kind, f"cannot be opened: {reason}", is_bad=True)
         for kind, desk in self._desks.items():
             if kind is self._active:
                 continue
-            text = self._ask(kind, "view", lambda desk=desk: _summary(desk), "does not answer, see the log")
-            if text:
-                return OtherDesk(kind, text)
+            silent = OtherDesk(kind, "does not answer, see the log", is_bad=True)
+            found = self._ask(kind, "view", lambda kind=kind, desk=desk: _summary(kind, desk), silent)
+            if found is not None:
+                return found
         return None
 
     def links(self) -> dict[AccountKind, LinkState | None]:
@@ -225,12 +228,18 @@ class Accounts:
             return otherwise
 
 
-def _summary(desk: Desk) -> str:
-    """What is open in a desk in a few words, empty when nothing is."""
-    if not desk.is_busy():
-        return ""
-    view = desk.view()
+def _summary(kind: AccountKind, desk: Desk) -> OtherDesk | None:
+    """The worst warning of a desk, and in a few words what is open in it. None when nothing is, and nothing
+    is wrong."""
+    is_busy, view = desk.is_busy(), desk.view()
+    worst = view.alerts[0] if view.alerts and view.alerts[0].level is not Level.INFO else None
+    is_bad = worst is not None and worst.level is Level.BAD
+    if not is_busy and not is_bad:
+        return None
     positions = [f"{item.symbol} {item.quantity:+d}" for item in view.positions if item.quantity]
     count = sum(len(group.legs) for group in view.groups) + len(view.armed)
     orders = [f"{count} order{'s' if count > 1 else ''}"] if count else []
-    return ", ".join((*positions, *orders)) or "open trades"
+    what = ", ".join((*positions, *orders)) or ("open trades" if is_busy else "")
+    if worst is not None:
+        what = f"{worst.text} ({what})" if what else worst.text
+    return OtherDesk(kind, what, is_bad=is_bad)

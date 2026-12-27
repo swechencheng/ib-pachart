@@ -10,7 +10,7 @@ test.each([
   says.live(2),
   says.live(3, { bars: says.running(27_612), finalBar: 0, quote: [null, 27_612], signal: null }),
   says.trade(),
-  says.trade({ other: { account: "real", text: "MES +1" }, flatten: { at: 5, isKept: false } }),
+  says.trade({ other: { account: "real", text: "MES +1", isBad: false }, flatten: { at: 5, isKept: false } }),
   { t: "ack", id: "1", ok: false, code: "limit", text: "no" },
   { t: "note", level: "warn", text: "careful", nowMs: 1 },
   { t: "pong", echoMs: 1.5, nowMs: 2 },

@@ -74,7 +74,7 @@ const ask = (isHeld: boolean): void => {
 const SCENES: Readonly<Record<string, (value: string) => void>> = {
   desk: (value) => DESKS[value]?.(),
   real: () => setTrade({ account: "real" }),
-  other: () => setTrade({ other: { account: "real", text: "MES +1, 2 orders" } }),
+  other: () => setTrade({ other: { account: "real", text: "MES +1, 2 orders", isBad: false } }),
   unlinked: () => setTrade({ link: "down", reason: "no gateway on port 4002" }),
   gateway: () => setStatus({ feed: "down", reason: "no gateway on port 4001" }),
   closed: () => setMarket({ isOpen: false, until: Math.ceil(server().nowMs() / 1000 / HOUR) * HOUR }),
