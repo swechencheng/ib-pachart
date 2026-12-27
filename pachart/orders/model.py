@@ -68,3 +68,9 @@ def parse_ref(ref: str | None) -> tuple[str, Role] | None:
     """The group and role behind a reference, or None for an order that is not ours."""
     match = _REF.fullmatch(ref or "")
     return None if match is None else (match[1], Role(match[2]))
+
+
+def is_entry_ref(ref: str | None) -> bool:
+    """Whether it is the reference of an entry of ours."""
+    known = parse_ref(ref)
+    return known is not None and known[1] is Role.ENTRY

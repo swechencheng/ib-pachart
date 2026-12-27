@@ -260,6 +260,23 @@ async def test_a_target_that_is_taken_away_leaves_a_stop(stand):
     assert (stand.position, stand.prices(STOP), stand.orders(TARGET)) == (2, [1000], [])
 
 
+async def test_exits_that_were_placed_later_are_as_good_as_those_of_a_bracket(stand):
+    """The stop vanishes, the desk places both again. When the new target is filled in part, the rest still
+    has its stop all the time."""
+    await stand.open(quantity=3)
+    stand.ibkr.book.cancel(stand.order(STOP), "cancelled by the exchange")
+    await stand.wait(10)
+    assert (stand.prices(TARGET, STOP), stand.position) == ([1000, 1060], 3)
+    stand.naked = 0
+
+    for left in (2, 1):
+        await stand.price(1060, size=1)
+        await stand.price(1020)
+        assert (stand.position, stand.order(STOP).left, stand.naked) == (left, left, 0)
+
+    await stand.check()
+
+
 async def test_the_trader_protects_a_trade_again(stand):
     await stand.open(quantity=2)
     await stand.do(Cancel((stand.leg(STOP).order_id,), force=True))

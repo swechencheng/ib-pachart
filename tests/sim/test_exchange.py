@@ -330,24 +330,37 @@ def test_two_exits_filled_in_part_at_the_same_time_share_the_rest():
     assert last_report(events, stop).state is CANCELLED
 
 
-# --- groups that cancel each other ----------------------------------------------------------------------
+# --- groups ---------------------------------------------------------------------------------------------
 
 
-def test_a_fill_in_a_group_ends_the_others_even_when_it_is_only_a_part():
+def test_two_entries_of_a_group_end_each_other_with_the_first_contract():
     pit = Pit((3, 141), (3.05, 120))
-    target = pit.order(LIMIT, SELL, 140, 5, oca="pachart_a1_x1")
-    stop = pit.order(STOP, SELL, 90, 5, oca="pachart_a1_x1")
-    other = pit.order(STOP, SELL, 80, 5, oca="pachart_b2_x1")
-    pit.place(target)
-    pit.place(stop)
-    pit.place(other)
+    low = pit.order(LIMIT, SELL, 140, 5, oca="p1", ref="pachart_a1_entry")
+    high = pit.order(STOP, SELL, 90, 5, oca="p1", ref="pachart_b2_entry")
+    other = pit.order(STOP, SELL, 80, 5, oca="p2", ref="pachart_c3_entry")
+    for spec in (low, high, other):
+        pit.place(spec)
 
     events = pit.events(9)
 
-    assert last_report(events, target).filled == 3
-    assert last_report(events, target).state is WORKING
-    assert last_report(events, stop).state is CANCELLED
+    assert (last_report(events, low).filled, last_report(events, low).state) == (3, WORKING)
+    assert last_report(events, high).state is CANCELLED
     assert last_report(events, other).state is WORKING
+
+
+def test_two_exits_of_a_group_reduce_each_other():
+    pit = Pit((3, 141), (3.05, 120), (6, 141), (6.05, 120))
+    target = pit.order(LIMIT, SELL, 140, 5, oca="a1-7", ref="pachart_a1_target")
+    stop = pit.order(STOP, SELL, 90, 5, oca="a1-7", ref="pachart_a1_stop")
+    pit.place(target)
+    pit.place(stop)
+
+    first, second = pit.events(5), pit.events(9)
+
+    assert last_report(first, target).filled == 3
+    assert (last_report(first, stop).state, last_report(first, stop).quantity) == (WORKING, 2)
+    assert last_report(second, target).state is OrderState.FILLED
+    assert last_report(second, stop).state is CANCELLED
 
 
 def test_a_cancel_in_a_group_ends_the_others():

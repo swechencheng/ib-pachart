@@ -27,7 +27,7 @@ class What(StrEnum):
     LOOK = "look"  # it looks at the market and takes what it can get
     RELEASE = "release"  # its parent has been filled, so it begins to work
     REDUCE = "reduce"  # a linked order was filled
-    DROP = "drop"  # another order of its group was filled or cancelled
+    DROP = "drop"  # the other entry of its pair was filled, or an order of its group was cancelled
     EXPIRE = "expire"
 
 

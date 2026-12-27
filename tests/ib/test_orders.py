@@ -97,7 +97,7 @@ async def test_exits_without_a_parent_are_linked_by_their_group(ready, desk, clo
     await clock.settle()
 
     assert [(sent.group, sent.group_type, sent.transmit) for sent in desk.sent] == [
-        ("pachart_g1_2", 1, True)
+        ("pachart_g1_2", 3, True)
     ] * 2
 
 

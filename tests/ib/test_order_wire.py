@@ -97,10 +97,17 @@ def test_the_caller_decides_whether_an_order_waits_for_the_next_one(transmit):
     assert built(ENTRY, transmit=transmit).transmit is transmit
 
 
-def test_exits_that_are_placed_later_share_a_group_in_which_a_fill_cancels_the_other():
-    order = built(replace(STOP, parent_id=0, oca="pachart_g1_2"))
+@pytest.mark.parametrize("spec", [STOP, TARGET])
+def test_exits_that_are_placed_later_share_a_group_in_which_a_fill_reduces_the_other(spec):
+    order = built(replace(spec, parent_id=0, oca="g1-2"))
 
-    assert (order.ocaGroup, order.ocaType) == ("pachart_g1_2", 1)
+    assert (order.ocaGroup, order.ocaType) == ("g1-2", 3)
+
+
+def test_the_entries_of_a_pair_share_a_group_in_which_any_fill_cancels_the_other():
+    order = built(replace(ENTRY, oca="p1"))
+
+    assert (order.ocaGroup, order.ocaType) == ("p1", 1)
 
 
 def test_a_child_never_gets_a_group_because_ibkr_links_it_itself():

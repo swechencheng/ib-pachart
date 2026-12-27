@@ -22,7 +22,7 @@ from pachart.ib.convert import Number, epoch_seconds, nearest_ticks, price_ticks
 from pachart.logs import mask_accounts
 from pachart.market.instruments import Instrument
 from pachart.orders.broker import Filled, OrderReport, OrderSpec, OrderState
-from pachart.orders.model import OrderType, Side
+from pachart.orders.model import OrderType, Side, is_entry_ref
 
 OWN_WARNING: Final = 0  # the code of a notice that comes from this package and not from IBKR
 
@@ -31,7 +31,8 @@ _TYPES: Final[Mapping[str, OrderType]] = MappingProxyType(
     {_STOP_LIMIT: OrderType.STOP} | {str(kind): kind for kind in OrderType}
 )
 _SIDES: Final[Mapping[str, Side]] = MappingProxyType({"BOT": Side.BUY, "SLD": Side.SELL})
-_OCA_CANCEL_REST: Final = 1  # a fill of one order of the group cancels the others
+_OCA_CANCEL_REST: Final = 1  # any fill of one order of the group cancels the others
+_OCA_REDUCE_REST: Final = 3  # it makes them smaller, as IBKR does with the children of a bracket
 _MANUAL: Final = 1  # CME: a person sent this order
 
 _FILLED: Final = "Filled"
@@ -119,10 +120,15 @@ def ibkr_order(
         orderRef=spec.ref,
         parentId=spec.parent_id,
         ocaGroup=group,
-        ocaType=_OCA_CANCEL_REST if group else 0,
+        ocaType=_group_type(spec.ref) if group else 0,
         manualOrderIndicator=_MANUAL if is_manual else None,
         transmit=transmit,
     )
+
+
+def _group_type(ref: str) -> int:
+    """A target that is filled in part must leave a stop for the rest. Of two entries only one is wanted."""
+    return _OCA_CANCEL_REST if is_entry_ref(ref) else _OCA_REDUCE_REST
 
 
 def _price(ticks: int | None, instrument: Instrument) -> Decimal | None:

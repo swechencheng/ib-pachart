@@ -33,8 +33,10 @@ from pachart.orders.model import OrderType, Side, Tif
 class OrderSpec:
     """An order to send. `price` is the limit or the stop price in ticks, None for a market order.
 
-    The children of a bracket name their `parent_id`; the broker links them, so that the fill of one ends the
-    other. Exits that are placed later, without a parent, share an `oca` name instead, with the same effect.
+    The children of a bracket name their `parent_id`; the broker links them: what one of them closes the other
+    does not close again, so it is reduced by every fill and ends with the last. Exits that are placed later,
+    without a parent, share an `oca` name instead, with the same effect. Two entries that share one end each
+    other with the first contract. In all three cases the cancel of one order ends the other as well.
     """
 
     order_id: int

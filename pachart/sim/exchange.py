@@ -27,7 +27,7 @@ from pachart.orders.broker import (
     Request,
     Restored,
 )
-from pachart.orders.model import Tif
+from pachart.orders.model import Tif, is_entry_ref
 from pachart.sim import refusals
 from pachart.sim.books import REQUESTS, Books, Step, What
 from pachart.sim.contracts import commission
@@ -331,7 +331,7 @@ class Exchange:
         if order.is_over:
             self._pass_on(due, What.RELEASE, books.children(order.order_id), order.quantity)
         self._pass_on(due, What.REDUCE, books.siblings(order), count)
-        self._pass_on(due, What.DROP, books.group(order))
+        self._pass_on(due, What.DROP if is_entry_ref(order.ref) else What.REDUCE, books.group(order), count)
 
     def _pass_on(self, due: float, what: What, orders: Iterable[SimOrder], quantity: int = 0) -> None:
         for order in orders:

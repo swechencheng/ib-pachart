@@ -146,15 +146,16 @@ def test_a_working_order_is_cancelled_before_it_meets_the_market_again():
 
 def test_the_other_order_of_a_group_ends_when_the_exchange_wakes_up():
     pit = Pit((0.5, 90))
-    stop, target = pit.order(STOP, SELL, 90, oca="exits"), pit.order(LIMIT, SELL, 110, oca="exits")
-    pit.place(stop)
-    pit.place(target)
+    low = pit.order(STOP, SELL, 90, oca="pair", ref="pachart_a1_entry")
+    high = pit.order(LIMIT, SELL, 110, oca="pair", ref="pachart_b2_entry")
+    pit.place(low)
+    pit.place(high)
     pit.sleep(60, at=0.55)
 
     told = pit.until(100)
 
     assert len(fills(told)) == 1
-    assert states(told, target) == [(0.1, WORKING), (60.55, CANCELLED)]
+    assert states(told, high) == [(0.1, WORKING), (60.55, CANCELLED)]
 
 
 @pytest.mark.parametrize("entry_type", [MARKET, LIMIT])

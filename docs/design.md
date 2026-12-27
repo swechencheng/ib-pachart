@@ -192,7 +192,9 @@ never touched. `reqGlobalCancel` is never used.
   outside regular hours. A stop-limit rests at the exchange and works at any hour, also while the gateway or IBKR is
   away. Engine and page only know the stop price; the adapter (`ib/order_wire.py`) adds the limit.
 - Limit and market orders leave `outsideRth` alone (notice 2109).
-- No `ocaGroup` of our own on children (10326); IBKR links the exits of a bracket itself.
+- No `ocaGroup` of our own on children (10326); IBKR links the exits of a bracket itself. Exits that are placed later
+  get one with `ocaType` 3, the type IBKR gives to a bracket: a target that is filled in part leaves a stop for the
+  rest. The two entries of a pair get type 1, the first contract of one cancels the other.
 - The group is written to the ledger before anything is sent.
 
 | Action | Entry | Stop | Target |
