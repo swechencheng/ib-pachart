@@ -57,6 +57,9 @@ accepted. For all others `signal` is always `null`.
 
 - `trade` is always the complete state of the active account. It is sent on every change, at most every 50 ms. Its `limits` are those the server
   checks every entry against, so the page can switch off a key beforehand and say why.
+- The `status` of an order is `sending` (no answer yet), `pending` (the broker has it, the exchange has not taken it yet, which can last a
+  whole weekend), `held` (an exit that waits for its entry), `working`, `changing`, `cancelling` or `unknown` (nobody knows what became of
+  it, the trader has to say so with `settle`). A `pending` order can be cancelled; a new price for it waits until the exchange has it.
 - Every `cmd` is answered with one `ack`. `ok: true` means that the engine accepted it and has sent the orders, not that the broker did; what
   comes later shows up in `trade` and as a `note`. The `trade` that shows what the command itself has changed comes before the `ack`.
 - The page never sends a command twice by itself. When the connection breaks before the `ack`, the page says that the outcome is unknown and the
