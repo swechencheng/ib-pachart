@@ -228,6 +228,17 @@ test("a limit of the day and a wrong number of contracts never keep the trader f
   expect(reason.value).toBe("No more entries today.");
 });
 
+test("the way out at the market needs no finished bar", () => {
+  stage.frame(() => {
+    trade.value = longTrade();
+    pad.value = null;
+  });
+
+  expect(faceOf("market", -1).obstacle.value).toBe("");
+  expect(faceOf("market", 1).obstacle.value).toBe("There is no finished bar yet.");
+  expect(faceOf("now", -1).obstacle.value).toBe("There is no finished bar yet.");
+});
+
 test("while the position is being closed nothing is added to it and nothing ends it twice", () => {
   stage.frame(() => (trade.value = tradeOf([{ ...openGroup(), isClosing: true }], { positions: [positionOf(2)] })));
 

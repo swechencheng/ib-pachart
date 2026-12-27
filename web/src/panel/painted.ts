@@ -9,7 +9,7 @@ import { batch, computed, effect, type ReadonlySignal, signal } from "@preact/si
 import { indexAt } from "../data/bars.ts";
 import { live } from "../data/live.ts";
 import type { Bar } from "../data/types.ts";
-import { isReady, obstacle } from "../orders/readiness.ts";
+import { exitObstacle, linkObstacle, obstacle } from "../orders/readiness.ts";
 import type { SignalBar } from "../protocol.ts";
 import { isReversing } from "../settings.ts";
 import { ask, bid, connection, draftPair, draftPrice, lastPrice, market, pad, position, trade } from "../state.ts";
@@ -49,9 +49,9 @@ function copyOf<T>(source: ReadonlySignal<T>): ReadonlySignal<T> {
 
 export const painted = {
   isConnected: copyOf(computed(() => connection.value === "live")),
-  /** Orders can be changed and positions closed. */
-  isReady: copyOf(isReady),
-  /** Why no entry can be sent, as a sentence; empty when one can. */
+  /** Why nothing can be changed, why no order can be sent that only ends the position, and why no new trade can be begun. */
+  linkObstacle: copyOf(linkObstacle),
+  exitObstacle: copyOf(exitObstacle),
   obstacle: copyOf(obstacle),
   /** What is wrong with a number that every entry uses. */
   inputProblem: copyOf(computed(() => quantityProblem.value || distanceProblem.value)),

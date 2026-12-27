@@ -14,7 +14,7 @@ import { lineName, type OrderLine, orderLines } from "../trade/lines.ts";
 import { useAsSignal } from "./as_signal.ts";
 import { CommandKey } from "./command_key.tsx";
 import { Field } from "./field.tsx";
-import { dayObstacle, linkObstacle, marketObstacle } from "./obstacles.ts";
+import { linkObstacle, newTradeObstacle } from "./obstacles.ts";
 import { listed, stateWords } from "./order_list.ts";
 import { painted } from "./painted.ts";
 import { readPrice, stepPrice, writePrice } from "./prices.ts";
@@ -68,7 +68,7 @@ function confirmedText({ price }: OrderLine, wanted: number | null): string | un
 function FillNow({ line: { orderIds, side } }: { readonly line: OrderLine }): JSX.Element {
   const [orderId = 0] = orderIds;
   const isAgainstPosition = (painted.position.value?.quantity ?? 0) * side < 0;
-  const obstacle = marketObstacle.value || dayObstacle.value || (isAgainstPosition ? "There is a position in the other direction." : "");
+  const obstacle = newTradeObstacle.value || (isAgainstPosition ? "There is a position in the other direction." : "");
   return (
     <CommandKey class="order-fill" obstacle={obstacle} hint="It becomes a market order" read={() => () => fillNow(orderId)}>
       Fill now
