@@ -43,6 +43,39 @@ test("a bar that was missing in the past is put in without moving what the trade
   expect(scene.picture()).toEqual(view);
 });
 
+/** The library scrolls only when it paints, and before that more bars can come. */
+test.each([
+  { chart: "the five-minute chart", isMain: true, bars: "a missing and a new bar", indices: [199, 90, 200] },
+  { chart: "a longer chart", isMain: false, bars: "a missing and a new bar", indices: [90, 200] },
+  { chart: "the five-minute chart", isMain: true, bars: "two missing bars", indices: [90, 92] },
+])("$bars before $chart is painted do not move what the trader looks at", ({ isMain, indices }) => {
+  scene.dispose();
+  scene = openScene({ isMain });
+  scene.store.reset(closes(OPEN, prices(200)).filter((_, index) => index !== 90 && index !== 92), false);
+  scene.lookBack(20);
+  scene.settle();
+  const view = scene.picture();
+
+  for (const index of indices) scene.store.put([flat(index)]);
+  scene.settle();
+
+  expect(scene.drawn().at(-1)).toEqual(scene.last());
+  expect(scene.picture()).toEqual(view);
+});
+
+test("who goes back to the newest bar gets there although other bars come before the chart is painted", () => {
+  scene.store.reset(closes(OPEN, prices(200)).filter((_, index) => index !== 90), false);
+  scene.lookBack(40);
+  scene.settle();
+
+  scene.showLatest();
+  scene.store.put([flat(90)]);
+  scene.store.put([flat(200)]);
+  scene.settle();
+
+  expect(scene.room()).toBeCloseTo(ROOM, 5);
+});
+
 test.each([
   { trader: "follows the market", back: -8 },
   { trader: "looks back", back: 20 },

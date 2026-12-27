@@ -1,10 +1,10 @@
 /** Puts the bars of the page into the series of a chart. Here, and only here, their ticks become prices. */
 
-import type { CandlestickData, IChartApi, ISeriesApi, LineData, UTCTimestamp } from "lightweight-charts";
+import type { CandlestickData, ISeriesApi, LineData, UTCTimestamp } from "lightweight-charts";
 import type { LineValues } from "../data/averages.ts";
-import { indexAt } from "../data/bars.ts";
 import type { Bar } from "../data/types.ts";
 import { atMostEvery } from "./pace.ts";
+import type { View } from "./view.ts";
 import type { WindowBars } from "./window.ts";
 
 /** An average moves by a tenth of what the price moves, so its end need not follow every tick. */
@@ -13,7 +13,7 @@ const AVERAGES_EVERY_MS = 250;
 const FEW_BARS = 4;
 
 export interface WriterOptions {
-  readonly chart: IChartApi;
+  readonly view: View;
   readonly bars: WindowBars;
   readonly candles: ISeriesApi<"Candlestick">;
   /** `values` count from the first bar of the source, not of the window. */
@@ -31,7 +31,7 @@ export interface SeriesWriter {
   dispose(): void;
 }
 
-export function createSeriesWriter({ chart, bars, candles, lines, tickSize }: WriterOptions): SeriesWriter {
+export function createSeriesWriter({ view, bars, candles, lines, tickSize }: WriterOptions): SeriesWriter {
   let held: readonly Bar[] = [];
   /** A new bar that still waits for its candle is left to `add`. */
   const averages = atMostEvery(AVERAGES_EVERY_MS, () => {
@@ -83,12 +83,12 @@ export function createSeriesWriter({ chart, bars, candles, lines, tickSize }: Wr
     write(changed, close) {
       // The newest bar of the chart always: it must not keep a close that was still gliding when it ended.
       const from = Math.max(0, Math.min(changed, held.length - 1));
-      if (isInPlace() && bars.bars.length - from <= FEW_BARS) add(from, close);
-      else withStillPicture(chart, held, bars, () => replace(close));
+      const isShort = isInPlace() && bars.bars.length - from <= FEW_BARS;
+      view.hold(held, bars.bars, () => (isShort ? add(from, close) : replace(close)));
     },
     reset(keepView) {
       const close = bars.bars.at(-1)?.close ?? 0;
-      if (keepView) withStillPicture(chart, held, bars, () => replace(close));
+      if (keepView) view.hold(held, bars.bars, () => replace(close));
       else replace(close);
     },
     dispose: averages.cancel,
@@ -98,24 +98,4 @@ export function createSeriesWriter({ chart, bars, candles, lines, tickSize }: Wr
 /** The library has an own type for the number of seconds that we use everywhere. */
 function timeOf(bar: Bar): UTCTimestamp {
   return bar.time as UTCTimestamp;
-}
-
-/** Whether the newest bar is in the picture. Then the library keeps it at its place while bars are added. */
-export function isFollowing(chart: IChartApi): boolean {
-  return chart.timeScale().scrollPosition() > -1;
-}
-
-/**
- * Exchanges all bars. The library measures the place of the picture from the newest bar and copes with bars that are
- * added at one end. Bars that come in between would shift what a trader looks at in the past: put the bar at the right
- * edge back to where it was. Nothing is done when it is there already, because that would disturb a drag.
- */
-function withStillPicture(chart: IChartApi, held: readonly Bar[], bars: WindowBars, exchange: () => void): void {
-  const timeScale = chart.timeScale();
-  const edge = held.length - 1 + timeScale.scrollPosition();
-  const anchor = isFollowing(chart) ? undefined : held[Math.floor(edge)];
-  exchange();
-  if (anchor === undefined) return;
-  const position = indexAt(bars.bars, anchor.time) + (edge % 1) - (bars.bars.length - 1);
-  if (Math.abs(position - timeScale.scrollPosition()) > 0.01) timeScale.scrollToPosition(position, false);
 }

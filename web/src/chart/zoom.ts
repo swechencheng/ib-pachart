@@ -5,7 +5,7 @@
 
 import type { IChartApi } from "lightweight-charts";
 import type { ChartCore } from "./core.ts";
-import { isFollowing } from "./writer.ts";
+import { isFollowing } from "./view.ts";
 
 /** What the library answers to: the wheel and the touchpad, two fingers, and the mouse that pulls at the time axis. */
 const INPUTS = ["wheel", "touchmove", "mousemove"] as const;

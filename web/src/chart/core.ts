@@ -12,8 +12,9 @@ import { averageOptions, candleOptions, type ChartRole, type Grid, measuresOf, p
 import { atMostEvery, everyFrame } from "./pace.ts";
 import { createPaintHooks } from "./paint_hooks.ts";
 import { isInPane } from "./primitives.ts";
+import { createView, isFollowing } from "./view.ts";
 import { WindowBars } from "./window.ts";
-import { createSeriesWriter, isFollowing } from "./writer.ts";
+import { createSeriesWriter } from "./writer.ts";
 import { zoomAboutNewest } from "./zoom.ts";
 
 /** The longer charts need not move with every tick. */
@@ -48,9 +49,10 @@ export function createCore(canvas: HTMLElement, { role, source, size, averages, 
   // The candles come first: the axis arranges its labels around the first series.
   const candles = chart.addSeries(CandlestickSeries, { ...candleOptions, priceFormat: priceFormat(grid()) });
   const lines = averages.map(({ frame, values, isOwn }) => ({ values, series: chart.addSeries(LineSeries, averageOptions(frame, isOwn)) }));
-  const writer = createSeriesWriter({ chart, bars, candles, lines, tickSize: () => grid().tickSize });
   const hooks = createPaintHooks();
   candles.attachPrimitive(hooks.primitive);
+  const view = createView(chart, hooks.add);
+  const writer = createSeriesWriter({ view, bars, candles, lines, tickSize: () => grid().tickSize });
 
   const isPriceShown = (): boolean => {
     const newest = bars.bars.at(-1);
@@ -60,7 +62,7 @@ export function createCore(canvas: HTMLElement, { role, source, size, averages, 
   const showLatest = (): void => {
     // A scale that was set by hand stays, unless it does not show the price.
     if (!isPriceShown()) candles.priceScale().setAutoScale(true);
-    chart.timeScale().scrollToPosition(measuresOf(role).room / chart.timeScale().options().barSpacing, false);
+    view.scrollTo(measuresOf(role).room / chart.timeScale().options().barSpacing);
   };
   const repaint = repainterOf(candles);
   const stillness = matchMedia("(prefers-reduced-motion: reduce)");
