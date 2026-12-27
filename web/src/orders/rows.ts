@@ -63,3 +63,18 @@ export interface Row {
   readonly keys: readonly ChipKey[];
   readonly grip: Grip | null;
 }
+
+/**
+ * From the least to the most important of several rows at one price: the line there stands for the last one, the mouse
+ * takes it, and its chip lies next to the line. That is a draft, with which nothing can go wrong, else an order that
+ * works, else one that waits. Of two that work it is the newer one: when it reverses the position the server moves the
+ * stop along with it.
+ */
+export const byImportance = (a: Rankable, b: Rankable): number => rankOf(a) - rankOf(b);
+
+type Rankable = Pick<Row, "kind" | "strokes">;
+
+function rankOf({ kind, strokes }: Rankable): number {
+  if (kind === "draft") return 2;
+  return strokes[0]?.dash === "solid" ? 1 : 0;
+}

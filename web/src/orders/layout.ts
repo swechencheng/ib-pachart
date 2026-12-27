@@ -3,10 +3,10 @@
  * the last price. The places of the last frame are an input, because a chip changes sides only for a good reason.
  */
 
-import type { Row } from "./rows.ts";
+import { byImportance, type Row } from "./rows.ts";
 import { type Block, GAP, stack } from "./stack.ts";
 
-export type Placeable = Pick<Row, "key" | "kind" | "price" | "side">;
+export type Placeable = Pick<Row, "key" | "kind" | "price" | "side" | "strokes">;
 
 export interface PaneFrame {
   /** Above it no chip may lie: something else is there. */
@@ -49,8 +49,13 @@ const LAST_PRICE_COST = 1e6;
 const STEADY_COST = 1e15;
 const LAST_PRICE = "last price";
 
+interface Ranked extends Placeable {
+  /** Of several chips at one line the one with the highest rank lies next to it. */
+  readonly rank: number;
+}
+
 /** A chip before the others are considered. */
-interface Wish extends Placeable {
+interface Wish extends Ranked {
   readonly lineY: number;
   readonly y: number;
   readonly side: 1 | -1;
@@ -60,7 +65,8 @@ interface Wish extends Placeable {
 }
 
 export function placeChips(rows: readonly Placeable[], pane: PaneFrame, before: Places): Places {
-  const wishes = rows.flatMap((row) => wishOf(row, pane, before.get(row.key)) ?? []).sort(byLine);
+  const ranked = rows.toSorted(byImportance).map((row, rank) => ({ ...row, rank }));
+  const wishes = ranked.flatMap((row) => wishOf(row, pane, before.get(row.key)) ?? []).sort(byLine);
   const lasting = placeLasting(
     wishes.filter(({ kind }) => kind !== "preview"),
     pane,
@@ -72,7 +78,7 @@ export function placeChips(rows: readonly Placeable[], pane: PaneFrame, before: 
   );
 }
 
-function wishOf(row: Placeable, pane: PaneFrame, before: Place | undefined): Wish | null {
+function wishOf(row: Ranked, pane: PaneFrame, before: Place | undefined): Wish | null {
   const lineY = pane.yOf(row.price);
   if (lineY === null) return null;
   const side = row.side ?? sideAway(lineY, pane, before);
@@ -132,8 +138,8 @@ function sharedOut(wishes: readonly Wish[], pane: PaneFrame): readonly [readonly
   ];
 }
 
-/** From top to bottom; of two at one line the one above it comes first. */
-const byLine = (a: Wish, b: Wish): number => a.lineY - b.lineY || a.side - b.side;
+/** From top to bottom; at one line first the chips above it, then those below it. */
+const byLine = (a: Wish, b: Wish): number => a.lineY - b.lineY || a.side - b.side || (b.rank - a.rank) * a.side;
 
 const isReturning = (wish: Wish | undefined): boolean => wish?.before !== undefined && wish.before.isAboveLast !== wish.isAboveLast;
 

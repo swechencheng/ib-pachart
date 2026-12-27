@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { type PaneFrame, placeChips, type Placeable, type Places } from "../../src/orders/layout.ts";
+import { stroke } from "./build.ts";
 
 /** Chips of 20 px in a pane of 400 px in which a price is its own y coordinate. */
 const pane = (values: Partial<PaneFrame> = {}): PaneFrame => ({
@@ -12,7 +13,16 @@ const pane = (values: Partial<PaneFrame> = {}): PaneFrame => ({
   ...values,
 });
 
-const row = (key: string, price: number, side: Placeable["side"] = 1, kind: Placeable["kind"] = "order"): Placeable => ({ key, price, side, kind });
+const row = (key: string, price: number, side: Placeable["side"] = 1, values: Partial<Placeable> = {}): Placeable => ({
+  key,
+  price,
+  side,
+  kind: "order",
+  strokes: [stroke(price)],
+  ...values,
+});
+/** It comes and goes with the pointer. */
+const preview = (key: string, price: number, side: Placeable["side"]): Placeable => row(key, price, side, { kind: "preview" });
 
 const NEXT = 22; // one chip and the gap
 const NOTHING: Places = new Map();
@@ -33,14 +43,28 @@ test("of two chips at one line the one above it is the upper one, whichever come
 });
 
 test("chips of equal prices line up away from their line", () => {
-  const places = placeChips([row("a", 300), row("b", 300)], pane(), NOTHING);
+  const below = placeChips([row("a", 300, 1), row("b", 300, 1)], pane(), NOTHING);
+  const above = placeChips([row("a", 300, -1), row("b", 300, -1)], pane(), NOTHING);
 
-  expect(yOf(places, "a")).toBeCloseTo(311, 0);
-  expect(yOf(places, "b")).toBeCloseTo(311 + NEXT, 0);
+  expect(["b", "a"].map((key) => Math.round(yOf(below, key)))).toEqual([311, 311 + NEXT]);
+  expect(["b", "a"].map((key) => Math.round(yOf(above, key)))).toEqual([289, 289 - NEXT]);
+});
+
+test.each([
+  ["below", 1],
+  ["above", -1],
+] as const)("next to the line is the order that works, the one that waits is farther away: %s", (_, side) => {
+  const waiting = row("waits", 300, side, { strokes: [stroke(300, { dash: "dashed" })] });
+
+  for (const rows of [[row("works", 300, side), waiting], [waiting, row("works", 300, side)]]) {
+    const places = placeChips(rows, pane(), NOTHING);
+
+    expect(["works", "waits"].map((key) => Math.round(yOf(places, key)))).toEqual([300 + side * 11, 300 + side * (11 + NEXT)]);
+  }
 });
 
 test("only a chip that had to move away from its line is apart from it", () => {
-  const places = placeChips([row("beside", 300), row("pushed", 300), row("at the edge", 900), row("on its line", 4, -1)], pane(), NOTHING);
+  const places = placeChips([row("pushed", 300), row("beside", 300), row("at the edge", 900), row("on its line", 4, -1)], pane(), NOTHING);
 
   expect([...places].filter(([, place]) => place.isApart).map(([key]) => key)).toEqual(["pushed"]);
 });
@@ -67,7 +91,7 @@ test("a line just inside of the pane is not at the edge, but its chip stays insi
 });
 
 test("no chip hides the readout at the top of the pane", () => {
-  const rows = [row("beyond", -50, -1), row("inside", 5, -1), row("preview", -300, -1, "preview")];
+  const rows = [row("beyond", -50, -1), row("inside", 5, -1), preview("preview", -300, -1)];
 
   const places = placeChips(rows, pane({ top: 30 }), NOTHING);
 
@@ -243,7 +267,7 @@ test("the chips of a preview find their place around those that are there and mo
   const orders = [row("stop", 300, 1), row("target", 100, -1)];
   const before = placeChips(orders, pane({ lastY: 200 }), NOTHING);
 
-  const after = placeChips([...orders, row("above", 299, 1, "preview"), row("below", 101, -1, "preview")], pane({ lastY: 200 }), before);
+  const after = placeChips([...orders, preview("above", 299, 1), preview("below", 101, -1)], pane({ lastY: 200 }), before);
 
   expect(after.get("stop")).toEqual(before.get("stop"));
   expect(after.get("target")).toEqual(before.get("target"));
@@ -252,7 +276,7 @@ test("the chips of a preview find their place around those that are there and mo
 });
 
 test("the chips of a preview do not cover the last price or each other", () => {
-  const rows = [row("entry", 199, -1, "preview"), row("target", 180, -1, "preview")];
+  const rows = [preview("entry", 199, -1), preview("target", 180, -1)];
 
   const places = placeChips(rows, pane({ lastY: 200 }), NOTHING);
 
@@ -261,7 +285,7 @@ test("the chips of a preview do not cover the last price or each other", () => {
 });
 
 test("the farthest price of a preview has the outermost chip", () => {
-  const rows = [row("entry", -30, -1, "preview"), row("target", -300, -1, "preview")];
+  const rows = [preview("entry", -30, -1), preview("target", -300, -1)];
 
   const places = placeChips(rows, pane(), NOTHING);
 

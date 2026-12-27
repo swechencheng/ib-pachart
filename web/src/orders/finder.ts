@@ -5,7 +5,7 @@ import type { PriceChart } from "../chart/api.ts";
 import { activeTool } from "../state.ts";
 import { PLUS_WIDTH } from "./measures.ts";
 import { canOrder } from "./offers.ts";
-import type { Row, Stroke } from "./rows.ts";
+import { byImportance, type Row } from "./rows.ts";
 
 /** Where the pointer is, in CSS pixels from the upper left corner of the pane. */
 export interface Spot {
@@ -66,20 +66,11 @@ function spotOf({ target, clientX, clientY }: PointerEvent, { chart, root }: Pri
 
 /** The nearest line that can be pulled. */
 function lineAt(rows: readonly Row[], y: number, yOf: PriceChart["yOf"]): Found | null {
-  const near = rows.flatMap((row) =>
-    row.strokes.flatMap((stroke) => {
-      const distance = Math.abs((yOf(stroke.price) ?? Infinity) - y);
-      return row.grip === null || distance > REACH ? [] : [{ row, price: stroke.price, distance, rank: rankOf(row, stroke) }];
+  const near = rows.toSorted(byImportance).flatMap((row) =>
+    row.strokes.flatMap(({ price }) => {
+      const distance = Math.abs((yOf(price) ?? Infinity) - y);
+      return row.grip === null || distance > REACH ? [] : [{ row, price, distance }];
     }),
   );
-  return near.toSorted((a, b) => b.distance - a.distance || a.rank - b.rank).at(-1) ?? null;
-}
-
-/**
- * Of lines at one price: a draft goes first, with it nothing can go wrong, then an order that works, then one that
- * waits. Of two that work it is the newer one: when that reverses the position the server moves the stop along.
- */
-function rankOf({ kind }: Row, { dash }: Stroke): number {
-  if (kind === "draft") return 2;
-  return dash === "solid" ? 1 : 0;
+  return near.toSorted((a, b) => b.distance - a.distance).at(-1) ?? null;
 }
