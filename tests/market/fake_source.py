@@ -159,14 +159,15 @@ class FakeMarket:
                     yield bar
 
     def trades(self, contract: FuturesContract, time: int) -> list[Trade]:
-        """All trades of the bar that starts at `time`."""
+        """All trades of the bar that starts at `time`; those of the same moment in the order they came."""
         level = LEVELS[contract.local_symbol[-2:]]
         regular = [
             (float(time + TRADE_EVERY * step), level + ticks)
             for step, ticks in enumerate(_PATTERN[_index(time)])
         ]
         extra = self._extra.get((contract.con_id, time), [])
-        return sorted(item for item in (*regular, *extra) if not self._is_paused(item[0]) or item in extra)
+        told = [item for item in (*regular, *extra) if not self._is_paused(item[0]) or item in extra]
+        return sorted(told, key=lambda item: item[0])
 
     def _is_paused(self, moment: float) -> bool:
         return any(begin <= moment < end for begin, end in self.pauses)
