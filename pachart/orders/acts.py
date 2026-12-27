@@ -356,7 +356,9 @@ def _exits_for(group: Group, command: Protect, facts: Facts, outlook: Outlook) -
     if stop is not None:
         _check_price(stop)
     elif last is None:
-        raise CommandRejected("not_ready", "without a price only you can say where the stop belongs")
+        # So it is with every trade in a contract that is not the one on the chart any more.
+        text = f"there is no price of {group.contract.local_symbol} to place a stop by: use Close"
+        raise CommandRejected("not_ready", text)
     else:
         bars, running = outlook.market.final_bars(group.symbol), outlook.market.running_bar(group.symbol)
         stop = exits_for(bars, running, side, last, command.rule).stop

@@ -402,7 +402,10 @@ def test_a_naked_trade_gets_a_new_target_when_it_has_none(outlook):
 def test_a_trade_in_an_old_contract_needs_a_stop_from_the_trader(outlook):
     group = changed(naked(contract=MES_OLD), TARGET_ID, state=LegState.CANCELLED)
 
-    assert refusal(state_of(group), Protect("g1", RULE), outlook) == "not_ready"
+    with pytest.raises(CommandRejected) as error:
+        act(state_of(group), Protect("g1", RULE), outlook)
+    text = f"there is no price of {MES_OLD.local_symbol} to place a stop by: use Close"
+    assert (error.value.code, str(error.value)) == ("not_ready", text)
     assert act(state_of(group), Protect("g1", RULE, stop=996), outlook).state.groups["g1"].mend == Exits(
         996, None
     )
