@@ -28,7 +28,7 @@ def move(group: Group, leg: Leg, price: int, facts: Facts, *, max_chase: int) ->
         check_entry(leg.type, leg.side, price, facts, max_chase=max_chase)
         if leg.type is OrderType.STOP:
             check_way(leg.side, price, next((item.aim for item in group.living(Role.TARGET)), None), facts)
-    elif group.held:
+    elif group.is_in:
         check_exit(leg.role, leg.side, price, facts)
     group = group.with_leg(leg.meant_for(price))
     check_order(group, facts)
