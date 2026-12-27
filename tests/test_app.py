@@ -349,6 +349,20 @@ async def test_an_address_in_use_is_explained_and_nothing_connects(stage, tmp_pa
         pass
 
 
+@pytest.mark.parametrize(("theirs", "ours"), [("127.0.0.1", "0.0.0.0"), ("0.0.0.0", "127.0.0.1")])
+async def test_a_port_is_not_shared_with_another_program(stage, tmp_path, theirs, ours):
+    """macOS allows it when the one listens to every address and the other to 127.0.0.1. A page of a
+    simulation would then belong to the real program as soon as the simulation has ended."""
+    setup = with_host(setup_in(tmp_path), ours)
+    port = setup.config.app.server.port
+
+    with socket.create_server((theirs, port)), pytest.raises(StartError) as raised:
+        async with asyncio.timeout(SECONDS):
+            await run(setup)
+
+    assert str(raised.value) == f"cannot serve the page at {ours}, port {port}: address already in use"
+
+
 async def test_a_host_name_nobody_knows_is_explained(stage, tmp_path):
     with pytest.raises(StartError, match=r"cannot serve the page at no such host, port \d+: [a-z]"):
         await run(with_host(setup_in(tmp_path), "no such host"))

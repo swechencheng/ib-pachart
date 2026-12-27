@@ -54,6 +54,7 @@ if TYPE_CHECKING:
 
 WEB_DIST: Final = ROOT / "web" / "dist"
 SIGNALS: Final = (signal.SIGINT, signal.SIGTERM)
+KNOCK_SECONDS: Final = 1.0  # until an address that does not answer counts as free
 LINGER_SECONDS: Final = 2.0  # for answers that are on their way when the server stops
 STOP_SECONDS: Final = DESKS_STOP_SECONDS + 2.0  # the accounts wait for their desks themselves
 _ONLY_THIS_USER: Final = 0o077
@@ -296,13 +297,27 @@ async def _serve(
 
 async def _listen(runner: web.AppRunner, server: ServerConfig) -> None:
     await runner.setup()
+    host = _FROM_HERE.get(server.host, server.host)
     try:
+        if await _is_taken(host, server.port):
+            raise OSError("address already in use")
         await web.TCPSite(runner, server.host, server.port).start()
     except OSError as error:
         reason = str(error).rpartition("] ")[2]  # asyncio puts numbers and the address before it
         raise StartError(f"cannot serve the page at {server.host}, port {server.port}: {reason}") from error
-    host = _FROM_HERE.get(server.host, server.host)
     _log.info("the page is at %s", URL.build(scheme="http", host=host, port=server.port))
+
+
+async def _is_taken(host: str, port: int) -> bool:
+    """Whether somebody answers there already. macOS lets one program listen to every address and another one
+    to 127.0.0.1 at the same port, and which of them a page reaches depends on who is running."""
+    try:
+        async with asyncio.timeout(KNOCK_SECONDS):
+            _reader, writer = await asyncio.open_connection(host, port)
+    except OSError:
+        return False
+    writer.close()
+    return True
 
 
 @contextmanager
