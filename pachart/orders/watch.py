@@ -57,7 +57,8 @@ def is_at_rest(group: Group, now: float) -> bool:
 
 
 def _is_changing(leg: Leg) -> bool:
-    return leg.cancel_wanted or leg.cancel_sent or leg.asked is not None or leg.wanted is not None
+    is_ending = leg.cancel_wanted or leg.cancel_sent or leg.type is OrderType.MARKET
+    return is_ending or leg.asked is not None or leg.wanted is not None
 
 
 def _since(is_so: bool, known: float | None, now: float) -> float | None:

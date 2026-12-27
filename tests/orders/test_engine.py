@@ -474,6 +474,19 @@ def test_the_desk_does_not_leave_a_trade_whose_stop_it_has_to_replace(stage):
     assert (stage.prices(STOP), stage.desk.is_at_rest()) == ([1000], True)
 
 
+def test_a_market_order_on_its_way_is_waited_for(stage):
+    """It is filled in a moment, and only then it shows whether its stop works."""
+    stage.broker.holds_requests = True
+    stage.do(now())
+    assert not stage.desk.is_at_rest()
+
+    stage.broker.holds_requests = False
+    stage.broker.arrive()
+    stage.wait(3)
+
+    assert (stage.position, stage.desk.is_at_rest()) == (1, True)
+
+
 @pytest.mark.parametrize("quantity", [1, None])
 def test_a_close_is_carried_out_before_the_desk_leaves(stage, quantity):
     stage.open(quantity=2)
