@@ -23,25 +23,30 @@ interface Units {
 }
 
 interface ShowOptions extends Units {
+  /** The bars of all hours. */
   readonly market: BarSource;
+  /** Those of the chosen hours, of which the bars on the chart are made. */
+  readonly shown: BarSource;
   readonly hasCountdown: boolean;
 }
 
 export interface LastPriceOptions extends Units {
   /** The bars on the chart. */
   readonly bars: BarSource;
-  /** The newest bar of the market. When the chart has the regular hours only, it may not be on it. */
+  /** The bar that ends with the last price: the newest one on the chart, or one of the market that is not on it. */
   readonly newest: () => Bar | undefined;
   /** The time until the bar closes, when it is to be shown. */
   readonly left: () => Countdown | null;
 }
 
-/** Shows the last price of `market`, the bars of all hours, until the result is called. */
+/** Shows the last price of `market` until the result is called. */
 export function showLastPrice(
   { candles, bars, repaint }: Pick<ChartCore, "candles" | "bars" | "repaint">,
-  { market, hasCountdown, ...texts }: ShowOptions,
+  { market, shown, hasCountdown, ...texts }: ShowOptions,
 ): () => void {
-  const newest = (): Bar | undefined => market.bars.at(-1);
+  /** With the regular hours only, the chart ends before the night. */
+  const isOnChart = (): boolean => shown.bars.at(-1)?.time === market.bars.at(-1)?.time;
+  const newest = (): Bar | undefined => (isOnChart() ? bars : market).bars.at(-1);
   const left = (): Countdown | null => (hasCountdown ? countdown.peek() : null);
   const primitive = createLastPrice({ ...texts, bars, newest, left });
   const refresh = (): void => {
@@ -58,7 +63,7 @@ export function showLastPrice(
   const unsubscribe = market.subscribe({
     onReset() {},
     onBars() {
-      if (!isOnChart(bars.bars.at(-1), newest())) pace.ask();
+      if (!isOnChart()) pace.ask();
     },
   });
   return () => {
@@ -68,8 +73,6 @@ export function showLastPrice(
     candles.detachPrimitive(primitive);
   };
 }
-
-const isOnChart = (own: Bar | undefined, newest: Bar | undefined): boolean => own?.close === newest?.close;
 
 interface Label {
   readonly text: string;
@@ -121,10 +124,9 @@ export function createLastPrice(options: LastPriceOptions): ISeriesPrimitive<Tim
 
 function pictureOf({ chart, series }: SeriesAttachedParameter<Time>, options: LastPriceOptions): Picture | null {
   const { bars, newest, yOf, textOf } = options;
-  const [own, market] = [bars.bars.at(-1), newest()];
-  if (own === undefined || market === undefined) return null;
-  const isOwn = isOnChart(own, market);
-  const { open, close } = isOwn ? own : market;
+  const bar = newest();
+  if (bar === undefined) return null;
+  const { open, close } = bar;
   const y = yOf(close);
   const pane = chart.paneSize().height;
   if (!isInPane(y, pane)) return null;
@@ -137,7 +139,7 @@ function pictureOf({ chart, series }: SeriesAttachedParameter<Time>, options: La
     y,
     price: { text, y: labelY, back: close < open ? theme.down : theme.up, front: theme.ground },
     time: left === null ? null : timeLabel(left, labelY + height, text.length),
-    drawnY: (isOwn ? endOfCandle(series, bars.bars.length - 1) : null) ?? y,
+    drawnY: (bar === bars.bars.at(-1) ? endOfCandle(series, bars.bars.length - 1) : null) ?? y,
   };
 }
 

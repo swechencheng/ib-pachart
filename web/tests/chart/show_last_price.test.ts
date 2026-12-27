@@ -38,7 +38,7 @@ function show(options: { readonly market?: BarSource; readonly hasCountdown?: bo
   const { yOf } = createTickScale(scene.candles, () => 0.25);
   const textOf = (ticks: number): string => (ticks / 4).toFixed(2);
   const { market = scene.store, hasCountdown = true } = options;
-  return showLastPrice(scene, { market, yOf, textOf, hasCountdown });
+  return showLastPrice(scene, { market, shown: scene.store, yOf, textOf, hasCountdown });
 }
 /** The labels with a colon are times; the one of the time axis has other digits. */
 const textsOf = (strokes: readonly Stroke[]): string[] =>
@@ -95,6 +95,19 @@ test("a price whose bar is not on the chart is followed a few times per second",
   expect(paints).toBeLessThan(6);
   market.put(closes(at(400), [28_021]));
   expect(textsOf(scene.stage.frame(300))).toContain("7005.25");
+  stop();
+});
+
+test("a price that comes back to the last one of the regular hours is shown like every other", () => {
+  const market = new BarStore();
+  market.reset([...scene.store.bars, ...closes(at(400), [28_013])], false);
+  const stop = show({ market, hasCountdown: false });
+  expect(textsOf(scene.stage.frame())).toContain("7003.25");
+
+  const { close } = scene.last();
+  market.put(closes(at(400), [close]));
+
+  expect(textsOf(scene.stage.frame(300))).toContain((close / 4).toFixed(2));
   stop();
 });
 

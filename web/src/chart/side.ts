@@ -20,7 +20,7 @@ export function createSideChart(root: HTMLElement, frame: "15m" | "1h"): { dispo
     grid,
   });
   const { yOf } = createTickScale(core.candles, tickSize);
-  const stopPrice = showLastPrice(core, { market: live.store, hasCountdown: false, yOf, textOf });
+  const stopPrice = showLastPrice(core, { market: live.store, shown: live.bars["5m"], hasCountdown: false, yOf, textOf });
   const name = appendName(root, frame);
   return {
     dispose() {
