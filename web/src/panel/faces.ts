@@ -49,13 +49,21 @@ export function faceOf(kind: KeyKind, side: Side): Face {
 /** What keeps every new trade away; empty when nothing does. */
 export const entryObstacle = computed<string>(() => commonObstacle("open"));
 
-/** The sentence that stands between the signal pad and the ticket. What keeps a single key of the pad off comes first. */
-export const reason = computed<string>(() => {
+/** Why one key of the signal pad is off while others are on. */
+const singleReason = computed<string>(() => {
   const pad = [FACES.now[1], FACES.now[-1], FACES.close[1], FACES.close[-1]];
   const single = pad.find(({ obstacle, objection }) => objection.value !== "" && obstacle.value === objection.value);
-  if (single !== undefined) return single.objection.value;
+  return single?.objection.value ?? "";
+});
+
+/** The sentence that stands between the signal pad and the ticket. */
+export const reason = computed<string>(() => {
+  if (singleReason.value !== "") return singleReason.value;
   return isDayOver.value ? "No more entries today." : entryObstacle.value; // the foot of the panel says why the day is over
 });
+
+/** It comes and goes with the price, several times an hour: that is nothing to warn of. */
+export const isReasonMinor = computed(() => singleReason.value !== "");
 
 function createFace(kind: KeyKind, side: Side): Face {
   const armed = computed(() => (kind === "close" ? armedOn(side) : NONE));
@@ -135,8 +143,7 @@ function commonObstacle(intent: Intent): string {
 
 function objectionTo(kind: KeyKind, way: Way, side: Side, intent: Intent, setup: Setup | null): string {
   if (kind === "price" && painted.priceProblem.value !== "") return painted.priceProblem.value;
-  const isAgainstPosition = intent === "exit" || intent === "reverse";
-  if (way === "limit" && isAgainstPosition) return "To take profit there, move the target.";
+  if (way === "limit" && isAgainstPosition(intent)) return "To take profit there, move the target.";
   if (setup !== null) return kind === "now" || kind === "price" ? objectionToPlace(way, side, intent, setup.entry) : "";
   switch (kind) {
     case "now":
@@ -150,6 +157,10 @@ function objectionTo(kind: KeyKind, way: Way, side: Side, intent: Intent, setup:
   }
 }
 
+function isAgainstPosition(intent: Intent): boolean {
+  return intent === "exit" || intent === "reverse";
+}
+
 /** The market moves on while a key shows its price. An entry may follow it for some ticks, the stop of a position may not. */
 function objectionToPlace(way: Way, side: Side, intent: Intent, price: number): string {
   const [instrument, limits] = [shownInstrument.value, painted.trade.value?.limits];
@@ -157,10 +168,9 @@ function objectionToPlace(way: Way, side: Side, intent: Intent, price: number): 
   const market = type === "STP" ? painted.lastPrice.value : side === 1 ? painted.ask.value : painted.bid.value;
   if (market === null || instrument === null || limits === undefined) return "";
   const excess = excessOf(type, side, price, market);
-  const stop = side === 1 ? "buy stop" : "sell stop";
-  const instead = intent === "exit" ? "Close" : intent === "reverse" ? "Reverse" : null;
-  if (instead !== null) return excess < 0 ? "" : `The market reached the ${stop}. Use ${instead}.`;
+  const place = `${market === price ? "at" : market > price ? "above" : "below"} ${priceText(price, instrument)}`;
+  if (isAgainstPosition(intent)) return excess < 0 ? "" : `The market is already ${place}.`;
   if (excess <= limits.maxChaseTicks) return "";
   const distance = priceText(excess, instrument);
-  return type === "STP" ? `The market is ${distance} beyond the ${stop}.` : `The limit lies ${distance} beyond the market.`;
+  return type === "STP" ? `The market is already ${distance} ${place}.` : `The limit lies ${distance} beyond the market.`;
 }

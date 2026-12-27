@@ -5,7 +5,7 @@ import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { Alerts } from "./alerts.tsx";
 import { DayLine } from "./day.tsx";
 import { Elsewhere } from "./elsewhere.tsx";
-import { reason } from "./faces.ts";
+import { isReasonMinor, reason } from "./faces.ts";
 import { OlderContract } from "./older.tsx";
 import { Orders } from "./orders.tsx";
 import { SignalPad } from "./pad.tsx";
@@ -32,7 +32,7 @@ export function TradingPanel(): JSX.Element {
     <div class="panel-parts" ref={root}>
       <div class="panel-body">
         <SignalPad />
-        <p class="panel-reason" role="status">
+        <p class="panel-reason" role="status" data-minor={isReasonMinor}>
           {reason}
         </p>
         <Ticket />

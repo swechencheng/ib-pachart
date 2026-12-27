@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test } from "vitest";
-import { type Face, faceOf, reason } from "../../src/panel/faces.ts";
+import { type Face, faceOf, isReasonMinor, reason } from "../../src/panel/faces.ts";
 import { quantityProblem } from "../../src/panel/inputs.ts";
 import type { Armed, Side, Trade } from "../../src/protocol.ts";
 import { server } from "../../src/net/api.ts";
@@ -281,14 +281,14 @@ test("the desk does not run after a market that has left the stop behind, and th
   expect([faceOf("now", 1).obstacle.value, reason.value]).toEqual(["", ""]);
 
   goes(27653);
-  expect(faceOf("now", 1).obstacle.value).toBe("The market is 1.25 beyond the buy stop.");
+  expect(faceOf("now", 1).obstacle.value).toBe("The market is already 1.25 above 6912.00.");
   expect(faceOf("now", 1).preview.value).toBeNull();
-  expect(reason.value).toBe("The market is 1.25 beyond the buy stop.");
+  expect(reason.value).toBe("The market is already 1.25 above 6912.00.");
   expect(faceOf("now", -1).obstacle.value).toBe("");
 
   goes(27626);
   expect(faceOf("now", 1).obstacle.value).toBe("");
-  expect(reason.value).toBe("The market is 1.25 beyond the sell stop.");
+  expect(reason.value).toBe("The market is already 1.25 below 6907.75.");
   expect(faceOf("close", -1).obstacle.value).toBe("");
 });
 
@@ -296,29 +296,32 @@ test("how far the desk follows the market comes from the server", () => {
   desk({ limits: { ...EMPTY_TRADE.limits, maxChaseTicks: 0 } });
   stage.frame(() => (lastPrice.value = 27649));
 
-  expect(faceOf("now", 1).obstacle.value).toBe("The market is 0.25 beyond the buy stop.");
+  expect(faceOf("now", 1).obstacle.value).toBe("The market is already 0.25 above 6912.00.");
 });
 
-test("a stop that ends the position is too late as soon as the market is there: then only the market is left", () => {
+test("a stop that ends the position is too late as soon as the market is there, also when it opens the opposite one", () => {
   desk(longTrade());
   stage.frame(() => (lastPrice.value = 27632));
   expect(faceOf("now", -1).obstacle.value).toBe("");
 
   stage.frame(() => (lastPrice.value = 27631));
-  expect(faceOf("now", -1).obstacle.value).toBe("The market reached the sell stop. Use Close.");
-  expect(reason.value).toBe("The market reached the sell stop. Use Close.");
+  expect(faceOf("now", -1).obstacle.value).toBe("The market is already at 6907.75.");
+  expect(reason.value).toBe("The market is already at 6907.75.");
 
-  stage.frame(() => (isReversing.value = true));
-  expect(faceOf("now", -1).obstacle.value).toBe("The market reached the sell stop. Use Reverse.");
+  stage.frame(() => {
+    isReversing.value = true;
+    lastPrice.value = 27630;
+  });
+  expect(faceOf("now", -1).obstacle.value).toBe("The market is already below 6907.75.");
 });
 
-test("why the way out is off comes before the limit of the day, which only keeps the way in off", () => {
+test("why one key alone is off comes first, and it is no warning: it comes and goes with the price", () => {
   desk(longTrade({ day: { ...EMPTY_TRADE.day, blocked: "2 losing trades today, no more entries" } }));
-  expect(reason.value).toBe("No more entries today.");
+  expect([reason.value, isReasonMinor.value]).toEqual(["No more entries today.", false]);
 
   stage.frame(() => (lastPrice.value = 27630));
 
-  expect(reason.value).toBe("The market reached the sell stop. Use Close.");
+  expect([reason.value, isReasonMinor.value]).toEqual(["The market is already below 6907.75.", true]);
 });
 
 test("a limit far on the other side of the quote is a mistake too", () => {

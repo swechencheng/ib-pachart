@@ -75,6 +75,10 @@
   white-space: nowrap;
 }
 
+.panel-reason[data-minor="true"] {
+  color: var(--ink-soft);
+}
+
 /* Keys that stand close together would cover a part of the ring around the one that has the focus. */
 .panel :is(.choice, .stepper) > button:focus-visible {
   position: relative;
