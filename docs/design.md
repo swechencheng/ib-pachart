@@ -352,6 +352,8 @@ beyond the market is still refused, because that is a slip of the hand.
   adopt what is found. An order that had been acknowledged and is nowhere now is `UNKNOWN`: the group shows a warning,
   blocks nothing but itself, and the user settles it ("It was filled" with the price, or "It is gone"). An order that was never
   acknowledged and is not listed 10 s later is cancelled by its number and never sent again.
+- An entry is good for its day only, and IBKR repeats the executions of a week. So an entry that is nowhere after its day, like
+  its exits, has ended without a fill, and nobody is asked, as long as the account holds what the other trades make.
 - "It was filled" is about the contracts that the broker has called filled, when their executions are what is missing; only
   without such a word from the broker it is about the whole order. If the broker lists the order as open later, with
   fewer contracts, the word of the trader is taken back.
