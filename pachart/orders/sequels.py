@@ -90,11 +90,23 @@ def _instead(scene: Scene, sequel: Sequel, exits: Exits, groups: list[Group]) ->
     check_allowed(scene, {side: quantity})
     if sequel.contract.con_id != active(scene).con_id:
         raise CommandRejected("wrong_contract", f"{sequel.contract.local_symbol} may only be left")
+    exits = _last_exits(replaced, exits)
     if replaced.is_added:
         exits = _kept_up(scene, sequel, exits)
     check_bracket(scene.facts.instrument, side, market_price(scene, side), exits)
     draft = Draft(sequel.contract, side, OrderType.MARKET, None, quantity, exits, "now", replaced.trail)
     return Decision(drafts=(replace(draft, is_added=replaced.is_added),))
+
+
+def _last_exits(group: Group, known: Exits) -> Exits:
+    """Where the exits of an entry that has made way were meant to be in the end: until then the trader could
+    still move them."""
+    stop, target = group.newest(Role.STOP), group.newest(Role.TARGET)
+    is_target_wanted = target is not None and not target.cancel_wanted
+    return Exits(
+        stop=known.stop if stop is None or stop.aim is None else stop.aim,
+        target=target.aim if is_target_wanted else None,
+    )
 
 
 def _kept_up(scene: Scene, sequel: Sequel, exits: Exits) -> Exits:

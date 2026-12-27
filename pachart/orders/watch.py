@@ -187,18 +187,18 @@ def _repair(group: Group, facts: Facts) -> tuple[Group, Note | None]:
 
 
 def _with_new_stop(group: Group, facts: Facts) -> tuple[Group, Note | None]:
-    """Exits at their last prices. When the market has reached the stop, the trade is closed instead, unless
-    it is the close that has just failed."""
+    """Exits where the last ones were meant to be. When the market has reached the stop, the trade is closed
+    instead, unless it is the close that has just failed."""
     stop, has_failed = group.newest(Role.STOP), group.repair is Repair.BACK
     group = replace(group, repair=Repair.SPENT)
-    if stop is None or stop.terms.price is None or stop.side is not group.exit_side:
+    if stop is None or stop.aim is None or stop.side is not group.exit_side:
         return group, None
     name, last = words.name(facts.instrument, stop), facts.last()
-    if last is not None and (last - stop.terms.price) * stop.side >= 0:
+    if last is not None and (last - stop.aim) * stop.side >= 0:
         if not has_failed:
             text = f"{name} was gone and the market has reached it, the trade is being closed"
             return replace(group, closing=Closing(since=facts.now)), Note(Level.BAD, text)
-        price = words.price(facts.instrument, stop.terms.price)
+        price = words.price(facts.instrument, stop.aim)
         text = f"the market is beyond its stop {price}: close it by hand"
         return group, Note(Level.BAD, f"{group.symbol} could not be closed and {text}")
     target = _lasting_target(group)
@@ -208,7 +208,7 @@ def _with_new_stop(group: Group, facts: Facts) -> tuple[Group, Note | None]:
     text = f"{name} was gone, a new one is on its way"
     if has_failed:
         text = f"{group.symbol} could not be closed, {name} comes back"
-    return replace(group, mend=Exits(stop.terms.price, target)), Note(Level.WARN, text)
+    return replace(group, mend=Exits(stop.aim, target)), Note(Level.WARN, text)
 
 
 def _lasting_target(group: Group) -> int | None:

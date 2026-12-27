@@ -4,7 +4,7 @@ the broker does, while the messages of each are still on their way."""
 import pytest
 
 from pachart.config import StopMode
-from pachart.orders.commands import Cancel, Close, Move
+from pachart.orders.commands import Cancel, Close, Move, ToMarket
 from pachart.orders.model import OrderType, Role, Side
 from pachart.orders.setups import ExitRule
 from tests.orders.stage import at, is_empty, now
@@ -186,3 +186,36 @@ def test_a_target_that_is_taken_away_does_not_come_for_a_trade_that_is_still_to_
     settle(stage)
 
     assert (stage.prices(STOP), stage.prices(TARGET)) == ([1000, 1000], [])
+
+
+# --- orders that end while they are moved ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("wished", [{STOP: 990}, {TARGET: 1080}, {STOP: 990, TARGET: 1080}])
+def test_fill_now_brings_the_exits_that_were_moved_while_the_entry_makes_way(stage, wished):
+    stage.buy(1020, stop=1000, target=1060)
+    stage.wait(1)
+    stage.broker.holds_news = True
+    stage.do(ToMarket(stage.leg(ENTRY).order_id))
+
+    for role, price in wished.items():
+        drag(stage, stage.leg(role), price)
+    settle(stage)
+
+    assert stage.position == 1
+    assert stage.prices(STOP, TARGET) == [wished.get(TARGET, 1060), wished.get(STOP, 1000)]
+
+
+@pytest.mark.parametrize("wished", [{STOP: 1010}, {TARGET: 1080}])
+def test_a_stop_that_ends_by_itself_comes_back_where_it_was_to_go(stage, wished):
+    """Somebody cancels it in TWS while it is being moved here."""
+    stage.open()
+    stage.broker.holds_news = True
+    stage.broker.end(stage.leg(STOP).order_id)
+
+    for role, price in wished.items():
+        drag(stage, stage.leg(role), price)
+    settle(stage)
+
+    assert stage.prices(STOP, TARGET) == [wished.get(STOP, 1000), wished.get(TARGET, 1060)]
+    assert f"MES stop {wished.get(STOP, 1000) / 4:.2f} was gone, a new one is on its way" in stage.said
