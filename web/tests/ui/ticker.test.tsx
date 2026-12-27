@@ -33,10 +33,12 @@ test("the last price and how far it is from yesterday's close", () => {
   expect(page.get(".ticker-change").classList).toContain("gain");
 });
 
-test("the hours on the chart do not change it", () => {
+test("the hours on the chart do not change it, and it is not called like the close that they show", () => {
   react(() => (hours.value = "regular"));
 
   expect(page.text(".ticker-change")).toBe("+10.00");
+  expect(live.levels.value.find(({ name }) => name === "yesterdayClose")?.price).toBe(27_500);
+  expect(page.get(".ticker-change").title).toBe("Since the last trade before today's session");
 });
 
 test("a tick changes two texts and builds nothing new", () => {

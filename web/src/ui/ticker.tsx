@@ -1,4 +1,4 @@
-/** The last price and its distance from yesterday's close. A tick changes the two texts and nothing else. */
+/** The last price and how far it has gone since yesterday. A tick changes the two texts and nothing else. */
 
 import { computed } from "@preact/signals";
 import type { JSX } from "preact";
@@ -38,7 +38,7 @@ export function Ticker(): JSX.Element {
 function Change(): JSX.Element {
   const color = direction.value > 0 ? " gain" : direction.value < 0 ? " loss" : "";
   return (
-    <span class={`ticker-change${color}`} title="Since yesterday's close">
+    <span class={`ticker-change${color}`} title="Since the last trade before today's session">
       {changeLabel}
     </span>
   );
