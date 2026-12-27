@@ -378,7 +378,17 @@ test("why the key that leaves is off is told before why the one that adds is", (
   expect(reason.value).toBe("The target at 6917.75 comes first.");
 });
 
-test("why one key alone is off comes first, and it is no warning: it comes and goes with the price", () => {
+test("what keeps all new trades away is told before what keeps one key off", () => {
+  desk(longTrade());
+  lastBar(27671, 27614);
+  expect([reason.value, isReasonMinor.value]).toEqual(["The stop is already at 6903.50.", true]);
+
+  stage.frame(() => (quantityProblem.value = "Contracts: a number from 1 to 5."));
+
+  expect([reason.value, isReasonMinor.value]).toEqual(["Contracts: a number from 1 to 5.", false]);
+});
+
+test("the foot of the panel tells of the limits of the day, so there is room for why one key is off; that comes and goes with the price", () => {
   desk(longTrade({ day: { ...EMPTY_TRADE.day, blocked: "2 losing trades today, no more entries" } }));
   expect([reason.value, isReasonMinor.value]).toEqual(["No more entries today.", false]);
 

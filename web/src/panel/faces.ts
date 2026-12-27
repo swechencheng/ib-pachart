@@ -53,14 +53,14 @@ const singleReason = computed<string>(() => {
   return single?.objection.value ?? "";
 });
 
+/** It comes and goes with the price, several times an hour: that is nothing to warn of. */
+export const isReasonMinor = computed(() => (entryObstacle.value === "" || isDayOver.value) && singleReason.value !== "");
+
 /** The sentence that stands between the signal pad and the ticket. */
 export const reason = computed<string>(() => {
-  if (singleReason.value !== "") return singleReason.value;
+  if (isReasonMinor.value) return singleReason.value;
   return isDayOver.value ? "No more entries today." : entryObstacle.value; // the foot of the panel says why the day is over
 });
-
-/** It comes and goes with the price, several times an hour: that is nothing to warn of. */
-export const isReasonMinor = computed(() => singleReason.value !== "");
 
 function createFace(kind: KeyKind, side: Side): Face {
   const armed = computed(() => (kind === "close" ? armedOn(side) : NONE));
