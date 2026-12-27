@@ -26,7 +26,7 @@ from pachart.orders.gate import (
     check_request,
 )
 from pachart.orders.model import OrderType, Role, Side, Tif, Trail
-from pachart.orders.position import close_all, exit_at, opened, shared_exits
+from pachart.orders.position import close_all, exit_at, involved, shared_exits
 from pachart.orders.scene import Scene, Sequel
 from pachart.orders.sense import check_bracket, check_entry
 from pachart.orders.setups import Exits, Setup, exits_for, stop_entry, target_price
@@ -122,7 +122,7 @@ def _leave(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     check_contract(scene, command.con_id)
     check_position(scene, command.position)
     if isinstance(command, EnterMarket):
-        return Decision(groups=close_all(opened(scene.here), scene.facts.now))
+        return Decision(groups=close_all(involved(scene.here), scene.facts.now))
     _check_no_limit(command)
     if any(group.closing is not None for group in scene.trades):
         raise _impossible("the position is being closed")
@@ -143,7 +143,7 @@ def _reverse(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
         raise _impossible("first it has to be settled what became of the orders of the position")
     if scene.sequels or any(group.tied_to and not group.entry.is_over for group in scene.here):
         raise CommandRejected("duplicate", "a reversal is already waiting")
-    trades, now = opened(scene.here), scene.facts.now
+    trades, now = involved(scene.here), scene.facts.now
     if isinstance(command, EnterMarket):
         names = tuple(group.group_id for group in trades)
         sequel = Sequel(
@@ -165,7 +165,7 @@ def _pair(scene: Scene, command: EnterPair) -> Decision:
     check_allowed(scene, both, command)
     check_double_click(scene, is_fired=False)
     is_waiting = any(not group.entry.is_over for group in scene.here)
-    if is_waiting or opened(scene.here) or scene.armed or scene.sequels:
+    if is_waiting or involved(scene.here) or scene.armed or scene.sequels:
         raise _impossible("a pair needs a flat position and no other entry that waits")
     size = command.upper - command.lower
     drafts = []

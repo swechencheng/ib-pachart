@@ -34,7 +34,7 @@ from pachart.orders.facts import Facts
 from pachart.orders.gate import Entry
 from pachart.orders.model import OrderType, Role
 from pachart.orders.outlook import KEEP, OVERRIDE, Outlook
-from pachart.orders.position import break_even, close_all, close_part, opened, set_trail
+from pachart.orders.position import break_even, close_all, close_part, involved, opened, set_trail
 from pachart.orders.sense import check_exit
 from pachart.orders.sequels import convert
 from pachart.orders.setups import Exits, exits_for, target_price
@@ -185,14 +185,14 @@ def _living(state: State, order_ids: Iterable[int]) -> tuple[int, ...]:
 def _close(state: State, command: Close, outlook: Outlook) -> Outcome:
     _check_symbol(outlook, command.symbol)
     _check_ready(outlook)
-    trades = opened(state.of(command.symbol))
+    trades = involved(state.of(command.symbol))
     if not trades:
         raise _impossible(f"{command.symbol} has no open position")
     _check_open(outlook, command.symbol)
     if command.quantity is None:
         state, notes = _without_sequels(state, command.symbol)
         return Outcome(state.with_groups(close_all(trades, outlook.now)), notes=notes)
-    trades = _shown(trades, command, outlook)
+    trades = _shown(opened(trades), command, outlook)
     size = abs(sum(group.balance for group in trades))
     if command.quantity < 1:
         raise CommandRejected("bad_request", "the quantity must be at least 1")
@@ -217,7 +217,7 @@ def _shown(trades: tuple[Group, ...], command: Close, outlook: Outlook) -> tuple
 def _flatten(state: State, command: Flatten, outlook: Outlook) -> Outcome:
     _check_symbol(outlook, command.symbol)
     _check_ready(outlook)
-    if opened(state.of(command.symbol)):
+    if involved(state.of(command.symbol)):
         _check_open(outlook, command.symbol)
     return flattened(state, command.symbol, outlook.now)
 

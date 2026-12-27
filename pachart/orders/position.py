@@ -15,7 +15,7 @@ from pachart.market.bars import Bar
 from pachart.orders import words
 from pachart.orders.book import Group, Leg
 from pachart.orders.facts import Facts
-from pachart.orders.model import Role, Side, Trail
+from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.sense import check_exit
 from pachart.orders.setups import Exits, bar_trail, swing_trail
 from pachart.orders.wishes import close, is_ending, protect, tighten
@@ -28,12 +28,21 @@ def opened(groups: Iterable[Group]) -> Groups:
     return tuple(group for group in groups if group.held)
 
 
+def involved(groups: Iterable[Group]) -> Groups:
+    """The groups that are the position now or in a moment: a market order that is on its way cannot be stopped."""
+    return tuple(group for group in groups if group.is_in or _is_going_in(group.entry))
+
+
+def _is_going_in(entry: Leg) -> bool:
+    return entry.type is OrderType.MARKET and not entry.is_over
+
+
 # --- closing --------------------------------------------------------------------------------------------
 
 
 def close_all(groups: Iterable[Group], now: float) -> Groups:
     """Close every trade that is open or can still be opened by its entry."""
-    return tuple(close(group, now) if group.held or not group.entry.is_over else group for group in groups)
+    return tuple(close(group, now) if group.is_in or not group.entry.is_over else group for group in groups)
 
 
 def close_part(groups: Iterable[Group], quantity: int, now: float) -> Groups:

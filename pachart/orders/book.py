@@ -241,6 +241,12 @@ class Group:
         return abs(self.balance)
 
     @property
+    def is_in(self) -> bool:
+        """Whether it is part of the position, also when the broker calls contracts filled whose executions have
+        not arrived yet."""
+        return self.held > 0 or self.entry.missing > 0
+
+    @property
     def covered(self) -> int:
         """Contracts that a working stop would close."""
         return sum(leg.remaining for leg in self.living(Role.STOP) if leg.state is LegState.WORKING)
