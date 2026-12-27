@@ -135,13 +135,13 @@ export async function flatten(symbol: string): Promise<boolean> {
   return await send({ c: "flatten", symbol });
 }
 
-export async function breakEven(): Promise<boolean> {
-  const symbol = market.value?.symbol;
+export async function breakEven(shown: Shown = shownNow()): Promise<boolean> {
+  const symbol = shown.market?.symbol;
   return symbol !== undefined && (await send({ c: "breakEven", symbol }));
 }
 
-export async function setTrail(mode: Trail): Promise<boolean> {
-  const symbol = market.value?.symbol;
+export async function setTrail(mode: Trail, shown: Shown = shownNow()): Promise<boolean> {
+  const symbol = shown.market?.symbol;
   return symbol !== undefined && (await send({ c: "trail", symbol, mode }));
 }
 
