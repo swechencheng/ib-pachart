@@ -11,7 +11,7 @@ from pachart.orders.commands import Cancel, Settle, SetTrail, When
 from pachart.orders.model import Role, Side, Trail
 from pachart.orders.setups import ExitRule
 from pachart.orders.view import Level
-from tests.orders.by_hand import BREAK, DUE, account, enter, go_to, said
+from tests.orders.by_hand import BREAK, DUE, account, enter, go_to, said, tell_account
 from tests.orders.samples import MES
 from tests.orders.stage import Stage, alive, at, signal
 
@@ -389,3 +389,71 @@ def test_what_waits_for_the_close_is_dropped_when_the_trade_was_closed_elsewhere
     assert stage.view.armed == ()
     word = "buy" if side is BUY else "sell"
     assert f"MES {word} at the close is dropped: the account does not hold the position" in stage.said
+
+
+# --- a fill of ours, and the account tells its new position a moment later ------------------------------
+
+
+@pytest.mark.parametrize("side", [BUY, SELL])
+def test_the_missing_part_is_not_closed_before_the_break_while_the_account_has_not_told_of_the_other(
+    stage, side
+):
+    enter(stage, side, 2)
+    stage.broker.by_hand(-side)
+    stage.wait(6)
+    stage.broker.quirks.fill_news = "frc"
+
+    go_to(stage, DUE)
+    stage.wait(3)
+    tell_account(stage)
+    stage.wait(6)
+
+    assert (account(stage), stage.position, alive(stage)) == (0, side, [TARGET, STOP])
+    assert stage.alerts["flatten"].endswith("the account does not hold it")
+
+
+def two_with_one_stop(stage: Stage) -> None:
+    """The older of two trades was closed over there, and the trader has cancelled its orders with it."""
+    enter(stage)
+    stage.do(at(1025, position=1, stop=1000, target=1070))
+    stage.price(1025)
+    assert stage.position == 2
+    stage.broker.by_hand(-1)
+    for leg in stage.groups[0].legs:
+        stage.broker.end(leg.order_id)
+
+
+@pytest.mark.parametrize("seconds", [0, 3], ids=["at once", "3 s later"])
+def test_a_trade_that_was_closed_elsewhere_is_left_alone_when_the_stop_of_the_other_one_is_filled(
+    stage, seconds
+):
+    two_with_one_stop(stage)
+    stage.wait(70)  # meanwhile IBKR was asked again, and the loss of the stop is confirmed
+    before = len(stage.broker.sent)
+    stage.broker.quirks.fill_news = "frc"
+
+    stage.price(1000)
+    stage.wait(seconds)
+    tell_account(stage)
+    stage.wait(12)
+
+    assert (account(stage), stage.position, alive(stage)) == (0, 1, [])
+    assert stage.broker.sent[before:] == []
+
+
+def test_the_warning_is_back_as_soon_as_the_account_has_told_its_new_position(stage):
+    enter(stage)
+    stage.do(at(1025, position=1, stop=1010, target=1070))
+    stage.price(1025)
+    stage.broker.by_hand(-1)
+    stage.wait(12)
+    stage.broker.quirks.fill_news = "frc"
+
+    stage.price(1010)
+    stage.wait(2)
+    assert (stage.position, stage.alerts) == (1, {})
+    tell_account(stage)
+
+    assert "the account holds 0 MESH7, this desk 1" in stage.alerts["mismatch"]
+    stage.do(said())
+    assert (stage.position, stage.groups, stage.alerts) == (0, (), {})

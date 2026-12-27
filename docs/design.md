@@ -337,7 +337,8 @@ is whenever the position ends by anything else than its stop. At a partial close
 is down. Others trade in the same account, so its position is never by itself a reason to send, change or cancel an order. But
 what the account does not hold in the direction of our position the desk leaves alone, the oldest trade first: it is not closed
 before the break, nor when its stop is overdue or a trailing stop has been reached, no stop that is gone is placed again, and what
-waits for the close of the bar is dropped. Each of these would open a position the other way, often while nobody looks. When the
+waits for the close of the bar is dropped. Each of these would open a position the other way, often while nobody looks. The account
+tells its new position a moment after a fill of ours: so what was missing before that fill counts as missing for 5 s more. When the
 difference has lasted for 5 s the page says it in red, with the orders that still work, and asks. **"It was closed elsewhere"** is
 the word of the trader, with the number the page has shown and the price: the desk books an exit that was no order of ours, and
 what follows is as after every other exit. The orders of a flat trade are cancelled, those of a smaller one get smaller, and an

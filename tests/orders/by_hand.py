@@ -1,6 +1,7 @@
 """What a trader does by hand on the account of a `Stage`, and the hours in which that matters."""
 
 from pachart.config import StopMode
+from pachart.orders.broker import BrokerPosition
 from pachart.orders.commands import ClosedElsewhere
 from pachart.orders.model import Role, Side
 from pachart.orders.setups import ExitRule
@@ -35,6 +36,11 @@ def lose(stage: Stage) -> None:
 
 def account(stage: Stage) -> int:
     return stage.broker.positions[MES.con_id]
+
+
+def tell_account(stage: Stage) -> None:
+    """Without the letter "p" in `fill_news` nobody hears before this what a fill has made of the account."""
+    stage.broker._tell(BrokerPosition(MES.con_id, account(stage)))
 
 
 def said(quantity: int = 1, price: int = 1015, con_id: int = MES.con_id) -> ClosedElsewhere:

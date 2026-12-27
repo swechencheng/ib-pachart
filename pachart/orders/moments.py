@@ -15,7 +15,7 @@ from pachart.market.hours import session_from
 from pachart.orders import words
 from pachart.orders.acts import Outcome, decided, flattened
 from pachart.orders.book import Group, LegState, by_word
-from pachart.orders.elsewhere import by_trade, lacking, odd_since, reconsidered
+from pachart.orders.elsewhere import by_trade, lacking, lacks_since, odd_since, reconsidered
 from pachart.orders.entries import Draft, decide, out_at
 from pachart.orders.news import without_dead_exits
 from pachart.orders.outlook import Outlook
@@ -114,8 +114,9 @@ def at_tick(state: State, outlook: Outlook) -> Outcome:
             text = f"{symbol} is closed before the break at {words.moment(ending.end)}"
             notes = (*notes, Note(Level.INFO, text), *outcome.notes)
         state = outcome.state
-    odd = odd_since(state, outlook)
-    return Outcome(state if odd == state.odd_since else replace(state, odd_since=odd), notes=notes)
+    odd, lacks = odd_since(state, outlook), lacks_since(state, outlook)
+    is_known = (odd, lacks) == (state.odd_since, state.lacks)
+    return Outcome(state if is_known else replace(state, odd_since=odd, lacks=lacks), notes=notes)
 
 
 def without_expired(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:

@@ -17,7 +17,7 @@ from pachart.orders.elsewhere import (
 )
 from pachart.orders.model import Side
 from pachart.orders.outlook import Books, Outlook
-from pachart.orders.state import State
+from pachart.orders.state import Lack, State
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
 from tests.orders.samples import MES, MES_OLD, START, bracket, failures, opened, state_of
@@ -62,6 +62,29 @@ def test_what_the_account_lacks_is_counted_in_the_direction_of_our_position(
     state = state_of(trade("g1", side, ours), account={MES.con_id: theirs} if theirs else {})
 
     assert lacking(state, outlook) == ({MES.con_id: count} if count else {})
+
+
+@pytest.mark.parametrize(
+    ("lack", "later", "count"),
+    [
+        (Lack(1, START - 60), 0, 1),
+        (Lack(1, START - 60), 4.5, 1),
+        (Lack(1, START - 60), 5, 0),
+        (Lack(3, START - 60), 0, 2),
+        (Lack(1, START - 0.5), 0, 0),
+        (Lack(-1, START - 60), 0, 0),
+    ],
+    ids=["at once", "for a while", "not for ever", "not more than is open", "after it", "of the other side"],
+)
+def test_what_was_missing_before_a_fill_of_ours_is_missing_until_the_account_has_told_its_new_position(
+    outlook, lack, later, count
+):
+    """The trade was filled at START, and the account seems to hold all of it."""
+    state = replace(state_of(trade("g1", BUY, 2), account={MES.con_id: 2}), lacks={MES.con_id: lack})
+
+    found = lacking(state, replace(outlook, now=START + later))
+
+    assert found == ({MES.con_id: count} if count else {})
 
 
 def test_every_contract_is_looked_at_by_itself(outlook):

@@ -19,10 +19,11 @@ from pachart.orders.facts import Facts
 from pachart.orders.outlook import Outlook
 from pachart.orders.position import check_known
 from pachart.orders.sense import check_near
-from pachart.orders.state import State
+from pachart.orders.state import Lack, State
 from pachart.orders.view import Level, Note
 
 ODD_SECONDS: Final = 5.0  # how long the account may differ: executions and positions arrive one by one
+_BEFORE_SECONDS: Final = 1.0  # executions carry whole seconds
 
 
 def odd_since(state: State, outlook: Outlook) -> Mapping[int, float]:
@@ -32,13 +33,24 @@ def odd_since(state: State, outlook: Outlook) -> Mapping[int, float]:
     account = state.account
     if account is None or not outlook.is_ready:
         return {}
-    ours = {item.con_id: item.quantity for item in outlook.books.review(state).holdings}
+    ours = _ours(state, outlook)
     traded = {fill.con_id for fill in outlook.recent(state) if fill.order_id} | state.forgotten
+    lacks = lacking(state, outlook)
     return {
         con_id: state.odd_since.get(con_id, outlook.now)
         for con_id in sorted(ours.keys() | traded)
-        if ours.get(con_id, 0) != account.get(con_id, 0)
+        if ours.get(con_id, 0) != account.get(con_id, 0) or con_id in lacks
     }
+
+
+def lacks_since(state: State, outlook: Outlook) -> Mapping[int, Lack]:
+    """What the account lacks now, and since when it has been that many."""
+    ours, found = _ours(state, outlook), {}
+    for con_id, count in lacking(state, outlook).items():
+        lack = Lack(count if ours[con_id] > 0 else -count, outlook.now)
+        known = state.lacks.get(con_id, lack)
+        found[con_id] = known if known.count == lack.count else lack
+    return found
 
 
 def lacking(state: State, outlook: Outlook) -> dict[int, int]:
@@ -47,8 +59,10 @@ def lacking(state: State, outlook: Outlook) -> dict[int, int]:
     account = state.account
     if account is None or not outlook.is_ready:
         return {}
-    ours = {item.con_id: item.quantity for item in outlook.books.review(state).holdings}
-    lacks = {con_id: _lack(here, account.get(con_id, 0)) for con_id, here in ours.items()}
+    lacks = {
+        con_id: max(_lack(here, account.get(con_id, 0)), _still_lacking(state, con_id, here, outlook.now))
+        for con_id, here in _ours(state, outlook).items()
+    }
     return {con_id: count for con_id, count in lacks.items() if count}
 
 
@@ -57,6 +71,21 @@ def missing(state: State, outlook: Outlook) -> dict[int, int]:
     now, since = outlook.now, state.odd_since
     lacks = lacking(state, outlook).items()
     return {con_id: count for con_id, count in lacks if now - since.get(con_id, now) >= ODD_SECONDS}
+
+
+def _still_lacking(state: State, con_id: int, here: int, now: float) -> int:
+    """A fill of ours makes our position smaller a moment before that of the account, and for that moment both
+    can look alike. What was missing before is missing still: nobody has bought it back."""
+    lack = state.lacks.get(con_id)
+    if lack is None or lack.count * here <= 0:
+        return 0
+    ours = (fill.moment for fill in state.fills if fill.con_id == con_id and fill.order_id)
+    is_late = any(lack.since + _BEFORE_SECONDS <= moment and now - moment < ODD_SECONDS for moment in ours)
+    return min(abs(lack.count), abs(here)) if is_late else 0
+
+
+def _ours(state: State, outlook: Outlook) -> dict[int, int]:
+    return {item.con_id: item.quantity for item in outlook.books.review(state).holdings}
 
 
 def by_trade(state: State, lacks: Mapping[int, int]) -> dict[str, int]:
@@ -116,7 +145,9 @@ def closed_elsewhere(state: State, command: ClosedElsewhere, outlook: Outlook) -
         word = by_word(group, count, command.price, outlook.now)
         booked.append(replace(group.with_fill(word), repair=Repair.READY))
     is_alive = any(group.living() for group in booked)
-    return state.with_groups(booked), Note(Level.INFO, _booked(command, facts, is_alive=is_alive))
+    lacks = {con_id: lack for con_id, lack in state.lacks.items() if con_id != command.con_id}
+    state = replace(state.with_groups(booked), lacks=lacks)
+    return state, Note(Level.INFO, _booked(command, facts, is_alive=is_alive))
 
 
 def _checked(state: State, command: ClosedElsewhere, outlook: Outlook) -> Facts:
