@@ -194,6 +194,13 @@ describe("the size", () => {
     expect(sizeObjection(plan("open", -1, 100, 2), "MNQ", groups, 5)).toBe("");
   });
 
+  test("the larger side counts also when it is the short one, or not the one of the new order", () => {
+    const groups = [waiting(-1, 90, { quantity: 4 }), trade([], { symbol: "MNQ", side: -1 })];
+
+    expect(sizeObjection(plan("open", 1, 100, 4), "MES", groups, 5)).toBe("");
+    expect(sizeObjection(plan("open", 1), "MES", [...groups, trade([], { symbol: "ES", side: -1 })], 5)).not.toBe("");
+  });
+
   test("never bars the way out", () => {
     expect(sizeObjection(plan("exit", -1), "MES", [waiting(-1, 95, { quantity: 5 })], 5)).toBe("");
   });
