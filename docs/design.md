@@ -90,8 +90,9 @@ time, except during the first second after a bar boundary, when it is ignored.
 wrong: on 2026-12-27 it was two seconds behind for a while. No trade arrives before it has happened, and the quickest
 ones need 0.2 s from their exchange second. So the trades of the last minute tell how wrong it is. `ExchangeClock` in
 `market/exchange_clock.py` is the clock of this computer as long as that is at most 0.2 s behind or 0.5 s ahead, which
-does no harm. It corrects an error of up to ten seconds, and needs 20 seconds with trades to see it. `ib/data.py` tells it
-the time of every trade, and the whole program goes by it, the countdown of the page as well.
+does no harm. It corrects an error of up to ten seconds, and needs 20 seconds with trades to see it. After this computer has
+slept its clock counts until the trades prove it wrong. `ib/data.py` tells `ExchangeClock` the time of every trade, and the
+whole program goes by it, the countdown of the page as well.
 
 A trade with a price or size of 0 is a halt marker and is dropped.
 
