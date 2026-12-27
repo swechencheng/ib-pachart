@@ -8,7 +8,7 @@ import type { Level, LevelName } from "../data/levels.ts";
 import type { LevelChoice } from "../settings.ts";
 import { FIGURES, theme } from "../theme.ts";
 import type { ChartCore } from "./core.ts";
-import { paneView } from "./primitives.ts";
+import { isInPane, paneView } from "./primitives.ts";
 
 /** So near, in pixels, the crosshair has to be. */
 const NEAR = 5;
@@ -66,7 +66,7 @@ export function showLevels(
   const rays = (height: number): readonly Ray[] =>
     levels.peek().flatMap(({ name, price, since }) => {
       const y = shown.peek()[name] ? yOf(price) : null;
-      return y === null || y < 0 || y > height ? [] : [{ ...LOOKS[name], y, price, since }];
+      return isInPane(y, height) ? [{ ...LOOKS[name], y, price, since }] : [];
     });
   const startOf = ({ since }: Ray): number => timeScale.logicalToCoordinate(indexAt(bars.bars, since) as Logical) ?? 0;
 

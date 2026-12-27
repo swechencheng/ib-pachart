@@ -8,7 +8,7 @@ import { theme } from "../theme.ts";
 import type { ChartCore } from "./core.ts";
 import { type Countdown, countdown } from "./countdown.ts";
 import { atMostEvery } from "./pace.ts";
-import { paneView } from "./primitives.ts";
+import { isInPane, paneView } from "./primitives.ts";
 
 /** The library gives a label 17 px in a font of 12 px. */
 const HEIGHT = 17 / 12;
@@ -127,7 +127,7 @@ function pictureOf({ chart, series }: SeriesAttachedParameter<Time>, options: La
   const { open, close } = isOwn ? own : market;
   const y = yOf(close);
   const pane = chart.paneSize().height;
-  if (y === null || y < 0 || y > pane) return null;
+  if (!isInPane(y, pane)) return null;
   const left = options.left();
   const height = chart.options().layout.fontSize * HEIGHT;
   const lowest = pane - height * (left === null ? 0.5 : 1.5);

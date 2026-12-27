@@ -1,12 +1,11 @@
-/** The key that brings the trader back to the newest bar. It is there only while he looks at older ones. */
+/** The key that brings the trader back to the newest bar. It is there only while the picture does not show it. */
 
 import type { ChartCore } from "./core.ts";
-import { isFollowing } from "./writer.ts";
 
 /** Shows the key when it is needed, until the result is called. */
 export function showLatestKey(
   root: HTMLElement,
-  { chart, onPaint, showLatest }: Pick<ChartCore, "chart" | "onPaint" | "showLatest">,
+  { isLatestShown, onPaint, showLatest }: Pick<ChartCore, "isLatestShown" | "onPaint" | "showLatest">,
 ): () => void {
   const key = document.createElement("button");
   key.type = "button";
@@ -17,7 +16,7 @@ export function showLatestKey(
   key.addEventListener("click", showLatest);
   root.append(key);
   const stop = onPaint(() => {
-    const isUseless = isFollowing(chart);
+    const isUseless = isLatestShown();
     if (key.hidden !== isUseless) key.hidden = isUseless;
   });
   return () => {

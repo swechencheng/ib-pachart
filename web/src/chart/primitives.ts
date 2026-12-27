@@ -11,3 +11,5 @@ export function paneView(name: string, layer: "bottom" | "top", draw: Draw): IPr
   const renderer = { draw: guarded(name, draw) };
   return { zOrder: () => layer, renderer: () => renderer };
 }
+
+export const isInPane = (y: number | null, height: number): y is number => y !== null && y >= 0 && y <= height;

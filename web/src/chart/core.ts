@@ -11,6 +11,7 @@ import { loadOlderBars } from "./history.ts";
 import { averageOptions, candleOptions, type ChartRole, type Grid, priceFormat } from "./look.ts";
 import { atMostEvery, everyFrame } from "./pace.ts";
 import { createPaintHooks } from "./paint_hooks.ts";
+import { isInPane } from "./primitives.ts";
 import { WindowBars } from "./window.ts";
 import { createSeriesWriter, isFollowing } from "./writer.ts";
 
@@ -33,6 +34,8 @@ export interface ChartCore {
   /** Paints in the next frame, although nothing in the series has changed. */
   repaint(): void;
   onPaint(hook: () => void): () => void;
+  /** Whether the newest bar is in the picture, and the price too. */
+  isLatestShown(): boolean;
   /** Back to the newest bar. */
   showLatest(): void;
   dispose(): void;
@@ -48,7 +51,14 @@ export function createCore(canvas: HTMLElement, { role, source, size, averages, 
   const hooks = createPaintHooks();
   candles.attachPrimitive(hooks.primitive);
 
+  const isPriceShown = (): boolean => {
+    const newest = bars.bars.at(-1);
+    if (newest === undefined || candles.priceScale().options().autoScale) return true;
+    return isInPane(candles.priceToCoordinate(newest.close * grid().tickSize), chart.paneSize().height);
+  };
   const showLatest = (): void => {
+    // A scale that was set by hand stays, unless it does not show the price.
+    if (!isPriceShown()) candles.priceScale().setAutoScale(true);
     chart.timeScale().scrollToPosition(chart.timeScale().options().rightOffset, false);
   };
   const repaint = repainterOf(candles);
@@ -75,6 +85,7 @@ export function createCore(canvas: HTMLElement, { role, source, size, averages, 
     bars,
     repaint,
     onPaint: hooks.add,
+    isLatestShown: () => isFollowing(chart) && isPriceShown(),
     showLatest,
     dispose() {
       stopLoading();
