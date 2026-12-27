@@ -259,6 +259,10 @@ A breakout pair is allowed only when flat. The first fill cancels the other entr
 | opposite market, "reverse" | close, wait until flat, then a new market bracket |
 | opposite limit | refused; drag the target instead |
 
+The page knows these rules too, to say at once why a key is off; the desk has the last word. `tests/order_cases.json` holds
+both together: it tells which orders the desk takes in some situations. `python -m tests.order_cases` writes it anew after a
+rule has changed on purpose, and then the page's tests show what the page still has to learn.
+
 Moving a stop further away than it was asks for confirmation on the page.
 
 Legs with the same role and price are one line on the chart and one row in the panel; they are dragged and edited
