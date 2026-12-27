@@ -88,22 +88,23 @@ function TrailKey({ mode, name, hint }: { readonly mode: Trail; readonly name: s
 
 /** What the order keys against the position do. */
 function OppositeEntry(): JSX.Element {
-  const choice = (reverses: boolean): { "aria-pressed": boolean; onClick: () => void } => ({
-    "aria-pressed": isReversing.value === reverses,
-    onClick: () => (isReversing.value = reverses),
-  });
   return (
     <div class="position-opposite">
       <span>An opposite entry</span>
       <div class="choice" role="group" aria-label="An opposite entry">
-        <button type="button" title="It closes the position" {...choice(false)}>
-          Exits
-        </button>
-        <button type="button" title="It closes the position and opens the opposite one" {...choice(true)}>
-          Reverses
-        </button>
+        <OppositeKey name="Exits" reverses={false} hint="It closes the position" />
+        <OppositeKey name="Reverses" reverses hint="It closes the position and opens the opposite one" />
       </div>
     </div>
+  );
+}
+
+function OppositeKey({ name, reverses, hint }: { readonly name: string; readonly reverses: boolean; readonly hint: string }): JSX.Element {
+  const choose = async (): Promise<void> => void (isReversing.value = reverses);
+  return (
+    <CommandKey class="" obstacle="" hint={hint} isChosen={isReversing.value === reverses} read={() => choose}>
+      {name}
+    </CommandKey>
   );
 }
 

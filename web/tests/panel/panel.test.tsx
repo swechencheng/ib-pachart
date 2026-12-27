@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, onTestFinished, test, vi } from "vitest";
 import { TradingPanel } from "../../src/panel/panel.tsx";
+import { isReversing } from "../../src/settings.ts";
 import { ask, lastPrice, market, pad, preview, trade } from "../../src/state.ts";
 import { CONTRACT, EMPTY_TRADE, MES, openPage, positionOf } from "../fake_page.ts";
 import { longTrade, openGroup } from "../orders/build.ts";
@@ -73,6 +74,19 @@ test("a key that appears under the pointer does not take the press that was mean
   await stage.pass(300);
   click(stage.key("Cancel Target 2"));
   expect(stage.server.commands).toHaveLength(1);
+});
+
+test("the switch that turns exits into reversals does not take such a press either", async () => {
+  const stage = openStage(<TradingPanel />);
+
+  stage.frame(() => (trade.value = longTrade()));
+  await stage.pass(0);
+  click(stage.key("Reverses"));
+  expect(isReversing.value).toBe(false);
+
+  await stage.pass(300);
+  click(stage.key("Reverses"));
+  expect(isReversing.value).toBe(true);
 });
 
 const inES = { symbol: "ES", contractId: 31, contract: "ESH7" };
