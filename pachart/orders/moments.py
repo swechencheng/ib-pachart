@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from fractions import Fraction
 from functools import partial
 from typing import Final
 
 from pachart.errors import CommandRejected
 from pachart.market.bars import BAR_SECONDS, Bar
+from pachart.market.hours import session_from
 from pachart.orders import words
 from pachart.orders.acts import Outcome, decided, flattened
+from pachart.orders.book import Fill, Group, LegState
 from pachart.orders.entries import Draft, decide, out_at
+from pachart.orders.model import Role
 from pachart.orders.outlook import Outlook
 from pachart.orders.position import follow
 from pachart.orders.scene import FINAL_SECONDS
@@ -89,8 +94,11 @@ def _dropped(armed: Armed, reason: str) -> Note:
 
 
 def at_tick(state: State, outlook: Outlook) -> Outcome:
-    """Entries that wait in vain, the end of the session, and a look at the position of the account."""
-    state, notes = _without_vain_entries(state, outlook)
+    """Contracts that have expired, entries that wait in vain, the end of the session, and a look at the
+    position of the account."""
+    state, expired = _without_expired(state, outlook)
+    state, vain = _without_vain_entries(state, outlook)
+    notes = (*expired, *vain)
     for symbol in outlook.instruments:
         ending = outlook.ending(state, symbol)
         if ending is None or not ending.is_due:
@@ -104,6 +112,48 @@ def at_tick(state: State, outlook: Outlook) -> Outcome:
     return Outcome(
         state if odd_since == state.odd_since else replace(state, odd_since=odd_since), notes=notes
     )
+
+
+def _without_expired(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
+    """After the last trade date of its contract a trade ends here too. IBKR settles in cash what was open and
+    tells neither an execution nor a price, and nobody can close it any more."""
+    dates, notes = outlook.dates, []
+    for group in state.living:
+        contract = group.contract
+        if contract.last_trade_date >= dates[group.symbol]:
+            continue
+        end = session_from(outlook.market.calendar(group.symbol), contract.last_trade_date).close
+        state = state.with_groups([_expired(group, end)])
+        if group.held:
+            text = f"{contract.local_symbol} has expired with {group.held} open"
+            more = "IBKR settles that in cash, and the result is not counted here"
+            notes.append(Note(Level.WARN, f"{text}: {more}"))
+    return state, tuple(notes)
+
+
+def _expired(group: Group, end: float) -> Group:
+    """Without living orders, and flat since `end` at the price where it began, rounded so that this counts
+    for no loss."""
+    legs = (leg if leg.is_over else replace(leg, state=LegState.CANCELLED) for leg in group.legs)
+    group = group.with_legs(replace(leg, reported=leg.filled, is_unexplained=False) for leg in legs)
+    if not group.held:
+        return group
+    side, count = group.direction, sum(fill.is_word for fill in group.fills)
+    into = [fill for fill in group.fills if fill.side is side]
+    average = Fraction(sum(fill.price * fill.quantity for fill in into), sum(fill.quantity for fill in into))
+    word = Fill(
+        exec_id=Fill.word_id(group.group_id, 0, count + 1),
+        group_id=group.group_id,
+        order_id=0,
+        role=Role.EXIT,
+        symbol=group.symbol,
+        con_id=group.contract.con_id,
+        side=side.opposite,
+        quantity=group.held,
+        price=math.ceil(average * side) * side,
+        moment=end,
+    )
+    return group.with_fill(word)
 
 
 def _without_vain_entries(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:

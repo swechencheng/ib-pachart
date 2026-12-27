@@ -111,7 +111,8 @@ drawings. The page announces it two weeks ahead.
 If a position or an order of the old contract is still there, that symbol stays on the old contract and the header offers "Roll to ... now". Close the position first; the key works
 as soon as nothing is left. Two business days before the last trade date the old contract accepts only orders that reduce the position.
 
-pachart never rolls a position by itself.
+pachart never rolls a position by itself. One that is still open when its contract expires is settled by IBKR in cash, at a price that pachart does not hear. So its trade
+ends here at 18:00 New York that day without a result, and with a note that says so; the result is in the statement of IBKR.
 
 ## Limits and the end of the day
 

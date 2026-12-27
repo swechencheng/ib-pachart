@@ -4,8 +4,9 @@ import pytest
 
 from pachart.config import AccountKind, StopMode, TradingConfig
 from pachart.market.bars import Bar
+from pachart.market.calendar import SessionCalendar
 from pachart.market.instruments import CATALOGUE
-from pachart.orders.book import Closing, Repair
+from pachart.orders.book import Closing, LegState, Repair
 from pachart.orders.commands import EnterSignal, When
 from pachart.orders.model import Side, Trail
 from pachart.orders.moments import ODD_SECONDS, at_final_bar, at_tick
@@ -16,12 +17,14 @@ from pachart.orders.view import Level
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
 from tests.orders.samples import (
+    ENTRY_ID,
     MES,
     MES_OLD,
     MNQ,
     START,
     STOP_ID,
     bracket,
+    changed,
     failures,
     fill_of,
     opened,
@@ -61,6 +64,52 @@ def texts(outcome) -> list[str]:
 
 
 LONG = opened(bracket())
+
+# --- a contract that has expired ------------------------------------------------------------------------
+
+
+@pytest.fixture
+def expired(outlook):
+    """The evening of Friday 19 March 2027, 18:00 in New York: MESH7 was traded until this morning."""
+    return replace(outlook, now=1_805_493_600.0)
+
+
+@pytest.mark.parametrize("side", [BUY, SELL])
+def test_what_has_expired_ends_on_its_last_day_and_is_no_loss(expired, side):
+    group = opened(bracket(side=side, quantity=3), quantity=2, price=1000)
+    group = group.with_fill(fill_of(group, ENTRY_ID, quantity=1, price=1001))  # 1000.33 on average
+    before = replace(expired, now=expired.now - 1)
+    assert at_tick(state_of(group), before).state.living == (group,)
+
+    state = at_tick(state_of(group), expired).state
+
+    assert state.living == ()
+    (trip,) = expired.books.review(state).trips
+    assert 0 <= trip.result < 3
+    assert SessionCalendar().trade_date(trip.ended) == MES.last_trade_date
+
+
+def test_an_order_that_is_in_doubt_has_ended_with_its_contract(expired):
+    unknown = changed(opened(bracket()), STOP_ID, state=LegState.UNKNOWN)
+    waiting = bracket(group_id="g2", first_id=31)
+
+    outcome = at_tick(state_of(unknown, waiting), expired)
+
+    assert outcome.state.living == ()
+    assert len(outcome.notes) == 1  # nothing was open in the other one
+
+
+def test_a_late_execution_does_not_open_what_has_expired_again(expired):
+    state = at_tick(state_of(opened(bracket())), expired).state
+    (group,) = state.groups.values()
+    stopped = group.with_fill(fill_of(group, STOP_ID, price=980))
+    assert stopped.held == 1
+
+    state = at_tick(state.with_groups([stopped]), expired).state
+
+    assert state.living == ()
+    assert at_tick(state, expired).notes == ()
+
 
 # --- a final bar ----------------------------------------------------------------------------------------
 

@@ -1,5 +1,6 @@
 """The end of the session, the limits of the day, and the change to the next contract."""
 
+import datetime as dt
 from dataclasses import replace
 from decimal import Decimal
 
@@ -26,7 +27,8 @@ from tests.orders.stage import Stage, at, now, pair, refusal, signal
 BUY, SELL = Side.BUY, Side.SELL
 ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
 BREAK = START + 17 * 3600 + 33 * 60 + 20  # 17:00 in New York
-NEXT = replace(MES, con_id=102, local_symbol="MESM7")
+NEXT = replace(MES, con_id=102, local_symbol="MESM7", last_trade_date=dt.date(2027, 6, 17))
+LAST_EVENING = 1_805_493_600  # Friday 19 March 2027, 18:00 in New York: the last trade date of MESH7 is over
 
 
 def go_to(stage: Stage, moment: float) -> None:
@@ -327,6 +329,27 @@ def test_before_the_roll_the_old_contract_is_only_left(stage):
     assert stage.alerts == {"roll": "MESH7 expires soon: the roll waits until your trades in it are closed"}
     stage.shut()
     assert (stage.position, stage.alerts) == (0, {})
+
+
+def test_a_trade_ends_with_its_contract(stage):
+    """IBKR settles it in cash and tells neither an execution nor a price."""
+    stage.open(quantity=5)
+    go_to(stage, LAST_EVENING - 2)
+    assert stage.position == 5
+    roll(stage)
+    stage.notes.clear()
+    go_to(stage, LAST_EVENING)
+
+    assert (stage.position, stage.groups, stage.alerts) == (0, (), {})
+    assert stage.said == [
+        "MESH7 has expired with 5 open: IBKR settles that in cash, and the result is not counted here"
+    ]
+    stage.notes.clear()
+    assert (stage.view.day.trades, stage.view.day.realized) == (0, 0)  # this is Monday already
+
+    go_to(stage, LAST_EVENING + 48 * 3600)
+    stage.do(now(con_id=NEXT.con_id, quantity=5))  # the limit does not count what has expired
+    assert stage.notes == []
 
 
 # --- the limit of contracts -----------------------------------------------------------------------------
