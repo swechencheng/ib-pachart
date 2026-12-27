@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from pachart.market.bars import Bar
-from pachart.orders.commands import Close, SetTrail, When
+from pachart.orders.commands import Close, Move, SetTrail, When
 from pachart.orders.model import Role, Side, Trail
 from tests.orders.stage import Stage, at, is_empty, now, refusal, signal
 
@@ -76,14 +76,16 @@ def test_a_reversal_at_the_close_that_the_day_does_not_allow_any_more_only_ends_
     assert any(text.startswith("MES is not reversed: ") for text in stage.said)
 
 
-def test_an_exit_at_the_close_whose_stop_is_there_already_has_nothing_to_say(stage):
+@pytest.mark.parametrize("stop", [1009, 1011])
+def test_an_exit_at_the_close_whose_stop_is_there_already_has_nothing_to_say(stage, stop):
     arm(stage)
+    stage.do(Move((stage.leg(STOP).order_id,), stop))
     stage.do(SetTrail("MES", Trail.BAR))
     before = len(stage.said)
 
     end_bar(stage, 1012)
 
-    assert stage.prices(STOP) == [1009]
+    assert stage.prices(STOP) == [stop]
     assert stage.said[before:] == []
 
 
@@ -170,6 +172,16 @@ def test_an_add_at_the_close_is_dropped_when_the_trailing_stop_ends_the_position
 
     assert is_empty(stage)
     assert stage.view.armed == ()
+
+
+def test_an_add_at_the_close_gets_the_stop_that_the_position_has_after_this_bar(stage):
+    stage.do(SetTrail("MES", Trail.BAR))
+    bar = stage.market.running["MES"]
+    stage.do(signal(bar.time, when=When.CLOSE, position=1))
+
+    end_bar(stage, 1018, close=1018)
+
+    assert stage.prices(Role.ENTRY, STOP) == [1009, 1023, 1009]
 
 
 def test_a_stop_that_the_trader_places_himself_beyond_the_market_is_still_refused(stage):
