@@ -113,6 +113,15 @@ def test_a_reported_fill_is_missing_until_its_execution_arrives():
     assert booked.held == 1
 
 
+def test_an_older_report_does_not_lower_what_is_filled():
+    group = bracket(quantity=3)
+    group = news.reported(group, report_of(group, ENTRY_ID, OrderState.WORKING, filled=2), NOW)
+
+    after = news.reported(group, report_of(group, ENTRY_ID, OrderState.WORKING, filled=1), NOW)
+
+    assert after.entry.missing == 2
+
+
 def test_the_execution_may_come_before_the_report():
     group = news.filled(bracket(), fill_of(bracket(), ENTRY_ID), NOW)
 
@@ -508,6 +517,15 @@ def test_an_acknowledged_order_that_is_nowhere_is_unknown():
     assert after.leg(STOP_ID).is_unknown
 
 
+def test_nothing_is_on_its_way_for_an_order_that_is_nowhere():
+    group = changed(opened(bracket()), STOP_ID, asked=Terms(1, 985), wanted=985, cancel_sent=True, since=NOW)
+
+    after = news.read(group, reading([report_of(group, TARGET_ID, OrderState.WORKING)]), NOW)
+
+    stop = after.leg(STOP_ID)
+    assert (stop.state, stop.asked, stop.cancel_sent, stop.wanted) == (LegState.UNKNOWN, None, False, 985)
+
+
 def test_an_order_that_was_just_sent_may_be_missing_in_a_reading():
     group = replace(bracket(state=LegState.SENDING), created=NOW)
     group = group.with_legs(replace(leg, since=NOW - 1) for leg in group.legs)
@@ -553,6 +571,14 @@ def test_the_children_of_an_entry_that_ended_unfilled_need_no_end_of_their_own(s
     after = news.read(group, reading(children), NOW)
 
     assert after.is_over
+
+
+def test_the_exits_of_an_entry_whose_execution_is_missing_are_not_over():
+    group = changed(bracket(), ENTRY_ID, state=LegState.FILLED, reported=1)
+
+    after = news.read(group, reading(finished=[report_of(group, ENTRY_ID, OrderState.FILLED, filled=1)]), NOW)
+
+    assert after.leg(STOP_ID).state is LegState.UNKNOWN
 
 
 def test_a_child_that_works_without_its_entry_is_not_over():

@@ -384,6 +384,15 @@ def test_a_partial_close_sells_the_difference_when_every_exit_is_reduced():
     assert plan(done, facts()) == (MarketExit(1),)
 
 
+def test_a_partial_close_waits_for_a_stop_that_is_about_to_grow():
+    group = closing(opened(bracket(quantity=3)), keep=2, way=Way.MARKET)
+    group = group.with_legs(replace(leg, terms=Terms(1, leg.terms.price)) for leg in group.living())
+
+    growing = changed(group, STOP_ID, asked=Terms(3, 980), since=NOW)
+
+    assert not any(isinstance(action, MarketExit) for action in plan(growing, facts()))
+
+
 def test_a_partial_close_does_not_sell_twice():
     group = opened(bracket(quantity=3))
     group = group.with_legs(replace(leg, terms=Terms(2, leg.terms.price)) for leg in group.living())
