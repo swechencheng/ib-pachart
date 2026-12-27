@@ -16,3 +16,13 @@ test("the phone shows one chart and the countdown, nothing else", async ({ page,
   }));
   expect(size).toEqual({ wide: true, high: true });
 });
+
+test("the files of the page arrive compressed", async ({ page, simulator }) => {
+  const encodings: (string | undefined)[] = [];
+  page.on("response", (answer) => {
+    if (new URL(answer.url()).pathname.startsWith("/assets/")) encodings.push(answer.headers()["content-encoding"]);
+  });
+  await Desk.open(page, simulator.url);
+  expect(encodings.length).toBeGreaterThan(1);
+  expect(new Set(encodings)).toEqual(new Set(["gzip"]));
+});
