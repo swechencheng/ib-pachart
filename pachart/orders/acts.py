@@ -186,7 +186,7 @@ def _along_with(state: State, order_ids: tuple[int, ...], price: int | None) -> 
     themselves = {group.group_id for group, _ in named if group.is_in}
     along = {}
     for position, leg in named:
-        if leg.role is Role.ENTRY or leg.aim is None or not position.held:
+        if leg.role is Role.ENTRY or leg.aim is None or not position.is_in:
             continue
         for group in members(state.of(position.symbol), position.direction):
             if group.contract != position.contract or group.group_id in themselves:

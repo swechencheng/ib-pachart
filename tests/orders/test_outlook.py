@@ -95,11 +95,16 @@ def test_a_market_without_a_break_never_ends(market):
     assert outlook(market).ending(State(), "MES") is None
 
 
-def test_a_position_is_kept_for_one_trade_date_only(market):
-    state = State(marks=frozenset({("2026-12-23", KEEP)}))
+def test_a_position_is_kept_over_one_break_only(market):
+    state = State(marks=frozenset({("2026-12-23", KEEP), ("2027-01-18", KEEP)}))
 
-    assert outlook(market).ending(state, "MES").is_kept
-    assert not outlook(market, now=new_york(2026, 12, 23, 18, 0)).ending(state, "MES").is_kept
+    def is_kept(*now: int) -> bool:
+        return outlook(market, now=new_york(*now)).ending(state, "MES").is_kept
+
+    assert is_kept(2026, 12, 23, 10, 0)
+    assert not is_kept(2026, 12, 23, 18, 0)
+    assert is_kept(2027, 1, 18, 12, 50)  # a holiday, its session goes on after a halt
+    assert not is_kept(2027, 1, 18, 18, 0)
 
 
 @pytest.mark.parametrize(

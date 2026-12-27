@@ -80,6 +80,7 @@ def second(group: Group | None = None, **options) -> Group:
 
 
 LONG = opened(bracket())  # 1 at 1000, stop 980, target 1040
+UNREPORTED = changed(bracket(), ENTRY_ID, state=LegState.FILLED, reported=1)  # its execution is missing
 MARKET = EnterMarket("MES", MES.con_id, 0, BUY, 1, RULE)
 
 # --- entries --------------------------------------------------------------------------------------------
@@ -150,6 +151,20 @@ def test_only_an_entry_can_go_to_the_market(outlook, order_id, code):
 
 def test_all_orders_of_a_line_are_moved(outlook):
     state = act(state_of(LONG, second()), Move((STOP_ID, 23), 990), outlook).state
+
+    assert [group.living(Role.STOP)[0].wanted for group in state.living] == [990, 990]
+
+
+def test_a_stop_is_not_dragged_beyond_the_market_while_the_execution_of_its_entry_is_missing(outlook):
+    """The broker calls the entry filled, so the stop works already and would be filled at once."""
+    assert refusal(state_of(LONG), Move((STOP_ID,), 1100), outlook) == "not_possible"
+    assert refusal(state_of(UNREPORTED), Move((STOP_ID,), 1100), outlook) == "not_possible"
+
+
+def test_an_add_goes_along_with_a_position_whose_execution_is_missing(outlook):
+    add = replace(bracket(entry=1020, target=1060, group_id="g2", first_id=21), is_added=True)
+
+    state = act(state_of(UNREPORTED, add), Move((STOP_ID,), 990), outlook).state
 
     assert [group.living(Role.STOP)[0].wanted for group in state.living] == [990, 990]
 

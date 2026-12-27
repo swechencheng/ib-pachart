@@ -10,10 +10,12 @@ from typing import Final
 
 from pachart.config import TradingConfig
 from pachart.logs import Failures
+from pachart.market.calendar import NEW_YORK
 from pachart.market.instruments import Instrument
 from pachart.market.ports import LinkState, MarketView
 from pachart.orders.book import Fill, Group
 from pachart.orders.facts import Facts
+from pachart.orders.ledger import Mark
 from pachart.orders.model import Role
 from pachart.orders.risk import blocked
 from pachart.orders.scene import Scene, Sequel, exposure
@@ -21,8 +23,8 @@ from pachart.orders.state import State
 from pachart.orders.stats import DayResult, Review, day_result, review
 from pachart.orders.view import DayView
 
-KEEP: Final = "keep"  # marks of a trade date in the ledger: the position is not closed at its end
-OVERRIDE: Final = "override"  # and: entries are allowed although a limit has been reached
+KEEP: Final = "keep"  # a mark of a day in the ledger: positions stay open over the break that begins then
+OVERRIDE: Final = "override"  # of a trade date: entries are allowed although a limit has been reached
 _MINUTE: Final = 60
 
 Dates = Mapping[str, dt.date]  # the running trade date of every symbol
@@ -125,7 +127,7 @@ class Outlook:
         if calendar.is_open(end):
             return None
         at = end - config.minutes_before_close * _MINUTE
-        is_kept = (session.date.isoformat(), KEEP) in state.marks
+        is_kept = kept_over(end) in state.marks
         return Ending(
             at=at,
             end=end,
@@ -180,6 +182,12 @@ class Outlook:
     def recent(self, state: State) -> tuple[Fill, ...]:
         """The executions worth showing."""
         return self.books.recent(state, self.dates, self.market)
+
+
+def kept_over(end: int) -> Mark:
+    """The mark of "Keep position". It goes by the calendar: a trade date that a holiday interrupts has two
+    breaks on two days, and what the trader says before the first one is not about the second."""
+    return dt.datetime.fromtimestamp(end, NEW_YORK).date().isoformat(), KEEP
 
 
 def _sequels(state: State, symbol: str) -> tuple[Sequel, ...]:

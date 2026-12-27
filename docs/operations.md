@@ -123,5 +123,5 @@ After two losing trades of a day (`max_losing_trades`) or the daily loss no new 
 "Trade on today" lifts the limit for the day. A trade lasts from flat to flat and is lost when its prices lost money; one that was closed where it began, or at "Break even", costs its commission
 but does not count as lost. The dollars of the day are always after commission.
 
-Five minutes before the daily break pachart cancels entries and closes the position, ten minutes before it says so. "Keep position" leaves it open for this day; its stop and target stay at the
+Five minutes before the daily break pachart cancels entries and closes the position, ten minutes before it says so. "Keep position" leaves it open over this one break; its stop and target stay at the
 broker.

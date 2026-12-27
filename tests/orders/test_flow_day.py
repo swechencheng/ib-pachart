@@ -28,6 +28,7 @@ BUY, SELL = Side.BUY, Side.SELL
 ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
 BREAK = START + 17 * 3600 + 33 * 60 + 20  # 17:00 in New York
 NEXT = replace(MES, con_id=102, local_symbol="MESM7", last_trade_date=dt.date(2027, 6, 17))
+HALT = 1_800_295_200  # 13:00 on Monday 18 January 2027, a holiday: trading goes on in the evening
 LAST_EVENING = 1_805_493_600  # Friday 19 March 2027, 18:00 in New York: the last trade date of MESH7 is over
 
 
@@ -61,6 +62,22 @@ def test_the_desk_warns_and_then_closes_before_the_break(stage):
     assert (stage.position, stage.groups, stage.alerts) == (0, (), {})
     assert not any(order.is_alive for order in stage.broker.orders.values())
     assert "MES is closed before the break at {1798063200}" in stage.said
+
+
+def test_a_position_that_was_kept_over_a_holiday_halt_is_closed_at_the_end_of_the_next_day(stage):
+    """Both belong to one trade date, but the trader has only spoken of the first."""
+    go_to(stage, HALT - 8 * 60)
+    stage.price(1006)
+    stage.open()
+    stage.do(KeepPosition(True))
+    go_to(stage, HALT - 60)
+    assert stage.position == 1
+
+    go_to(stage, HALT + 28 * 3600 - 10 * 60)
+    assert stage.alerts == {"flatten": "MES is closed at {1800395700}, before the break at {1800396000}"}
+    go_to(stage, HALT + 28 * 3600 - 5 * 60)
+
+    assert stage.position == 0
 
 
 def test_no_entry_is_taken_while_the_session_ends(stage):
