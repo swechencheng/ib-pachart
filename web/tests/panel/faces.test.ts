@@ -464,6 +464,15 @@ test("without a quote there is no order at market, without a price none at a pri
   expect(faceOf("price", 1).obstacle.value).toBe("");
 });
 
+test("as long as no price is chosen, nothing is said about one", () => {
+  desk(longTrade());
+  expect(faceOf("price", -1).obstacle.value).toBe("Choose a price first.");
+
+  desk(tradeOf([openGroup()], { positions: [positionOf(-2)] }));
+
+  expect(faceOf("price", 1).obstacle.value).toBe("Choose a price first.");
+});
+
 test("a limit against the position is what the target is for", () => {
   stage.frame(() => {
     trade.value = longTrade();

@@ -35,11 +35,11 @@ export const reversalObstacle = computed<string>(() => {
 /** What keeps this key alone off. */
 export function objectionTo(kind: KeyKind, way: Way, side: Side, intent: Intent, setup: Setup | null): string {
   if (kind === "price" && painted.priceProblem.value !== "") return painted.priceProblem.value;
-  if (way === "limit" && isAgainstPosition(intent)) return "To take profit there, move the target.";
   const plan = { side, intent, quantity: painted.quantity.value };
   const objection = objectionToPlan(plan);
   if (objection !== "") return objection;
   if (setup === null) return MISSING[kind];
+  if (way === "limit" && isAgainstPosition(intent)) return "To take profit there, move the target.";
   return kind === "now" || kind === "price" ? objectionToPrice(way, { ...plan, price: setup.entry }) : "";
 }
 
