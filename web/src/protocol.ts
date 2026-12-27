@@ -244,7 +244,7 @@ export interface Fill {
   readonly role: Role;
 }
 
-/** Closed round trips of the trade date; dollars after commission. */
+/** `trades` have ended on the trade date, from flat to flat. The dollars are of all contracts closed on it, after commission. */
 export interface Day {
   readonly date: string;
   readonly realized: number;

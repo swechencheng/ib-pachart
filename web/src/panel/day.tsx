@@ -33,9 +33,9 @@ export function DayLine(): JSX.Element | null {
   );
 }
 
-/** A trade counts when it has been closed; until then its commission alone is the result of the day. */
+/** A trade counts when all of it has been closed. The dollars count its commission from the first fill, and every contract that is closed. */
 function wordsOf({ trades, losers }: Day, hasFills: boolean): string {
-  if (trades === 0) return hasFills ? "Today, nothing closed yet" : "Today, no trades yet";
+  if (trades === 0) return hasFills ? "Today, no trade finished yet" : "Today, no trades yet";
   return `Today, ${trades} ${trades === 1 ? "trade" : "trades"}${losers === 0 ? "" : `, ${losers} lost`}`;
 }
 
