@@ -14,6 +14,7 @@ from typing import Any, Final, NoReturn
 from pachart.config import AccountKind, StopMode
 from pachart.errors import PachartError
 from pachart.market.bars import BAR_SECONDS
+from pachart.market.instruments import CATALOGUE
 from pachart.orders.commands import (
     BreakEven,
     Cancel,
@@ -89,7 +90,8 @@ Request = Watch | Ping | SwitchAccount | RollNow | CommandMessage
 
 
 class RequestParser:
-    """Reads the messages of a server that offers `symbols`."""
+    """Reads the messages of a server that offers `symbols`. Only a position may also be in another symbol: it
+    can outlive that symbol in the configuration, and then it must still be possible to close it."""
 
     def __init__(self, symbols: Iterable[str]) -> None:
         self._read = _Choice("t", _messages(_one_of(symbols)))
@@ -264,7 +266,7 @@ _RULE: Final = _Form(
 
 def _messages(symbol: _Reader) -> Mapping[str, _Form]:
     account = _one_of(AccountKind)
-    command = _Choice("c", {**_entries(symbol), **_order_changes(), **_position_changes(symbol)})
+    command = _Choice("c", {**_entries(symbol), **_order_changes(), **_position_changes()})
     request_id = {"id": ("request_id", _name)}
     return {
         "watch": _Form(Watch, {**_same(symbol=symbol, rule=_RULE), "fresh": ("is_fresh", _flag)}),
@@ -314,8 +316,8 @@ def _order_changes() -> Mapping[str, _Form]:
     }
 
 
-def _position_changes(symbol: _Reader) -> Mapping[str, _Form]:
-    only_symbol = _same(symbol=symbol)
+def _position_changes() -> Mapping[str, _Form]:
+    only_symbol = _same(symbol=_one_of(CATALOGUE))
     return {
         "close": _Form(Close, {**only_symbol, **_same(position=_POSITION, quantity=_optional(_QUANTITY))}),
         "flatten": _Form(Flatten, only_symbol),

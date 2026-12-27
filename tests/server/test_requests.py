@@ -227,6 +227,15 @@ def test_changes_of_the_position():
     assert command(c="override") == commands.Override()
 
 
+def test_a_position_in_a_symbol_that_is_not_offered_any_more_can_still_be_closed():
+    """The desk goes on looking after it, and its warnings offer a key to close it."""
+    assert command(c="close", symbol="ES", position=2, quantity=None) == commands.Close("ES", 2, None)
+    assert command(c="flatten", symbol="ES") == commands.Flatten("ES")
+    assert command(c="breakEven", symbol="ES") == commands.BreakEven("ES")
+    assert command(c="trail", symbol="ES", mode="off") == commands.SetTrail("ES", Trail.OFF)
+    assert not is_accepted(changed(SAMPLES["cmd flatten"], ("cmd", "symbol"), "GC"))
+
+
 def test_the_rule_of_the_panel():
     rule = {"mode": "ticks", "ticks": 1, "r": 0}
 
