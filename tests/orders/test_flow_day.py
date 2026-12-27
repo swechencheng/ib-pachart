@@ -151,6 +151,23 @@ def test_a_close_that_fails_before_the_break_is_tried_again_and_told_loudly(stag
     )
 
 
+def test_what_could_not_be_closed_before_the_break_is_told_until_the_desk_has_closed_it(stage):
+    """Here nobody hears the desk in the last minutes."""
+    stage.open(target=None, rule=ExitRule(StopMode.BAR, 20, 0))
+    stage.broker.disconnect()
+    go_to(stage, BREAK - 5 * 60)
+    go_to(stage, BREAK + 8 * 60)
+    stage.broker.connect()
+    stage.wait(1)
+
+    text = "MES could not be closed before the break: it is closed when the market opens at {1798066800}"
+    assert (stage.position, stage.alerts) == (1, {"flatten": text})
+    go_to(stage, BREAK + 3600)
+    stage.wait(3)
+
+    assert (stage.position, stage.alerts) == (0, {})
+
+
 def test_a_desk_that_shall_not_close_leaves_the_position_alone(tmp_path):
     config = TradingConfig(AccountKind.PAPER, flatten=FlattenConfig(enabled=False))
     stage = Stage(tmp_path, config)

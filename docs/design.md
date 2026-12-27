@@ -390,7 +390,8 @@ and market orders that wait for a close. Otherwise it could still be filled or b
 keeps its contracts and its exits, and an armed reversal still ends its position. With "Trade on today" everything stays.
 
 **End of session**: `minutes_before_close` before the daily break the desk closes its position and cancels its
-entries. The page warns `warn_minutes` ahead and has "Keep position" for that day.
+entries. The page warns `warn_minutes` ahead and has "Keep position" for that break. What could not be closed in time is
+told until trading begins again, and a close that has begun goes on then.
 
 ### 4.7 Accounts
 

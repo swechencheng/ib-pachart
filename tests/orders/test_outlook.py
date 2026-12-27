@@ -108,6 +108,31 @@ def test_a_position_is_kept_over_one_break_only(market):
 
 
 @pytest.mark.parametrize(
+    ("now", "opening"),
+    [
+        ((2026, 12, 23, 16, 59, 59), None),
+        ((2026, 12, 23, 17, 0), (2026, 12, 23, 18, 0)),
+        ((2027, 1, 9, 12, 0), (2027, 1, 10, 18, 0)),
+        ((2026, 11, 26, 13, 0), (2026, 11, 26, 18, 0)),
+        ((2027, 1, 18, 13, 0), None),
+    ],
+    ids=["before", "a normal day", "a weekend", "a holiday halt", "a halt over which all is kept"],
+)
+def test_in_a_break_it_is_known_when_the_desk_can_go_on_closing(market, now, opening):
+    state = State(marks=frozenset({("2027-01-18", KEEP)}))
+
+    found = outlook(market, now=new_york(*now)).reopening(state, "MES")
+
+    assert found == (opening and new_york(*opening))
+
+
+def test_a_desk_that_shall_not_close_has_missed_nothing_in_a_break(market):
+    here = outlook(market, now=new_york(2026, 12, 23, 17, 30), flatten=FlattenConfig(enabled=False))
+
+    assert here.reopening(State(), "MES") is None
+
+
+@pytest.mark.parametrize(
     ("now", "is_near", "is_due", "is_late"),
     [
         ((16, 49, 59), False, False, False),

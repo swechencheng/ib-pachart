@@ -124,4 +124,5 @@ After two losing trades of a day (`max_losing_trades`) or the daily loss no new 
 but does not count as lost. The dollars of the day are always after commission.
 
 Five minutes before the daily break pachart cancels entries and closes the position, ten minutes before it says so. "Keep position" leaves it open over this one break; its stop and target stay at the
-broker.
+broker. A position that could not be closed in time, because there was no connection to IBKR for example, stays open with its stop and is told in red during the break. When pachart had begun to close
+it, it goes on as soon as the market opens; when it had not, because it was not running, you have to close it.

@@ -5,7 +5,7 @@ import pytest
 
 from pachart.config import StopMode
 from pachart.orders.broker import Request
-from pachart.orders.commands import BreakEven, Cancel, Close, Move, Protect
+from pachart.orders.commands import BreakEven, Cancel, Close, KeepPosition, Move, Protect
 from pachart.orders.model import OrderType, Role, Side
 from pachart.orders.setups import ExitRule
 from tests.orders.stage import RULE, at, is_empty, refusal
@@ -186,6 +186,7 @@ def test_a_stop_stays_when_the_market_closes_before_it_could_make_way(stage, way
     stage.broker.quirks.cancels_spread = True
     is_given = way == "a target is given"
     stage.open(target=None if is_given else 1060, rule=ExitRule(StopMode.BAR, 20, 0))
+    stage.do(KeepPosition(True))
     stage.broker.lose()
     stage.do(
         at(1070, SELL, OrderType.LIMIT, position=1, stop=None, target=None)

@@ -286,6 +286,30 @@ def test_a_waiting_entry_in_the_last_minute_is_not_called_open(outlook):
     assert told(state_of(bracket()), replace(outlook, now=CLOSE_AT - 30)) == [("flatten", "MES", Level.WARN)]
 
 
+@pytest.mark.parametrize(
+    ("closing", "marks", "expected"),
+    [
+        (Closing(), (), ": it is closed when the market opens at {1798066800}"),
+        (None, (), ": close it when the market opens at {1798066800}"),
+        (None, (KEEP,), None),
+    ],
+    ids=["the desk goes on", "nobody closes it", "it was kept"],
+)
+def test_a_trade_that_is_still_open_in_the_break_is_told(outlook, closing, marks, expected):
+    state = state_of(replace(LONG, closing=closing), marks=frozenset(("2026-12-23", mark) for mark in marks))
+
+    found = alerts(state, replace(outlook, now=CLOSE_AT + 60))
+
+    text = f"MES could not be closed before the break{expected}"
+    assert [(alert.kind, alert.subject, alert.level, alert.text) for alert in found] == (
+        [("flatten", "MES", Level.BAD, text)] if expected else []
+    )
+
+
+def test_an_entry_that_waits_in_the_break_is_no_open_trade(outlook):
+    assert told(state_of(bracket()), replace(outlook, now=CLOSE_AT + 60)) == []
+
+
 # --- the roll -------------------------------------------------------------------------------------------
 
 

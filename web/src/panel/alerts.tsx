@@ -43,8 +43,8 @@ function Answers({ kind, subject, orderIds }: Warning): JSX.Element | null {
       return <Settling groupId={subject} />;
     case "stranger":
       return <StrangersKey orderIds={orderIds} />;
-    case "flatten":
-      return <KeepKey keep />;
+    case "flatten": // in the break there is nothing to keep any more: what is still open could not be closed
+      return painted.trade.value?.flatten == null ? null : <KeepKey keep />;
     case "kept":
       return <KeepKey keep={false} />;
     case "blocked":

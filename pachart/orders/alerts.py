@@ -24,6 +24,7 @@ def alerts(state: State, outlook: Outlook) -> tuple[Alert, ...]:
         *_strangers(state, outlook),
         *_mismatches(state, outlook),
         *_endings(state, outlook),
+        *_left_open(state, outlook),
         *_rolls(state, outlook),
         *_retired(state, outlook),
     ]
@@ -180,6 +181,17 @@ def _announcement(symbol: str, ending: Ending, *, is_open: bool) -> tuple[Level,
     if ending.is_due:
         return Level.WARN, f"{symbol} is being closed before the break at {end}"
     return Level.WARN, f"{symbol} is closed at {words.moment(ending.at)}, before the break at {end}"
+
+
+def _left_open(state: State, outlook: Outlook) -> Iterator[Alert]:
+    """What was to be closed before the break that is now. Nobody can do anything about it before the end."""
+    for symbol in outlook.instruments:
+        opening, groups = outlook.reopening(state, symbol), opened(state.of(symbol))
+        if opening is None or not groups:
+            continue
+        what = "it is closed" if all(group.is_closing for group in groups) else "close it"
+        text = f"{symbol} could not be closed before the break: {what} when the market opens"
+        yield Alert("flatten", symbol, Level.BAD, f"{text} at {words.moment(opening)}")
 
 
 def _rolls(state: State, outlook: Outlook) -> Iterator[Alert]:

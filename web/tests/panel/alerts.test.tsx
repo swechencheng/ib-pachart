@@ -79,6 +79,14 @@ test("a position can be kept over the break, and that can be taken back", async 
   expect(await send(stage, "Close as planned")).toEqual({ c: "keepPosition", keep: false });
 });
 
+test("in the break nothing can be kept any more: what is still open is only told", () => {
+  const text = "MES could not be closed before the break: it is closed when the market opens at 00:00";
+  const stage = open(longTrade({ alerts: [alert("flatten", "MES", { text })], flatten: null }));
+
+  expect(stage.text(".alert")).toBe(text);
+  expect(keys(stage)).toEqual([]);
+});
+
 test("with trades in several symbols the key keeps all of them, and says so", () => {
   const stage = open(longTrade({ alerts: [alert("flatten", "MES"), alert("flatten", "MNQ")], flatten: { at: 90_000, isKept: false } }));
 
@@ -110,7 +118,7 @@ test("the other account can have the same warning: a press right after the chang
 test("without the broker nothing can be sent there, but the desk still listens; without the server nothing works", () => {
   const day = { ...EMPTY_TRADE.day, blocked: "3 losing trades today, no more entries" };
   const alerts = [alert("unprotected", "o"), alert("flatten", "MES")];
-  const stage = open(longTrade({ alerts, day, link: "down" }));
+  const stage = open(longTrade({ alerts, day, link: "down", flatten: { at: 90_000, isKept: false } }));
   expect(keys(stage)).toEqual(["Protect now (off)", "Close (off)", "Keep position", "Trade on today"]);
   expect(stage.key("Close").title).toBe("Orders are not connected.");
 

@@ -137,6 +137,15 @@ class Outlook:
             is_late=now >= end - _MINUTE,
         )
 
+    def reopening(self, state: State, symbol: str) -> int | None:
+        """When trading begins again, in a break before which the desk had to close everything."""
+        calendar, now = self.market.calendar(symbol), self.now
+        session = calendar.last_session(now)
+        if not self.config.flatten.enabled or session is None or calendar.is_open(now):
+            return None
+        end = next((start for start, stop in session.breaks if start <= now < stop), session.close)
+        return None if kept_over(end) in state.marks else calendar.next_open(now)
+
     def scene(self, state: State, symbol: str, *, last_entry: float = -math.inf) -> Scene:
         """What a decision about a new entry needs. `last_entry`: when the same button was pressed before."""
         contract, ending = self.market.contract(symbol), self.ending(state, symbol)
