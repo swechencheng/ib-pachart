@@ -66,6 +66,15 @@ def test_an_add_whose_own_stop_is_moved_keeps_it(adding):
     assert adding.prices(STOP) == [1010, 1025]
 
 
+def test_a_reversal_where_the_stop_is_already_brings_the_stop_of_an_add_there(adding):
+    """With its stop further away the add would stay open against the new trade."""
+    adding.do(Move((adding.leg(STOP, 1).order_id,), 990))
+
+    adding.do(at(1000, SELL, position=1, stop=1030, target=960, reverse=True))
+
+    assert adding.prices(STOP)[:2] == [1000, 1000]
+
+
 def test_an_add_that_is_filled_after_a_reversal_was_placed_is_reversed_too(adding):
     adding.do(at(1012, SELL, position=1, stop=1030, target=960, reverse=True))
     adding.price(1045)
