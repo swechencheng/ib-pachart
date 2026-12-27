@@ -221,7 +221,7 @@ class TradingDesk:
         try:
             parcel, told = self._saved(later.state, new, outlook)
         except StoreError as error:
-            _log.error("nothing is sent: %s", error)
+            self._failures.log("ledger", "nothing is sent, because it cannot be saved")
             self._state = later.state
             self._notes += _not_sent(drafts if new else (), str(error))
             return
@@ -261,8 +261,8 @@ class TradingDesk:
         self._state = state
         try:
             self._keeper.save(state)
-        except StoreError as error:
-            _log.error("what was sent is not saved yet: %s", error)
+        except StoreError:
+            self._failures.log("sent", "what was sent is not saved yet")
         else:
             self._state = state.tidied()
 

@@ -337,6 +337,18 @@ def test_news_are_kept_until_they_can_be_saved(stage, broken):
     assert stage.ledger.open_groups()[0].held == 1
 
 
+def test_a_ledger_that_stays_broken_does_not_fill_the_log(stage, broken, caplog):
+    stage.buy()
+    broken(True)
+    stage.price(1020)
+
+    stage.wait(50)
+    assert caplog.text.count("the disk is full\n") == 1
+    stage.wait(20)
+
+    assert caplog.text.count("the disk is full\n") == 2
+
+
 def test_an_armed_entry_is_not_sent_when_it_cannot_be_saved(stage, broken):
     bar = stage.market.running["MES"]
     stage.do(signal(bar.time, when=When.CLOSE, entry=1, stop=1))
