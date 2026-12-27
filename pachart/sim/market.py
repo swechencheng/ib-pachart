@@ -119,11 +119,6 @@ class SimMarket:
         item = self._book.find(con_id)
         return None if item is None else ContractTape(item, self._tapes[item.family.name])
 
-    def quote(self, con_id: int) -> Quote | None:
-        """The quote right now; None when the contract is not simulated or does not trade any more."""
-        tape = self.tape(con_id)
-        return None if tape is None else tape.quote(self._clock.now())
-
     # --- streams ----------------------------------------------------------------------------------------
 
     def open_streams(self, contract: FuturesContract) -> None:

@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from pachart.config import AccountKind
+from pachart.market.contracts import FuturesContract
 from pachart.market.instruments import CATALOGUE
 from pachart.market.ports import LinkState, Stream
 from pachart.orders.broker import (
@@ -74,7 +75,10 @@ class Visitor:
 
     @property
     def price(self) -> int:
-        return self.world.market.quote(CONTRACT.con_id).last
+        return self.last_price(CONTRACT)
+
+    def last_price(self, contract: FuturesContract) -> int:
+        return self.world.market.tape(contract.con_id).last(self.clock.now()).ticks
 
     @property
     def links(self) -> tuple[LinkState, LinkState, LinkState]:
@@ -150,16 +154,15 @@ def test_nothing_that_can_reach_a_gateway_is_loaded():
 
 async def test_a_jump_moves_the_whole_family_and_no_other(visitor):
     nasdaq = ContractBook(CATALOGUE).listings(CATALOGUE["NQ"], since=dt.date(2026, 12, 20), now=START)[0]
-    market = visitor.world.market
     async with visitor.present():
         visitor.world.command("hold", {"seconds": 60})
-        price, other = visitor.price, market.quote(nasdaq.contract.con_id)
+        price, other = visitor.price, visitor.last_price(nasdaq.contract)
 
         visitor.world.command("jump", {"symbol": "ES", "ticks": -30})
         await visitor.clock.advance(1)
 
     assert visitor.price == price - 30
-    assert market.quote(nasdaq.contract.con_id).last == other.last
+    assert visitor.last_price(nasdaq.contract) == other
 
 
 async def test_a_hold_lets_the_price_stand_still(visitor):

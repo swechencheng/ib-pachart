@@ -72,11 +72,10 @@ def front(symbol: str, *, since: str = "2026-12-20", number: int = 0) -> Futures
     return book.listings(instrument, since=dt.date.fromisoformat(since), now=START)[number].contract
 
 
-def last_price(market: SimMarket, symbol: str) -> int:
-    quote = market.quote(front(symbol).con_id)
-    assert quote is not None
-    assert quote.last is not None
-    return quote.last
+def last_price(market: SimMarket, clock: FakeClock, symbol: str) -> int:
+    tape = market.tape(front(symbol).con_id)
+    assert tape is not None
+    return tape.last(clock.now()).ticks
 
 
 @asynccontextmanager
@@ -401,23 +400,17 @@ async def test_a_computer_that_slept_finds_a_gap_and_no_flood_of_old_trades(mark
 # --- for the brokers ------------------------------------------------------------------------------------
 
 
-def test_the_tape_of_a_contract_shows_its_trades_at_any_time(market):
+def test_the_tape_of_a_contract_shows_its_trades_at_any_time(market, clock):
     tape = market.tape(front("MES").con_id)
 
     trades = tape.trades(START - 3_600, START)
 
     assert tape.contract.contract == front("MES")
-    assert trades[-1].ticks == last_price(market, "MES")
+    assert trades[-1].ticks == last_price(market, clock, "MES")
     assert tape.trades(START - 3_600, START) == trades
 
 
-def test_there_is_a_quote_for_every_living_contract_and_none_for_others(market):
-    quote = market.quote(front("MES").con_id)
-
-    assert quote is not None
-    assert quote.ask - quote.bid == 1
-    assert market.quote(front("MES", since="2026-12-01").con_id) is None
-    assert market.quote(12_345) is None
+def test_there_is_no_tape_of_an_unknown_contract(market):
     assert market.tape(12_345) is None
 
 
@@ -460,12 +453,12 @@ async def test_a_listener_that_fails_for_one_contract_still_gets_the_others(mark
 
 
 async def test_a_jump_moves_the_whole_family_and_nobody_else(market, clock):
-    before = {symbol: last_price(market, symbol) for symbol in INSTRUMENTS}
+    before = {symbol: last_price(market, clock, symbol) for symbol in INSTRUMENTS}
 
     market.jump("MES", 80)
     await clock.advance(1.5)
 
-    moves = {symbol: last_price(market, symbol) - before[symbol] for symbol in INSTRUMENTS}
+    moves = {symbol: last_price(market, clock, symbol) - before[symbol] for symbol in INSTRUMENTS}
     assert moves["ES"] == moves["MES"]
     assert 70 <= moves["ES"] <= 90
     assert moves["NQ"] == moves["MNQ"]
@@ -489,14 +482,14 @@ async def test_a_hold_stops_every_price(market, clock, heard):
 async def test_jumps_survive_a_restart(clock, tmp_path):
     path = tmp_path / "sim-market.json"
     first = SimMarket(INSTRUMENTS, clock, state_path=path)
-    before = last_price(first, "ES")
+    before = last_price(first, clock, "ES")
     first.jump("ES", 400)
     first.hold(60)
     await clock.advance(3)
 
     second = SimMarket(INSTRUMENTS, clock, state_path=path)
 
-    assert last_price(second, "ES") == last_price(first, "ES") >= before + 390
+    assert last_price(second, clock, "ES") == last_price(first, clock, "ES") >= before + 390
     span = (START - 600, START + 600)
     con_id = front("ES").con_id
     assert second.tape(con_id).trades(*span) == first.tape(con_id).trades(*span)
@@ -510,23 +503,23 @@ async def test_a_restart_with_an_earlier_clock_does_not_jump_again(clock, tmp_pa
 
     earlier = FakeClock(clock.now() - 40)
     second = SimMarket(INSTRUMENTS, earlier, state_path=path)
-    price = last_price(second, "ES")
+    price = last_price(second, earlier, "ES")
     await earlier.advance(60)
 
-    assert abs(last_price(second, "ES") - price) < 60
+    assert abs(last_price(second, earlier, "ES") - price) < 60
 
 
 async def test_a_state_that_cannot_be_written_does_not_stop_the_market(clock, tmp_path, caplog):
     (tmp_path / "a file").write_text("")
     market = SimMarket(INSTRUMENTS, clock, state_path=tmp_path / "a file" / "sim-market.json")
-    before = last_price(market, "ES")
+    before = last_price(market, clock, "ES")
 
     with caplog.at_level(logging.ERROR):
         market.jump("ES", 400)
     await clock.advance(1)
 
     assert "cannot save the state" in caplog.text
-    assert last_price(market, "ES") > before + 350
+    assert last_price(market, clock, "ES") > before + 350
 
 
 def test_a_state_with_nonsense_in_it_is_put_aside(clock, tmp_path):
@@ -535,7 +528,7 @@ def test_a_state_with_nonsense_in_it_is_put_aside(clock, tmp_path):
 
     market = SimMarket(INSTRUMENTS, clock, state_path=path)
 
-    assert last_price(market, "ES") == last_price(SimMarket(INSTRUMENTS, clock), "ES")
+    assert last_price(market, clock, "ES") == last_price(SimMarket(INSTRUMENTS, clock), clock, "ES")
     assert path.with_suffix(".broken").exists()
 
 
@@ -545,7 +538,7 @@ def test_a_family_that_is_gone_from_the_configuration_is_forgotten(clock, tmp_pa
 
     market = SimMarket({"ES": CATALOGUE["ES"]}, clock, state_path=path)
 
-    assert last_price(market, "ES") == last_price(SimMarket(INSTRUMENTS, clock), "ES")
+    assert last_price(market, clock, "ES") == last_price(SimMarket(INSTRUMENTS, clock), clock, "ES")
 
 
 # --- a whole day ----------------------------------------------------------------------------------------
