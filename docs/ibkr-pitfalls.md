@@ -60,7 +60,7 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 | O7 | A refused change ends the order in the library, but not at IBKR. | Only IBKR's final status, 202 or the fills end an order; in doubt it asks. | `ib/codes.py` `order_answer`, `ib/order_state.py` `Doubt` |
 | O8 | A changed child of a bracket lost its parent (10326, 10327, 10341), its `transmit` flag or its reference. | Sends the linkage exactly as it was placed. | `ib/order_wire.py` `ibkr_order` |
 | O9 | A cancel can lose against a fill, sometimes without an answer. | The fill counts. Nothing is sent in its place before the end is certain. | `orders/plan.py`, `ib/order_state.py` |
-| O10 | An order sent into a dead connection is neither there nor refused. | Marks it as unsure, asks after the reconnect, never sends it twice. | `orders/news.py`, `ib/order_state.py` |
+| O10 | An order sent into a dead connection is neither there nor refused, or only the gateway has it (`ApiPending`, without a permanent id). | An entry is never sent twice. An exit is withdrawn and sent again when no list shows it, because the trade must not stay without one; should both arrive in the end, the desk closes what is too much. | `orders/news.py` `_unlisted`, `orders/plan.py` `_may_still_turn_up` |
 | O11 | An order without `tif` gets one from a preset and a warning. | Always explicit: entries for the day, exits until cancelled. | `ib/order_wire.py` `ibkr_order` |
 | O12 | Prices off the tick grid (110) and prices of a wrong bar. | Whole ticks inside, decimals only at the edge; the price on the button must still be right. | `market/instruments.py` `to_price`, `orders/entries.py` |
 | O13 | `reqGlobalCancel` cancels the orders of every program on the account. | Not in the code; a test looks for it. | `tests/ib/test_orders.py` |
@@ -72,6 +72,10 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 | O19 | An order in the weekend stays at `PendingSubmit` until the market opens. A program that waits for "Submitted" takes it for lost, sends it again or can no longer cancel it. | A state of its own (`pending`): known, can be cancelled, protects nothing, is never sent twice. | `ib/order_state.py`, `orders/news.py` |
 | O20 | A new connection counts its order ids from the highest one that has arrived at IBKR. Ids that were written down before a crash and never sent come again, and two orders share one. | Uses only ids above those of all trades it still looks after. | `orders/engine.py` `_next_ids` |
 | O21 | Orders outlive the program that has placed them. With an empty or an older ledger nobody looks after them, and they can still be filled. | Finds them by their reference, says so and offers to cancel them; it does nothing else with them. | `orders/intake.py` `_with_stranger`, `orders/alerts.py` `_strangers` |
+| O22 | In a group of type 1 the first contract of a target cancels the stop of all the others. | Exits that are placed later get type 3, in which a fill reduces the other one, as IBKR does it in a bracket; only the two entries of a pair get type 1. | `ib/order_wire.py` `_group_type` |
+| O23 | Cancelling one order of a group ends the others too, whatever its type is. So a target that is taken away takes the stop along. | Places a new stop as soon as the old one is gone; the trade is without one for a moment. | `orders/plan.py` `_new_orders` |
+| O24 | An order that IBKR declines or holds back can stay among the open ones as `Inactive`. | Counts as pending: it can be cancelled, and it protects nothing. | `ib/order_state.py` `listed` |
+| O25 | In IBKR's own programs an order can be made one of another type, and its prices mean something else then. | Says so and goes on with the old terms. | `ib/order_table.py` `_warn_of_type` |
 
 ## Fills and positions
 
@@ -83,6 +87,7 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 | F4 | The gateway tells only today's executions unless asked for more (`lastNDays`, seven at most, more gives nothing without an error), and forgets finished orders at a restart. | Asks for seven days after every connect, and keeps its own ledger, written before anything is sent. | `ib/order_reading.py` `_DAYS_BACK`, `orders/ledger.py` |
 | F5 | The library adds the commission to the average price. | Average from the fills, commission apart. | `orders/stats.py` |
 | F6 | An order was reported as filled, its execution came later, and a restart in between made the program forget that something was missing: it sold the same contracts twice. | The reported total is written to the ledger at once; nothing is sent for that trade until the execution is there. | `orders/book.py` `reported` |
+| F7 | An execution can come without the reference of its order. | It counts all the same when it has our client id and the number of one of our orders. | `ib/executions.py` `_may_be_ours` |
 
 ## Accounts
 
