@@ -358,6 +358,17 @@
   color: var(--ink-soft);
 }
 
+/* Equal parts: another number of ticks, or the field to type it into, moves no key. */
+.ticket > .choice {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+.ticket > .choice > button {
+  padding: 0;
+}
+
 .ticket > .key-pair,
 .ticket-hint,
 .breakout-line {
