@@ -13,7 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from typing import Final
 
-from ib_async import IB, OrderCancel
+from ib_async import IB
 
 from pachart.clock import Clock
 from pachart.config import GatewayConfig
@@ -44,13 +44,11 @@ logger = logging.getLogger("pachart.ib")
 
 _CATCHING_UP: Final = "IBKR is back, reading orders and fills"
 _CHANGEABLE: Final = (OrderState.HELD, OrderState.WORKING)
-_MANUAL: Final = OrderCancel(manualOrderIndicator=1)
 
 
 class IbBroker:
     """`instruments` has to know every symbol that an order can be in, also one that is not traded any more:
-    orders in others can neither be read nor sent. `guard` checks the accounts of the login, see `Link`. With
-    `manual_indicator` every order and cancel says that a person has sent it."""
+    orders in others can neither be read nor sent. `guard` checks the accounts of the login, see `Link`."""
 
     def __init__(
         self,
@@ -60,14 +58,12 @@ class IbBroker:
         *,
         guard: Callable[[Sequence[str]], None],
         make_ib: Callable[[], IB] = IB,
-        manual_indicator: bool = False,
     ) -> None:
         if gateway.client_id < 1:
             raise ConfigError("client id 0 would take over the orders that are entered by hand")
         self._client_id = gateway.client_id
         self._instruments = instruments
         self._clock = clock
-        self._is_manual = manual_indicator
         self._link = Link(
             gateway,
             guard=guard,
@@ -151,7 +147,7 @@ class IbBroker:
         self._picture.orders.withdraw(order_id)
         self._highest_id = max(self._highest_id, order_id)
         try:
-            ib.client.cancelOrder(order_id, _MANUAL if self._is_manual else None)
+            ib.client.cancelOrder(order_id)
         except ConnectionError as error:
             raise _broken() from error
         logger.info("order %d: cancel sent", order_id)
@@ -177,7 +173,6 @@ class IbBroker:
             client_id=self._client_id,
             perm_id=perm_id,
             transmit=transmit,
-            is_manual=self._is_manual,
         )
         try:
             ib.placeOrder(ibkr_contract(spec.contract, instrument), order)

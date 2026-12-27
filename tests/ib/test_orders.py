@@ -39,7 +39,7 @@ async def test_a_bracket_goes_out_in_one_piece(ready, desk, clock):
     ready.place(BRACKET)
     await clock.settle()
 
-    common = {"quantity": "2", "group": "", "group_type": 0, "client_id": 8772, "perm_id": 0, "manual": 0}
+    common = {"quantity": "2", "group": "", "group_type": 0, "client_id": 8772, "perm_id": 0}
     assert desk.sent == [
         Sent(
             order_id=11,
@@ -99,18 +99,6 @@ async def test_exits_without_a_parent_are_linked_by_their_group(ready, desk, clo
     assert [(sent.group, sent.group_type, sent.transmit) for sent in desk.sent] == [
         ("pachart_g1_2", 3, True)
     ] * 2
-
-
-async def test_orders_and_cancels_can_say_that_a_person_sent_them(make_broker, connect, desk, clock):
-    broker = make_broker(manual_indicator=True)
-    await connect(broker)
-
-    broker.place([ENTRY])
-    broker.cancel(11)
-    await clock.settle()
-
-    assert desk.sent[0].manual == 1
-    assert desk.cancels == [(11, 1)]
 
 
 async def test_the_answer_to_an_order_is_an_event(ready, desk, heard, clock):
@@ -209,7 +197,6 @@ async def test_a_change_sends_the_same_order_with_other_prices(trade, desk, hear
             transmit=True,
             client_id=8772,
             perm_id=913,
-            manual=0,
         )
     ]
     assert heard == []
@@ -369,7 +356,7 @@ async def test_an_order_is_cancelled_by_its_number(trade, desk, heard, clock):
     trade.cancel(13)
     await clock.settle()
 
-    assert desk.cancels == [(13, 0)]
+    assert desk.cancels == [13]
     assert heard == []
 
 
@@ -377,7 +364,7 @@ async def test_an_order_that_nobody_knows_can_be_cancelled_too(ready, desk, cloc
     ready.cancel(57)
     await clock.settle()
 
-    assert desk.cancels == [(57, 0)]
+    assert desk.cancels == [57]
     assert ready.next_order_ids(1)[0] > 57
 
 

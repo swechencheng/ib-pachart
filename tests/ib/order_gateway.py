@@ -60,7 +60,6 @@ class Sent(NamedTuple):
     transmit: bool
     client_id: int
     perm_id: int
-    manual: int
 
 
 class OrderGateway(FakeGateway):
@@ -70,7 +69,7 @@ class OrderGateway(FakeGateway):
     def __init__(self) -> None:
         super().__init__(accounts=DEMO_ACCOUNT)
         self.sent: list[Sent] = []
-        self.cancels: list[tuple[int, int]] = []  # order id and the mark of a person
+        self.cancels: list[int] = []  # order ids
         self.orders: dict[int, OpenOrder] = {}
         self.words: dict[int, OrderStatus] = {}
         self.finished: list[CompletedOrder] = []
@@ -117,7 +116,6 @@ class OrderGateway(FakeGateway):
                 transmit=order.transmit,
                 client_id=order.clientId,
                 perm_id=order.permId,
-                manual=order.manualOrderIndicator,
             )
         )
         if request.orderId in self.orders:
@@ -127,7 +125,7 @@ class OrderGateway(FakeGateway):
 
     def _on_cancel(self, _line: FakeLine, body: bytes) -> None:
         request = CancelOrderRequest.FromString(body)
-        self.cancels.append((request.orderId, request.orderCancel.manualOrderIndicator))
+        self.cancels.append(request.orderId)
 
     # --- orders ------------------------------------------------------------------------------------------
 
