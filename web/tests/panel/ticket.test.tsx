@@ -94,7 +94,19 @@ test("the server's rule counts until the trader chooses one", () => {
   expect([isPressed(stage, "Bar"), isPressed(stage, "None"), isPressed(stage, "3R")]).toEqual([true, true, false]);
 });
 
-test("a target from the configuration that has no key of its own gets one", () => {
+test("a target from the configuration gets a key of its own, which stays when another one is chosen", () => {
+  const limits = { ...EMPTY_TRADE.limits, rule: { mode: "swing", ticks: 20, r: 1.5 } } as const;
+  const stage = open(() => (trade.value = { ...EMPTY_TRADE, limits }));
+  const names = (): readonly (string | null)[] => stage.all('[aria-label="Target"] > button').map((key) => key.textContent);
+  expect(isPressed(stage, "1.5R")).toBe(true);
+  expect(names()).toEqual(["1R", "2R", "3R", "None", "1.5R"]);
+
+  press(stage, "2R");
+
+  expect(names()).toEqual(["1R", "2R", "3R", "None", "1.5R"]);
+});
+
+test("a target that was chosen before the configuration changed is still shown", () => {
   const stage = open(() => (exitRule.value = { mode: "swing", ticks: 20, r: 1.5 }));
 
   expect(isPressed(stage, "1.5R")).toBe(true);
