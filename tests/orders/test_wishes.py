@@ -203,6 +203,14 @@ def test_a_close_takes_back_an_entry_that_still_waits():
     assert after.closing == Closing(since=NOW)
 
 
+@pytest.mark.parametrize(("group", "wanted"), [(opened(bracket()), 995), (bracket(), None)])
+def test_a_close_keeps_only_the_wish_for_the_stop_of_an_open_trade(group, wanted):
+    """Until the trade is closed its stop has to be where the trader has moved it."""
+    after = wishes.close(changed(group, STOP_ID, wanted=995), NOW)
+
+    assert after.leg(STOP_ID).wanted == wanted
+
+
 def test_a_partial_close_goes_to_the_market():
     after = wishes.close(opened(bracket(quantity=3)), NOW, keep=2)
 
