@@ -122,7 +122,7 @@ test("a target that was chosen before the configuration changed is still shown",
 
 test("the first press on the distance chooses it, the second one opens a field for the number", async () => {
   const stage = open();
-  expect(stage.key("20 ticks").title).toBe("A fixed distance from the entry");
+  expect(stage.key("20 ticks").title).toBe("A fixed distance from the entry, also for Swing and Bar where the bars are too near");
   press(stage, "20 ticks");
   expect(stage.key("20 ticks").title).toBe("Press again to change the distance");
   expect(chosenRule.value).toEqual({ mode: "ticks", ticks: {}, r: 2 });

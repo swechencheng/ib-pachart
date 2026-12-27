@@ -11,6 +11,7 @@ import { distanceProblem } from "./inputs.ts";
 
 const MAX_TICKS = 1000;
 const TARGETS: readonly number[] = [1, 2, 3, 0];
+const DISTANCE_HINT = "A fixed distance from the entry, also for Swing and Bar where the bars are too near";
 
 const rule = computed(ruleNow);
 /** The target of the configuration. Its key stays when another one is chosen, or the others would move. */
@@ -91,7 +92,7 @@ function DistanceKey({ isChosen }: { readonly isChosen: boolean }): JSX.Element 
       ref={key}
       type="button"
       aria-pressed={isChosen}
-      title={isChosen ? "Press again to change the distance" : "A fixed distance from the entry"}
+      title={isChosen ? "Press again to change the distance" : DISTANCE_HINT}
       onClick={() => (isChosen ? (isOpen.value = true) : chooseRule({ mode: "ticks" }))}
     >
       {ticks} ticks
