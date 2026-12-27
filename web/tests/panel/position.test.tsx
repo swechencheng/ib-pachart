@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { expect, test } from "vitest";
 import { PositionCard } from "../../src/panel/position.tsx";
-import type { Alert, Trade } from "../../src/protocol.ts";
+import type { Alert, Command, Trade } from "../../src/protocol.ts";
 import { chosenQuantity, isReversing } from "../../src/settings.ts";
-import { connection, lastPrice, status, trade } from "../../src/state.ts";
-import { CONTRACT, EMPTY_TRADE, positionOf } from "../fake_page.ts";
+import { connection, lastPrice, market, status, trade } from "../../src/state.ts";
+import { CONTRACT, EMPTY_TRADE, MES, positionOf } from "../fake_page.ts";
 import { group, leg, longTrade, openGroup, tradeOf } from "../orders/build.ts";
-import { click, openStage, pressEnter, type Stage } from "./stage.ts";
+import { click, openStage, pressDown, pressEnter, release, type Stage } from "./stage.ts";
 
 const open = (value: Trade, prepare: () => void = () => {}): Stage =>
   openStage(<PositionCard />, () => {
@@ -273,6 +273,21 @@ test("another way of following is sent once; the one that counts already is not"
   await stage.pass(0);
 
   expect(stage.server.commands).toEqual([{ c: "trail", symbol: "MES", mode: "swing" }]);
+});
+
+test.each<[string, Command]>([
+  ["Close", { c: "close", symbol: "MES", position: 2, quantity: null }],
+  ["Break even", { c: "breakEven", symbol: "MES" }],
+  ["Trail bars", { c: "trail", symbol: "MES", mode: "bar" }],
+])("%s is meant for the position on the card, also when another symbol arrives during the press", async (name, command) => {
+  const stage = open(longTrade());
+
+  pressDown(stage.key(name));
+  market.value = { symbol: "ES", instrument: { ...MES, symbol: "ES" }, contract: { ...CONTRACT, id: 31 }, roll: null };
+  release(stage.key(name));
+  await stage.pass(0);
+
+  expect(stage.server.commands).toEqual([command]);
 });
 
 test("the switch for opposite entries", () => {

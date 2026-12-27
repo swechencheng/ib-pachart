@@ -26,6 +26,8 @@ const facts = computed<Facts | null>(() => {
 const textOf = (read: (facts: Facts) => string) => computed(() => (facts.value === null ? "" : read(facts.value)));
 
 export const isOpen = computed(() => facts.value !== null);
+/** The same contract in another account is another position. */
+export const identity = textOf(({ position: { contractId } }) => `${painted.trade.value?.account} ${contractId}`);
 export const title = textOf(({ position, instrument }) => `${positionName(position.quantity)} at ${priceText(position.average, instrument)}`);
 
 // --- what it brings -------------------------------------------------------------------------------------

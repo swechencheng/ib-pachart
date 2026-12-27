@@ -23,8 +23,9 @@ const TRAILS: readonly { readonly mode: Trail; readonly name: string; readonly h
 const side = computed(() => Math.sign(painted.position.value?.quantity ?? 0));
 const reverseHint = computed(() => `Closes the position and ${side.value > 0 ? "sells" : "buys"} ${painted.quantity.value} at the market`);
 
+/** Another position gets keys of its own: they do not take a press that was meant for the one before. */
 export function PositionCard(): JSX.Element | null {
-  return open.isOpen.value ? <Card /> : null;
+  return open.isOpen.value ? <Card key={open.identity.value} /> : null;
 }
 
 /** Its keys are always there and in the same places. */
@@ -66,7 +67,7 @@ function Keys(): JSX.Element {
       <CommandKey obstacle={open.halfObstacle.value} hint={open.halfHint.value} read={() => toClose(open.half.peek())}>
         Close half
       </CommandKey>
-      <CommandKey obstacle={open.breakEvenObstacle.value} hint={open.breakEvenHint.value} read={() => breakEven}>
+      <CommandKey obstacle={open.breakEvenObstacle.value} hint={open.breakEvenHint.value} read={toBreakEven}>
         Break even
       </CommandKey>
       <CommandKey obstacle={entryObstacle.value} hint={reverseHint.value} meaning={reverseHint.value} read={toReverse}>
@@ -79,7 +80,7 @@ function Keys(): JSX.Element {
 function TrailKey({ mode, name, hint }: { readonly mode: Trail; readonly name: string; readonly hint: string }): JSX.Element {
   const isChosen = open.trail.value === mode;
   return (
-    <CommandKey class="" obstacle={positionObstacle.value} hint={hint} isChosen={isChosen} read={() => (isChosen ? null : () => setTrail(mode))}>
+    <CommandKey class="" obstacle={positionObstacle.value} hint={hint} isChosen={isChosen} read={() => (isChosen ? null : toTrail(mode))}>
       {name}
     </CommandKey>
   );
@@ -109,6 +110,16 @@ function OppositeEntry(): JSX.Element {
 function toClose(quantity: number | null): Deed {
   const shown = shownOnPanel();
   return () => closePosition(quantity, shown);
+}
+
+function toBreakEven(): Deed {
+  const shown = shownOnPanel();
+  return () => breakEven(shown);
+}
+
+function toTrail(mode: Trail): Deed {
+  const shown = shownOnPanel();
+  return () => setTrail(mode, shown);
 }
 
 function toReverse(): Deed {

@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { expect, onTestFinished, test, vi } from "vitest";
 import { TradingPanel } from "../../src/panel/panel.tsx";
-import { ask, lastPrice, pad, preview, trade } from "../../src/state.ts";
-import { EMPTY_TRADE, openPage, positionOf } from "../fake_page.ts";
+import { ask, lastPrice, market, pad, preview, trade } from "../../src/state.ts";
+import { CONTRACT, EMPTY_TRADE, MES, openPage, positionOf } from "../fake_page.ts";
 import { longTrade, openGroup } from "../orders/build.ts";
 import { react, show } from "../ui/render.ts";
 import { click, keyIn, openStage, pointAt } from "./stage.ts";
@@ -72,6 +72,24 @@ test("a key that appears under the pointer does not take the press that was mean
 
   await stage.pass(300);
   click(stage.key("Cancel Target 2"));
+  expect(stage.server.commands).toHaveLength(1);
+});
+
+const inES = { symbol: "ES", contractId: 31, contract: "ESH7" };
+
+test.each<[string, () => void]>([
+  ["symbol", () => (market.value = { symbol: "ES", instrument: { ...MES, symbol: "ES" }, contract: { ...CONTRACT, id: 31 }, roll: null })],
+  ["account", () => (trade.value = { ...longTrade(), account: "real" })],
+])("the card of a position in another %s takes no press that was meant for the one before", async (_, change) => {
+  const stage = openStage(<TradingPanel />, () => (trade.value = longTrade({ positions: [positionOf(2), { ...positionOf(-1), ...inES }] })));
+
+  stage.frame(change);
+  await stage.pass(0);
+  click(stage.key("Close"));
+  expect(stage.server.commands).toEqual([]);
+
+  await stage.pass(300);
+  click(stage.key("Close"));
   expect(stage.server.commands).toHaveLength(1);
 });
 
