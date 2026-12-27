@@ -123,6 +123,18 @@ function hasTarget({ groupIds }: OrderLine): boolean {
   return groups.some(({ id, legs }) => groupIds.includes(id) && legs.some(({ role }) => role === "target"));
 }
 
+/** Cancel orders of ours that the ledger does not know. Nobody here can tell whether they still protect something. */
+export async function cancelStrangers(orderIds: readonly number[]): Promise<boolean> {
+  const isAgreed = await askTrader({
+    title: "Remove the orders?",
+    text: "If they protect a position that the account still holds, nothing limits its loss any more.",
+    yes: "Remove the orders",
+    isHeld: false,
+  });
+  // The yes was for orders without a trade, not for the stop of a position that the ledger has come to know.
+  return isAgreed && (await send({ c: "cancel", orderIds, force: false }));
+}
+
 /** Turn a waiting entry into a market order. */
 export async function fillNow(orderId: number): Promise<boolean> {
   return await send({ c: "toMarket", orderId });

@@ -164,6 +164,14 @@ test("the stop of an open position is only taken away after a yes", async () => 
   ]);
 });
 
+test("orders that the ledger does not know go after a yes, but never one that it has come to know as the stop of a position", async () => {
+  const [kept, cancelled] = [actions.cancelStrangers([7, 8]), actions.cancelStrangers([7, 8])];
+  expect(answerQuestion(true)).toBe("Remove the orders?");
+
+  expect([await kept, await cancelled]).toEqual([false, true]);
+  expect(server.commands).toEqual([{ c: "cancel", orderIds: [7, 8], force: false }]);
+});
+
 test("whoever takes the stop away hears that the target goes with it", () => {
   const nakedStop = [group("a", [leg(3, "stop", 27620)])];
   const isTold = (groupId: string): boolean | undefined => {
