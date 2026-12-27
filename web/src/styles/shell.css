@@ -675,6 +675,33 @@
   color: var(--ink-soft);
 }
 
+/* A phone held sideways has no height for a row with nothing but Done, nor for one row per day. */
+@media (min-width: 560px) and (max-height: 480px) {
+  .sheet {
+    grid-template-columns: 1fr auto;
+  }
+
+  .sheet > * {
+    grid-column: 1 / -1;
+  }
+
+  .sheet > h2 {
+    grid-column: 1;
+    align-self: center;
+  }
+
+  .sheet > .plain-key {
+    grid-area: 1 / 2;
+    height: 36px;
+    padding: 0 18px;
+  }
+
+  .sheet .levels {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+}
+
 /* --- less room in the header: words become short at fixed widths, whatever the state on the right is ---- */
 
 .short {
