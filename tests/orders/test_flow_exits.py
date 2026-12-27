@@ -159,6 +159,38 @@ def test_a_trade_is_closed_when_the_market_reaches_its_stop_while_that_is_being_
     assert text in stage.said
 
 
+def test_a_stop_that_still_lives_does_its_work_itself_while_it_makes_way(stage):
+    stage.open(target=None, rule=ExitRule(StopMode.BAR, 20, 0))
+    stage.broker.holds_requests = stage.broker.holds_news = True
+    stage.do(at(1060, SELL, OrderType.LIMIT, position=1, stop=None, target=None))
+
+    stage.price(1000)
+    stage.wait(1)
+    stage.broker.holds_requests = stage.broker.holds_news = False
+    stage.broker.arrive()
+    stage.broker.deliver()
+    stage.wait(5)
+
+    assert is_empty(stage)
+    assert stage.said == ["MES buy stop 255.00 filled at 255.00", "MES stop 250.00 filled at 250.00"]
+
+
+def test_a_stop_that_was_being_replaced_when_the_market_closed_is_placed_all_the_same(stage):
+    """The market order would wait for the open too, and only this program could send it then."""
+    stage.broker.quirks.cancels_spread = True
+    stage.open()
+    stage.broker.holds_news = True
+    stage.do(Cancel((stage.leg(TARGET).order_id,)))
+
+    stage.clock.pass_by(17.6 * 3600)
+    stage.broker.sleep()
+    stage.price(1000)
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+
+    assert (stage.position, stage.groups[0].is_closing, stage.prices(STOP)) == (1, False, [1000])
+
+
 def test_no_stop_comes_back_when_the_trader_takes_it_away_as_well(stage):
     stage.broker.quirks.cancels_spread = True
     stage.open()

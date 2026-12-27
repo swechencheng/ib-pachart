@@ -224,6 +224,31 @@ def test_the_market_order_in_place_of_an_add_keeps_a_stop_of_its_own(adding):
     assert (adding.position, adding.prices(STOP)) == (2, [1015, 1025])
 
 
+def test_the_market_order_in_place_of_an_add_keeps_a_wider_stop_when_nothing_was_moved(adding):
+    adding.do(Move((adding.leg(STOP, 1).order_id,), 990))
+
+    adding.do(ToMarket(adding.leg(ENTRY).order_id))
+    adding.wait(5)
+
+    assert (adding.position, adding.prices(STOP)) == (2, [1000, 990])
+
+
+def test_the_market_order_in_place_of_an_independent_entry_keeps_its_stop(stage):
+    """Both were given while flat, and the other one is filled before this one has made way."""
+    stage.buy(1020, stop=1010)
+    stage.wait(1)
+    stage.buy(1045, stop=1000)
+    stage.broker.holds_news = True
+    stage.price(1020)
+
+    stage.do(ToMarket(stage.leg(ENTRY, 1).order_id))
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(5)
+
+    assert (stage.position, stage.prices(STOP)) == (2, [1010, 1000])
+
+
 def test_a_reversal_at_a_stop_turns_round_the_market_order_in_place_of_an_add_as_well(adding):
     adding.broker.holds_news = True
     adding.do(ToMarket(adding.leg(ENTRY).order_id))
