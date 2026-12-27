@@ -79,6 +79,7 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 | O25 | In IBKR's own programs an order can be made one of another type, and its prices mean something else then. | Says so and goes on with the old terms. | `ib/order_table.py` `_warn_of_type` |
 | O26 | A gateway that was restarted can have forgotten an entry that is over. A change of an exit that still names it is refused ("missing parent order"), and no stop can be moved any more. | Names the group in which IBKR holds the exits instead, when IBKR shows an exit without its parent or has refused a change because of it. As long as the entry lives it is always named. | `ib/orders.py` `_linked`, `ib/order_state.py` `_refused` |
 | O27 | A refusal can come without the number of the order, or a change gets no answer at all. A close that waits for it keeps the trade open. | After three seconds the exits make way for a market order. | `orders/watch.py` `ANSWER_SECONDS` |
+| O28 | IBKR tells what a fill does to linked orders before the fill itself: the other exit gets smaller, or the other entry of a pair is cancelled, some 10 ms earlier. Who answers that at once makes the exit larger again, or cancels the very entry that is being filled. | After such a sign the desk waits two seconds for the fill. | `orders/news.py` `_announces_fill`, `orders/links.py` `_paired` |
 
 ## Fills and positions
 
