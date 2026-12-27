@@ -106,7 +106,7 @@ def test_a_reversing_entry_stays_when_the_position_ends_by_its_stop():
     [
         closed(opened(bracket()), TARGET_ID, price=1040),
         closed(changed(opened(bracket()), STOP_ID, cancel_wanted=True), TARGET_ID, price=1040),
-        closed(opened(bracket(stop=970)), STOP_ID, price=970),
+        closed(opened(bracket(stop=985)), STOP_ID, price=985),
         replace(opened(bracket()), closing=Closing()),
         replace(changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED), is_waived=True),
         changed(bracket(), ENTRY_ID, state=LegState.CANCELLED),
@@ -124,6 +124,18 @@ def test_a_reversing_entry_is_cancelled_when_the_position_ends_in_another_way(po
 
 def test_a_reversing_entry_is_cancelled_when_nobody_knows_its_position():
     assert linked(reversing())["g9"].entry.cancel_wanted
+
+
+@pytest.mark.parametrize(
+    ("stop", "price", "entry"),
+    [(980, 981, 980), (980, 979, 984), (980, 976, 976)],
+    ids=["filled a tick better", "filled where it was", "filled where it was to go"],
+)
+def test_a_reversing_entry_stays_when_the_stop_is_hit_while_both_move_on(stop, price, entry):
+    """The change of one can arrive before that of the other, and the news of a fill before both."""
+    after = linked(closed(opened(bracket(stop=stop)), STOP_ID, price=price), reversing(entry))
+
+    assert (after["g9"].tied_to, after["g9"].entry.cancel_wanted) == ((), False)
 
 
 def test_a_reversal_is_only_withdrawn_when_the_market_jumps_over_the_stop():

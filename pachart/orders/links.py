@@ -9,7 +9,7 @@ from typing import Final
 
 from pachart.market.instruments import Instrument
 from pachart.orders import words
-from pachart.orders.book import Fill, Group
+from pachart.orders.book import Fill, Group, Leg
 from pachart.orders.model import Role
 from pachart.orders.view import Level, Note
 from pachart.orders.wishes import close, is_ending
@@ -25,8 +25,6 @@ def link(
     that are not over, and those that have just ended."""
     changed, notes = [], []
     for group in groups:
-        if group.entry.is_over:
-            continue
         after, reason = _linked(group, groups, now)
         if after != group:
             changed.append(after)
@@ -38,6 +36,8 @@ def link(
 
 def _linked(group: Group, groups: Sequence[Group], now: float) -> tuple[Group, str]:
     """A group that still waits for contracts as the others want it, and why when it has to go."""
+    if group.entry.is_over:
+        return _placed_at_fill(group), ""
     if group.is_added:
         return _joined(group, groups, now)
     if group.tied_to:
@@ -150,7 +150,7 @@ def _followed(group: Group, groups: Sequence[Group], now: float) -> tuple[Group,
     known = {item.group_id: item for item in groups}
     joined = (item.group_id for item in groups if _is_against(item, group))
     positions = [known.get(group_id) for group_id in dict.fromkeys((*group.tied_to, *joined))]
-    left = [item for item in positions if item is None or not _has_ended_at(item, entry.aim)]
+    left = [item for item in positions if item is None or not _has_ended_at(item, entry)]
     staying = [item for item in left if item is not None and not (_is_flat(item) or item.is_closing)]
     if left and not staying:
         # Its fill can be faster than the cancel, and whoever closes his position does not want the next one.
@@ -179,6 +179,28 @@ def _carried(group: Group, distance: int) -> tuple[Group, str]:
     return group.with_legs(moved), ""
 
 
+def _placed_at_fill(group: Group) -> Group:
+    """The entry can be filled where it was, while its exits have gone ahead with the stop of the position. Of
+    its two prices the one nearer to the fill counts, and its exits belong to that one: so the trade risks
+    what the trader has seen."""
+    entry = group.entry
+    old, new = entry.terms.price, entry.aim
+    if old is None or new is None or old == new or not entry.is_led or not entry.filled or entry.missing:
+        return group
+    fills = [fill for fill in group.fills if fill.order_id == entry.order_id]
+    average = sum(fill.price * fill.quantity for fill in fills) / entry.filled
+    price = min(old, new, key=lambda item: abs(item - average))
+    entry = replace(entry, terms=replace(entry.terms, price=price), asked=None, wanted=None)
+    return _with_exits_led(group.with_leg(entry), price - new)
+
+
+def _with_exits_led(group: Group, distance: int) -> Group:
+    """Its exits so many ticks further, those that had come along with the entry."""
+    exits = (leg for leg in group.living(Role.STOP, Role.TARGET) if leg.is_led and leg.aim is not None)
+    going = [leg for leg in exits if distance and not (leg.is_left_behind or is_ending(leg))]
+    return group.with_legs(leg.meant_for(leg.aim + distance, is_led=True) for leg in going)
+
+
 def _hold_up(group: Group, distance: int) -> str:
     """Why the bracket cannot move as a whole, empty when it can."""
     entry = group.entry
@@ -196,13 +218,15 @@ def _is_against(item: Group, group: Group) -> bool:
     return item.contract == group.contract and item.side is not group.side and item.is_in
 
 
-def _has_ended_at(position: Group, price: int | None) -> bool:
-    """Whether the position is flat because a stop at `price` was filled."""
-    if not _is_flat(position):
+def _has_ended_at(position: Group, entry: Leg) -> bool:
+    """Whether a stop has closed the position, and the market has been at the entry by then: they share one
+    price, but the change of one can arrive before that of the other."""
+    fill = _last_exit(position) if _is_flat(position) else None
+    stop = None if fill is None or fill.role is not Role.STOP else position.leg(fill.order_id)
+    if fill is None or stop is None or stop.terms.price is None or entry.aim is None:
         return False
-    fill = _last_exit(position)
-    stop = None if fill is None else position.leg(fill.order_id)
-    return stop is not None and stop.role is Role.STOP and stop.terms.price == price
+    reached = max(stop.terms.price, fill.price, key=lambda price: price * entry.side)
+    return (entry.aim - reached) * entry.side <= 0
 
 
 def _was_left(position: Group) -> bool:

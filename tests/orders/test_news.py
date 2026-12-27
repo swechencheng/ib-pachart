@@ -2,6 +2,8 @@
 
 from dataclasses import replace
 
+import pytest
+
 from pachart.orders import news
 from pachart.orders.book import Closing, LegState, Repair, Terms, Way
 from pachart.orders.broker import OrderState, Refused, Request
@@ -171,8 +173,27 @@ def test_the_end_of_an_order_is_remembered_with_its_time_and_reason():
 
     leg = after.leg(STOP_ID)
     assert (leg.state, leg.note) == (LegState.CANCELLED, "by the exchange")
-    assert (leg.asked, leg.wanted, leg.cancel_sent) == (None, None, False)
+    assert (leg.asked, leg.cancel_sent) == (None, False)
     assert after.quiet_since == NOW
+
+
+@pytest.mark.parametrize(
+    ("changes", "state", "aim"),
+    [
+        ({"asked": Terms(1, 985)}, OrderState.CANCELLED, 985),
+        ({"asked": Terms(1, 985), "wanted": 990}, OrderState.CANCELLED, 990),
+        ({}, OrderState.CANCELLED, 980),
+        ({"asked": Terms(1, 985)}, OrderState.REJECTED, 980),
+    ],
+    ids=["on its way", "wished", "nothing", "refused with it"],
+)
+def test_an_order_that_has_ended_remembers_where_it_was_to_go(changes, state, aim):
+    """Another one may take its place."""
+    group = changed(opened(bracket()), STOP_ID, **changes)
+
+    after = news.reported(group, report_of(group, STOP_ID, state), NOW)
+
+    assert after.leg(STOP_ID).aim == aim
 
 
 def test_a_repeated_end_does_not_count_as_something_new():

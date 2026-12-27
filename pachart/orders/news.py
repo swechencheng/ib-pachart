@@ -172,7 +172,8 @@ def _ended(group: Group, leg: Leg, state: LegState, now: float) -> Group:
         state = LegState.FILLED
     elif leg.is_over and leg.state is not LegState.LOST and state is not LegState.FILLED:
         state = leg.state
-    ended = group.with_leg(replace(leg, state=state, asked=None, wanted=None, cancel_sent=False))
+    wish = _last_wish(leg, state)
+    ended = group.with_leg(replace(leg, state=state, asked=None, wanted=wish, cancel_sent=False))
     if leg.is_over:
         return ended
     ended = replace(ended, quiet_since=now)
@@ -181,6 +182,12 @@ def _ended(group: Group, leg: Leg, state: LegState, now: float) -> Group:
     if state is LegState.CANCELLED and leg.aim is not None and _goes_with_target(ended, leg):
         return replace(ended, mend=Exits(leg.aim, None))
     return ended if leg.role is not Role.EXIT or state is LegState.FILLED else _exit_failed(ended, now)
+
+
+def _last_wish(leg: Leg, state: LegState) -> int | None:
+    """Where an order that has ended was still to go: whatever takes its place belongs there. But what the
+    broker refuses may be refused for its new price, so then only the old one counts."""
+    return None if state is LegState.REJECTED or leg.aim == leg.terms.price else leg.aim
 
 
 def _goes_with_target(group: Group, stop: Leg) -> bool:
