@@ -79,6 +79,7 @@ stop may trigger late.
 
 **"The account holds ..., this desk ..."** Another program or you yourself traded the same contract on this account, or a fill happened that pachart did not
 hear of. Nothing is corrected by itself. Look at the account in TWS or the IBKR app. If the difference is an order of pachart, settle it as below, else ignore the message.
+When it says that the ledger does not know all trades, the difference may be a position that pachart has opened before its data folder was lost. Nobody looks after that one: close it in TWS or the IBKR app.
 
 **"The broker does not know ... any more".** After a long outage an order was neither among the open ones nor among the finished ones. Look it up at the broker, then press "It was filled" and give the price, or "It is gone". Until then
 that trade is left alone; new entries are possible.

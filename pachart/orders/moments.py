@@ -108,13 +108,13 @@ def _vain(armed: Armed, state: State, outlook: Outlook) -> str:
 
 
 def _odd_since(state: State, outlook: Outlook) -> Mapping[int, float]:
-    """The contracts we trade in which the account holds something else, and since when that is so. Others
-    may trade the same contracts, so what we have not touched today is none of our business."""
+    """The contracts in which the account holds something else than we do, and since when that is so. Others
+    may trade the same ones, so a contract that we have not touched today is none of our business."""
     account = state.account
     if account is None or not outlook.is_ready:
         return {}
     ours = {item.con_id: item.quantity for item in outlook.books.review(state).holdings}
-    traded = {fill.con_id for fill in outlook.recent(state) if outlook.is_today(fill)}
+    traded = {fill.con_id for fill in outlook.recent(state) if outlook.is_today(fill)} | state.forgotten
     return {
         con_id: state.odd_since.get(con_id, outlook.now)
         for con_id in sorted(ours.keys() | traded)

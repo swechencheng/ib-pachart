@@ -3,7 +3,7 @@
 from dataclasses import replace
 
 from pachart.market.ports import LinkState
-from pachart.orders.broker import OrderReport, OrderState, Refused, Request
+from pachart.orders.broker import BrokerPosition, OrderReport, OrderState, Refused, Request
 from pachart.orders.commands import Cancel, Flatten
 from pachart.orders.model import Role, Side
 from tests.orders.samples import MES
@@ -46,8 +46,26 @@ def test_the_exits_of_a_trade_that_the_ledger_has_lost_go_only_when_the_trader_s
         "account holds 1 MESH7"
     )
     stage.do(Cancel(stage.view.alerts[0].order_ids))
-    assert (alive(stage), stage.alerts) == ([], {})
+    assert alive(stage) == []
     assert stage.broker.sent[sent:] == ["cancel target", "cancel stop"]
+
+
+def test_a_position_that_the_ledger_has_lost_stays_in_sight_when_its_orders_are_gone(stage):
+    stage.open()
+    stage.restart(forgets=True)
+    stage.do(Cancel(stage.view.alerts[0].order_ids))
+    stage.wait(6)
+    lost = "the account holds 1 MESH7, this desk 0: the rest may be from trades that its ledger does not know"
+    assert stage.alerts == {"mismatch": lost}
+
+    stage.restart()
+    stage.wait(6)
+    assert stage.alerts == {"mismatch": lost}
+
+    stage.broker.positions[MES.con_id] = 0  # closed by hand
+    stage.broker._tell(BrokerPosition(MES.con_id, 0))
+    stage.wait(1)
+    assert stage.alerts == {}
 
 
 def test_a_new_trade_beside_orders_that_the_ledger_has_lost(stage):

@@ -113,18 +113,28 @@ def _listed(names: Sequence[str]) -> str:
 
 
 def _mismatches(state: State, outlook: Outlook) -> Iterator[Alert]:
+    """What the account holds besides our trades. The alert about a stranger tells it too."""
     ours = {item.con_id: item.quantity for item in outlook.books.review(state).holdings}
+    told = {item.con_id for item in state.strangers.values()}
     for con_id, since in state.odd_since.items():
-        if state.account is None or outlook.now - since < ODD_SECONDS:
+        symbol, name = _names(con_id, state, outlook)
+        if state.account is None or not symbol or con_id in told or outlook.now - since < ODD_SECONDS:
             continue
-        symbol = next(fill.symbol for fill in state.fills if fill.con_id == con_id)
-        contract = _contract(con_id, state, outlook)
-        name = symbol if contract is None else contract.local_symbol
-        text = (
-            f"the account holds {state.account.get(con_id, 0)} {name}, this desk {ours.get(con_id, 0)}: "
-            "the rest was traded by hand or by another program"
-        )
-        yield Alert("mismatch", symbol, Level.WARN, text)
+        if con_id in state.forgotten:
+            rest = "may be from trades that its ledger does not know"
+        else:
+            rest = "was traded by hand or by another program"
+        held = f"the account holds {state.account.get(con_id, 0)} {name}, this desk {ours.get(con_id, 0)}"
+        yield Alert("mismatch", symbol, Level.WARN, f"{held}: the rest {rest}")
+
+
+def _names(con_id: int, state: State, outlook: Outlook) -> tuple[str, str]:
+    """'MES' and 'MESH7'. Of a contract that is not traded any more only our executions tell the symbol."""
+    contract = _contract(con_id, state, outlook)
+    if contract is not None:
+        return contract.symbol, contract.local_symbol
+    symbol = next((fill.symbol for fill in state.fills if fill.con_id == con_id), "")
+    return symbol, symbol
 
 
 def _contract(con_id: int, state: State, outlook: Outlook) -> FuturesContract | None:

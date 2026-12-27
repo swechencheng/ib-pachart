@@ -71,7 +71,7 @@ def _filled(state: State, event: Filled, now: float, archive: Archive) -> State:
         group = archive.group(name)
         if group is None:
             _log.warning("ignored an execution of the unknown trade %s", name or event.ref)
-            return state
+            return _with_forgotten(state, event.con_id) if name else state
         _log.warning("a late execution brings the trade %s back", name)
     return state.with_groups([filled(group, _fill(group, event), now)])
 
@@ -151,7 +151,14 @@ def _with_stranger(state: State, report: OrderReport) -> State:
         is_ending = report.state is OrderState.CANCELLING
         stranger = Stranger(*parsed, report.con_id, report.price, report.filled, is_ending)
         rest[report.order_id] = stranger
+    state = _with_forgotten(state, report.con_id)
     return state if rest == state.strangers else replace(state, strangers=rest)
+
+
+def _with_forgotten(state: State, con_id: int) -> State:
+    """The account may hold something in this contract that nobody looks after."""
+    known = state.forgotten
+    return state if con_id in known else replace(state, forgotten=known | {con_id})
 
 
 # --- a complete reading ---------------------------------------------------------------------------------

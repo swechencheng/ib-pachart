@@ -51,7 +51,7 @@ The switch to the real account is a key in the header with a dialog behind it. T
 login behind a port is not of the expected kind, so a swapped port cannot send paper orders to the real account.
 
 pachart only knows its own orders. Other programs and manual trades on the same account are never touched, and the position shown is
-the one that comes from its own fills; when the broker reports another one, the page says so.
+the one that comes from its own fills; when the broker reports another one in a contract that pachart has traded on that day, the page says so.
 
 ## Settings
 

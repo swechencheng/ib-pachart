@@ -224,6 +224,25 @@ def test_a_mismatch_in_a_contract_that_is_flat_here(outlook):
     assert text(state, outlook).startswith("the account holds -1 MESH7, this desk 0")
 
 
+def test_a_position_that_may_come_from_a_trade_without_a_ledger_is_told_unless_its_orders_are(outlook):
+    state = State(
+        account={MES.con_id: 1}, odd_since={MES.con_id: START - 60}, forgotten=frozenset({MES.con_id})
+    )
+    stranger = Stranger("zz", Role.STOP, MES.con_id, 980)
+
+    assert told(state, outlook) == [("mismatch", "MES", Level.WARN)]
+    assert text(state, outlook) == (
+        "the account holds 1 MESH7, this desk 0: the rest may be from trades that its ledger does not know"
+    )
+    assert told(replace(state, strangers={13: stranger}), outlook) == [("stranger", "zz", Level.BAD)]
+
+
+def test_a_difference_in_a_contract_that_has_no_name_here_is_not_told(outlook):
+    state = State(account={999: 1}, odd_since={999: START - 60}, forgotten=frozenset({999}))
+
+    assert told(state, outlook) == []
+
+
 # --- the end of the session -----------------------------------------------------------------------------
 
 

@@ -121,11 +121,21 @@ def test_an_old_execution_of_a_finished_group_changes_nothing():
     assert take(state, filled(group, STOP_ID, price=980), NOW, Archive(done)) is state
 
 
-def test_an_execution_of_a_trade_nobody_knows_is_only_logged(caplog):
+def test_an_execution_of_a_trade_that_the_ledger_has_lost_is_logged_and_its_contract_remembered(caplog):
+    event = filled(bracket(), ENTRY_ID)
+
+    state = take(State(), event, NOW, Archive())
+
+    assert state == State(forgotten=frozenset({MES.con_id}))
+    assert "g1" in caplog.text
+    assert take(state, event, NOW, Archive()) is state
+
+
+def test_an_execution_that_is_not_ours_is_only_logged(caplog):
     state = State()
 
-    assert take(state, filled(bracket(), ENTRY_ID), NOW, Archive()) is state
-    assert "g1" in caplog.text
+    assert take(state, filled(bracket(), ENTRY_ID, ref="manual"), NOW, Archive()) is state
+    assert "manual" in caplog.text
 
 
 # --- reports --------------------------------------------------------------------------------------------
@@ -177,6 +187,7 @@ def test_the_orders_of_a_trade_without_a_ledger_are_remembered_while_they_live()
     }
     state = take(state, replace(target, state=OrderState.CANCELLED), NOW, Archive())
     assert list(state.strangers) == [ENTRY_ID, STOP_ID]
+    assert state.forgotten == {MES.con_id}
 
 
 def test_an_unknown_order_in_a_known_group_is_a_stranger_too():

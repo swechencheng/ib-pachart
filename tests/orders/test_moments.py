@@ -243,6 +243,12 @@ def test_a_contract_that_was_closed_today_is_still_compared(outlook):
     assert at_tick(state_of(flat, account={MES.con_id: 1}), outlook).state.odd_since == {MES.con_id: START}
 
 
+def test_a_contract_in_which_the_ledger_has_lost_a_trade_is_compared_too(outlook):
+    state = State(account={MES.con_id: 1}, forgotten=frozenset({MES.con_id}))
+
+    assert at_tick(state, outlook).state.odd_since == {MES.con_id: START}
+
+
 @pytest.mark.parametrize(
     "state",
     [

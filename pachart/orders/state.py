@@ -52,6 +52,7 @@ class State:
     account: Mapping[int, int] | None = None  # its position per contract, None before the broker told it
     odd_since: Mapping[int, float] = field(default_factory=dict)  # contracts where the account differs
     strangers: Mapping[int, Stranger] = field(default_factory=dict)  # by the number of the order
+    forgotten: frozenset[int] = frozenset()  # contracts in which the ledger does not know all of our trades
 
     @property
     def living(self) -> tuple[Group, ...]:
