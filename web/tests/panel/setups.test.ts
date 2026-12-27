@@ -85,10 +85,18 @@ test("the same for a short position", () => {
   expect(setup).toEqual({ entry: 27631, stop: 27650, target: 27610 });
 });
 
-test("a position without a stop gives the new contracts the stop of the rule, and no target when it has none", () => {
-  const bare = group("a", []);
+test("an exit that is on its way to another price counts there", () => {
+  const moving = group("a", [leg(1, "target", 27671, { asked: 27668 }), leg(2, "stop", 27614, { asked: 27626 })]);
 
-  expect(setupOf("now", 1, facts({ intent: "add", open: [bare] }))).toEqual({ entry: 27648, stop: 27631, target: null });
+  expect(setupOf("now", 1, facts({ intent: "add", open: [moving] }))).toEqual({ entry: 27648, stop: 27626, target: 27668 });
+});
+
+test.each([
+  ["neither a stop nor a target: both come from the rule", [], { stop: 27631, target: 27682 }],
+  ["no stop: it comes from the rule", [leg(1, "target", 27671)], { stop: 27631, target: 27671 }],
+  ["no target: none is added", [leg(2, "stop", 27614)], { stop: 27614, target: null }],
+])("what is added to a position with %s", (_, legs, exits) => {
+  expect(setupOf("now", 1, facts({ intent: "add", open: [group("a", legs)] }))).toEqual({ entry: 27648, ...exits });
 });
 
 test("the risk in dollars, only where a stop limits it", () => {
