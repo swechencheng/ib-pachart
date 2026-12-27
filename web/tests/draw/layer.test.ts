@@ -509,6 +509,27 @@ test("a change from outside does not end the writing", () => {
   expect(drawings().map(({ text }) => text)).toEqual(["new", ""]);
 });
 
+test("a text that is being written moves with a roll", () => {
+  book.open([NOTE]);
+  layer.startWriting("note");
+
+  book.shift(200);
+  layer.endWriting("new");
+
+  expect(drawings()).toEqual([{ ...NOTE, text: "new", points: [at(5, 27_840)] }]);
+});
+
+test("escape does not bring back a text that another page has deleted meanwhile", () => {
+  book.open([NOTE]);
+  layer.startWriting("note");
+
+  book.open([]);
+  layer.endWriting(null);
+
+  expect(drawings()).toEqual([]);
+  expect(paintOf(chart)).toEqual([]);
+});
+
 test("others can ask what is painted of some drawings, to keep clear of them", () => {
   book.open([line("one"), line("two", 27_600)]);
 

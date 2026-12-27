@@ -34,18 +34,19 @@ export function writingInto(open: Signal<Drawing | null>, { surface, book, sync,
       const text = open.peek();
       if (text === null) return;
       open.value = null;
-      sync.write(withWords(book.drawings.peek(), text, words ?? text.text));
+      if (words === null) return sync.show();
+      const drawings = book.drawings.peek();
+      sync.write(words.trim() === "" ? drawings.filter(({ id }) => id !== text.id) : withWords(drawings, text, words));
     },
   };
 }
 
 export const withoutOpenWords = (drawings: readonly Drawing[], open: Drawing | null): readonly Drawing[] =>
-  open === null ? drawings : withDrawing(drawings, { ...open, text: "" });
+  open === null ? drawings : withWords(drawings, open, "");
 
-const withWords = (drawings: readonly Drawing[], text: Drawing, words: string): readonly Drawing[] =>
-  words.trim() === "" ? drawings.filter(({ id }) => id !== text.id) : withDrawing(drawings, { ...text, text: words });
-
-function withDrawing(drawings: readonly Drawing[], changed: Drawing): readonly Drawing[] {
-  const isKnown = drawings.some(({ id }) => id === changed.id);
-  return isKnown ? drawings.map((item) => (item.id === changed.id ? changed : item)) : [...drawings, changed];
+/** Only the words change: a roll may have moved the text since it was opened. */
+function withWords(drawings: readonly Drawing[], text: Drawing, words: string): readonly Drawing[] {
+  const isKnown = drawings.some(({ id }) => id === text.id);
+  if (!isKnown) return [...drawings, { ...text, text: words }];
+  return drawings.map((item) => (item.id === text.id ? { ...item, text: words } : item));
 }
