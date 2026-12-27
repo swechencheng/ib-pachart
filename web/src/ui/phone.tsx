@@ -43,7 +43,9 @@ function Sheet({ onClose }: { readonly onClose: () => void }): JSX.Element {
   const { reason } = linkInfo.value;
   return (
     <Modal class="sheet" labelledBy={id} onClose={onClose}>
-      <h2 id={id}>{titleOf(market.value)}</h2>
+      <h2 id={id} tabIndex={-1} autofocus>
+        {titleOf(market.value)}
+      </h2>
       <SymbolKeys onPick={onClose} />
       <LevelSwitches />
       <HoursChoice />

@@ -47,6 +47,12 @@ test("a tap anywhere on the line opens the sheet", () => {
   expect(page.all("dialog .symbols > button").map((item) => item.textContent)).toEqual(["MES", "ES", "NQ"]);
 });
 
+test("the sheet opens at its title: a ring around a symbol would look like a choice", () => {
+  press("MES");
+
+  expect(page.all("dialog [autofocus]").map((item) => item.tagName)).toEqual(["H2"]);
+});
+
 test("another symbol: asked for, and the chart is in sight again", () => {
   press("MES");
 

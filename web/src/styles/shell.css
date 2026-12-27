@@ -616,8 +616,10 @@
   background: rgb(0 0 0 / 0.5);
 }
 
+/* It has the focus at first, or a ring around the first symbol would look like a choice. */
 .sheet h2 {
   margin: 0;
+  outline: none;
   font-size: 16px;
   font-weight: 600;
 }
