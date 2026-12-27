@@ -151,18 +151,23 @@ test("a correction in the past changes only that bar while the newest one runs o
   expect(newest()).toEqual({ ...last, high: last.high + 40, close: last.high + 40 });
 });
 
-test("older bars come in without a jump, while the trader follows the market and while he looks back", () => {
-  for (const back of [-8, 20]) {
-    lookBack(back);
-    scene.stage.frame();
-    const view = picture();
+test.each([
+  { trader: "follows the market", back: -8 },
+  { trader: "looks back", back: 20 },
+])("old bars come in and leave without a jump while the trader $trader", ({ back }) => {
+  lookBack(back);
+  scene.stage.frame();
+  const view = picture();
 
-    expect(scene.bars.grow()).toBe(back === -8);
-    if (back === 20) scene.bars.shrink();
-    scene.stage.frame();
+  scene.bars.grow();
+  scene.stage.frame();
+  expect(drawn()).toHaveLength(200);
+  expect(picture()).toEqual(view);
 
-    expect(picture()).toEqual(view);
-  }
+  scene.bars.shrink();
+  scene.stage.frame();
+  expect(drawn()).toHaveLength(100);
+  expect(picture()).toEqual(view);
 });
 
 test("new bars move the picture only when the newest one is in it", () => {
@@ -266,14 +271,17 @@ test("a write that was planned before the page was hidden waits until it is seen
   expect(newest()).toEqual(scene.store.bars.at(-1));
 });
 
-test("near the left end older bars come by themselves, one portion after the other", () => {
-  lookBack(60);
-  scene.settle();
-  expect(drawn()).toHaveLength(200);
+test("near the left end older bars come by themselves, one portion after the other until there are enough", () => {
+  scene.dispose();
+  scene = openScene({ length: 900 });
+  lookBack(40);
+  scene.stage.frame();
+  const view = picture();
 
-  scene.showLatest();
   scene.settle();
-  expect(scene.room()).toBeCloseTo(ROOM, 5);
+
+  expect(drawn()).toHaveLength(300);
+  expect(picture()).toEqual(view);
 });
 
 test("the old bars leave when the trader is back at the market and the chart has become long", () => {
@@ -392,9 +400,12 @@ test("a closed chart leaves no listener and no timer", () => {
   scene.store.put([{ ...last, close: last.low }]);
 
   scene.dispose();
+  const asked = vi.spyOn(scene.chart.timeScale(), "options");
   scene.store.put([{ ...last, close: last.high }]);
   scene.stage.hide(false);
+  window.dispatchEvent(new Event("wheel"));
 
+  expect(asked).not.toHaveBeenCalled();
   expect(scene.stage.waiting()).toBe(0);
   expect(vi.getTimerCount()).toBe(0);
 });
