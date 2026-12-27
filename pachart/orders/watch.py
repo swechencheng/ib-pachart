@@ -15,7 +15,7 @@ from pachart.orders import words
 from pachart.orders.book import Closing, Group, Leg, LegState, Repair, Way
 from pachart.orders.facts import Facts
 from pachart.orders.model import OrderType, Role, Side
-from pachart.orders.plan import SETTLE_SECONDS
+from pachart.orders.plan import CHASE_SECONDS, SETTLE_SECONDS
 from pachart.orders.setups import Exits
 from pachart.orders.view import Level, Note
 
@@ -194,17 +194,16 @@ def _choose_way(group: Group, facts: Facts) -> tuple[Group, Note | None]:
     if closing is None or closing.way is Way.MARKET or not group.entry.is_over:
         return group, None
     target = next(iter(group.living(Role.TARGET)), None)
-    if target is not None and _can_close(group, target, facts):
+    if target is not None and _can_close(group, closing, target, facts):
         return group, None
     return replace(group, closing=replace(closing, way=Way.MARKET)), None
 
 
-def _can_close(group: Group, target: Leg, facts: Facts) -> bool:
+def _can_close(group: Group, closing: Closing, target: Leg, facts: Facts) -> bool:
     if target.cancel_wanted or target.cancel_sent:
         return False
-    is_price_known = (group.closing is not None and group.closing.chased > 0) or (
-        facts.through(target.side) is not None
-    )
+    was_just_moved = facts.now - closing.chased < CHASE_SECONDS
+    is_price_known = was_just_moved or facts.through(target.side) is not None
     is_about_to_work = target.state is LegState.SENDING or (
         target.state is LegState.HELD and facts.now - group.quiet_since < SETTLE_SECONDS
     )

@@ -121,6 +121,17 @@ def test_a_refused_target_leads_to_a_market_order(stage):
     assert stage.broker.sent[-1] == "place exit: sell 1 at market"
 
 
+def test_a_close_that_gets_lost_is_finished_without_prices(stage):
+    stage.open()
+    stage.broker.lose()
+    stage.shut()
+    stage.market.quotes.clear()
+
+    stage.wait(20)
+
+    assert is_empty(stage)
+
+
 def test_the_stop_that_fills_during_a_close_ends_it(stage):
     stage.open(target=None, rule=ExitRule(StopMode.BAR, 20, 0))
     stage.broker.holds_requests = True

@@ -354,7 +354,13 @@ def test_a_close_goes_to_the_market_when_nobody_knows_the_price():
     group = closing(opened(bracket()))
 
     assert watch(group, facts(age=10.1))[0].closing.way is Way.MARKET
-    assert watch(closing(group, chased=NOW), facts(age=10.1))[0].closing.way is Way.TARGET
+
+
+def test_a_target_that_was_moved_gets_a_moment_when_the_prices_stop():
+    group = opened(bracket())
+
+    assert watch(closing(group, chased=NOW - 1.9), facts(age=10.1))[0].closing.way is Way.TARGET
+    assert watch(closing(group, chased=NOW - 2), facts(age=10.1))[0].closing.way is Way.MARKET
 
 
 def test_a_close_waits_for_the_end_of_the_entry_before_it_chooses_its_way():
