@@ -68,26 +68,34 @@ def lacks_since(state: State, outlook: Outlook) -> Mapping[int, tuple[Lack, ...]
 
 def lacking(state: State, outlook: Outlook, *, is_sure: bool = False) -> dict[int, int]:
     """By contract: how much of our position the account does not hold in the same direction. Nothing is said
-    while nobody knows what it holds. `is_sure` leaves out what we have just got, because the account tells
-    that a moment later: for a decision that cannot wait for it."""
+    while nobody knows what it holds. `is_sure` leaves out what fills of ours may explain that have just
+    come: for a decision that cannot wait until the account has told them."""
     account, now = state.account, outlook.now
     if account is None or not outlook.is_ready:
         return {}
     lacks = {}
     for con_id, here in _ours(state, outlook).items():
-        count = _lack(here, account.get(con_id, 0))
-        if is_sure:
-            fills = (fill for fill in _fills(state, con_id) if fill.side * here > 0)
-            count -= sum(fill.quantity for fill in fills if now - fill.moment < ODD_SECONDS)
+        is_told = not is_sure or _before_fills(state, con_id, now) is None
+        count = _lack(here, account.get(con_id, 0)) if is_told else 0
         lacks[con_id] = max(count, _still_lacking(state, con_id, here, now))
     return {con_id: count for con_id, count in lacks.items() if count > 0}
 
 
+def lasting(state: State, outlook: Outlook) -> tuple[int, ...]:
+    """The contracts in which the difference has lasted. When an order of ours is filled in parts, the two
+    differ all the time: what began with our own fills counts when the account has had time for them."""
+    now, found = outlook.now, []
+    for con_id, since in state.odd_since.items():
+        calm = _before_fills(state, con_id, now)
+        if now - since >= ODD_SECONDS and (calm is None or since <= calm):
+            found.append(con_id)
+    return tuple(found)
+
+
 def missing(state: State, outlook: Outlook) -> dict[int, int]:
-    """The same, but only what has lasted."""
-    now, since = outlook.now, state.odd_since
-    lacks = lacking(state, outlook).items()
-    return {con_id: count for con_id, count in lacks if now - since.get(con_id, now) >= ODD_SECONDS}
+    """The same as `lacking`, but only what has lasted."""
+    known = lasting(state, outlook)
+    return {con_id: count for con_id, count in lacking(state, outlook).items() if con_id in known}
 
 
 def _still_lacking(state: State, con_id: int, here: int, now: float) -> int:

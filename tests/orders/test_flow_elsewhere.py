@@ -6,6 +6,7 @@ from dataclasses import replace
 import pytest
 
 from pachart.config import StopMode
+from pachart.errors import CommandRejected
 from pachart.orders.broker import BrokerPosition, Filled, Request
 from pachart.orders.commands import Cancel, Settle, SetTrail, When
 from pachart.orders.model import Role, Side, Trail
@@ -501,6 +502,61 @@ def test_what_was_closed_elsewhere_is_left_alone_when_the_desk_closes_the_rest_r
     stage.wait(6)
 
     assert (account(stage), stage.position) == (0, 1)
+
+
+def test_nothing_is_asked_while_an_entry_is_filled_in_parts_and_the_account_tells_each_of_them_late(stage):
+    """The two differ all the time, but nobody has closed anything."""
+    stage.do(at(1020, stop=1000, target=1060, quantity=5))
+    entry = stage.leg(Role.ENTRY).order_id
+    stage.broker.quirks.fill_news = "frc"
+
+    for told in range(5):
+        stage.broker.fill(entry, 1, 1020)
+        stage.wait(1)
+        stage.broker._tell(BrokerPosition(MES.con_id, told))
+        stage.wait(1)
+        assert "mismatch" not in stage.alerts
+        with pytest.raises(CommandRejected, match="the account lacks 0"):
+            stage.do(said())
+    tell_account(stage)
+    stage.wait(10)
+
+    assert (stage.position, stage.alerts) == (5, {})
+
+
+@pytest.mark.parametrize("news", ["p", "prc"], ids=["the report late as well", "the report in time"])
+@pytest.mark.parametrize("role", [Role.STOP, Role.TARGET])
+def test_nothing_is_asked_while_an_exit_is_filled_in_parts_and_each_execution_comes_late(stage, role, news):
+    enter(stage, quantity=5)
+    stage.wait(10)
+    order, done = stage.leg(role), len(stage.broker.fills)
+    stage.broker.quirks.fill_news = news
+
+    for number in range(5):
+        stage.broker.fill(order.order_id, 1, order.price)
+        stage.wait(1)
+        if number:
+            stage.broker._tell(stage.broker.fills[done + number - 1])
+        stage.wait(1)
+        assert stage.alerts == {}
+    stage.broker._tell(stage.broker.fills[-1])
+    stage.wait(10)
+
+    assert (stage.position, stage.alerts) == (0, {})
+
+
+def test_what_another_program_holds_is_said_all_the_time_while_an_order_of_ours_is_filled(stage):
+    """The line does not go and come back, or the keys below it would jump."""
+    enter(stage)
+    stage.broker.by_hand(2)
+    stage.wait(10)
+    assert "mismatch" in stage.alerts
+
+    stage.do(at(1025, position=1, stop=1000, target=1070))
+    stage.price(1025)
+    for _ in range(12):
+        assert "mismatch" in stage.alerts
+        stage.wait(0.5)
 
 
 def test_the_warning_is_back_as_soon_as_the_account_has_told_its_new_position(stage):

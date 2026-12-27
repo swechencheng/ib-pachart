@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pachart.market.contracts import FuturesContract
 from pachart.orders import words
 from pachart.orders.book import Group, Leg
-from pachart.orders.elsewhere import ODD_SECONDS, by_trade, lacking, missing
+from pachart.orders.elsewhere import by_trade, lacking, lasting, missing
 from pachart.orders.model import Role, Side
 from pachart.orders.outlook import Ending, Outlook
 from pachart.orders.position import opened
@@ -137,9 +137,9 @@ def _mismatches(state: State, outlook: Outlook) -> Iterator[Alert]:
     ours = {item.con_id: item.quantity for item in outlook.books.review(state).holdings}
     told = {item.con_id for item in state.strangers.values()}
     lacks = missing(state, outlook)
-    for con_id, since in state.odd_since.items():
+    for con_id in lasting(state, outlook):
         symbol, name = _names(con_id, state, outlook)
-        if state.account is None or not symbol or con_id in told or outlook.now - since < ODD_SECONDS:
+        if state.account is None or not symbol or con_id in told:
             continue
         there, here = state.account.get(con_id, 0), ours.get(con_id, 0)
         if there == here:

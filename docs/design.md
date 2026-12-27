@@ -341,7 +341,8 @@ waits for the close of the bar is dropped. Each of these would open a position t
 tells its new position a moment after a fill of ours: so what was missing before that fill, or before the first of several in a
 row, counts as missing for 5 s more, and what the first reading of a connection lacks was missing before all of them. What we
 have just got does not count as missing at the end of a bar, where a way out would be lost for good. When the
-difference has lasted for 5 s the page says it in red, with the orders that still work, and asks. **"It was closed elsewhere"** is
+difference has lasted for 5 s the page says it in red, with the orders that still work, and asks; one that began while an order of
+ours was being filled, perhaps in many parts, has to last for 5 s after the last of them. **"It was closed elsewhere"** is
 the word of the trader, with the number the page has shown and the price: the desk books an exit that was no order of ours, and
 what follows is as after every other exit. The orders of a flat trade are cancelled, those of a smaller one get smaller, and an
 add or a reversal that waits for the position goes with it. No limit, block or closed market stands against it, because nothing is
