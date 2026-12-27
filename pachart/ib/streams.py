@@ -191,7 +191,7 @@ class Streams:
         seconds are asked for again, and those that ended meanwhile at once."""
         now = self._clock.monotonic()
         self._lines = {
-            key: replace(line, due=min(line.due, now) if line.cancel is None else now + within)
+            key: replace(line, due=now if line.cancel is None else now + within)
             for key, line in self._lines.items()
         }
 
