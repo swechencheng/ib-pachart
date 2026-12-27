@@ -65,9 +65,10 @@ export const reason = computed<string>(() => {
 function createFace(kind: KeyKind, side: Side): Face {
   const armed = computed(() => (kind === "close" ? armedOn(side) : NONE));
   const newest = computed(() => armed.value.at(-1));
-  const intentWith = (isReversing: boolean): Intent => intentOf(side, painted.position.value?.quantity ?? 0, isReversing);
-  const intent = computed(() => intentWith(painted.isReversing.value));
   const way = computed<Way>(() => (kind === "price" ? wayToPrice(side) : kind));
+  const intentWith = (isReversing: boolean): Intent =>
+    intentOf(side, painted.position.value?.quantity ?? 0, isReversing, way.value === "limit");
+  const intent = computed(() => intentWith(painted.isReversing.value));
   const setup = computed(() => {
     const entry = newest.value;
     return entry === undefined ? setupOf(way.value, side, factsFor(intent.value)) : setupOfArmed(entry, factsFor(intentWith(entry.reverse)));
@@ -91,7 +92,7 @@ function createFace(kind: KeyKind, side: Side): Face {
     preview: computed(() => {
       if (obstacle.value !== "" || setup.value === null) return null;
       const { quantity, reverse } = newest.value ?? { quantity: painted.quantity.value, reverse: painted.isReversing.value };
-      return { side, ...setup.value, quantity, isReversing: reverse };
+      return { side, ...setup.value, quantity, isReversing: reverse && intent.value !== "target" };
     }),
   };
 }

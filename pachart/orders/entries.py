@@ -27,7 +27,15 @@ from pachart.orders.gate import (
     check_request,
 )
 from pachart.orders.model import OrderType, Role, Side, Tif, Trail
-from pachart.orders.position import check_known, close_all, ends_at, exit_at, involved, shared_exits
+from pachart.orders.position import (
+    check_known,
+    close_all,
+    ends_at,
+    exit_at,
+    involved,
+    shared_exits,
+    take_profit_at,
+)
 from pachart.orders.scene import Scene, Sequel
 from pachart.orders.sense import check_bracket, check_entry, check_way, is_passed
 from pachart.orders.setups import Exits, Setup, exits_for, stop_entry, target_price
@@ -79,6 +87,8 @@ def decide(scene: Scene, command: Entry, *, is_fired: bool = False) -> Decision:
         return _pair(scene, command)
     if scene.position * command.side >= 0:
         return _enter(scene, command, is_fired)
+    if isinstance(command, EnterAt) and command.type is OrderType.LIMIT:
+        return _take_profit(scene, command)
     if not command.reverse:
         return _leave(scene, command, is_fired)
     return _turn_or_leave(scene, command) if is_fired else _reverse(scene, command, is_fired=False)
@@ -151,7 +161,6 @@ def _leave(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     check_position(scene, command.position)
     if isinstance(command, EnterMarket):
         return way_out(scene, scene.here)
-    _check_no_limit(command)
     check_known(scene.here, scene.facts.instrument)
     if any(group.closing is not None for group in scene.trades):
         raise _impossible("the position is being closed")
@@ -164,6 +173,16 @@ def _leave(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     if is_fired and is_passed(command.side, price, scene.facts):
         return out_at(scene, price)
     return Decision(groups=exit_at(scene.members, price, scene.facts))
+
+
+def _take_profit(scene: Scene, command: EnterAt) -> Decision:
+    """A limit against the position is its target, whatever the command says about a reversal: nothing else
+    could end the stop with it."""
+    check_broker(scene)
+    check_contract(scene, command.con_id)
+    check_position(scene, command.position)
+    check_known(scene.here, scene.facts.instrument)
+    return Decision(groups=take_profit_at(scene.trades, command.price, scene.facts))
 
 
 def _turn_or_leave(scene: Scene, command: SidedEntry) -> Decision:
@@ -180,7 +199,6 @@ def _reverse(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     """An order against the position that shall end it and open one in the other direction."""
     check_allowed(scene, {command.side: command.quantity}, command)
     check_double_click(scene, is_fired)
-    _check_no_limit(command)
     check_known(scene.here, scene.facts.instrument)
     if any(group.is_in_doubt for group in scene.trades):
         raise _impossible("first it has to be settled what became of the orders of the position")
@@ -347,11 +365,6 @@ def _check_button(scene: Scene, command: SidedEntry, *, is_exact: bool) -> None:
         is_same = is_same and command.entry == setup.entry and (not is_exact or command.stop == setup.stop)
     if not is_same:
         raise CommandRejected("stale_price", "a new bar has changed the prices of this signal")
-
-
-def _check_no_limit(command: SidedEntry) -> None:
-    if isinstance(command, EnterAt) and command.type is OrderType.LIMIT:
-        raise _impossible("a limit against the position is its target: move the target instead")
 
 
 # --- helpers --------------------------------------------------------------------------------------------

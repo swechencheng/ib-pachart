@@ -5,7 +5,7 @@
 
 import type { Group, Leg, Side } from "../protocol.ts";
 import { aimsOf, type ExitRole, isInDoubt } from "./exits.ts";
-import { excessOf, type Intent } from "./intent.ts";
+import { excessOf, type Intent, isWayOut } from "./intent.ts";
 
 /** An entry that has not been sent. */
 export interface Plan {
@@ -30,7 +30,7 @@ export function sizeObjection(
   groups: readonly Group[],
   most: number,
 ): string {
-  if (intent === "exit") return "";
+  if (isWayOut(intent)) return "";
   const others = new Set(groups.map((group) => group.symbol).filter((other) => other !== symbol));
   const elsewhere = [...others].reduce((sum, other) => sum + Math.max(contractsOf(groups, other, 1), contractsOf(groups, other, -1)), 0);
   const here = Math.max(contractsOf(groups, symbol, side) + quantity, contractsOf(groups, symbol, side === 1 ? -1 : 1));
@@ -59,6 +59,20 @@ export function reversalObjection({ side, intent }: Omit<Plan, "price">, groups:
   const lastStop = Math.max(...aimsOf(groups, "stop").map((aim) => aim * side)) * side;
   const isReversal = (leg: Leg): boolean => leg.role === "entry" && leg.side === side && (leg.asked ?? leg.price) === lastStop;
   return groups.some(({ legs }) => legs.some(isReversal)) ? "A reversal is already waiting." : "";
+}
+
+/**
+ * A limit against the position becomes the target of the trades that have none. The broker links target and stop only when
+ * they come together, so a trade needs its stop first.
+ */
+export function targetObjection({ side, price }: Plan, groups: readonly Group[], quote: number | null): string {
+  const open = groups.filter((group) => group.open > 0 && group.side !== side);
+  const bare = open.filter((group) => aimsOf([group], "target").length === 0);
+  if (open.some(isInDoubt)) return IN_DOUBT;
+  if (bare.length === 0) return "To take profit there, move the target.";
+  if (bare.some((group) => orderedIn(group) > 0)) return "Its entry still waits for the rest.";
+  if (bare.some((group) => aimsOf([group], "stop").length === 0)) return "There is no stop. Use Protect now first.";
+  return quote !== null && excessOf("LMT", side, price, quote) >= 0 ? "To get out now, use Close." : "";
 }
 
 /** A limit beyond the market is filled at once. That is fine for some ticks and a mistake for more. */

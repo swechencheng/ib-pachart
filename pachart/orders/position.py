@@ -19,7 +19,7 @@ from pachart.orders.facts import Facts
 from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.sense import check_exit, is_passed
 from pachart.orders.setups import Exits, bar_trail, swing_trail
-from pachart.orders.wishes import close, is_ending, protect, tighten
+from pachart.orders.wishes import close, is_ending, protect, take_profit, tighten
 
 Groups = tuple[Group, ...]
 
@@ -117,6 +117,16 @@ def exit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:
         if protected == groups
         else tuple(tighten(group, price) for group in protected)
     )
+
+
+def take_profit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:
+    """Give the trades without a target one at `price`."""
+    bare = [group for group in groups if group.mend is not None or not any(_lasting(group, Role.TARGET))]
+    if not bare:
+        text = "a limit against the position is its target: move the target instead"
+        raise CommandRejected("not_possible", text)
+    check_exit(Role.TARGET, bare[0].exit_side, price, facts)
+    return tuple(take_profit(group, price) for group in bare)
 
 
 def ends_at(groups: Iterable[Group], price: int) -> bool:

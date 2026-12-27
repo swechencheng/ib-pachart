@@ -13,8 +13,9 @@ import {
   type Plan,
   reversalObjection,
   sizeObjection,
+  targetObjection,
 } from "../trade/entry_objection.ts";
-import { intentOf, orderTypeAt } from "../trade/intent.ts";
+import { intentOf, isWayOut, orderTypeAt } from "../trade/intent.ts";
 import type { Offer } from "./draft_rows.ts";
 import { CLOSING } from "./objection.ts";
 import { exitObstacle, obstacle } from "./readiness.ts";
@@ -41,9 +42,9 @@ export const canOrder = computed(() => buying.barrier.value === "" || selling.ba
 function wayOf(side: Side): Way {
   // Signals of their own: they change now and then, the price they follow all the time.
   const type = computed(() => orderTypeAt(side, draftPrice.value ?? 0, lastPrice.value ?? 0));
-  const intent = computed(() => intentOf(side, position.value?.quantity ?? 0, isReversing.value));
+  const intent = computed(() => intentOf(side, position.value?.quantity ?? 0, isReversing.value, type.value === "LMT"));
   const barrier = computed(() => {
-    const general = intent.value === "exit" ? exitObstacle.value : obstacle.value;
+    const general = isWayOut(intent.value) ? exitObstacle.value : obstacle.value;
     return general || (isClosing.value ? CLOSING : "");
   });
   const objection = computed(() => objectionAt(side, { intent: intent.value, type: type.value }));
@@ -55,10 +56,9 @@ function wayOf(side: Side): Way {
 function objectionAt(side: Side, { intent, type }: Pick<Offer, "intent" | "type">): string {
   const [price, shown, limits] = [draftPrice.value, market.value, trade.value?.limits];
   if (price === null || shown === null || limits === undefined) return "";
-  const isAgainstPosition = intent === "exit" || intent === "reverse";
-  if (isAgainstPosition && type === "LMT") return "To take profit there, move the target.";
   const plan: Plan = { side, intent, quantity: quantityNow(), price };
   const quote = side === 1 ? ask.value : bid.value;
+  if (intent === "target") return targetObjection(plan, shownGroups.value, quote);
   const textOf = (ticks: number): string => priceText(ticks, shown.instrument);
   return (
     opposedObjection(plan, shownGroups.value) ||

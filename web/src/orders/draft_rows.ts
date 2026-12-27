@@ -102,16 +102,16 @@ function planned(key: string, price: number, side: Row["side"], { isBusy }: Draf
   return { key, kind: "draft", tone: "entry", price, side, strokes: [stroke], isPriceShown: false, state, hint: "" };
 }
 
-/** What a key says and what a press on it does. A stop against the position takes the place of all its stops. */
+/** What a key says and what a press on it does. A stop against the position takes the place of all its stops, a limit is its target. */
 function offerTexts(side: Side, { type, intent }: Offer, quantity: number, at: string): Pick<ChipKey, "text" | "title"> {
   if (intent === "open" || intent === "add") {
     const text = entryName(side, type, quantity);
     return { text, title: `${text} at ${at}` };
   }
-  const place = type === "STP" ? "stop" : "limit";
-  const way = `Exit with a ${place} at ${at}`;
-  if (intent === "exit") return { text: `Exit at ${place}`, title: way };
-  return { text: `Reverse at ${place}`, title: `${way} and ${side === 1 ? "buy" : "sell"} ${quantity} there` };
+  if (intent === "target") return { text: "Set target", title: `Set the target of the position at ${at}` };
+  const way = `Exit with a stop at ${at}`;
+  if (intent === "exit") return { text: "Exit at stop", title: way };
+  return { text: "Reverse at stop", title: `${way} and ${side === 1 ? "buy" : "sell"} ${quantity} there` };
 }
 
 const entryName = (side: Side, type: WaitingType, quantity: number): string =>

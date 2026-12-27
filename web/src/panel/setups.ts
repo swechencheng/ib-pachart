@@ -5,7 +5,7 @@
 
 import type { Armed, ExitRule, Group, Side, Signal } from "../protocol.ts";
 import { aimsOf, type ExitRole } from "../trade/exits.ts";
-import { type Intent, riskOf } from "../trade/intent.ts";
+import { type Intent, isWayOut, riskOf } from "../trade/intent.ts";
 import type { Way } from "./names.ts";
 
 export interface Setup {
@@ -94,7 +94,7 @@ function targetOf(entry: number, stop: number, side: Side, r: number): number | 
 }
 
 function withExits(setup: Setup, side: Side, { intent, open }: SetupFacts): Setup {
-  if (intent === "exit") return { entry: setup.entry, stop: null, target: null };
+  if (isWayOut(intent)) return { entry: setup.entry, stop: null, target: null };
   return intent === "add" ? withExitsOfPosition(setup, side, open) : setup;
 }
 

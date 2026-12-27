@@ -16,6 +16,7 @@ const PLACES = { now: "stop", close: "close", stop: "stop", limit: "limit" } as 
 const VERBS = { add: "Add", exit: "Exit", reverse: "Reverse" } as const;
 
 export function entryName(way: Way, side: Side, intent: Intent): string {
+  if (intent === "target") return "Set target";
   const verb = intent === "open" ? (side === 1 ? "Buy" : "Sell") : VERBS[intent];
   if (way === "market") return verb;
   const isOrderType = intent === "open" && way !== "close";

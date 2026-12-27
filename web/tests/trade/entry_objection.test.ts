@@ -1,6 +1,15 @@
 import { describe, expect, test } from "vitest";
 import type { Group, Leg, Role, Side } from "../../src/protocol.ts";
-import { exitsObjection, limitObjection, opposedObjection, type Plan, reversalObjection, sizeObjection, wayObjection } from "../../src/trade/entry_objection.ts";
+import {
+  exitsObjection,
+  limitObjection,
+  opposedObjection,
+  type Plan,
+  reversalObjection,
+  sizeObjection,
+  targetObjection,
+  wayObjection,
+} from "../../src/trade/entry_objection.ts";
 
 const leg = (role: Role, price: number | null, values: Partial<Leg> = {}): Leg => ({
   orderId: 1,
@@ -50,6 +59,19 @@ test("a stop entry needs half of the way to its target", () => {
   expect([why(99, 112), why(106, 112), why(107, 112), why(112, 112), why(114, 112)]).toEqual(["", "", late, late, late]);
   expect([why(94, 88, -1), why(93, 88, -1)]).toEqual(["", "Half of the way to the target 88 is gone."]);
   expect([why(114, null), why(null, 112)]).toEqual(["", ""]);
+});
+
+test("a limit against the position is the target of the trades that have none", () => {
+  const why = (groups: readonly Group[], price = 120, quote: number | null = 100): string =>
+    targetObjection(plan("target", -1, price), groups, quote);
+  const [bare, whole] = [trade([leg("stop", 90)]), trade([leg("stop", 90), leg("target", 130)])];
+
+  expect([why([bare]), why([bare, whole]), why([bare], 120, null)]).toEqual(["", "", ""]);
+  expect(why([whole])).toBe("To take profit there, move the target.");
+  expect([why([bare], 101), why([bare], 100), why([bare], 99)]).toEqual(["", ...Array(2).fill("To get out now, use Close.")]);
+  expect(why([bare, trade([])])).toBe("There is no stop. Use Protect now first.");
+  expect(why([trade([leg("stop", 90), leg("entry", 110, { quantity: 2, filled: 1 })])])).toBe("Its entry still waits for the rest.");
+  expect(why([bare, trade([leg("stop", 90, { status: "unknown" })])])).toBe("It is not known what became of an order.");
 });
 
 describe("the exits of the position", () => {

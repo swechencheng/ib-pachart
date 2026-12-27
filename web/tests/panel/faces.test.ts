@@ -519,7 +519,7 @@ test("a limit against the position is what the target is for", () => {
     draftPrice.value = 27660;
   });
 
-  expect(faceOf("price", -1).name.value).toBe("Exit at limit");
+  expect(faceOf("price", -1).name.value).toBe("Set target");
   expect(faceOf("price", -1).obstacle.value).toBe("To take profit there, move the target.");
   expect(faceOf("price", 1).obstacle.value).toBe("");
 });

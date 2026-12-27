@@ -9,9 +9,10 @@ import {
   type Plan,
   reversalObjection,
   sizeObjection,
+  targetObjection,
   wayObjection,
 } from "../trade/entry_objection.ts";
-import { excessOf, type Intent } from "../trade/intent.ts";
+import { excessOf, type Intent, isWayOut } from "../trade/intent.ts";
 import type { KeyKind, Way } from "./names.ts";
 import { closingObstacle, newTradeObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
@@ -29,7 +30,7 @@ const MISSING: Readonly<Record<KeyKind, string>> = {
 /** What keeps every entry of this kind away. Neither the limits of the day nor the ticket may bar the way out. */
 export function commonObstacle(intent: Intent): string {
   const closing = closingObstacle(shownGroups.value);
-  if (intent === "exit") return painted.exitObstacle.value || closing;
+  if (isWayOut(intent)) return painted.exitObstacle.value || closing;
   return newTradeObstacle.value || closing || painted.inputProblem.value;
 }
 
@@ -46,7 +47,6 @@ export function objectionTo(kind: KeyKind, way: Way, side: Side, intent: Intent,
   const objection = objectionToPlan(plan);
   if (objection !== "") return objection;
   if (setup === null) return MISSING[kind];
-  if (way === "limit" && isAgainstPosition(intent)) return "To take profit there, move the target.";
   return kind === "now" || kind === "price" ? objectionToPrice(way, { ...plan, price: setup.entry }, setup.target) : "";
 }
 
@@ -61,6 +61,7 @@ function objectionToPlan(plan: Omit<Plan, "price">): string {
 function objectionToPrice(way: Way, plan: Plan, target: number | null): string {
   const quote = plan.side === 1 ? painted.ask.value : painted.bid.value;
   const most = painted.trade.value?.limits.symbols[painted.market.value?.symbol ?? ""]?.maxChaseTicks ?? Infinity;
+  if (plan.intent === "target") return targetObjection(plan, shownGroups.value, quote);
   const last = painted.lastPrice.value;
   const ofStop = (): string => stopObjection(plan, last, most) || wayObjection(plan, last, target, shownPrice);
   const ofMarket = way === "limit" ? limitObjection(plan, quote, most, shownPrice) : ofStop();

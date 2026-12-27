@@ -6,7 +6,7 @@
 import type { ServerApi } from "../src/net/api.ts";
 import type { Ack, Command, Fill, Group, Leg, Position, Role, Side } from "../src/protocol.ts";
 import { market, trade } from "../src/state.ts";
-import { intentOf } from "../src/trade/intent.ts";
+import { intentOf, isWayOut } from "../src/trade/intent.ts";
 
 const ACCEPT_MS = 60;
 const CONFIRM_MS = 450;
@@ -104,14 +104,14 @@ export function createDesk(nowMs: () => number): Desk {
 
   /** An order against the position moves its stops; only when it reverses there is a new trade as well. */
   const enterAt = (command: Extract<Command, { c: "at" }>): void => {
-    const { side, price, reverse, contractId } = command;
+    const { side, type, price, reverse, contractId } = command;
     const open = trade.value?.positions.find((position) => position.contractId === contractId)?.quantity ?? 0;
-    const intent = intentOf(side, open, reverse);
+    const intent = intentOf(side, open, reverse, type === "LMT");
     if (intent === "exit" || intent === "reverse") {
       const stops = (trade.value?.groups ?? []).filter((group) => group.open > 0).flatMap(({ legs }) => legs.filter(({ role }) => role === "stop"));
       move(stops.map(({ orderId }) => orderId), price);
     }
-    if (intent !== "exit") enter(command);
+    if (!isWayOut(intent)) enter(command);
   };
 
   const carryOut = (command: Command): void => {

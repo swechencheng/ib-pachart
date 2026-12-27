@@ -75,6 +75,23 @@ def tighten(group: Group, price: int) -> Group:
     return group.with_legs(leg.meant_for(price) for leg in looser)
 
 
+def take_profit(group: Group, price: int) -> Group:
+    """Give an open trade a target next to its stop. The broker links the two only when they come together,
+    so the stop is sent anew as well; should they be refused, the desk brings the stop back."""
+    if group.closing is not None:
+        raise _impossible("the trade is being closed")
+    if group.is_in_doubt:
+        raise _impossible("first it has to be settled what became of its orders")
+    if group.mend is not None:
+        raise _impossible("the exits are being replaced, try again in a moment")
+    if not group.entry.is_over:
+        raise _impossible("the entry of a trade still waits for its rest: cancel that first")
+    stop = next((leg.aim for leg in group.living(Role.STOP) if not is_ending(leg)), None)
+    if stop is None:
+        raise _impossible('a trade is without a stop: "Protect now" brings a target too')
+    return replace(group, mend=Exits(stop, price), repair=Repair.READY)
+
+
 def protect(group: Group, exits: Exits) -> Group:
     """Give an open trade without a working stop new exits in place of what is left of the old ones."""
     if group.held == 0 or group.covered >= group.held:

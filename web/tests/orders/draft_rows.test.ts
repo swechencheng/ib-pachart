@@ -48,10 +48,11 @@ test("more contracts in the direction of the position are an order like any othe
 });
 
 test.each([
-  ["exit", "Exit at stop", "Exit with a stop at 6905.00"],
-  ["reverse", "Reverse at stop", "Exit with a stop at 6905.00 and sell 2 there"],
-] as const)("against the position a key says what becomes of it: %s", (intent, text, title) => {
-  expect(draft({ quantity: 2, sell: offer("STP", { intent }) }).keys[1]).toMatchObject({ text, title, look: "sell" });
+  ["exit", "STP", "Exit at stop", "Exit with a stop at 6905.00"],
+  ["reverse", "STP", "Reverse at stop", "Exit with a stop at 6905.00 and sell 2 there"],
+  ["target", "LMT", "Set target", "Set the target of the position at 6905.00"],
+] as const)("against the position a key says what becomes of it: %s", (intent, type, text, title) => {
+  expect(draft({ quantity: 2, sell: offer(type, { intent }) }).keys[1]).toMatchObject({ text, title, look: "sell" });
 });
 
 test("a position that was sold is left and turned around by buying", () => {
@@ -62,9 +63,9 @@ test("a position that was sold is left and turned around by buying", () => {
 });
 
 test("an order that is not possible says why, the other one can still be sent", () => {
-  const row = draft({ sell: offer("LMT", { intent: "exit", obstacle: "To take profit there, move the target." }) });
+  const row = draft({ sell: offer("LMT", { intent: "target", obstacle: "To take profit there, move the target." }) });
 
-  expect(keyTexts(row)).toEqual(["Buy limit 1", "Exit at limit", "×"]);
+  expect(keyTexts(row)).toEqual(["Buy limit 1", "Set target", "×"]);
   expect(obstacles(row)).toEqual(["", "To take profit there, move the target.", ""]);
 });
 

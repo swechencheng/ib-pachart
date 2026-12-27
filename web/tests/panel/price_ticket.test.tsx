@@ -142,7 +142,7 @@ test("with a position only the key that adds risks something; a limit against it
   typeInto(field(stage, "Price of the order"), "6915");
   stage.frame();
 
-  expect(stage.key("Exit at limit").disabled).toBe(true);
+  expect(stage.key("Set target").disabled).toBe(true);
   expect(hints(stage)[0]).toBe("To take profit there, move the target.");
 });
 

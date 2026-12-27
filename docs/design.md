@@ -260,7 +260,7 @@ A breakout pair is allowed only when flat. The first fill cancels the other entr
 | opposite stop, "reverse" | the stops move there and a new bracket waits at the same price; when the stop moves later, the whole bracket moves by the same distance, so that its risk stays; it is cancelled when the position ends in any other way |
 | opposite market, "exit" | the same as Close |
 | opposite market, "reverse" | close, wait until flat, then a new market bracket |
-| opposite limit | refused; drag the target instead |
+| opposite limit | it is the target of the trades that have none, also with "reverse"; the stop is sent anew with it, because the broker links the two only when they come together. Refused when all have one (drag it instead) or when a trade has no stop |
 
 The page knows these rules too, to say at once why a key is off; the desk has the last word. `tests/order_cases.json` holds
 both together: it tells which orders the desk takes in some situations. `python -m tests.order_cases` writes it anew after a

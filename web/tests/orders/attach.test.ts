@@ -303,7 +303,7 @@ describe("the plus", () => {
 
     expect(state.draftPrice.value).toBe(27650);
     expect(isPriceTicketOpen.value).toBe(true);
-    expect(chipOf("draft").textContent).toBe("6912.50Buy stop 1Exit at limit\u00d7");
+    expect(chipOf("draft").textContent).toBe("6912.50Buy stop 1Set target\u00d7");
   });
 
   test("is a key with a name that does the same when something else than a mouse presses it", () => {

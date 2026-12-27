@@ -46,6 +46,21 @@ def _without_target(stage: Stage) -> None:
     stage.wait(5)
 
 
+def _one_target(stage: Stage) -> None:
+    """Of two trades only the second one has a target."""
+    _long(stage)
+    stage.do(Cancel((stage.leg(Role.TARGET).order_id,)))
+    stage.wait(5)
+    stage.buy(1025, position=2, target=1050)
+    stage.price(1025)
+
+
+def _without_exits(stage: Stage) -> None:
+    _without_target(stage)
+    stage.do(Cancel((stage.leg(Role.STOP).order_id,), force=True))
+    stage.wait(5)
+
+
 def _two_trades(stage: Stage) -> None:
     """The second one has a nearer stop and no target of its own."""
     stage.open()
@@ -104,6 +119,8 @@ SITUATIONS: Final[dict[str, Callable[[Stage], None]]] = {
     "long": _long,
     "short": _short,
     "long without a target": _without_target,
+    "long without any exit": _without_exits,
+    "long, and only one of two trades has a target": _one_target,
     "two trades with different exits": _two_trades,
     "long, and the entry waits for its rest": _partly_filled,
     "long, and a limit order waits to add": _waiting_to_add,
@@ -154,8 +171,10 @@ def _entries(stage: Stage, side: Side, quantity: int, reverse: bool) -> dict[str
 
 
 def _shared_exits(stage: Stage, command: EnterMarket) -> list[int | None] | None:
-    """The stop and the target an added trade gets."""
-    if stage.position * command.side <= 0 or not _is_taken(stage, command):
+    """The stop and the target an added trade gets from the others. Those of the rule need the bars, which the
+    table does not have."""
+    has_stop = any(leg.role is Role.STOP for group in stage.groups if group.open for leg in group.legs)
+    if stage.position * command.side <= 0 or not has_stop or not _is_taken(stage, command):
         return None
     (draft,) = act(stage.desk._state, command, stage.desk._outlook()).drafts
     return [draft.exits.stop, draft.exits.target]

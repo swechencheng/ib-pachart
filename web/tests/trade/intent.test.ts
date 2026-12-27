@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { excessOf, intentOf, isLooser, orderTypeAt, riskOf } from "../../src/trade/intent.ts";
+import { excessOf, intentOf, isLooser, isWayOut, orderTypeAt, riskOf } from "../../src/trade/intent.ts";
 
 test.each([
   [1, 0, false, "open"],
@@ -10,6 +10,14 @@ test.each([
   [1, -3, true, "reverse"],
 ] as const)("side %i with a position of %i and reverse %s: %s", (side, position, isReversing, intent) => {
   expect(intentOf(side, position, isReversing)).toBe(intent);
+});
+
+test("a limit against the position is its target, whatever the ticket says about reversing", () => {
+  const intents = [false, true].map((isReversing) => intentOf(-1, 2, isReversing, true));
+
+  expect(intents).toEqual(["target", "target"]);
+  expect([intentOf(1, 2, true, true), intentOf(1, 0, true, true)]).toEqual(["add", "open"]);
+  expect((["open", "add", "exit", "reverse", "target"] as const).filter(isWayOut)).toEqual(["exit", "target"]);
 });
 
 test("the risk is the distance to the stop in dollars", () => {

@@ -169,13 +169,28 @@ describe("a price that is chosen while a position is open", () => {
   test("above it profit is taken with the target, not with an order of its own", () => {
     state.draftPrice.value = 27660;
 
-    expect(offers()).toEqual([["Buy stop 1", ""], ["Exit at limit", AGAINST_PROFIT]]);
+    expect(offers()).toEqual([["Buy stop 1", ""], ["Set target", AGAINST_PROFIT]]);
+  });
+
+  test("a position without a target gets one there, also when other orders shall turn it round", async () => {
+    const { groups } = longTrade();
+    const bare = groups.map((group) => ({ ...group, legs: group.legs.filter(({ role }) => role !== "target") }));
+    state.trade.value = { ...longTrade(), groups: bare };
+    state.draftPrice.value = 27660;
+    isReversing.value = true;
+    expect(offers()).toEqual([["Buy stop 1", ""], ["Set target", ""]]);
+
+    view.keyOf("draft", "Set target").press();
+    await answered();
+
+    expect(view.page.commands).toMatchObject([{ c: "at", side: -1, type: "LMT", price: 27660, position: 2 }]);
+    expect(state.draftPrice.value).toBeNull();
   });
 
   test("a short position is mirrored", () => {
     state.trade.value = tradeOf([], { positions: [positionOf(-1)] });
 
-    expect(offers()).toEqual([["Exit at limit", AGAINST_PROFIT], ["Sell stop 1", ""]]);
+    expect(offers()).toEqual([["Set target", AGAINST_PROFIT], ["Sell stop 1", ""]]);
   });
 
   test("can turn the position around when the ticket says so", async () => {
@@ -186,7 +201,7 @@ describe("a price that is chosen while a position is open", () => {
 
     expect(view.page.commands).toMatchObject([{ side: -1, type: "STP", position: 2, reverse: true }]);
     state.draftPrice.value = 27660;
-    expect(offers()).toEqual([["Buy stop 1", ""], ["Reverse at limit", AGAINST_PROFIT]]);
+    expect(offers()).toEqual([["Buy stop 1", ""], ["Set target", AGAINST_PROFIT]]);
   });
 
   test.each([

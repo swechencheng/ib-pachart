@@ -5,13 +5,20 @@ import type { Side } from "../protocol.ts";
 /**
  * `open`: flat, a new trade. `add`: more in the same direction, with the exits that are there already.
  * `exit`: against the position, ends it. `reverse`: against the position, ends it and opens the opposite one.
+ * `target`: a limit against the position is its target, whether other orders shall turn it round or not.
  */
-export type Intent = "open" | "add" | "exit" | "reverse";
+export type Intent = "open" | "add" | "exit" | "reverse" | "target";
 
-export function intentOf(side: Side, position: number, isReversing: boolean): Intent {
+export function intentOf(side: Side, position: number, isReversing: boolean, isLimit = false): Intent {
   if (position === 0) return "open";
   if (Math.sign(position) === side) return "add";
+  if (isLimit) return "target";
   return isReversing ? "reverse" : "exit";
+}
+
+/** Whether it only ends what is open. Neither the limits of the day nor the ticket bar such an order. */
+export function isWayOut(intent: Intent): boolean {
+  return intent === "exit" || intent === "target";
 }
 
 /** Dollars that are lost when the stop is hit, before commission. */
