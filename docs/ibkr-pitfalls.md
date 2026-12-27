@@ -1,0 +1,104 @@
+# IBKR pitfalls and what pachart does about them
+
+Everything that has gone wrong with IBKR in the older tools on this computer, what was measured on the two gateways, and what other users of the API
+report. The last column names the place in the code (below `pachart/`, if nothing else is said); the tests next to it show the case.
+
+## Connection
+
+| | What goes wrong | What pachart does | Where |
+|---|---|---|---|
+| C1 | The gateway throws out every client once a day (00:45 Stockholm) and is gone for one to two minutes. Tools that wait longer after every failed try stay dark for minutes after it is back. | Tries again after 3 s, then every 5 s, for ever. | `ib/link.py` `_AFTER_LOSS`, `_AFTER_FAILURE` |
+| C2 | The gateway sits behind an ssh tunnel. A dead tunnel keeps the socket open for minutes, a connect to the port says nothing. | Judges by traffic: after five silent seconds it asks for the time, four seconds later it cuts the connection and starts again. | `ib/link.py` `_watch` |
+| C3 | Error 1100: the gateway lives, IBKR does not. The socket looks healthy while nothing works. The message itself comes up to two minutes late. | A state of its own (`degraded`) in which nothing is sent. The age of the prices counts, not the message. | `ib/link.py` `_on_news`, `orders/gate.py` |
+| C4 | 1102 promises "data maintained", but the ticks in between are lost; 1101 does not bring the streams back at all. | Fetches the bars again after both, and opens streams again that stay silent. | `ib/data.py` `on_streams`, `ib/streams.py` |
+| C5 | Another client id after error 326 orphans the orders of the old one. | Fixed ids, one process per id (lock files), waits and tries the same id again. | `ib/link.py` `_AFTER_CLIENT_ID_IN_USE`, `lock.py` |
+| C6 | One request without a time limit hung a program for hours. | Every request has a limit. | `ib/link.py` `bounded` |
+| C7 | Handlers added again after a reconnect run twice, and every fill counts twice. | A new `IB` object with one set of handlers per connection; fills count once per execution id. | `ib/connection.py` `listen`, `ib/executions.py` |
+| C8 | The start-up of ib_async logs requests that failed and calls the connection good; an empty list of positions then reads as "flat". | Asks itself, and start-up errors are errors; the link is ready only after orders and fills have been read. | `ib/link.py` `_open`, `ib/order_reading.py` |
+| C9 | Texts after a gateway restart ("paper trading disclaimer must be accepted", "client id already in use") point the wrong way. | Not ready yet, tries again. | `ib/link.py` `_refused`, `ib/codes.py` `GATEWAY_STARTING` |
+| C10 | Client id 0 takes over manual orders. | 0 is refused by the configuration. | `config.py`, `ib/orders.py` |
+| C11 | The request for finished orders hangs on a busy gateway and holds up the whole start. | Has a limit of its own; the desk goes on with open orders, executions and positions and asks again later. | `ib/order_reading.py` `_LIST_LIMIT` |
+
+## Prices
+
+| | What goes wrong | What pachart does | Where |
+|---|---|---|---|
+| P1 | `reqMktData` is a sample every 250 ms and misses highs and lows; `keepUpToDate` moves every four to six seconds; tick-by-tick is exact but arrives half a second later. | Uses the fast stream for the close and the exact one for high, low and open; measures which one leads. | `market/race.py` |
+| P2 | Two streams of the same trades make the candle jump back and forth. | Only the leading stream moves the close. | `market/race.py` `StreamRace` |
+| P3 | A trading halt arrives as a trade at price 0. | Drops prices and sizes that are not positive. | `ib/ticks.py` |
+| P4 | The first tick after subscribing is an old trade, sometimes hours old. | A trade belongs to the bar of its exchange time; an old one moves nothing. | `ib/ticks.py` `OLDEST_TRADE`, `market/series.py` `with_print` |
+| P5 | The time in RTVolume is the clock of the gateway computer, almost a second off. | Bars are cut by the exchange's second. | `ib/ticks.py` |
+| P6 | Five tick-by-tick streams per login; the sixth is refused, and the library keeps the dead one so that asking again does nothing. | Never more than five; cancels before it asks again. | `ib/streams.py` `MAX_EXACT` |
+| P7 | IBKR corrects bars after they have closed, and sometimes serves them late. | Asks for the last bars again six seconds after every boundary; IBKR's version wins. | `market/refresh.py`, `market/series.py` `with_history` |
+| P8 | An empty history answer can mean "too many requests", "timed out" or "nothing traded". | Never replaces anything by nothing. | `ib/history.py`, `ib/codes.py` `is_no_data`, `is_pacing` |
+| P9 | A bar was taken as finished while it was running, and a stop order used its price. | A bar is final when a trade of a later bar has arrived or 1.5 s have passed; only final bars make orders. | `market/live.py` `FINAL_DELAY` |
+| P10 | `outsideRth` for history, session times and time zones cost hours; the computer's own date is not the trade date. | A session calendar in New York time with holidays, checked against IBKR's hours. | `market/calendar.py` |
+| P11 | An expired contract delivers silence instead of an error. | Leaves it before it expires, and says so when an open market is silent. | `market/keeper.py` `STALE_SECONDS`, `market/handover.py` |
+
+## Contracts and the roll
+
+| | What goes wrong | What pachart does | Where |
+|---|---|---|---|
+| R1 | Several processes decided on their own which contract is active; for two days chart and orders used different ones. | One place decides, chart and orders ask it; every order names the contract that was on the screen and is refused when that has changed. | `market/feed.py`, `orders/gate.py` `check_contract` |
+| R2 | `ContFuture` switches when it wants, cannot be traded, and its prices are adjusted. | Uses dated contracts and CME's roll date. | `market/roll.py` `roll_date` |
+| R3 | A roll that is computed at the start only never happens in a program that runs for months. | Looked at in every daily break. | `market/handover.py` |
+| R4 | After the switch the old position was invisible and its stop unmanaged. | Waits with the roll until position and orders are gone; trades keep their contract. | `market/handover.py`, `market/feed.py` `hold_rolls` |
+| R5 | The next contract is 60 to 80 points higher, and averages and levels jump. | Shifts the old bars by the spread; yesterday's levels come from the new contract itself. | `market/roll.py` `spread_ticks`, `market/continuous.py` |
+| R6 | The list of contracts still contains expired ones; the last trade date is not always the third Friday. | Uses IBKR's dates and drops what has expired. | `ib/history.py` `listings`, `market/rolls.py` |
+| R7 | `SMART` as exchange gives error 200. | `CME`, from the catalogue. | `market/instruments.py` |
+
+## Orders
+
+| | What goes wrong | What pachart does | Where |
+|---|---|---|---|
+| O1 | A plain stop (`STP`) on a US future is accepted at night but sleeps until the regular hours, so a position has no protection. IBKR's own documents contradict each other on whether `outsideRth` helps. | Every stop is a stop-limit with `outsideRth`, which rests at the exchange and works at any hour; the flag is checked in IBKR's echo. | `ib/order_wire.py` `ibkr_order`, `ib/order_table.py` `_check_hours` |
+| O2 | Exits placed after the fill leave the position naked for a moment, or for good when something fails. | Every entry is a bracket: IBKR holds the exits before the entry can fill. | `ib/orders.py` `place` |
+| O3 | Two stops for one position, exits larger than the position, exits that open a new position after a close by hand. | One stop per part of the position, sizes follow the fills, Close changes the target so that IBKR itself removes the stop. | `orders/plan.py` |
+| O4 | A reduced exit was sent with the remaining size, but IBKR counts the filled part too. | Total = filled + remaining. | `orders/plan.py` |
+| O5 | A change before the acknowledgement is "duplicate order id". | Waits for it. | `ib/orders.py` `_changeable`, `orders/plan.py` |
+| O6 | Ten changes per second while dragging a line: "too late to replace", lost changes. | Sends on release, one change at a time, the newest wish wins. | `orders/plan.py`, `web/src/orders/` |
+| O7 | A refused change ends the order in the library, but not at IBKR. | Only IBKR's final status, 202 or the fills end an order; in doubt it asks. | `ib/codes.py` `order_answer`, `ib/order_state.py` `Doubt` |
+| O8 | A changed child of a bracket lost its parent (10326, 10327, 10341), its `transmit` flag or its reference. | Sends the linkage exactly as it was placed. | `ib/order_wire.py` `ibkr_order` |
+| O9 | A cancel can lose against a fill, sometimes without an answer. | The fill counts. Nothing is sent in its place before the end is certain. | `orders/plan.py`, `ib/order_state.py` |
+| O10 | An order sent into a dead connection is neither there nor refused. | Marks it as unsure, asks after the reconnect, never sends it twice. | `orders/news.py`, `ib/order_state.py` |
+| O11 | An order without `tif` gets one from a preset and a warning. | Always explicit: entries for the day, exits until cancelled. | `ib/order_wire.py` `ibkr_order` |
+| O12 | Prices off the tick grid (110) and prices of a wrong bar. | Whole ticks inside, decimals only at the edge; the price on the button must still be right. | `market/instruments.py` `to_price`, `orders/entries.py` |
+| O13 | `reqGlobalCancel` cancels the orders of every program on the account. | Not in the code; a test looks for it. | `tests/ib/test_orders.py` |
+| O14 | Notices (399, 2109, 10349 ...) look like refusals. | Shown as text; the order goes on. | `ib/codes.py` `order_answer` |
+| O15 | A double click opened two positions. | One command per press, an id per command, and a pause of 0.4 s. | `orders/gate.py` `DOUBLE_CLICK_SECONDS`, `server/gate.py` |
+| O16 | A stop-limit can be jumped over: the market gaps past the limit and the order just rests there. | The desk watches: a stop that the market has passed for three seconds without a fill is overdue, the desk closes the position by itself and says so. An entry that was jumped over is cancelled. | `orders/watch.py` `OVERDUE_SECONDS` |
+| O17 | A child of a bracket whose id was lower than one sent before it was dropped without a word. | Ids rise in the order of sending: entry, target, stop. | `ib/orders.py` `_check_family`, `orders/numbering.py` |
+| O18 | The exits of an entry that is cancelled before it fills may never report their own end, and stay "being cancelled" for ever. | The trade is over with its entry; one look at the open orders settles the rest. | `ib/order_table.py` `_is_orphan` |
+| O19 | An order in the weekend stays at `PendingSubmit` until the market opens. A program that waits for "Submitted" takes it for lost, sends it again or can no longer cancel it. | A state of its own (`pending`): known, can be cancelled, protects nothing, is never sent twice. | `ib/order_state.py`, `orders/news.py` |
+
+## Fills and positions
+
+| | What goes wrong | What pachart does | Where |
+|---|---|---|---|
+| F1 | The position arrives before the fill (41 of 41 times), so "was I flat before?" got the wrong answer. | Counts only its own executions. | `orders/stats.py` |
+| F2 | A position is a sum without an owner: other programs trade the same account. | Never derives an order from it; shows a difference as a message. | `orders/alerts.py` `_mismatches` |
+| F3 | Corrections of a fill count twice. | The newest version of an execution id replaces the older one. | `ib/executions.py`, `orders/ledger.py` |
+| F4 | The gateway tells only today's executions unless asked for more (`lastNDays`, seven at most, more gives nothing without an error), and forgets finished orders at a restart. | Asks for seven days after every connect, and keeps its own ledger, written before anything is sent. | `ib/order_reading.py` `_DAYS_BACK`, `orders/ledger.py` |
+| F5 | The library adds the commission to the average price. | Average from the fills, commission apart. | `orders/stats.py` |
+| F6 | An order was reported as filled, its execution came later, and a restart in between made the program forget that something was missing: it sold the same contracts twice. | The reported total is written to the ledger at once; nothing is sent for that trade until the execution is there. | `orders/book.py` `reported` |
+
+## Accounts
+
+| | What goes wrong | What pachart does | Where |
+|---|---|---|---|
+| A1 | `readonly` in ib_async does not stop orders. | The data connection has no order functions at all. | `ib/connection.py` `forbid_orders` |
+| A2 | A program changed from real to paper by itself, another mixed both. | Paper at every start; the switch is a held key; every order names its account; a login of the wrong kind is refused. | `accounts.py`, `ib/link.py` `demo_account_only`, `no_demo_account` |
+| A3 | Account numbers in logs and pages. | Masked everywhere. | `logs.py` `mask_accounts` |
+| A4 | Several programs share the paper account. | Own reference on every order; orders without it are never touched. | `orders/model.py`, `ib/order_reading.py` |
+
+## The program
+
+| | What goes wrong | What pachart does | Where |
+|---|---|---|---|
+| S1 | launchd starts a crashed program again, but not one that hangs. | A watchdog ends it. | `watchdog.py` |
+| S2 | One slow phone held up all pages. | Every page has its own queue; a slow one gets a fresh picture. | `server/client.py` |
+| S3 | A list that is drawn again overwrote what was being typed and moved buttons under the finger. | Rows are changed in place; nothing that can be clicked moves. | `web/src/panel/`, `web/src/orders/` |
+| S4 | After a refresh the running bar was gone. | The server keeps the bars; the first message holds everything. | `market/tape.py`, `server/composer.py` `snap` |
+| S5 | The limit on losing trades was only checked on the page, and it blocked closing too. | Checked by the engine; closing is always allowed. | `orders/risk.py` |
+| S6 | An exception in a handler disappeared without a line in the log. | Every handler logs; the alarm for a position without stop looks at the result, not at the steps. | `supervision.py`, `ib/orders.py` `_tell`, `orders/alerts.py` |
+| S7 | Functions that browsers offer only on secure pages worked on the desk and failed on the phone. | None of them is needed. | `web/src/net/commands.ts`, `web/src/ui/wake.ts` |
