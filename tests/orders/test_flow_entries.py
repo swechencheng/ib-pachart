@@ -583,7 +583,6 @@ def test_an_armed_signal_that_cannot_be_sent_any_more_is_dropped_with_its_reason
             stage.market.state = LinkState.DOWN
         case "position":
             stage.do(now())
-            stage.notes.clear()
         case "late":
             stage.wait(11)
         case "roll":

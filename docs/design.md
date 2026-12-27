@@ -241,9 +241,10 @@ told how near a stop may be, and the farther stop of the two bars is the structu
 the order. Armed orders live on the server, survive a page refresh and are visible on every page. They are dropped at a server
 restart, at the end of the session and when the link is down at that moment. An entry is dropped as well when the position is
 not what it was. An armed way out (an exit or a reversal) goes on waiting when the position gets larger or smaller, and ends
-only when it is flat or has turned round. **Now** (the keys of "Last bar") uses the last final bar and is refused when the
-prices on the button are no longer the server's prices, and after an interruption until history has told the newest bars,
-because the last final bar is an older one until then.
+only when it is flat or has turned round. Every fill is looked at, because a position can end and the next one begin within
+half a second. **Now** (the keys of "Last bar") uses the last final bar and is refused when the prices on the button are no
+longer the server's prices, and after an interruption until history has told the newest bars, because the last final bar is an
+older one until then.
 
 If the market is already beyond a stop entry, it is sent as long as the distance is at most `max_chase_ticks` (4 for ES
 and MES, 16 for NQ and MNQ) and at least half of the way to its target is left; otherwise it is refused with a notice, because

@@ -6,10 +6,11 @@ from pachart.config import AccountKind, StopMode, TradingConfig
 from pachart.market.bars import Bar
 from pachart.market.calendar import SessionCalendar
 from pachart.market.instruments import CATALOGUE
+from pachart.orders.acts import Outcome
 from pachart.orders.book import Closing, LegState, Repair
 from pachart.orders.commands import EnterSignal, When
 from pachart.orders.model import Side, Trail
-from pachart.orders.moments import ODD_SECONDS, at_final_bar, at_tick
+from pachart.orders.moments import ODD_SECONDS, at_final_bar, at_tick, without_vain_signals
 from pachart.orders.outlook import KEEP, Books, Outlook
 from pachart.orders.setups import ExitRule
 from pachart.orders.state import Armed, State
@@ -208,9 +209,14 @@ def test_the_room_behind_a_swing_depends_on_the_index(outlook, market, bar, cont
 # --- armed entries that cannot fire ---------------------------------------------------------------------
 
 
+def still_waiting(state: State, outlook) -> Outcome:
+    after, notes = without_vain_signals(state, outlook)
+    return Outcome(after, notes=notes)
+
+
 @pytest.mark.parametrize(("late", "is_waiting"), [(9.0, True), (10.5, False)])
 def test_a_bar_that_never_becomes_final_does_not_keep_an_entry_waiting(outlook, bar, late, is_waiting):
-    outcome = at_tick(State(armed=(armed(bar),)), replace(outlook, now=bar + 300 + late))
+    outcome = still_waiting(State(armed=(armed(bar),)), replace(outlook, now=bar + 300 + late))
 
     assert bool(outcome.state.armed) is is_waiting
     if not is_waiting:
@@ -221,7 +227,7 @@ def test_an_entry_does_not_wait_for_its_bar_when_the_position_has_changed(outloo
     state = state_of(LONG, armed=(armed(bar), armed(bar, SELL, position=1)))
     market.finish(Bar(bar, 1005, 1012, 1003, 1009))
 
-    outcomes = at_tick(state, outlook), at_final_bar(state, "MES", outlook)
+    outcomes = still_waiting(state, outlook), at_final_bar(state, "MES", outlook)
 
     assert [[item.command.side for item in outcome.state.armed] for outcome in outcomes] == [[SELL], []]
     for outcome in outcomes:
@@ -231,13 +237,13 @@ def test_an_entry_does_not_wait_for_its_bar_when_the_position_has_changed(outloo
 def test_a_position_in_an_old_contract_does_not_matter_for_an_armed_entry(outlook, bar):
     old = opened(bracket(contract=MES_OLD))
 
-    assert at_tick(state_of(old, armed=(armed(bar),)), outlook).state.armed
+    assert still_waiting(state_of(old, armed=(armed(bar),)), outlook).state.armed
 
 
 def test_a_roll_drops_what_was_armed_before(outlook, market, bar):
     market.contracts["MES"] = replace(MES, con_id=102)
 
-    outcome = at_tick(State(armed=(armed(bar),)), outlook)
+    outcome = still_waiting(State(armed=(armed(bar),)), outlook)
 
     assert outcome.state.armed == ()
     assert "contract" in texts(outcome)[0]

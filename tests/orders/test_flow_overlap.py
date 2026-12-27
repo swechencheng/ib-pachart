@@ -4,10 +4,10 @@ the broker does, while the messages of each are still on their way."""
 import pytest
 
 from pachart.config import StopMode
-from pachart.orders.commands import Cancel, Close, Move, ToMarket
+from pachart.orders.commands import Cancel, Close, Move, ToMarket, When
 from pachart.orders.model import OrderType, Role, Side
 from pachart.orders.setups import ExitRule
-from tests.orders.stage import at, is_empty, now
+from tests.orders.stage import at, is_empty, now, signal
 
 BUY, SELL = Side.BUY, Side.SELL
 ENTRY, TARGET, STOP = Role.ENTRY, Role.TARGET, Role.STOP
@@ -244,3 +244,30 @@ def test_a_stop_of_the_trader_comes_alone_when_he_has_taken_the_old_one_away(sta
     settle(stage)
 
     assert stage.prices(STOP, TARGET) == [1010]
+
+
+# --- an armed signal, while the position ends and another one begins -------------------------------------
+
+
+@pytest.mark.parametrize("last", [1060, 990], ids=["the target", "the stop"])
+def test_an_armed_reversal_does_not_wait_for_the_next_position(stage, last):
+    """It would close that one at the end of the bar, and open one that belongs to the old position."""
+    stage.open()
+    running = stage.market.running["MES"].time
+    stage.do(signal(running, SELL, When.CLOSE, position=1, reverse=True))
+
+    stage.price(last)
+    stage.do(now())
+
+    assert (stage.position, stage.view.armed) == (1, ())
+    assert "MES sell at the close is dropped: the position has changed since" in stage.said
+
+
+def test_an_armed_entry_does_not_survive_a_trade_that_is_over_at_once(stage):
+    stage.price(1005)
+    stage.do(signal(stage.market.running["MES"].time, when=When.CLOSE))
+
+    stage.do(now())
+    stage.price(*stage.prices(STOP))
+
+    assert (stage.position, stage.view.armed) == (0, ())

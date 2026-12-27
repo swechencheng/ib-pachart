@@ -94,11 +94,8 @@ def _dropped(armed: Armed, reason: str) -> Note:
 
 
 def at_tick(state: State, outlook: Outlook) -> Outcome:
-    """Contracts that have expired, entries that wait in vain, the end of the session, and a look at the
-    position of the account."""
-    state, expired = _without_expired(state, outlook)
-    state, vain = _without_vain_entries(state, outlook)
-    notes = (*expired, *vain)
+    """Contracts that have expired, the end of the session, and a look at the position of the account."""
+    state, notes = _without_expired(state, outlook)
     for symbol in outlook.instruments:
         ending = outlook.ending(state, symbol)
         if ending is None or not ending.is_due:
@@ -156,7 +153,9 @@ def _expired(group: Group, end: float) -> Group:
     return group.with_fill(word)
 
 
-def _without_vain_entries(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
+def without_vain_signals(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
+    """Without the armed entries that cannot fire any more. This looks at every change of the position: it can
+    end and begin again within half a second, and the next one is none of their business."""
     reasons = {armed: reason for armed in state.armed if (reason := _vain(armed, state, outlook))}
     if not reasons:
         return state, ()

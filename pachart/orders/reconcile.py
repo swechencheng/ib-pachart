@@ -13,6 +13,7 @@ from pachart.orders.book import Group
 from pachart.orders.entries import Draft
 from pachart.orders.links import link
 from pachart.orders.model import OrderType, Side
+from pachart.orders.moments import without_vain_signals
 from pachart.orders.outlook import Outlook
 from pachart.orders.sequels import resume
 from pachart.orders.state import State
@@ -27,7 +28,7 @@ _OWN_FAULT: Final = "an error in pachart, see its log"
 def settled(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
     """The state in which nothing more follows from what is known. Groups that have just ended must still be
     in it, because others may have waited for them."""
-    notes: tuple[Note, ...] = ()
+    state, notes = without_vain_signals(state, outlook)
     for _ in range(_ROUNDS):
         before = state
         for group in state.living:
