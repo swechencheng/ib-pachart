@@ -162,4 +162,4 @@ def _declined(leg: Leg, instrument: Instrument) -> str:
         return f", {price} was refused"
     unit = "contract" if leg.terms.quantity == 1 else "contracts"
     size = f"{refused.quantity} at {price}" if price else f"{refused.quantity}"
-    return f" at {leg.terms.quantity} {unit}, {size} were refused"
+    return f" at {leg.terms.quantity} {unit}, {size} {'was' if refused.quantity == 1 else 'were'} refused"

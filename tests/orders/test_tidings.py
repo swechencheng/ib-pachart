@@ -176,6 +176,14 @@ def test_a_refused_change_is_told_once(refused, text):
     assert told(after, replace(after, quiet_since=5.0)) == []
 
 
+@pytest.mark.parametrize(("price", "words"), [(980, "1 was refused"), (990, "1 at 247.50 was refused")])
+def test_a_half_that_cannot_be_closed_is_told_in_the_singular(price, words):
+    two = opened(bracket(quantity=2))
+    after = changed(two, STOP_ID, refused=Terms(1, price), note="no")
+
+    assert told(two, after) == [(Level.WARN, f"MES stop 245.00 stays at 2 contracts, {words}: no")]
+
+
 def test_a_refused_cancel_is_told():
     before = changed(LONG, TARGET_ID, cancel_wanted=True, cancel_sent=True)
     after = changed(before, TARGET_ID, cancel_sent=False, state=LegState.UNSURE, not_before=9.0, note="late")
