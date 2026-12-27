@@ -5,6 +5,7 @@ import { hello, market, pad, question, toasts, trade } from "../../src/state.ts"
 import * as actions from "../../src/trade/actions.ts";
 import type { OrderLine } from "../../src/trade/lines.ts";
 import { answerQuestion, EMPTY_TRADE, type FakeServer, openPage, positionOf, SIGNAL_BAR } from "../fake_page.ts";
+import { group, leg, longTrade } from "../orders/build.ts";
 
 let server: FakeServer;
 beforeEach(() => {
@@ -161,6 +162,21 @@ test("the stop of an open position is only taken away after a yes", async () => 
     { c: "cancel", orderIds: [3, 6], force: false },
     { c: "cancel", orderIds: [3, 6], force: false },
   ]);
+});
+
+test("whoever takes the stop away hears that the target goes with it", () => {
+  const nakedStop = [group("a", [leg(3, "stop", 27620)])];
+  const isTold = (groupId: string): boolean | undefined => {
+    void actions.cancelLine({ ...stop, groupIds: [groupId] });
+    const text = question.value?.text;
+    answerQuestion(false);
+    return text?.startsWith("The broker cancels its target as well.");
+  };
+
+  trade.value = longTrade();
+  expect([isTold("o"), isTold("another")]).toEqual([true, false]);
+  trade.value = longTrade({ groups: nakedStop });
+  expect(isTold("a")).toBe(false);
 });
 
 test("closing names the position the page showed", async () => {

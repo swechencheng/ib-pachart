@@ -111,11 +111,16 @@ export async function cancelLine(line: OrderLine): Promise<boolean> {
     !isProtecting ||
     (await askTrader({
       title: "Remove the stop?",
-      text: "The position stays open and nothing limits its loss.",
+      text: `${hasTarget(line) ? "The broker cancels its target as well. " : ""}The position stays open and nothing limits its loss.`,
       yes: "Remove the stop",
       isHeld: false,
     }));
   return isAgreed && (await send({ c: "cancel", orderIds: line.orderIds, force: isProtecting }));
+}
+
+function hasTarget({ groupIds }: OrderLine): boolean {
+  const groups = trade.peek()?.groups ?? [];
+  return groups.some(({ id, legs }) => groupIds.includes(id) && legs.some(({ role }) => role === "target"));
 }
 
 /** Turn a waiting entry into a market order. */
