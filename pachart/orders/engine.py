@@ -27,6 +27,7 @@ from pachart.orders.book import Group, LegState
 from pachart.orders.broker import Broker, BrokerEvent, LinkChanged, Restored
 from pachart.orders.commands import Command, EnterAt, EnterMarket, EnterPair, EnterSignal
 from pachart.orders.desk import DeskListener
+from pachart.orders.diary import Diary
 from pachart.orders.dispatch import Message, Parcel, packed
 from pachart.orders.elsewhere import lacks_since, missing, reconsidered
 from pachart.orders.entries import Draft
@@ -71,6 +72,7 @@ class TradingDesk:
         self._keeper = Keeper(ledger, self._around, clock)
         self._numbering = Numbering(self._next_ids, lambda name: self._keeper.group(name) is not None)
         self._failures = Failures(_log, clock)
+        self._diary = Diary(config.kind)
         self._listeners: tuple[DeskListener, ...] = ()
         self._link = LinkChanged(LinkState.DOWN, "not started")
         self._has_read = False  # whether everything the broker knows since the link came up has been taken in
@@ -362,6 +364,9 @@ class TradingDesk:
             self._view = self._shown()
         except Exception:
             self._failures.log("view", "cannot show the %s desk", self.kind)
+        self._diary.notes(notes)
+        if self._view is not None and self._view != before:
+            self._diary.warnings(self._view.alerts)
         for listener in self._listeners:
             try:
                 if self._view != before:

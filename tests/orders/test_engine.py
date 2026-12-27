@@ -116,6 +116,24 @@ def test_the_view_is_made_once(stage):
     assert stage.view is stage.view
 
 
+def test_what_the_desk_tells_the_pages_can_be_read_in_the_log_later_on(stage, caplog):
+    caplog.set_level(logging.INFO, logger="pachart")
+    stage.open()
+    stage.broker.refuse(Request.PLACE, "no", role=STOP)
+    stage.broker.end(stage.leg(STOP).order_id)
+    stage.wait(10)
+    stage.shut()
+
+    assert [(record.levelname, record.getMessage()) for record in caplog.records] == [
+        ("INFO", "paper: MES buy stop 255.00 filled at 255.00"),
+        ("WARNING", "paper: MES stop 250.00 was gone, a new one is on its way"),
+        ("ERROR", "paper: MES stop 250.00 refused: no"),
+        ("ERROR", "paper: 1 MESH7 is open without a stop"),
+        ("INFO", "paper: MES closed at 255.00"),
+        ("INFO", "paper: over: 1 MESH7 is open without a stop"),
+    ]
+
+
 def test_a_listener_that_fails_does_not_touch_the_orders(stage, caplog):
     class Broken:
         def on_desk(self, kind):
