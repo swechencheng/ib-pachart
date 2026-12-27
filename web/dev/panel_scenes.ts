@@ -18,7 +18,13 @@ const runningBar = (): number => live.store.bars.at(-1)?.time ?? 0;
 const set = (change: Partial<Trade>): void => void (state.trade.value = { ...EMPTY_TRADE, fills: fills(), ...change });
 /** What goes together with every other scene: `long 1,link down`. */
 const change = (values: Partial<Trade>): void => void (state.trade.value = { ...(state.trade.value ?? EMPTY_TRADE), ...values });
-const alert = (kind: Alert["kind"], subject: string, level: Alert["level"], text: string): Alert => ({ kind, subject, level, text, orderIds: [] });
+const alert = (kind: Alert["kind"], subject: string, level: Alert["level"], text: string, orderIds: readonly number[] = []): Alert => ({
+  kind,
+  subject,
+  level,
+  text,
+  orderIds,
+});
 
 /** The contract on the chart. */
 const shown = (): Pick<Position, "symbol" | "contractId" | "contract"> => {
@@ -174,6 +180,16 @@ export const SCENES: Readonly<Record<string, () => void>> = {
       positions: [position(1, now() - 3)],
       groups: [{ ...group, legs }],
       alerts: [alert("unknown", "x", "bad", "the broker does not know MES stop 6431.00 any more; the account holds 1 MESH7")],
+    });
+  },
+  strangers: () => {
+    const which = "MES entry 6442.25, target 6450.75 and stop 6438.00";
+    const going = "MES stop 6431.00, which the ledger does not know, is being cancelled; the account holds 0 MESH7";
+    set({
+      alerts: [
+        alert("stranger", "s", "bad", `${which} are alive at the broker, but the ledger does not know them; the account holds 0 MESH7`, [71]),
+        alert("stranger", "t", "warn", going),
+      ],
     });
   },
   overdue: () =>

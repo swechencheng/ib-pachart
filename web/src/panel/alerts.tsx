@@ -1,7 +1,7 @@
 /** The warnings at the lower edge of the panel, each with the keys that answer it. */
 
 import type { JSX } from "preact";
-import { flatten, keepPosition, overrideLimits, protect } from "../trade/actions.ts";
+import { cancelStrangers, flatten, keepPosition, overrideLimits, protect } from "../trade/actions.ts";
 import { CommandKey } from "./command_key.tsx";
 import { linkObstacle, serverObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
@@ -23,7 +23,7 @@ export function Alerts(): JSX.Element | null {
   );
 }
 
-function Answers({ kind, subject }: Warning): JSX.Element | null {
+function Answers({ kind, subject, orderIds }: Warning): JSX.Element | null {
   switch (kind) {
     case "unprotected":
       return (
@@ -38,13 +38,14 @@ function Answers({ kind, subject }: Warning): JSX.Element | null {
       return <CloseKey groupId={subject} />;
     case "unknown":
       return <Settling groupId={subject} />;
+    case "stranger":
+      return <StrangersKey orderIds={orderIds} />;
     case "flatten":
       return <KeepKey keep />;
     case "kept":
       return <KeepKey keep={false} />;
     case "blocked":
       return <OverrideKey />;
-    case "stranger":
     case "mismatch":
     case "roll": // the header has the key for it, which works as soon as the trades of this warning are closed
       return null;
@@ -59,6 +60,18 @@ function CloseKey({ groupId }: { readonly groupId: string }): JSX.Element | null
     <CommandKey obstacle={linkObstacle.value} hint={`Closes everything in ${symbol} and cancels its entries`} read={() => () => flatten(symbol)}>
       Close
     </CommandKey>
+  );
+}
+
+/** The desk leaves these orders alone. There are none in the alert while they are being cancelled. */
+function StrangersKey({ orderIds }: { readonly orderIds: readonly number[] }): JSX.Element {
+  const obstacle = linkObstacle.value || (orderIds.length === 0 ? "They are being cancelled already." : "");
+  return (
+    <div class="alert-keys below-text">
+      <CommandKey obstacle={obstacle} read={() => () => cancelStrangers(orderIds)}>
+        Cancel them
+      </CommandKey>
+    </div>
   );
 }
 

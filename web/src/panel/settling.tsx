@@ -13,11 +13,12 @@ import { serverObstacle } from "./obstacles.ts";
 import { complaintAbout, readPriceNear, stepPrice } from "./prices.ts";
 import { groupOf, instrumentOf } from "./shown_contract.ts";
 
-export function Settling({ groupId }: { readonly groupId: string }): JSX.Element {
+export function Settling({ groupId }: { readonly groupId: string }): JSX.Element | null {
   const isAsking = useSignal(false);
   const group = groupOf(groupId);
-  const legs = group?.legs.filter((leg) => leg.status === "unknown") ?? [];
-  const instrument = group === null ? null : instrumentOf(group.symbol);
+  if (group === null) return null;
+  const legs = group.legs.filter((leg) => leg.status === "unknown");
+  const instrument = instrumentOf(group.symbol);
   const canBeFilled = legs.length > 0 && instrument !== null;
   return (
     <>

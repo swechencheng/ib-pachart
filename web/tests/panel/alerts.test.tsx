@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { Alerts } from "../../src/panel/alerts.tsx";
 import type { Alert, Leg, Trade } from "../../src/protocol.ts";
 import { connection, hello, trade } from "../../src/state.ts";
-import { EMPTY_TRADE, MES, positionOf } from "../fake_page.ts";
+import { answerQuestion, EMPTY_TRADE, MES, positionOf } from "../fake_page.ts";
 import { group, leg, longTrade, openGroup, tradeOf } from "../orders/build.ts";
 import { click, openStage, type Stage, strike, typeInto } from "./stage.ts";
 
@@ -92,6 +92,38 @@ test("without the broker nothing can be sent there, but the desk still listens; 
   stage.frame(() => (connection.value = "lost"));
   expect(keys(stage)).toEqual(["Protect now (off)", "Close (off)", "Keep position (off)", "Trade on today (off)"]);
   expect(stage.key("Trade on today").title).toBe("Not connected to the server.");
+});
+
+// --- orders that the ledger does not know ---
+
+const strangers = (...orderIds: readonly number[]): Trade => tradeOf([], { alerts: [alert("stranger", "s", { orderIds })], positions: [positionOf(1)] });
+
+test("orders that the desk does not know are cancelled, but only after a yes: they may protect something", async () => {
+  const stage = open(strangers(12, 13));
+  expect(keys(stage)).toEqual(["Cancel them"]);
+
+  for (const isWanted of [false, true]) {
+    click(stage.key("Cancel them"));
+    expect(answerQuestion(isWanted)).toBe("Remove the orders?");
+    await stage.pass(500);
+  }
+
+  expect(stage.server.commands).toEqual([{ c: "cancel", orderIds: [12, 13], force: false }]);
+});
+
+test("while they are being cancelled their key stays in its place", () => {
+  const stage = open(strangers(12, 13));
+
+  stage.frame(() => (trade.value = strangers()));
+
+  expect(keys(stage)).toEqual(["Cancel them (off)"]);
+  expect(stage.key("Cancel them").title).toBe("They are being cancelled already.");
+});
+
+test("they are at the broker, so nothing can be done about them without him", () => {
+  const stage = open({ ...strangers(12), link: "down" });
+
+  expect(stage.key("Cancel them").title).toBe("Orders are not connected.");
 });
 
 // --- nobody knows what became of an order ---
@@ -210,13 +242,6 @@ test("prices of another symbol are written its own way", () => {
   ask(stage);
 
   expect(price(stage).value).toBe("12.34");
-});
-
-test("an order that the desk does not know can only be put aside", async () => {
-  const stage = open(tradeOf([], { alerts: [alert("unknown", "stranger")], positions: [positionOf(1)] }));
-  expect(keys(stage)).toEqual(["It is gone"]);
-
-  expect(await send(stage, "It is gone")).toEqual({ c: "settle", groupId: "stranger", orderId: null, price: null });
 });
 
 test("news about the desk leaves the typing alone", () => {
