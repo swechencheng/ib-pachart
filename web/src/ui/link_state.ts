@@ -1,6 +1,7 @@
 /** Whether what is on the screen can be trusted, in a few words. When several things are wrong, the first cause counts. */
 
 import { computed } from "@preact/signals";
+import { sentence } from "../format.ts";
 import { isGreeted, isMisfit } from "../net/line.ts";
 import type { LinkState } from "../protocol.ts";
 import { canTrade, connection, marketStatus, status, trade } from "../state.ts";
@@ -51,7 +52,7 @@ function ownLine(): LinkInfo | null {
 function gateway(): LinkInfo | null {
   const { feed, reason } = status.value ?? { feed: "ready", reason: "" };
   if (feed === "ready") return null;
-  return info(feed, feed === "degraded" ? "IBKR not connected" : "Gateway not connected", sentence(reason));
+  return info(feed, feed === "degraded" ? "IBKR not connected" : "Gateway not connected", withStop(reason));
 }
 
 function chart(): LinkInfo | null {
@@ -62,7 +63,7 @@ function orders(): LinkInfo | null {
   if (!canTrade.value) return null;
   if (trade.value === null) return LOADING;
   const { link, reason } = trade.value;
-  return link === "ready" ? null : info(link, "Orders not connected", sentence(reason));
+  return link === "ready" ? null : info(link, "Orders not connected", withStop(reason));
 }
 
 function prices(): LinkInfo | null {
@@ -71,12 +72,11 @@ function prices(): LinkInfo | null {
     return info("degraded", "No new prices", "The market is open, but no price has come for a while.");
   }
   const remark = status.value?.reason ?? "";
-  return remark === "" ? null : info("degraded", LIVE.text, sentence(remark));
+  return remark === "" ? null : info("degraded", LIVE.text, withStop(remark));
 }
 
-/** The reasons of the server are written to follow a colon: "no gateway on port 4001". */
-function sentence(reason: string): string {
-  if (reason === "") return "";
-  const start = reason.slice(0, 1).toUpperCase() + reason.slice(1);
-  return /[.?!]$/.test(start) ? start : `${start}.`;
+/** The reasons of the server have no full stop, but here they stand among other sentences. */
+function withStop(reason: string): string {
+  const isComplete = reason === "" || /[.?!]$/.test(reason);
+  return sentence(isComplete ? reason : `${reason}.`);
 }

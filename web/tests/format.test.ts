@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { changeText, clockText, parsePrice, priceText, resultText } from "../src/format.ts";
+import { changeText, clockText, parsePrice, priceText, resultText, sentence } from "../src/format.ts";
 
 const mes = { tickSize: 0.25, decimals: 2 };
 const mbt = { tickSize: 5, decimals: 0 };
@@ -38,4 +38,10 @@ test("the clock counts whole seconds down and never shows less than zero", () =>
   expect(clockText(0.2)).toBe("0:01");
   expect(clockText(-3)).toBe("0:00");
   expect(clockText(62585)).toBe("17:23:05");
+});
+
+test("a text of the server begins with a capital, a symbol stays as it is", () => {
+  expect(sentence("the market is closed")).toBe("The market is closed");
+  expect(sentence("MES buy stop is cancelled")).toBe("MES buy stop is cancelled");
+  expect(sentence("")).toBe("");
 });

@@ -1,4 +1,4 @@
-/** Numbers as people read them. Prices come in ticks. */
+/** Numbers and texts as people read them. Prices come in ticks. */
 
 import type { InstrumentInfo } from "./protocol.ts";
 
@@ -51,4 +51,9 @@ const timeOfDay = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: 
 /** Local time of day, "14:35". */
 export function timeText(epochSeconds: number): string {
   return timeOfDay.format(epochSeconds * 1000);
+}
+
+/** The server writes its texts for the middle of a line: "the market is closed" becomes "The market is closed". */
+export function sentence(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
