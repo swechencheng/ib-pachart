@@ -73,12 +73,11 @@ export function inHand(lines: readonly OrderLine[], held: Held | null): OrderLin
   };
 }
 
-/** Of stops at different prices the one that protects best: a move away from it takes protection away. */
+/** Only a move of stops asks for it: of those the one that protects best, a move away from it takes protection away. */
 function strictest(parts: readonly OrderLine[]): number | null {
-  const [first] = parts;
   const prices = parts.flatMap(({ price }) => price ?? []);
-  if (first?.role !== "stop" || prices.length === 0) return first?.price ?? null;
-  return first.side === 1 ? Math.min(...prices) : Math.max(...prices);
+  if (prices.length === 0) return null;
+  return parts[0]?.side === 1 ? Math.min(...prices) : Math.max(...prices);
 }
 
 function partsInHand(lines: readonly OrderLine[], held: Held | null): readonly OrderLine[] {
