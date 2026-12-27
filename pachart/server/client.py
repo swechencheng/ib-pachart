@@ -118,9 +118,12 @@ class Client:
     # --- what has changed -------------------------------------------------------------------------------
 
     def say(self, text: str) -> None:
-        """Send this message as soon as possible. A page that never reads must not fill the memory."""
+        """Send this message as soon as possible. A page that never reads must not fill the memory: it is cut
+        off, and what it has asked besides gets no answer."""
+        if len(self._texts) == MAX_WAITING_TEXTS:
+            return
         self._texts.append(text)
-        if len(self._texts) > MAX_WAITING_TEXTS:
+        if len(self._texts) == MAX_WAITING_TEXTS:
             _log.warning("a page asks but does not read the answers, its connection is cut")
             self._socket.abort()
         self._wake.set()
@@ -131,7 +134,7 @@ class Client:
         if self._desk.is_pending:
             trade = self._build(self._desk, self._clock.monotonic())
             if trade is not None:
-                self._texts.append(trade)
+                self.say(trade)
         self.say(text)
 
     def add_bars(self, bars: Iterable[Bar]) -> None:

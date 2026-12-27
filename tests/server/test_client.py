@@ -8,7 +8,7 @@ from collections.abc import AsyncIterator
 import pytest_asyncio
 
 from pachart.server import protocol
-from pachart.server.client import GIVE_UP_SECONDS, RENEW_SECONDS
+from pachart.server.client import GIVE_UP_SECONDS, MAX_WAITING_TEXTS, RENEW_SECONDS
 from tests.server import samples
 from tests.server.pages import PAPER, RULE, World
 
@@ -184,15 +184,18 @@ async def test_a_line_that_stalls_after_it_has_moved_is_cut_off_too(world):
     assert page.socket.is_cut
 
 
-async def test_a_page_that_asks_without_reading_does_not_fill_the_memory(world):
+async def test_a_page_that_asks_without_reading_fills_neither_the_memory_nor_the_log(world, caplog):
+    """What it has sent before its connection was cut is still read, and that can be thousands of messages."""
     page = await world.page()
     page.socket.is_reading.clear()
 
     for number in range(1_000):
         page.client.say(f'{{"t":"pong","echoMs":{number},"nowMs":0}}')
-    await world.clock.settle()
+        page.client.answer(ACK)
 
     assert page.socket.is_cut
+    assert len(page.client._texts) <= MAX_WAITING_TEXTS
+    assert caplog.text.count("does not read the answers") == 1
 
 
 async def test_a_part_that_fails_is_logged_and_tried_again_and_the_rest_goes_on(world, caplog):
