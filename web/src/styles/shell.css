@@ -587,6 +587,8 @@
 }
 
 .sheet {
+  --ink-faint: var(--ink-soft); /* the faint grey can only be read on black */
+
   inset: auto 0 0;
   display: grid;
   gap: 14px;
