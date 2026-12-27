@@ -347,6 +347,21 @@ test("when another page has moved the drawings over the roll already, its versio
   expect(saved()).toEqual(documentOf("202703", line("one", 27_860)));
 });
 
+test("when another page has moved the empty document already, what was deleted does not come back at its old prices", async () => {
+  server.month = "202612";
+  put("202612", line("one", 27_640));
+  const store = await loaded();
+  store.book.record([]);
+  await pass(400);
+
+  server.month = "202703";
+  put("202703");
+  store.refresh();
+  await pass(1000);
+
+  expect(store.book.undo()).toBe(false);
+});
+
 test("a roll before the very first save leaves the drawings at their old prices, and the trader is told", async () => {
   server.month = "202612";
   const store = await loaded();

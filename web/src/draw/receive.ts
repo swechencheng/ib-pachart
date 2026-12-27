@@ -39,20 +39,25 @@ export function isUnshifted({ month, shift, drawings }: StoredDrawings, before: 
 
 export function receive(book: Book, stored: StoredDrawings, options: ReceiveOptions): Received {
   const { month, damaged } = stored;
+  const { before, isUnsaved } = options;
   const shift = stored.shift ?? 0;
   const drawings = shifted(stored.drawings, shift);
-  const hasRolled = options.before !== null && options.before.month !== month;
-  // The server has nothing with the old prices, so nobody knows by how much those of an unsaved change are off.
-  const isOff = hasRolled && options.isUnsaved && stored.shift === 0;
-  if (options.before === null) openFirst(book, month, drawings, options);
-  else if (hasRolled) book.shift(shift);
-  // The newest change of the trader wins, but not with wrong prices over drawings with right ones.
-  if (options.before !== null && (!options.isUnsaved || (isOff && drawings.length > 0))) book.open(drawings);
+  const hasRolled = before !== null && before.month !== month;
+  // The server has nothing with the old prices any more, so nobody knows by how much those of the page are off.
+  const isOff = hasRolled && stored.shift === 0;
+  if (before === null) openFirst(book, month, drawings, options);
+  else if (isOff && (!isUnsaved || drawings.length > 0)) {
+    // No wrong prices over drawings with right ones, and none of the steps before may bring them back.
+    book.restore({ past: [], present: drawings, future: [] });
+  } else {
+    if (hasRolled) book.shift(shift);
+    if (!isUnsaved) book.open(drawings); // else the newest change of the trader wins
+  }
   return {
     known: { month, drawings, isDue: shift !== 0 },
     warnings: [
-      ...(isUnshifted(stored, options.before) ? [UNSHIFTED] : []),
-      ...(isOff ? [ROLLED_BEFORE_SAVED] : []),
+      ...(isUnshifted(stored, before) ? [UNSHIFTED] : []),
+      ...(isOff && isUnsaved ? [ROLLED_BEFORE_SAVED] : []),
       ...(damaged > 0 ? [damagedText(damaged)] : []),
     ],
   };
