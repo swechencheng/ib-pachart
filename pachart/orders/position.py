@@ -98,6 +98,8 @@ def close_part(groups: Iterable[Group], quantity: int, now: float) -> Groups:
 def break_even(groups: Iterable[Group], average: float, facts: Facts) -> Groups:
     """Every stop one tick on the winning side of the average entry price. All groups face one way."""
     groups = tuple(groups)
+    if not _prices(groups, Role.STOP):
+        raise CommandRejected("not_possible", 'there is no stop to move: "Protect now" brings one')
     side = groups[0].direction
     price = math.ceil(average * side) * side + side
     last = facts.last()

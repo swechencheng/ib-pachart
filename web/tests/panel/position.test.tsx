@@ -213,7 +213,7 @@ test("a stop that is there already, or better, or on its way there, needs no Bre
   expect(isOff(stage, "Break even")).toBe(false);
 
   stage.frame(() => (trade.value = longTrade({ groups: [group("a", [])] })));
-  expect(why()).toBe("There is no stop to move.");
+  expect(why()).toBe("There is no stop to move. Use Protect now.");
 });
 
 test("as long as one of several stops can be moved, Break even is on", () => {

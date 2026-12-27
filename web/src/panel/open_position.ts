@@ -83,7 +83,7 @@ export const breakEvenHint = textOf(
 function objectionToBreakEven({ position, instrument }: Facts): string {
   const [price, last] = [breakEvenPrice(position), painted.lastPrice.value];
   const isBeyond = (other: number): boolean => (other - price) * position.quantity > 0;
-  if (stops.value.length === 0) return "There is no stop to move.";
+  if (stops.value.length === 0) return "There is no stop to move. Use Protect now.";
   if (stops.value.every(({ price: at, asked }) => !isLoose(asked ?? at, price, position))) {
     return `The stop is already at ${priceText(price, instrument)} or better.`;
   }

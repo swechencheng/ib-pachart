@@ -348,6 +348,18 @@ def test_a_move_that_always_gets_lost_is_given_up(stage):
 # --- stops that follow ----------------------------------------------------------------------------------
 
 
+def test_break_even_without_a_stop_says_so_and_what_helps(stage):
+    stage.open()
+    stage.do(Cancel((stage.leg(STOP).order_id,), force=True))
+    stage.wait(5)
+    stage.price(1040)
+
+    assert refusal(stage, BreakEven("MES")) == (
+        "not_possible",
+        'there is no stop to move: "Protect now" brings one',
+    )
+
+
 def test_the_stop_goes_to_break_even(stage):
     stage.open()
     assert refusal(stage, BreakEven("MES")) == ("not_possible", "the market is not beyond 255.25 yet")
