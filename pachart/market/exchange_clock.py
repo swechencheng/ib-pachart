@@ -37,6 +37,7 @@ class ExchangeClock:
         self._ways: deque[tuple[int, float]] = deque(maxlen=MOST)
         self._start = 0.0  # when `monotonic` was 0, in the time of the exchange
         self._heard_at = float("-inf")
+        self._gap = float("-inf")  # how far our clock was ahead of `monotonic` at the first of these ways
         self._is_wrong = False
 
     def now(self) -> float:
@@ -59,6 +60,8 @@ class ExchangeClock:
             self._is_wrong = False
         self._heard_at = elapsed
         way = elapsed - second
+        if self._has_slept(way, self._base.now() - elapsed):
+            self._start_anew()
         if self._ways and self._ways[-1][0] == int(elapsed):
             way = min(way, self._ways.pop()[1])
         self._ways.append((int(elapsed), way))
@@ -66,6 +69,18 @@ class ExchangeClock:
         if len(ways) >= ENOUGH:
             self._start = WAY - ways[DOUBTED]
             self._judge(self._base.now() - self._start - elapsed)
+
+    def _has_slept(self, way: float, gap: float) -> bool:
+        """`monotonic` stands still while this computer sleeps. Then our clock has gained on it, and a trade
+        seems to be much quicker than all before. When the system sets our clock, trades come as always."""
+        return gap - self._gap > MOST_AHEAD and all(way < other - MOST_AHEAD for _, other in self._ways)
+
+    def _start_anew(self) -> None:
+        if self._ways:
+            _log.info("this computer has slept, its clock counts until the trades prove it wrong")
+        self._ways.clear()
+        self._gap = self._base.now() - self._base.monotonic()
+        self._is_wrong = False
 
     def _judge(self, ahead: float) -> None:
         """Whether the clock of this computer is wrong. Once it is, a little less does not make it right."""

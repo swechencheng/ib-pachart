@@ -158,8 +158,35 @@ def test_a_computer_that_has_slept_goes_by_its_own_clock_until_trades_come_again
     market.exchange.doze(3600)
 
     assert market.clock.now() == market.computer.now()
-    market.trade(5)
-    assert abs(market.error) < 0.3
+    market.trade(30)
+    assert abs(market.error) < 0.2
+
+
+@pytest.mark.parametrize("nap", [2, 5, 9, 60])
+@pytest.mark.parametrize("pause", [0, 4])
+def test_a_right_clock_is_left_alone_after_a_nap_of_the_computer(nap, pause):
+    """`monotonic` has stood still, so every trade seems to be so much quicker than those before."""
+    market = Market()
+    market.trade(90)
+    on_its_way = int(market.exchange.now())
+
+    market.exchange.doze(nap)
+    market.clock.hear(on_its_way)
+
+    for _ in range(90):
+        market.exchange.skip(pause)
+        market.trade(1, per_second=1 if pause else 4)
+        assert market.clock.now() == market.computer.now()
+
+
+def test_a_wrong_clock_is_set_right_again_after_a_nap():
+    market = Market(ahead=-2)
+    market.trade(60)
+
+    market.exchange.doze(5)
+    market.trade(30)
+
+    assert abs(market.error) < 0.2
 
 
 def test_prices_that_are_minutes_old_are_no_clock(caplog):
