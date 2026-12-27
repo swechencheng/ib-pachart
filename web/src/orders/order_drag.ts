@@ -1,7 +1,8 @@
 /** Pulls an order line to another price: nothing is sent before the pointer lets go, and then once. */
 
 import { computed, type ReadonlySignal, signal } from "@preact/signals";
-import { ask, bid, lastPrice, notify, trade } from "../state.ts";
+import type { Group } from "../protocol.ts";
+import { ask, bid, lastPrice, notify } from "../state.ts";
 import { moveLine } from "../trade/actions.ts";
 import type { OrderLine } from "../trade/lines.ts";
 import { objectionTo } from "./objection.ts";
@@ -17,23 +18,24 @@ export interface OrderDrag {
   gripOf(line: OrderLine): Grip;
 }
 
-export function createOrderDrag(lines: ReadonlySignal<readonly OrderLine[]>, wishes: Wishes): OrderDrag {
+/** `groups` and `lines` know the wishes already. */
+export function createOrderDrag(
+  groups: ReadonlySignal<readonly Group[]>,
+  lines: ReadonlySignal<readonly OrderLine[]>,
+  wishes: Wishes,
+): OrderDrag {
   const held = signal<Held | null>(null);
   const line = computed(() => inHand(lines.value, held.value));
   const objection = computed(() => {
     if (line.value === null || held.value === null) return "";
     const prices = { last: lastPrice.value, bid: bid.value, ask: ask.value };
-    return objectionTo(line.value, held.value.price, prices, bracketsOf(line.value, trade.value?.groups ?? []));
+    return objectionTo(line.value, held.value.price, prices, bracketsOf(line.value, groups.value));
   });
 
   /** The first of the orders that is not on its way to `price` yet, by its present goal. */
   const otherGoal = ({ orderIds }: OrderLine, price: number): number | null | undefined => {
-    const goals = lines.peek().flatMap((item) =>
-      item.orderIds
-        .filter((id) => orderIds.includes(id))
-        .map((id) => wishes.prices.peek().get(id) ?? item.asked ?? item.price),
-    );
-    return goals.find((goal) => goal !== price);
+    const parts = lines.peek().filter((item) => item.orderIds.some((id) => orderIds.includes(id)));
+    return parts.map((item) => item.asked ?? item.price).find((goal) => goal !== price);
   };
 
   const drop = (): void => {

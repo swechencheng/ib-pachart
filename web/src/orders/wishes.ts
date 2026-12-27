@@ -4,7 +4,7 @@
  */
 
 import { computed, effect, type ReadonlySignal, signal, untracked } from "@preact/signals";
-import type { Leg, Trade } from "../protocol.ts";
+import type { Group, Leg, Trade } from "../protocol.ts";
 import { trade } from "../state.ts";
 
 /** After an accepted command the server tells the new state within milliseconds, when there is one. */
@@ -71,6 +71,16 @@ export function createWishes(): Wishes {
       clearTimeout(patience);
     },
   };
+}
+
+/** The trades as they are going to be: a dropped price counts like one that the broker has been asked for. */
+export function withWishes(groups: readonly Group[], prices: ReadonlyMap<number, number>): readonly Group[] {
+  if (prices.size === 0) return groups;
+  const askedOf = ({ orderId, asked, price }: Leg): number | null => {
+    const goal = prices.get(orderId) ?? asked;
+    return goal === price ? null : goal;
+  };
+  return groups.map((group) => ({ ...group, legs: group.legs.map((leg) => ({ ...leg, asked: askedOf(leg) })) }));
 }
 
 function legsOf(state: Trade | null): ReadonlyMap<number, Leg> {

@@ -88,6 +88,19 @@ describe("letting go", () => {
     expect(view.rowOf("stop-12").strokes).toHaveLength(1);
   });
 
+  test("is still shown when the order meets another one at its old price before the server knows of it", () => {
+    const [entry, target, stop] = waitingGroup().legs;
+    if (entry === undefined || target === undefined || stop === undefined) throw new Error("no trade");
+    state.trade.value = longTrade({ groups: [openGroup(), group("w", [entry, target, { ...stop, price: 27614 }], { open: 0 })] });
+    pull("stop-3", 27620).drop();
+
+    const filled = group("w", [{ ...target, status: "working" }, { ...stop, price: 27614, status: "working" }]);
+    state.trade.value = longTrade({ groups: [openGroup(), filled], positions: [positionOf(3)] });
+
+    expect(view.rowOf("stop-12")).toMatchObject({ name: "Stop 2", price: 27614, state: "calm" });
+    expect(view.rowOf("stop-3")).toMatchObject({ name: "Stop 1", price: 27620, state: "pending" });
+  });
+
   test("where the line was sends nothing", async () => {
     pull("stop-12", 27620, 27614).drop();
     await answered();

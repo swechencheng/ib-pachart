@@ -13,7 +13,7 @@ import { orderRows } from "./order_rows.ts";
 import { positionRow, previewRows, previewTints, type Tint } from "./preview_rows.ts";
 import { linkObstacle } from "./readiness.ts";
 import type { Row } from "./rows.ts";
-import { createWishes, type Wishes } from "./wishes.ts";
+import { createWishes, type Wishes, withWishes } from "./wishes.ts";
 
 export interface Scene {
   readonly rows: ReadonlySignal<readonly Row[]>;
@@ -47,11 +47,12 @@ function positions(): Rows {
 }
 
 function orders(wishes: Wishes, busy: Busy): Rows {
+  const groups = computed(() => withWishes(trade.value?.groups ?? [], wishes.prices.value));
   const lines = computed(() => {
     const contractId = market.value?.contract.id;
-    return contractId === undefined ? [] : orderLines(trade.value?.groups ?? [], contractId);
+    return contractId === undefined ? [] : orderLines(groups.value, contractId);
   });
-  const drag = createOrderDrag(lines, wishes);
+  const drag = createOrderDrag(groups, lines, wishes);
   const idsOf = ({ orderIds }: OrderLine): readonly string[] => orderIds.map((id) => `order-${id}`);
   return computed(() => {
     const grid = market.value?.instrument;
@@ -59,9 +60,8 @@ function orders(wishes: Wishes, busy: Busy): Rows {
     return orderRows(lines.value, {
       grid,
       tickValue: grid.tickValue,
-      groups: trade.value?.groups ?? [],
+      groups: groups.value,
       position: position.value,
-      wishes: wishes.prices.value,
       held: drag.held.value,
       objection: drag.objection.value,
       obstacle: linkObstacle.value,

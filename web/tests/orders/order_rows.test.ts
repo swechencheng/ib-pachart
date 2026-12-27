@@ -14,7 +14,6 @@ function rowsOf(groups: readonly Group[], values: Partial<OrderRowFacts> = {}): 
     position: positionOf(2),
     tickValue: MES.tickValue,
     grid: MES,
-    wishes: new Map(),
     held: null,
     objection: "",
     obstacle: "",
@@ -71,16 +70,6 @@ test("a wished price is a dashed ghost, the line stays where the broker has it",
 
   expect(lineTexts(row)).toEqual(["27614 solid full full", "27620 dashed thin hollow"]);
   expect(row).toMatchObject({ price: 27620, state: "pending", isPriceShown: true, priceText: "6905.00", amount: "−$32.50" });
-});
-
-test("a price that was dropped a moment ago counts before what the server says", () => {
-  const row = only({ asked: 27620, status: "changing" }, { wishes: new Map([[1, 27625]]) });
-
-  expect(lineTexts(row)).toEqual(["27614 solid full full", "27625 dashed thin hollow"]);
-});
-
-test("a wish for the confirmed price needs no ghost", () => {
-  expect(lineTexts(only({}, { wishes: new Map([[1, 27614]]) }))).toEqual(["27614 solid full full"]);
 });
 
 test("an order the broker has not confirmed at all is only a ghost", () => {
@@ -196,8 +185,8 @@ test("the line in the hand turns red where it may not be dropped", () => {
   });
 });
 
-test("a line in the hand is not disturbed by a wish or a new price of the server", () => {
-  const row = only({ price: 27616, asked: 27618, status: "changing" }, { held: held(), wishes: new Map([[1, 27630]]) });
+test("a line in the hand is not disturbed by a new price of the server", () => {
+  const row = only({ price: 27616, asked: 27618, status: "changing" }, { held: held() });
 
   expect(lineTexts(row)).toEqual(["27616 solid full full", "27620 dashed thin hollow"]);
 });

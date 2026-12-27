@@ -18,8 +18,6 @@ export interface Held {
 
 export interface OrderRowFacts extends WorthFacts {
   readonly grid: Pick<InstrumentInfo, "tickSize" | "decimals">;
-  /** Dropped prices the server does not show yet, by order id. */
-  readonly wishes: ReadonlyMap<number, number>;
   readonly held: Held | null;
   /** Why the held line may not be dropped where it is, empty when it may. */
   readonly objection: string;
@@ -86,14 +84,14 @@ function partsInHand(lines: readonly OrderLine[], held: Held | null): readonly O
 }
 
 function rowOf(line: OrderLine, facts: OrderRowFacts): Row | null {
-  const wished = wishOf(line, facts.wishes);
-  const price = wished ?? line.price;
+  const { asked } = line;
+  const price = asked ?? line.price;
   if (price === null) return null;
-  const isPending = wished !== null || isUnsettled(line);
+  const isPending = asked !== null || isUnsettled(line);
   return {
     ...frameOf(line, price, facts),
-    strokes: [...confirmedStroke(line), ...(wished === null ? [] : [ghostStroke(line, wished)])],
-    isPriceShown: wished !== null && isMovable(line),
+    strokes: [...confirmedStroke(line), ...(asked === null ? [] : [ghostStroke(line, asked)])],
+    isPriceShown: asked !== null && isMovable(line),
     state: line.status === "unknown" ? "unknown" : isPending ? "pending" : "calm",
     hint: line.note || (line.isWaiting ? "Waits for the entry." : ""),
   };
@@ -139,12 +137,6 @@ function frameOf(line: OrderLine, price: number, facts: OrderRowFacts): Omit<Row
     ],
     grip: obstacle === "" && isMovable(line) ? facts.gripOf(line) : null,
   };
-}
-
-/** The price the broker has yet to confirm: what the trader dropped a moment ago, else what the server passed on. */
-function wishOf(line: OrderLine, wishes: ReadonlyMap<number, number>): number | null {
-  const wished = wishes.get(line.orderIds[0] ?? 0) ?? line.asked;
-  return wished === line.price ? null : wished;
 }
 
 function confirmedStroke(line: OrderLine): readonly Stroke[] {

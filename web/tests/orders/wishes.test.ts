@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { createWishes, type Wishes } from "../../src/orders/wishes.ts";
+import { createWishes, type Wishes, withWishes } from "../../src/orders/wishes.ts";
 import type { Leg } from "../../src/protocol.ts";
 import { trade } from "../../src/state.ts";
 import { group, leg, tradeOf } from "./build.ts";
@@ -176,4 +176,14 @@ test("nothing is watched any more after the end", async () => {
 
   expect(vi.getTimerCount()).toBe(0);
   expect(shown()).toEqual({ 1: 104 });
+});
+
+test.each([
+  ["a dropped price", { asked: null }, 104, 104],
+  ["a dropped price instead of the one the server knows", { asked: 102 }, 104, 104],
+  ["no other price when it was dropped where it is", { asked: 102 }, 100, null],
+] as const)("an order goes to %s", (_, values, wish, goal) => {
+  const [first] = withWishes([group("a", [leg(1, "stop", 100, values), leg(2, "stop", 100)])], new Map([[1, wish]]));
+
+  expect(first?.legs.map(({ price, asked }) => [price, asked])).toEqual([[100, goal], [100, null]]);
 });
