@@ -11,6 +11,10 @@ interface Saved {
 export interface FakeServer {
   /** The month of the active contract. */
   month: string;
+  /** The month another chart of the family still shows, because its roll waits for an open trade. */
+  waiting: string | null;
+  /** The month the page has asked for last. */
+  asked: string | null;
   /** Ticks since an earlier month; a month without one makes the shift unknown. */
   readonly spreads: Map<string, number>;
   readonly saved: Map<string, Saved>;
@@ -29,6 +33,8 @@ export function startServer(month = "202703"): FakeServer {
   let gate: { readonly open: Promise<void>; readonly release: () => void } | null = null;
   const server: FakeServer = {
     month,
+    waiting: null,
+    asked: null,
     spreads: new Map(),
     saved: new Map(),
     log: [],
@@ -46,21 +52,27 @@ export function startServer(month = "202703"): FakeServer {
       gate = null;
     },
   };
+  const isShown = (which: string | null): which is string => which !== null && [server.month, server.waiting].includes(which);
+  const spreadSince = (which: string): number => (which === server.month ? 0 : (server.spreads.get(which) ?? Number.NaN));
   const read = (family: string): Response => {
     const document = server.saved.get(family);
-    const isCurrent = document === undefined || document.month === server.month;
-    const shift = isCurrent ? 0 : (server.spreads.get(document.month) ?? null);
-    return Response.json({ version: 1, month: server.month, shift, drawings: document?.drawings ?? [] });
+    const shown = isShown(server.asked) ? server.asked : server.month;
+    const isCurrent = document === undefined || document.month === shown;
+    const distance = isCurrent ? 0 : spreadSince(document.month) - spreadSince(shown);
+    const shift = Number.isNaN(distance) ? null : distance;
+    return Response.json({ version: 1, month: shown, shift, drawings: document?.drawings ?? [] });
   };
   const write = (family: string, body: string): Response => {
     const document = JSON.parse(body) as Saved;
-    if (document.month !== server.month) return new Response("", { status: 409 });
+    if (!isShown(document.month)) return new Response("", { status: 409 });
     server.saved.set(family, document);
     return new Response(null, { status: 204 });
   };
-  vi.stubGlobal("fetch", async (url: string, options: RequestInit = {}) => {
-    const family = decodeURIComponent(url.replace("/api/drawings/", ""));
+  vi.stubGlobal("fetch", async (address: string, options: RequestInit = {}) => {
+    const { pathname, searchParams } = new URL(address, "http://page");
+    const family = decodeURIComponent(pathname.replace("/api/drawings/", ""));
     const method = options.method ?? "GET";
+    if (method === "GET") server.asked = searchParams.get("month");
     server.log.push(`${method} ${family}`);
     if (method === "PUT") server.isKept = options.keepalive === true;
     const answer = (): Response | Promise<Response> =>

@@ -18,7 +18,10 @@ import { createWorker } from "./worker.ts";
 export interface StoreOptions {
   readonly family: string;
   readonly tickSize: number;
-  /** Delivery month of the contract on the chart, for a server whose document says nothing. */
+  /**
+   * Delivery month of the contract on the chart: the drawings are wanted at its prices. ES and MES can show two
+   * months at the same time, when one of them waits with its roll for an open trade.
+   */
   readonly contractMonth: () => string;
 }
 
@@ -38,6 +41,8 @@ export function createStore({ family, tickSize, contractMonth }: StoreOptions): 
   const consent = createConsent(family);
   let known: Known | null = null;
   let isStale = false;
+  /** The month on the chart when the drawings were loaded, null before that. */
+  let loadedFor: string | null = null;
   /** On its way to the server. */
   let sending: readonly Drawing[] | null = null;
   /** The server did not take it and will not take it next time. */
@@ -50,16 +55,20 @@ export function createStore({ family, tickSize, contractMonth }: StoreOptions): 
     if (known === null || consent.isRefused() || drawings === refused) return false;
     return known.isDue || !areSameDrawings(known.drawings, drawings);
   };
+  /** The chart has gone over to another month while a change was unsaved. That went first. */
+  const isElsewhere = (): boolean => loadedFor !== null && loadedFor !== contractMonth() && !consent.isMissing();
   const send = (month: string, drawings: readonly Drawing[]) =>
     saveDocument(family, writeDocument(month, drawings, tickSize));
 
   const load = async (): Promise<boolean> => {
-    const answer = await loadDocument(family);
+    const month = contractMonth();
+    const answer = await loadDocument(family, month);
     if (answer === null) return false;
     isStale = false;
+    loadedFor = month;
     const stored = readDocument(answer.raw, tickSize);
     if (stored === null) {
-      known ??= { month: contractMonth(), drawings: book.drawings.peek(), isDue: false };
+      known ??= { month, drawings: book.drawings.peek(), isDue: false };
       consent.demand();
       return true;
     }
@@ -88,7 +97,7 @@ export function createStore({ family, tickSize, contractMonth }: StoreOptions): 
     return result !== "failed" && result !== "moved";
   };
   const worker = createWorker({
-    next: () => (isStale ? load : isUnsaved() ? save : null),
+    next: () => (isStale ? load : isUnsaved() ? save : isElsewhere() ? load : null),
     onTrouble: () => notify("warn", known === null ? NOT_LOADED : NOT_SAVED),
     onRelief: () => notify("good", "The drawings are loaded and saved again."),
   });

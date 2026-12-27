@@ -307,6 +307,48 @@ test("a roll before the very first save leaves the drawings at their old prices,
   expect(said()).toEqual([expect.stringMatching(/^warn: .*rolled/)]);
 });
 
+test("while one index waits with its roll, each chart has the drawings at its own prices", async () => {
+  const { store, show } = await besideAWaitingRoll();
+  expect(store.book.drawings.value).toEqual([line("one", 27_640)]);
+
+  show("202706");
+  await pass(1000);
+  expect(store.book.drawings.value).toEqual([line("one", 27_890)]);
+
+  show("202703");
+  await pass(1000);
+  expect(store.book.drawings.value).toEqual([line("one", 27_640)]);
+  expect(saved()).toEqual(documentOf("202703", line("one", 27_640)));
+});
+
+test("an unsaved change follows the trader to a chart of another month", async () => {
+  const { store, show } = await besideAWaitingRoll();
+  add(store, line("two", 27_600));
+
+  show("202706");
+  await pass(2000);
+
+  expect(store.book.drawings.value).toEqual([line("one", 27_890), line("two", 27_850)]);
+  expect(saved()).toEqual(documentOf("202706", line("one", 27_890), line("two", 27_850)));
+  expect(said()).toEqual([]);
+});
+
+/** ES has rolled, MES waits for an open trade and is on the chart. */
+async function besideAWaitingRoll(): Promise<{ readonly store: Store; readonly show: (month: string) => void }> {
+  put("202703", line("one", 27_640));
+  [server.month, server.waiting] = ["202706", "202703"];
+  server.spreads.set("202703", 250);
+  let shown = "202703";
+  const store = createStore({ family: "ES", tickSize: TICK, contractMonth: () => shown });
+  store.refresh();
+  await pass(0);
+  const show = (month: string): void => {
+    shown = month;
+    store.refresh();
+  };
+  return { store, show };
+}
+
 test("a server that keeps saying the contract has changed is not asked without a pause", async () => {
   const store = await loaded();
   const refuse = status(409);

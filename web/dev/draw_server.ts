@@ -24,7 +24,7 @@ export function serveDrawings(month: string): DrawingsServer {
   };
   const toOthers = window.fetch.bind(window);
   window.fetch = async (input, options) => {
-    const [, family] = /^\/api\/drawings\/(\w+)$/.exec(String(input)) ?? [];
+    const [, family] = /^\/api\/drawings\/(\w+)(?:\?|$)/.exec(String(input)) ?? [];
     if (family === undefined) return toOthers(input, options);
     if (server.mood === "slow") await new Promise((resolve) => setTimeout(resolve, 3000));
     if (server.mood === "down") throw new TypeError("the server of the playground is down");

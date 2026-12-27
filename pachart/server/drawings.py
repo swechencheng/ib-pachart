@@ -2,6 +2,7 @@
 
 To the server a drawing is opaque. What it knows is the delivery month the drawings were made under, because
 after a roll the prices of the chart lie on another level and the page has to shift its drawings by that much.
+The symbols of a family can show two months at the same time: one has rolled, another waits for an open trade.
 """
 
 from __future__ import annotations
@@ -58,31 +59,43 @@ class DrawingStore:
     def __contains__(self, family: str) -> bool:
         return family in self._families
 
-    async def read(self, family: str) -> dict[str, Any]:
-        """The document for the page, with the distance its prices have to be shifted by."""
+    async def read(self, family: str, shown: str | None = None) -> dict[str, Any]:
+        """The document for a page that shows the contract of the month `shown`, with the distance its prices
+        have to be shifted by. When no chart shows that month, the one of the family's leader counts."""
         async with self._locks[family]:
             saved = await asyncio.to_thread(self._load, family)
-        symbol, month = self._active(family)
+        months = self._months(family)
+        month = shown if shown in months else months[0]
         drawings = [] if saved is None else saved["drawings"]
-        shift = 0 if saved is None else self._feed.spread_since(symbol, saved["month"])
+        shift = 0 if saved is None else self._distance(family, saved["month"], month)
         return {"version": _VERSION, "month": month, "shift": shift, "drawings": drawings}
 
     async def write(self, family: str, body: bytes) -> None:
         """Replace the document. BadDrawings, OtherMonth or NoContractYet when it is not taken."""
         document = _parse(body)
-        _, month = self._active(family)
-        if document["month"] != month:
-            raise OtherMonth(f"the active contract is the one of {month}")
+        months = self._months(family)
+        if document["month"] not in months:
+            raise OtherMonth(f"the active contract is the one of {months[0]}")
         async with self._locks[family]:
             await asyncio.to_thread(self._save, family, _encode(document))
 
-    def _active(self, family: str) -> tuple[str, str]:
-        """The symbol that speaks for the family, and the month of its active contract."""
+    def _months(self, family: str) -> tuple[str, ...]:
+        """The months of the active contracts, the leader's first."""
+        contracts = (self._feed.contract(symbol) for symbol in self._families[family])
+        months = tuple(contract.month for contract in contracts if contract is not None)
+        if not months:
+            raise NoContractYet("the active contract is not known yet")
+        return months
+
+    def _distance(self, family: str, saved: str, month: str) -> int | None:
+        """How many ticks the contract of `month` trades above the one of `saved`, None when nobody knows."""
+        if saved == month:
+            return 0
         for symbol in self._families[family]:
-            contract = self._feed.contract(symbol)
-            if contract is not None:
-                return symbol, contract.month
-        raise NoContractYet("the active contract is not known yet")
+            since_saved, since_month = (self._feed.spread_since(symbol, item) for item in (saved, month))
+            if since_saved is not None and since_month is not None:
+                return since_saved - since_month
+        return None
 
     # --- files, in a worker thread ----------------------------------------------------------------------
 

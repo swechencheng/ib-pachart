@@ -132,6 +132,38 @@ async def test_after_a_roll_the_page_is_told_how_far_to_shift(store, feed):
     assert (await store.read("ES"))["shift"] == 0
 
 
+async def test_a_chart_that_waits_with_its_roll_gets_the_drawings_at_its_own_prices(store, feed):
+    """ES has gone over to the next contract, MES waits for an open trade. They share their drawings."""
+    await store.write("ES", document(LINE))
+    roll(feed, "ES", spread=212)
+
+    for_mes, for_es = await store.read("ES", MARCH), await store.read("ES", "202706")
+
+    assert (for_mes["month"], for_mes["shift"]) == (MARCH, 0)
+    assert (for_es["month"], for_es["shift"]) == ("202706", 212)
+
+
+async def test_while_one_chart_waits_drawings_at_the_prices_of_either_contract_are_taken(store, feed):
+    roll(feed, "ES", spread=212)
+
+    await store.write("ES", document(LINE, month="202706"))
+    assert (await store.read("ES", MARCH))["shift"] == -212
+    await store.write("ES", document(LINE, month=MARCH))
+    assert (await store.read("ES", "202706"))["shift"] == 212
+
+    roll(feed, "MES", spread=212)
+    with pytest.raises(OtherMonth, match="202706"):
+        await store.write("ES", document(LINE, month=MARCH))
+
+
+async def test_a_month_that_no_chart_shows_is_answered_with_the_active_one(store, feed):
+    await store.write("ES", document(LINE))
+
+    found = await store.read("ES", "202706")
+
+    assert (found["month"], found["shift"]) == (MARCH, 0)
+
+
 async def test_an_unknown_distance_is_null(store, feed):
     await store.write("ES", document(LINE))
     roll(feed, spread=None)
@@ -140,7 +172,8 @@ async def test_an_unknown_distance_is_null(store, feed):
 
 
 async def test_drawings_of_the_old_contract_are_not_taken_after_the_roll(store, feed):
-    roll(feed)
+    for symbol in ("ES", "MES"):
+        roll(feed, symbol)
 
     with pytest.raises(OtherMonth, match="202706"):
         await store.write("ES", document(LINE))

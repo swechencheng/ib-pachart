@@ -21,8 +21,14 @@ afterEach(() => {
 test("what is saved can be loaded again", async () => {
   expect(await saveDocument("ES", DOCUMENT)).toBe("saved");
 
-  expect(await loadDocument("ES")).toEqual({ raw: { ...DOCUMENT, shift: 0 } });
+  expect(await loadDocument("ES", "202703")).toEqual({ raw: { ...DOCUMENT, shift: 0 } });
   expect(server.log).toEqual(["PUT ES", "GET ES"]);
+});
+
+test("the drawings are wanted at the prices of the contract on the chart", async () => {
+  await loadDocument("ES", "202706");
+
+  expect(server.asked).toBe("202706");
 });
 
 test.each([
@@ -42,20 +48,20 @@ test("a server that cannot be reached is a failure, not an error", async () => {
   server.fail = offline;
 
   expect(await saveDocument("ES", DOCUMENT)).toBe("failed");
-  expect(await loadDocument("ES")).toBeNull();
+  expect(await loadDocument("ES", "202703")).toBeNull();
 });
 
 test("an answer that is no JSON or no success is no document", async () => {
   server.fail = () => new Response("<html>sign in</html>");
-  expect(await loadDocument("ES")).toBeNull();
+  expect(await loadDocument("ES", "202703")).toBeNull();
 
   server.fail = status(503);
-  expect(await loadDocument("ES")).toBeNull();
+  expect(await loadDocument("ES", "202703")).toBeNull();
 });
 
 test("a server that does not answer is given up after ten seconds", async () => {
   server.hold();
-  const [loading, saving] = [loadDocument("ES"), saveDocument("ES", DOCUMENT)];
+  const [loading, saving] = [loadDocument("ES", "202703"), saveDocument("ES", DOCUMENT)];
 
   await vi.advanceTimersByTimeAsync(10_000);
 

@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 from collections.abc import AsyncIterator, Mapping
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,7 @@ from pachart.server.hub import Hub
 from pachart.server.requests import RequestParser
 from pachart.server.webbuild import WebBuild
 from pachart.server.ws import PageSockets
+from tests.server import samples
 from tests.server.fakes import FakeDesks, FakeFeed, Server
 
 CONFIG = {kind: TradingConfig(kind=kind) for kind in AccountKind}
@@ -370,6 +372,19 @@ async def test_a_document_of_exactly_the_limit_is_taken(world):
     assert len(body) == MAX_BYTES
 
     assert (await world.ask("PUT", "/api/drawings/ES", data=body)).status == 204
+
+
+async def test_drawings_come_at_the_prices_of_the_month_that_is_asked_for(world):
+    """ES has rolled, MES waits for an open trade."""
+    await world.ask("PUT", "/api/drawings/ES", json=DOCUMENT)
+    world.feed.charts["ES"] = replace(world.feed.charts["ES"], contract=samples.NEXT_CONTRACT)
+    world.feed.spreads["ES", "202703"] = 212
+
+    for_es = await (await world.ask("GET", "/api/drawings/ES?month=202706")).json()
+    for_mes = await (await world.ask("GET", "/api/drawings/ES?month=202703")).json()
+
+    assert (for_es["month"], for_es["shift"]) == ("202706", 212)
+    assert (for_mes["month"], for_mes["shift"]) == ("202703", 0)
 
 
 async def test_unknown_families_and_unknown_contracts(world):

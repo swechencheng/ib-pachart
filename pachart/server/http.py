@@ -141,7 +141,7 @@ class Site:
     async def _read_drawings(self, request: web.Request) -> web.StreamResponse:
         self._trader(request)
         try:
-            document = await self._drawings.read(self._family(request))
+            document = await self._drawings.read(self._family(request), request.query.get("month"))
         except NoContractYet as error:
             raise web.HTTPServiceUnavailable(text=str(error)) from error
         return web.json_response(document, headers=_DO_NOT_KEEP)
