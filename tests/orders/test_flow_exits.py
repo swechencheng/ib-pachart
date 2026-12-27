@@ -11,6 +11,7 @@ from pachart.orders.commands import (
     Move,
     Protect,
     SetTrail,
+    ToMarket,
 )
 from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.setups import ExitRule
@@ -188,6 +189,54 @@ def test_an_entry_the_market_jumps_over_is_cancelled(stage):
 
     assert is_empty(stage)
     assert "MES buy stop 255.00 is cancelled: the market jumped over it" in stage.said
+
+
+def beyond_the_entry(stage, seconds: float) -> None:
+    """The market trades on beyond the entry, and nothing more of it is filled."""
+    for _ in range(round(2 * seconds)):
+        stage.market.trade(1024)
+        stage.wait(0.5)
+
+
+def test_an_entry_that_is_jumped_over_after_its_first_contract_loses_only_its_rest(stage):
+    stage.buy(1020, quantity=3)
+    stage.price(1022, size=1)
+
+    beyond_the_entry(stage, 12)
+
+    assert stage.position == 1
+    assert stage.prices(STOP, TARGET) == [1000, 1060]
+    assert stage.alerts == {}
+    assert not any("closed" in text for text in stage.said)
+
+
+@pytest.mark.parametrize(("press", "size"), [(Cancel, 1), (ToMarket, 3)], ids=["cancel", "fill now"])
+def test_what_is_open_stays_while_the_rest_of_a_triggered_entry_is_withdrawn_slowly(stage, press, size):
+    stage.buy(1020, quantity=3)
+    entry = stage.leg(ENTRY).order_id
+    stage.price(1022, size=1)
+    beyond_the_entry(stage, 2)
+
+    stage.broker.holds_news = True
+    stage.do(press((entry,)) if press is Cancel else press(entry))
+    beyond_the_entry(stage, 1.5)
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    beyond_the_entry(stage, 8)
+
+    assert stage.position == size
+    assert stage.alerts == {}
+
+
+def test_a_cancel_of_a_triggered_entry_that_is_refused_once_does_not_close_what_is_open(stage):
+    stage.buy(1020, quantity=3)
+    stage.price(1022, size=1)
+    stage.broker.refuse(Request.CANCEL, "not now", role=ENTRY)
+
+    beyond_the_entry(stage, 20)
+
+    assert stage.position == 1
+    assert stage.prices(STOP, TARGET) == [1000, 1060]
 
 
 # --- moving ---------------------------------------------------------------------------------------------

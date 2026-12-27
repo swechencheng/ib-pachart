@@ -177,6 +177,22 @@ def test_a_fill_of_the_stop_shows_that_it_works():
     assert stuck.closing is not None
 
 
+def test_the_time_beyond_the_entry_does_not_count_for_the_stop():
+    triggered = news.filled(bracket(quantity=3), fill_of(bracket(), ENTRY_ID), NOW)
+    ending, said = over_time(triggered, facts(last=1005), facts(now=NOW + OVERDUE_SECONDS, last=1005))
+    waiting, _ = over_time(ending, facts(now=NOW + 60, last=1005))
+
+    over = replace(changed(waiting, ENTRY_ID, state=LegState.CANCELLED), quiet_since=NOW + 60)
+    fallen = changed(over, STOP_ID, state=LegState.WORKING, terms=Terms(1, 980))
+    after, _ = over_time(fallen, facts(now=NOW + 60, last=975))
+    stuck, _ = over_time(after, facts(now=NOW + 60 + OVERDUE_SECONDS, last=975))
+
+    assert (ending.entry.cancel_wanted, len(said)) == (True, 1)
+    assert waiting.closing is None
+    assert after.closing is None
+    assert stuck.closing is not None
+
+
 @pytest.mark.parametrize("state", [LegState.UNSURE, LegState.UNKNOWN])
 def test_nothing_is_done_by_itself_while_an_order_is_in_doubt(state):
     group = changed(opened(bracket()), TARGET_ID, state=state)

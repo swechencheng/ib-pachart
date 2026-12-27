@@ -67,11 +67,12 @@ def _since(is_so: bool, known: float | None, now: float) -> float | None:
 
 
 def _passed(group: Group, facts: Facts) -> Leg | None:
-    """The working stop, entry or exit, that the last price is beyond."""
+    """The working stop that the last price is beyond: the entry, and only after its end an exit."""
     last = facts.last(_PASSED_QUOTE_SECONDS)
     if last is None or not facts.is_open:
         return None
-    stops = (leg for leg in group.living() if leg.type is OrderType.STOP and leg.state is LegState.WORKING)
+    legs = group.living() if group.entry.is_over else (group.entry,)
+    stops = (leg for leg in legs if leg.type is OrderType.STOP and leg.state is LegState.WORKING)
     return next(
         (leg for leg in stops if leg.terms.price is not None and (last - leg.terms.price) * leg.side > 0),
         None,
@@ -140,7 +141,7 @@ def _end_overdue(group: Group, facts: Facts) -> tuple[Group, Note | None]:
     if _is_waiting(group.entry):
         text = f"{words.name(facts.instrument, group.entry)} is cancelled: the market jumped over it"
         return group.with_leg(group.entry.unwanted()), Note(Level.WARN, text)
-    if group.held == 0 or group.is_overdue or group.closing is not None:
+    if not group.entry.is_over or group.held == 0 or group.is_overdue or group.closing is not None:
         return group, None
     return replace(group, is_overdue=True, closing=Closing(since=facts.now)), None
 
