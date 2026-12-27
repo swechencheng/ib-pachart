@@ -97,6 +97,7 @@ one part (`--ignore=tests/integration`). `npm run e2e` drives the built page in 
 
 - [docs/design.md](docs/design.md): the parts, the rules they follow and the reasons
 - [docs/protocol.md](docs/protocol.md): the messages between server and page
+- [docs/ibkr-pitfalls.md](docs/ibkr-pitfalls.md): what goes wrong with IBKR, and where the code deals with it
 - [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md): licences of the libraries in the page
 
 This is a private tool, not investment advice, and it can lose money. Try every change on paper.
