@@ -272,6 +272,15 @@ describe("a breakout pair", () => {
     expect(view.keyOf("pair-upper", "Set both").obstacle).toBe("The market has already left this range.");
   });
 
+  test.each([
+    { upper: 27630, lower: 27650 },
+    { upper: 27640, lower: 27640 },
+  ])("says so when the fields of the panel have put its prices the wrong way round: %o", (pair) => {
+    state.draftPair.value = pair;
+
+    expect(view.keyOf("pair-upper", "Set both").obstacle).toBe("The upper price must be above the lower one.");
+  });
+
   test("without a price of the market nothing can be said against it", () => {
     state.lastPrice.value = null;
 

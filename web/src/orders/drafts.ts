@@ -23,7 +23,9 @@ const pairObstacle = computed<string>(() => {
   if (obstacle.value !== "") return obstacle.value;
   if (position.value !== null) return "Only possible without a position.";
   if (isEntryWaiting.value) return "Only possible while no other entry waits.";
-  const isInside = pair === null || last === null || (pair.lower < last && last < pair.upper);
+  if (pair === null) return "";
+  if (pair.upper <= pair.lower) return "The upper price must be above the lower one.";
+  const isInside = last === null || (pair.lower < last && last < pair.upper);
   return isInside ? "" : "The market has already left this range.";
 });
 
