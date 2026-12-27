@@ -41,9 +41,10 @@ export default defineConfig(({ command }) => {
       host: "127.0.0.1",
       port: 5180,
       strictPort: true,
+      // The proxy leaves `Host` and `Origin` alone: by these two the server knows a page of another web site.
       proxy: {
-        "/ws": { target: DEV_SERVER, ws: true, changeOrigin: true, rewriteWsOrigin: true },
-        "/api": { target: DEV_SERVER, changeOrigin: true },
+        "/ws": { target: DEV_SERVER, ws: true },
+        "/api": { target: DEV_SERVER },
       },
     },
   };
