@@ -152,7 +152,7 @@ def _followed(group: Group, groups: Sequence[Group]) -> tuple[Group, str]:
     if (left and not staying) or any(item.is_waived for item in staying):
         return group.with_leg(group.entry.unwanted()), "the position it was to reverse ends in another way"
     group = replace(group, tied_to=tuple(item.group_id for item in staying))
-    stops = [leg.aim for item in staying for leg in item.living(Role.STOP) if leg.aim is not None]
+    stops = [stop for item in staying for stop in item.stop_prices]
     last = max(stops, key=lambda stop: stop * group.side, default=price)
     return (group, "") if price is None or last is None else _carried(group, last - price)
 

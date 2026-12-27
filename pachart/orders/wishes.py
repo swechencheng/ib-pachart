@@ -75,12 +75,15 @@ def close(group: Group, now: float, *, keep: int = 0) -> Group:
 
 
 def tighten(group: Group, price: int) -> Group:
-    """Move every stop to `price` that is further away from the market."""
+    """Move every stop to `price` that is further away from the market, one that is still to come as well."""
     looser = (
         leg
         for leg in group.living(Role.STOP)
         if leg.aim is not None and (price - leg.aim) * group.side > 0 and not is_ending(leg)
     )
+    mend = group.mend
+    if mend is not None and (price - mend.stop) * group.side > 0:
+        group = replace(group, mend=replace(mend, stop=price))
     return group.with_legs(leg.meant_for(price) for leg in looser)
 
 

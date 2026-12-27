@@ -152,6 +152,20 @@ def test_break_even_can_follow_close_half_at_once(stage):
     assert (stage.position, stage.prices(STOP), stage.leg(STOP).quantity) == (1, [1021], 1)
 
 
+def test_an_add_shares_the_stop_that_is_on_its_way(stage):
+    """The stop at 1000 makes way for one that has a target, and the rule would give the add another one."""
+    stage.open(target=None, rule=ExitRule(StopMode.BAR, 20, 0))
+    stage.broker.holds_news = True
+    stage.do(at(1050, SELL, OrderType.LIMIT, position=1, stop=None, target=None))
+
+    stage.do(now(position=1))
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(3)
+
+    assert (stage.position, stage.prices(STOP), stage.prices(TARGET)) == (2, [1000, 1000], [1050, 1050])
+
+
 # --- stops the market jumps over ------------------------------------------------------------------------
 
 

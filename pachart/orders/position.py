@@ -135,7 +135,7 @@ def take_profit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:
 
 def ends_at(groups: Iterable[Group], price: int) -> bool:
     """Whether every one of them has a stop at `price` or nearer to the market already."""
-    return all(tighten(group, price) == group and any(_lasting(group, Role.STOP)) for group in groups)
+    return all(tighten(group, price) == group and _prices((group,), Role.STOP) for group in groups)
 
 
 def shared_exits(groups: Iterable[Group], side: Side) -> tuple[int | None, int | None]:
@@ -158,7 +158,7 @@ def _tightened(groups: Groups, price: int, facts: Facts) -> Groups:
 
 
 def _protected_at(group: Group, price: int) -> Group:
-    is_free = group.held > 0 and group.closing is None and not group.is_in_doubt
+    is_free = group.held > 0 and group.closing is None and group.mend is None and not group.is_in_doubt
     if group.living(Role.STOP) or not is_free:
         return group
     target = next((leg.aim for leg in _lasting(group, Role.TARGET)), None)
@@ -166,8 +166,14 @@ def _protected_at(group: Group, price: int) -> Group:
 
 
 def _prices(groups: Groups, role: Role) -> list[int]:
-    legs = (leg for group in groups for leg in _lasting(group, role))
-    return [leg.aim for leg in legs if leg.aim is not None]
+    """Where the exits of this role stay, or where the new ones go that are to take their place."""
+    prices: list[int | None] = []
+    for group in groups:
+        if group.mend is None:
+            prices += [leg.aim for leg in _lasting(group, role)]
+        else:
+            prices.append(group.mend.stop if role is Role.STOP else group.mend.target)
+    return [price for price in prices if price is not None]
 
 
 def _lasting(group: Group, role: Role) -> Iterable[Leg]:
@@ -198,8 +204,7 @@ def follow(
 
 
 def _trail_price(group: Group, bars: Sequence[Bar], offset: int) -> int | None:
-    is_free = not group.is_closing and group.mend is None
-    if group.trail is Trail.OFF or not _belongs(group) or not is_free or not bars:
+    if group.trail is Trail.OFF or not _belongs(group) or group.is_closing or not bars:
         return None
     if group.trail is Trail.BAR:
         return bar_trail(bars, group.side)

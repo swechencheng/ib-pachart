@@ -168,6 +168,23 @@ def test_the_exits_of_an_added_trade_start_where_the_others_are():
     assert position.shared_exits((first, second), Side.BUY) == (990, 1030)
 
 
+def test_an_added_trade_starts_where_the_exits_go_that_are_still_to_come():
+    (group,) = trades(1)
+    group = replace(changed(group, STOP_ID, state=LegState.CANCELLING), mend=Exits(995, 1060))
+
+    assert position.shared_exits((group,), Side.BUY) == (995, 1060)
+
+
+def test_an_exit_at_a_price_keeps_the_target_that_is_still_to_come():
+    (group,) = trades(1)
+    group = replace(changed(group, STOP_ID, state=LegState.CANCELLED), mend=Exits(980, 1060))
+
+    (after,) = position.exit_at((group,), 985, facts())
+
+    assert after.mend == Exits(985, 1060)
+    assert position.ends_at((after,), 985)
+
+
 def test_shorts_share_the_lowest_stop_and_the_highest_target():
     first, second = trades(1, 1, side=Side.SELL, stop=1020, target=960)
     second = changed(changed(second, 23, wanted=1015), 22, wanted=970)
@@ -217,20 +234,22 @@ def test_the_swing_trail_waits_for_a_confirmed_swing():
     assert up.leg(STOP_ID).wanted == 981
 
 
-@pytest.mark.parametrize(
-    "change",
-    [
-        {"trail": Trail.OFF},
-        {"closing": Closing()},
-        {"mend": Exits(970, None)},
-    ],
-    ids=["off", "closing", "being replaced"],
-)
+@pytest.mark.parametrize("change", [{"trail": Trail.OFF}, {"closing": Closing()}], ids=["off", "closing"])
 def test_some_trades_are_not_trailed(change):
     (group,) = position.set_trail(trades(1), Trail.BAR)
     group = replace(group, **change)
 
     assert position.follow((group,), (bar(0, 990, 1005),), facts(), offset=3) == ((group,), None)
+
+
+@pytest.mark.parametrize(("stop", "after"), [(970, 989), (995, 995)])
+def test_the_trail_also_tightens_a_stop_that_is_still_to_come(stop, after):
+    (group,) = position.set_trail(trades(1), Trail.BAR)
+    group = replace(changed(group, STOP_ID, state=LegState.CANCELLING), mend=Exits(stop, 1040))
+
+    (trailed,), _ = position.follow((group,), (bar(0, 990, 1005),), facts(), offset=3)
+
+    assert trailed.mend == Exits(after, 1040)
 
 
 @pytest.mark.parametrize(("last", "reached"), [(990, None), (989, 989), (980, 989), (None, None)])

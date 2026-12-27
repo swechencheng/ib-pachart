@@ -5,8 +5,8 @@ from dataclasses import replace
 import pytest
 
 from pachart.market.bars import Bar
-from pachart.orders.commands import Close, Command, Move, SetTrail, When
-from pachart.orders.model import Role, Side, Trail
+from pachart.orders.commands import Cancel, Close, Command, Move, SetTrail, When
+from pachart.orders.model import OrderType, Role, Side, Trail
 from tests.orders.stage import Stage, at, is_empty, now, refusal, signal
 
 SELL = Side.SELL
@@ -248,6 +248,40 @@ def test_a_way_out_that_is_reached_closes_both_halves(two, wish):
     end_bar_amid(two, Close("MES", 2, 1), 1009)
 
     assert is_empty(two)
+
+
+SET_TARGET = at(1070, SELL, OrderType.LIMIT, position=2, stop=None, target=None)
+
+
+@pytest.mark.parametrize("wish", ["exit", "reversal", "trail"])
+def test_the_stop_follows_while_it_makes_way_for_one_that_has_a_target(two, wish):
+    without_targets(two)
+    ask_for(two, wish)
+
+    end_bar_amid(two, SET_TARGET, 1012)
+
+    exits = {(leg.role, leg.price) for group in two.groups if group.open for leg in group.legs}
+    assert (two.position, exits, two.alerts) == (2, {(STOP, 1009), (TARGET, 1070)}, {})
+    assert two.prices(Role.ENTRY) == ([1009] if wish == "reversal" else [])
+    two.price(1009)
+    assert two.position == (-1 if wish == "reversal" else 0)
+
+
+@pytest.mark.parametrize("wish", ["exit", "trail"])
+def test_a_way_out_that_is_reached_closes_also_what_waits_for_its_new_exits(two, wish):
+    without_targets(two)
+    ask_for(two, wish)
+
+    end_bar_amid(two, SET_TARGET, 1009)
+
+    assert is_empty(two)
+
+
+def without_targets(stage: Stage) -> None:
+    targets = [leg.order_id for group in stage.groups for leg in group.legs if leg.role is TARGET]
+    stage.do(Cancel(tuple(targets)))
+    stage.wait(3)
+    assert stage.prices(STOP) == [1000] * len(targets)
 
 
 # --- by hand --------------------------------------------------------------------------------------------

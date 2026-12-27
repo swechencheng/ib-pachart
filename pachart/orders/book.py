@@ -279,6 +279,13 @@ class Group:
         return self.closing is not None and self.closing.keep == 0
 
     @property
+    def stop_prices(self) -> tuple[int, ...]:
+        """Where its stops are meant to be. New exits that are wished take the place of the present ones."""
+        if self.mend is not None:
+            return (self.mend.stop,)
+        return tuple(leg.aim for leg in self.living(Role.STOP) if leg.aim is not None)
+
+    @property
     def covered(self) -> int:
         """Contracts that a working stop would close."""
         return sum(leg.remaining for leg in self.living(Role.STOP) if leg.state is LegState.WORKING)

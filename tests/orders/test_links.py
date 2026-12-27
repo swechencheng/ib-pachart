@@ -6,6 +6,7 @@ from pachart.market.instruments import CATALOGUE
 from pachart.orders.book import Closing, Group, LegState, Terms, Way
 from pachart.orders.links import link
 from pachart.orders.model import Role, Side
+from pachart.orders.setups import Exits
 from tests.orders.samples import ENTRY_ID, START, STOP_ID, TARGET_ID, bracket, changed, fill_of, opened
 
 
@@ -138,6 +139,14 @@ def test_a_reversing_entry_moves_with_the_stop_and_takes_its_exits_along():
 
     assert [leg.wanted - leg.terms.price for leg in after["g9"].legs] == [5, 5, 5]
     assert not after["g9"].entry.cancel_wanted
+
+
+def test_a_reversing_entry_waits_where_the_new_stop_goes_while_the_old_one_makes_way():
+    position = changed(opened(bracket()), STOP_ID, state=LegState.CANCELLING)
+
+    after = linked(replace(position, mend=Exits(985, 1040)), reversing(985))
+
+    assert after["g9"] == reversing(985)
 
 
 def test_of_several_stops_the_last_one_to_be_hit_counts():

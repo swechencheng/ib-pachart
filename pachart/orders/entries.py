@@ -318,11 +318,11 @@ def _with_stops_at(scene: Scene, price: int) -> tuple[Group, ...]:
     """The position with every stop at `price`, where the reversing entry waits."""
     members = scene.members
     trades = [group for group in members if group.held]
-    stops = [leg for group in trades for leg in group.living(Role.STOP)]
+    stops = [stop for group in trades for stop in group.stop_prices]
     side = trades[0].direction
-    if any(leg.aim is not None and (leg.aim - price) * side > 0 for leg in stops):
+    if any((stop - price) * side > 0 for stop in stops):
         raise _impossible("a stop of the position is nearer: it would be flat before the reversal")
-    if len(stops) >= len(trades) and all(leg.aim == price for leg in stops):
+    if len(stops) >= len(trades) and all(stop == price for stop in stops):
         return tuple(tighten(group, price) for group in members)
     return exit_at(members, price, scene.facts)
 
