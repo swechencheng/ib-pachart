@@ -21,6 +21,7 @@ from pachart.app import ProgramFailed, Setup, run
 from pachart.config import AccountKind
 from pachart.errors import LockHeld, StartError, StoreError
 from pachart.lock import client_lock, data_lock, hold_locks
+from pachart.market.instruments import CATALOGUE
 from pachart.orders.view import Level
 from pachart.sim.clock import ShiftedClock
 from tests.server import samples
@@ -149,6 +150,19 @@ async def test_prices_and_paper_orders_have_a_connection_each(stage, tmp_path):
     assert len(stage.sources) == len(stage.brokers) == 1
 
 
+@pytest.mark.parametrize("is_simulated", [False, True], ids=["live", "simulated"])
+async def test_orders_are_known_in_every_symbol_and_prices_in_the_configured_ones(
+    stage, tmp_path, is_simulated
+):
+    """A trade can still be open in a symbol that has been taken out of the configuration."""
+    async with running(setup_in(tmp_path, is_simulated=is_simulated)):
+        pass
+
+    outside = stage.worlds[0] if is_simulated else stage.brokers[0]
+    assert list(outside.instruments) == list(CATALOGUE)
+    assert list(stage.feed.instruments) == ["MES", "ES", "MNQ", "NQ"]
+
+
 async def test_the_desk_trades_on_the_prices_of_the_feed(stage, tmp_path):
     async with running(setup_in(tmp_path)):
         desk = stage.desks[PAPER]
@@ -240,9 +254,8 @@ async def test_a_simulation_has_no_way_to_a_gateway(stage, tmp_path):
     assert world.brokers == [PAPER, REAL]
     assert world.data_dir == tmp_path / "data"
     assert stage.feed.source is world.market
-    assert stage.feed.instruments == world.instruments
-    assert {item.calendar for item in world.instruments.values()} == {"always"}
-    assert list(world.instruments) == ["MES", "ES", "MNQ", "NQ"]
+    for instruments in (stage.feed.instruments, world.instruments):
+        assert {item.calendar for item in instruments.values()} == {"always"}
 
 
 async def test_a_simulated_market_takes_commands(stage, tmp_path):

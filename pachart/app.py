@@ -31,7 +31,7 @@ from pachart.config import ROOT, AccountKind, Config, ServerConfig
 from pachart.errors import PachartError, StartError
 from pachart.lock import LockFile, client_lock, data_lock, hold_locks
 from pachart.logs import log_to
-from pachart.market.instruments import Instrument, instrument
+from pachart.market.instruments import CATALOGUE, Instrument
 from pachart.market.ports import Feed, MarketSource, MarketView
 from pachart.market.store import MarketStore
 from pachart.orders.broker import Broker
@@ -83,12 +83,17 @@ class Setup:
         return _folder(self.config.app.paths.log_dir)
 
     @property
+    def catalogue(self) -> dict[str, Instrument]:
+        """All instruments pachart knows. A simulated market never closes."""
+        if not self.is_simulated:
+            return dict(CATALOGUE)
+        return {symbol: replace(item, calendar="always") for symbol, item in CATALOGUE.items()}
+
+    @property
     def instruments(self) -> dict[str, Instrument]:
-        """The configured ones. A simulated market never closes."""
-        found = [instrument(symbol) for symbol in self.config.app.instruments.symbols]
-        if self.is_simulated:
-            found = [replace(item, calendar="always") for item in found]
-        return {item.symbol: item for item in found}
+        """The configured ones."""
+        catalogue = self.catalogue
+        return {symbol: catalogue[symbol] for symbol in self.config.app.instruments.symbols}
 
     @property
     def locks(self) -> tuple[LockFile, ...]:
@@ -150,7 +155,8 @@ async def _run(setup: Setup, stop: asyncio.Event, watchdog: Watchdog) -> None:
 
 class World(Protocol):
     """What lies outside of the program: the gateways, or `pachart.sim.world.SimWorld`. `command` makes
-    something happen in there; the real world takes no such orders."""
+    something happen in there; the real world takes no such orders. The brokers know the whole catalogue: a
+    trade can still be open in a symbol that is not configured any more."""
 
     market: MarketSource
     command: Simulate | None
@@ -163,7 +169,7 @@ def _world(setup: Setup) -> World:
         return _Gateways(setup)
     from pachart.sim.world import SimWorld
 
-    return SimWorld(setup.instruments, setup.clock, data_dir=setup.data_dir)
+    return SimWorld(setup.catalogue, setup.clock, data_dir=setup.data_dir)
 
 
 class _Gateways:
@@ -184,7 +190,7 @@ class _Gateways:
 
         setup = self._setup
         guard = demo_account_only if kind is AccountKind.PAPER else no_demo_account
-        return IbBroker(setup.config.trading[kind].gateway, setup.instruments, setup.clock, guard=guard)
+        return IbBroker(setup.config.trading[kind].gateway, setup.catalogue, setup.clock, guard=guard)
 
 
 class _Desks:

@@ -152,6 +152,7 @@ class StageBroker:
         guard: object,
     ) -> None:
         self.gateway = gateway
+        self.instruments = instruments
         self.guard = guard
         stage.brokers.append(self)
 
