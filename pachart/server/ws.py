@@ -49,7 +49,7 @@ class PageSockets:
             timeout=CLOSE_SECONDS,
             heartbeat=HEARTBEAT_SECONDS,
             max_msg_size=MAX_MESSAGE_BYTES,
-            writer_limit=0,  # every message waits until the page has taken the ones before
+            writer_limit=0,  # after every message wait until there is room for the next one
         )
         transport = request.transport
         await ws.prepare(request)
