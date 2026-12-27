@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import resource
 import signal
 import socket
 import stat
@@ -421,6 +422,31 @@ async def test_what_the_program_writes_is_for_this_user_only(stage, tmp_path):
 
     for name in ("data/market.db", "data/paper.db", "data/pachart.lock", "log/pachart.log"):
         assert stat.S_IMODE((tmp_path / name).stat().st_mode) == 0o600, name
+
+
+# --- crowds ---------------------------------------------------------------------------------------------
+
+
+async def test_the_program_may_open_more_files_than_macos_grants(stage, tmp_path):
+    """Every connection takes one. With 256 a single device in the network can shut out the trader's page and
+    the gateway."""
+    before = resource.getrlimit(resource.RLIMIT_NOFILE)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (256, before[1]))
+    try:
+        async with running(setup_in(tmp_path)):
+            assert resource.getrlimit(resource.RLIMIT_NOFILE) == (app.OPEN_FILES, before[1])
+    finally:
+        resource.setrlimit(resource.RLIMIT_NOFILE, before)
+
+
+async def test_a_connection_that_asks_for_nothing_is_closed(stage, tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "IDLE_SECONDS", 0.01)
+    setup = setup_in(tmp_path)
+    async with running(setup):
+        reader, writer = await asyncio.open_connection("127.0.0.1", setup.config.app.server.port)
+
+        assert await asyncio.wait_for(reader.read(), SECONDS) == b""
+        writer.close()
 
 
 # --- stop -----------------------------------------------------------------------------------------------

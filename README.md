@@ -63,7 +63,7 @@ Everything has a default; unknown keys and impossible values stop the start with
 | `history.sessions` | 40 | trade dates of five-minute bars on the chart |
 | `session.rth_open`, `session.rth_close` | 09:30, 16:15 | regular hours in New York time, for the RTH view and the bar numbers |
 | `roll.deadline_business_days` | 2 | so many business days before the last trade date the old contract accepts only orders that reduce |
-| `server.host`, `server.port` | 0.0.0.0, 8777 | |
+| `server.host`, `server.port` | 0.0.0.0, 8777 | with 127.0.0.1 no other device reaches the page |
 | `server.trading_clients` | this computer | addresses whose pages may trade; all others can only look |
 | `server.allowed_hosts` | none | extra host names the page may be opened with |
 

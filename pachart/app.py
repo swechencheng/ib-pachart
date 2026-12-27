@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import resource
 import signal
 from collections.abc import Awaitable, Callable, Iterator, Mapping
 from contextlib import closing, contextmanager
@@ -56,6 +57,8 @@ WEB_DIST: Final = ROOT / "web" / "dist"
 SIGNALS: Final = (signal.SIGINT, signal.SIGTERM)
 KNOCK_SECONDS: Final = 1.0  # until an address that does not answer counts as free
 LINGER_SECONDS: Final = 2.0  # for answers that are on their way when the server stops
+IDLE_SECONDS: Final = 60.0  # until a connection that asks for nothing is closed; aiohttp waits an hour
+OPEN_FILES: Final = 4096  # macOS grants 256, and every connection takes one
 STOP_SECONDS: Final = DESKS_STOP_SECONDS + 2.0  # the accounts wait for their desks themselves
 _ONLY_THIS_USER: Final = 0o077
 _FROM_HERE: Final = {"0.0.0.0": "127.0.0.1", "::": "::1"}  # "every address" is none that a browser can open
@@ -112,6 +115,7 @@ async def run(setup: Setup) -> None:
 
     To stop it is always safe: the orders stay at the broker, and the next start finds them again.
     """
+    _allow_many_files()
     with (
         _stop_signals() as stop,
         _private_files(),
@@ -280,7 +284,9 @@ async def _serve(
 ) -> None:
     """Serve the pages first, then run the parts. When it stops, the pages leave first as well, so that no
     command comes in while the desks go."""
-    runner = web.AppRunner(site, access_log=None, shutdown_timeout=LINGER_SECONDS)
+    runner = web.AppRunner(
+        site, access_log=None, shutdown_timeout=LINGER_SECONDS, keepalive_timeout=IDLE_SECONDS
+    )
     tasks: list[asyncio.Task[None]] = []
     try:
         await _listen(runner, server)
@@ -333,6 +339,13 @@ def _stop_signals() -> Iterator[asyncio.Event]:
     finally:
         for number in SIGNALS:
             loop.remove_signal_handler(number)
+
+
+def _allow_many_files() -> None:
+    """A single device in the network could otherwise hold so many connections that neither the page of the
+    trader nor the gateway gets one."""
+    granted, most = resource.getrlimit(resource.RLIMIT_NOFILE)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (max(granted, min(OPEN_FILES, most)), most))
 
 
 @contextmanager
