@@ -63,7 +63,7 @@ class Chaos:
             self.trade: 30,
             self.wait: 20,
             self.enter: 14,
-            self.leave: 8,
+            self.leave: 6,
             self.change: 12,
             self.finish_bar: 3,
             self.refuse: 4,
@@ -131,36 +131,42 @@ class Chaos:
         edge = {"entry": bar.high + 1, "stop": bar.low - 1}
         if side is Side.SELL:
             edge = {"entry": bar.low - 1, "stop": bar.high + 1}
-        ways: tuple[Callable[[], Command], ...] = (
+        ways: list[Callable[[], Command]] = [
             lambda: now(side, **known),
             lambda: at(last + away, side, OrderType.STOP, **known, **exits),
             lambda: at(last - away, side, OrderType.LIMIT, **known, **exits),
             lambda: signal(bar.time, side, **known, **edge),
             lambda: signal(self.stage.market.running["MES"].time, side, When.CLOSE, **known, **edge),
-            lambda: pair(last + 12, last - 12, position=known["position"]),
-        )
+        ]
+        if not self.stage.groups:
+            ways.append(lambda: pair(last + 8, last - 8))
         self.order(dice.choice(ways)())
 
     def leave(self) -> None:
         dice, position = self.dice, self.stage.position
-        quantity = dice.choice((None, None, 1, 2))
-        self.order(Flatten("MES") if dice.random() < 0.2 else Close("MES", position, quantity))
+        if not position or dice.random() < 0.2:
+            self.order(Flatten("MES"))
+        else:
+            self.order(Close("MES", position, dice.choice((None, None, 1, 2))))
 
     def change(self) -> None:
-        dice, stage = self.dice, self.stage
-        legs = [leg for group in stage.groups for leg in group.legs]
-        if not legs:
+        dice = self.dice
+        orders = [(group, leg) for group in self.stage.groups for leg in group.legs]
+        if not orders:
+            self.enter()
             return
-        leg, group = dice.choice(legs), dice.choice(stage.groups)
-        ways: tuple[Callable[[], Command], ...] = (
+        group, leg = dice.choice(orders)
+        ways: list[Callable[[], Command]] = [
             lambda: Move((leg.order_id,), self.last + dice.randint(-25, 25)),
             lambda: Move((leg.order_id,), self.last + dice.randint(-25, 25)),
             lambda: Cancel((leg.order_id,), force=dice.random() < 0.3),
-            lambda: ToMarket(leg.order_id),
-            lambda: BreakEven("MES"),
-            lambda: SetTrail("MES", dice.choice(tuple(Trail))),
-            lambda: Protect(group.group_id, RULE),
-        )
+        ]
+        if leg.role is Role.ENTRY:
+            ways.append(lambda: ToMarket(leg.order_id))
+        if group.open:
+            ways.append(lambda: BreakEven("MES"))
+            ways.append(lambda: SetTrail("MES", dice.choice(tuple(Trail))))
+            ways.append(lambda: Protect(group.group_id, RULE))
         self.order(dice.choice(ways)())
 
     # --- the broker -------------------------------------------------------------------------------------
