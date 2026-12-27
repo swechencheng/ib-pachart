@@ -489,8 +489,10 @@
 
 /* --- position, orders, day ----------------------------------------------------------------------------- */
 
+/* The widest amounts may reach into the padding, but they never widen the keys. */
 .position {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 10px;
   border-radius: 8px;
