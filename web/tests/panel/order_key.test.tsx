@@ -208,7 +208,7 @@ test("pointing at a key shows its lines, and a press takes them away", () => {
   const stage = openKeys();
   const stop = followPointer();
   pointAt(stage.key("Buy stop"));
-  expect(preview.value).toEqual({ side: 1, entry: 27648, stop: 27631, target: 27682 });
+  expect(preview.value).toEqual({ side: 1, entry: 27648, stop: 27631, target: 27682, quantity: 1, isReversing: false });
 
   click(stage.key("Buy stop"));
 

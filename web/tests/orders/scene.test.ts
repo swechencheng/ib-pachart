@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import type { Row } from "../../src/orders/rows.ts";
 import type { Position } from "../../src/protocol.ts";
+import { chosenQuantity, isReversing } from "../../src/settings.ts";
 import * as state from "../../src/state.ts";
 import { answerQuestion, CONTRACT, MES, positionOf } from "../fake_page.ts";
 import { group, leg, longTrade, openGroup, tradeOf, waitingGroup } from "./build.ts";
@@ -46,7 +47,7 @@ describe("what is on the chart", () => {
   test("nothing before the page knows what it shows", () => {
     state.trade.value = longTrade();
     state.draftPrice.value = 27600;
-    state.preview.value = { side: 1, entry: 27648, stop: 27631, target: 27682 };
+    state.preview.value = { side: 1, entry: 27648, stop: 27631, target: 27682, quantity: 1, isReversing: false };
 
     state.market.value = null;
 
@@ -75,7 +76,7 @@ describe("what is on the chart", () => {
   });
 
   test("the preview of a key with its areas, only while the pointer is there", () => {
-    state.preview.value = { side: 1, entry: 27648, stop: 27631, target: 27682 };
+    state.preview.value = { side: 1, entry: 27648, stop: 27631, target: 27682, quantity: 1, isReversing: false };
 
     expect(view.keys()).toEqual(["preview-entry", "preview-stop", "preview-target"]);
     expect(view.scene.tints.value.map(({ tone }) => tone)).toEqual(["stop", "target"]);
@@ -83,6 +84,18 @@ describe("what is on the chart", () => {
     state.preview.value = null;
     expect(view.keys()).toEqual([]);
     expect(view.scene.tints.value).toEqual([]);
+  });
+
+  test("the preview tells what its key would send, not what the switches of the page say", () => {
+    state.trade.value = longTrade();
+    chosenQuantity.value = 5;
+    isReversing.value = false;
+
+    state.preview.value = { side: -1, entry: 27631, stop: 27648, target: 27597, quantity: 1, isReversing: true };
+
+    expect(view.rowOf("preview-entry").name).toBe("Reverse");
+    expect(view.rowOf("preview-stop").amount).toBe("\u2212$21.25");
+    expect(view.scene.tints.value.map(({ tone }) => tone)).toEqual(["stop", "target"]);
   });
 });
 

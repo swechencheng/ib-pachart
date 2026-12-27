@@ -64,12 +64,13 @@ export const reason = computed<string>(() => {
 
 function createFace(kind: KeyKind, side: Side): Face {
   const armed = computed(() => (kind === "close" ? armedOn(side) : NONE));
+  const newest = computed(() => armed.value.at(-1));
   const intentWith = (isReversing: boolean): Intent => intentOf(side, painted.position.value?.quantity ?? 0, isReversing);
   const intent = computed(() => intentWith(painted.isReversing.value));
   const way = computed<Way>(() => (kind === "price" ? wayToPrice(side) : kind));
   const setup = computed(() => {
-    const newest = armed.value.at(-1);
-    return newest === undefined ? setupOf(way.value, side, factsFor(intent.value)) : setupOfArmed(newest, factsFor(intentWith(newest.reverse)));
+    const entry = newest.value;
+    return entry === undefined ? setupOf(way.value, side, factsFor(intent.value)) : setupOfArmed(entry, factsFor(intentWith(entry.reverse)));
   });
   const objection = computed(() => objectionTo(kind, way.value, side, intent.value, setup.value));
   const obstacle = computed(() => {
@@ -82,13 +83,16 @@ function createFace(kind: KeyKind, side: Side): Face {
     objection,
     obstacle,
     name: computed(() => {
-      const newest = armed.value.at(-1);
-      if (newest !== undefined) return armedName(side, newest.quantity, painted.quantity.value);
+      if (newest.value !== undefined) return armedName(side, newest.value.quantity, painted.quantity.value);
       return entryName(way.value, side, intent.value);
     }),
     price: computed(() => shownPrice(setup.value?.entry ?? null)),
     risk: computed(() => (armed.value.length > 0 ? "Cancel" : riskText(setup.value, side))),
-    preview: computed(() => (obstacle.value !== "" || setup.value === null ? null : { side, ...setup.value })),
+    preview: computed(() => {
+      if (obstacle.value !== "" || setup.value === null) return null;
+      const { quantity, reverse } = newest.value ?? { quantity: painted.quantity.value, reverse: painted.isReversing.value };
+      return { side, ...setup.value, quantity, isReversing: reverse };
+    }),
   };
 }
 

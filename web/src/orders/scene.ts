@@ -2,9 +2,8 @@
 
 import { computed, type ReadonlySignal } from "@preact/signals";
 import { resultText } from "../format.ts";
-import { isReversing } from "../settings.ts";
 import { lastPrice, market, position, preview, trade } from "../state.ts";
-import { cancelLine, quantityNow } from "../trade/actions.ts";
+import { cancelLine } from "../trade/actions.ts";
 import { type OrderLine, orderLines, resultAt } from "../trade/lines.ts";
 import { type Busy, createBusy } from "./busy.ts";
 import { createDrafts } from "./drafts.ts";
@@ -29,7 +28,7 @@ export function createScene(): Scene {
   const layers: readonly Rows[] = [positions(), orders(wishes, busy), createDrafts(busy), previews()];
   return {
     rows: computed(() => layers.flatMap((layer) => layer.value)),
-    tints: computed(() => (preview.value === null || market.value === null ? [] : previewTints(preview.value, previewFacts()))),
+    tints: computed(() => (preview.value === null || market.value === null ? [] : previewTints(preview.value, position.value))),
     dispose: wishes.dispose,
   };
 }
@@ -76,9 +75,6 @@ function previews(): Rows {
   return computed(() => {
     const grid = market.value?.instrument;
     if (preview.value === null || grid === undefined) return [];
-    const { tickValue } = grid;
-    return previewRows(preview.value, { grid, tickValue, quantity: quantityNow(), ...previewFacts() });
+    return previewRows(preview.value, { grid, tickValue: grid.tickValue, position: position.value });
   });
 }
-
-const previewFacts = () => ({ position: position.value, isReversing: isReversing.value });

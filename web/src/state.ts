@@ -65,6 +65,9 @@ export interface Preview {
   readonly entry: number;
   readonly stop: number | null;
   readonly target: number | null;
+  /** Contracts, and whether an entry against the position opens the opposite one. An armed entry keeps what it was armed with. */
+  readonly quantity: number;
+  readonly isReversing: boolean;
 }
 
 /** The two prices of a breakout pair that is being set up. */

@@ -7,8 +7,8 @@ import { type Preview, preview } from "../../src/state.ts";
 import { react } from "../ui/render.ts";
 import { leave, openStage, pointAt, type Stage } from "./stage.ts";
 
-const BUY: Preview = { side: 1, entry: 27648, stop: 27631, target: 27682 };
-const SELL: Preview = { side: -1, entry: 27631, stop: 27648, target: 27597 };
+const BUY: Preview = { side: 1, entry: 27648, stop: 27631, target: 27682, quantity: 1, isReversing: false };
+const SELL: Preview = { side: -1, entry: 27631, stop: 27648, target: 27597, quantity: 1, isReversing: false };
 const buy = signal<Preview | null>(BUY);
 const sell = signal<Preview | null>(SELL);
 const isBuyThere = signal(true);

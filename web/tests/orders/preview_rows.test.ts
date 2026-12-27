@@ -4,10 +4,11 @@ import { positionRow, previewRows, type PreviewFacts, previewTints } from "../..
 import type { Preview } from "../../src/state.ts";
 import { MES, positionOf } from "../fake_page.ts";
 
-const BUY: Preview = { side: 1, entry: 27648, stop: 27631, target: 27682 };
+const BUY: Preview = { side: 1, entry: 27648, stop: 27631, target: 27682, quantity: 2, isReversing: false };
+const SELL: Preview = { ...BUY, side: -1, entry: 27631, stop: 27648, target: null };
 
 const texts = (preview: Preview, values: Partial<PreviewFacts> = {}): readonly string[] =>
-  previewRows(preview, { grid: MES, tickValue: 1.25, quantity: 2, position: null, isReversing: false, ...values }).map(
+  previewRows(preview, { grid: MES, tickValue: 1.25, position: null, ...values }).map(
     (row) => `${row.name} at ${row.priceText}: ${String(row.amount)}`,
   );
 
@@ -16,7 +17,7 @@ test("a preview shows the entry with its risk, the stop and the target with thei
 });
 
 test("the preview of a sale is mirrored", () => {
-  expect(texts({ side: -1, entry: 27631, stop: 27648, target: null })).toEqual([
+  expect(texts(SELL)).toEqual([
     "Sell 2 at 6907.75: risk $42.50",
     "Stop at 6912.00: −$42.50",
   ]);
@@ -25,24 +26,24 @@ test("the preview of a sale is mirrored", () => {
 test("an entry against the position ends it: the chip says with which result", () => {
   const position = positionOf(1, 27620);
 
-  expect(texts({ side: -1, entry: 27631, stop: null, target: null }, { position })).toEqual(["Exit at 6907.75: +$13.75"]);
+  expect(texts({ ...SELL, stop: null }, { position })).toEqual(["Exit at 6907.75: +$13.75"]);
 });
 
 test("an entry that turns the position around says so and keeps its exits", () => {
-  const facts = { position: positionOf(1, 27620), isReversing: true };
+  const position = positionOf(1, 27620);
 
-  expect(texts({ side: -1, entry: 27631, stop: 27648, target: null }, facts)).toEqual([
+  expect(texts({ ...SELL, isReversing: true }, { position })).toEqual([
     "Reverse at 6907.75: +$13.75",
     "Stop at 6912.00: −$42.50",
   ]);
 });
 
 test("an entry without a stop has no risk to show", () => {
-  expect(texts({ side: 1, entry: 27648, stop: null, target: null })).toEqual(["Buy 2 at 6912.00: "]);
+  expect(texts({ ...BUY, stop: null, target: null })).toEqual(["Buy 2 at 6912.00: "]);
 });
 
 test("the lines of a preview are dashed, cannot be touched and lie away from the trade", () => {
-  const rows = previewRows(BUY, { grid: MES, tickValue: 1.25, quantity: 1, position: null, isReversing: false });
+  const rows = previewRows(BUY, { grid: MES, tickValue: 1.25, position: null });
 
   expect(rows.map((row) => [row.key, row.side, row.tone])).toEqual([
     ["preview-entry", -1, "entry"],
@@ -56,20 +57,18 @@ test("the lines of a preview are dashed, cannot be touched and lie away from the
 });
 
 test("risk and profit are areas between the entry and its exits", () => {
-  const flat = { position: null, isReversing: false };
-
-  expect(previewTints(BUY, flat)).toEqual([
+  expect(previewTints(BUY, null)).toEqual([
     { from: 27648, to: 27631, tone: "stop" },
     { from: 27648, to: 27682, tone: "target" },
   ]);
-  expect(previewTints({ ...BUY, target: null }, flat)).toHaveLength(1);
+  expect(previewTints({ ...BUY, target: null }, null)).toHaveLength(1);
 });
 
 test("an entry that only ends the position opens nothing, so it has no exits and no areas", () => {
-  const facts = { position: positionOf(-1, 27660), isReversing: false };
+  const position = positionOf(-1, 27660);
 
-  expect(texts(BUY, facts)).toEqual(["Exit at 6912.00: +$15.00"]);
-  expect(previewTints(BUY, facts)).toEqual([]);
+  expect(texts(BUY, { position })).toEqual(["Exit at 6912.00: +$15.00"]);
+  expect(previewTints(BUY, position)).toEqual([]);
 });
 
 test("the position is a dotted line without a label that nobody can drag", () => {

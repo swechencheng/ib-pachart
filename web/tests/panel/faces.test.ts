@@ -54,19 +54,19 @@ test("in the direction of the position more is added, and the risk goes to the s
   stage.frame(() => (trade.value = longTrade()));
 
   expect(texts(faceOf("now", 1))).toEqual(["Add at stop", "6912.00", "$42.50"]);
-  expect(faceOf("now", 1).preview.value).toEqual({ side: 1, entry: 27648, stop: 27614, target: 27671 });
+  expect(faceOf("now", 1).preview.value).toMatchObject({ side: 1, entry: 27648, stop: 27614, target: 27671 });
 });
 
 test("against the position the key ends it and risks nothing, or it turns it around", () => {
   stage.frame(() => (trade.value = longTrade()));
   expect(texts(faceOf("now", -1))).toEqual(["Exit at stop", "6907.75", ""]);
   expect(texts(faceOf("market", -1))).toEqual(["Exit", "6910.00", ""]);
-  expect(faceOf("now", -1).preview.value).toEqual({ side: -1, entry: 27631, stop: null, target: null });
+  expect(faceOf("now", -1).preview.value).toMatchObject({ side: -1, entry: 27631, stop: null, target: null, isReversing: false });
 
   stage.frame(() => (isReversing.value = true));
 
   expect(texts(faceOf("now", -1))).toEqual(["Reverse at stop", "6907.75", "$21.25"]);
-  expect(faceOf("now", -1).preview.value).toEqual({ side: -1, entry: 27631, stop: 27648, target: 27597 });
+  expect(faceOf("now", -1).preview.value).toMatchObject({ side: -1, entry: 27631, stop: 27648, target: 27597, isReversing: true });
 });
 
 test("an order at a price: above the market a buy waits as a stop, below it as a limit", () => {
@@ -80,7 +80,7 @@ test("an order at a price: above the market a buy waits as a stop, below it as a
     ask.value = 27655;
   });
   expect([buy.name.value, sell.name.value]).toEqual(["Buy limit", "Sell stop"]);
-  expect(buy.preview.value).toEqual({ side: 1, entry: 27650, stop: 27631, target: 27688 });
+  expect(buy.preview.value).toMatchObject({ side: 1, entry: 27650, stop: 27631, target: 27688 });
 });
 
 test("without a market an order at a price is called as if the price were better than the market", () => {
@@ -154,7 +154,10 @@ test("while the bar has ended and the next one has no trade yet, the armed entry
 });
 
 /** What the chart shows while the pointer is on the key: side, entry, stop, target. */
-const lines = (side: Side): readonly unknown[] => Object.values(faceOf("close", side).preview.value ?? {});
+const lines = (of: Side): readonly unknown[] => {
+  const { side, entry, stop, target } = faceOf("close", of).preview.value ?? {};
+  return [side, entry, stop, target];
+};
 
 test("an armed entry keeps the rule it was armed with, whatever the ticket says now", () => {
   desk({ armed: [armed()] });
@@ -181,6 +184,20 @@ test("an armed entry against the position ends it, unless it was armed to turn i
   desk({ ...short, armed: [armed({ reverse: true })] });
   stage.frame(() => (isReversing.value = false));
   expect(lines(1)).toEqual([1, 27648, 27631, 27682]);
+});
+
+test("the chart tells of an armed entry what it was armed with, whatever the ticket says now", () => {
+  desk({ positions: [positionOf(-2)], armed: [armed({ quantity: 2, reverse: true })] });
+  expect(faceOf("close", 1).preview.value).toMatchObject({ quantity: 2, isReversing: true });
+
+  desk({ positions: [positionOf(-2)], armed: [armed({ quantity: 2 })] });
+  stage.frame(() => {
+    chosenQuantity.value = 3;
+    isReversing.value = true;
+  });
+
+  expect(faceOf("close", 1).preview.value).toMatchObject({ quantity: 2, isReversing: false });
+  expect(faceOf("now", 1).preview.value).toMatchObject({ quantity: 3, isReversing: true });
 });
 
 test("an armed entry in the direction of the position gets the exits that are there", () => {
@@ -497,5 +514,5 @@ test("a limit against the position is what the target is for", () => {
 test("the rule of the ticket counts for the preview at once", () => {
   stage.frame(() => (chosenRule.value = { mode: "ticks", ticks: { ES: 8 }, r: 3 }));
 
-  expect(faceOf("market", 1).preview.value).toEqual({ side: 1, entry: 27641, stop: 27640 - 8, target: 27640 + 24 });
+  expect(faceOf("market", 1).preview.value).toMatchObject({ side: 1, entry: 27641, stop: 27640 - 8, target: 27640 + 24 });
 });

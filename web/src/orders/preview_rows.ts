@@ -13,10 +13,7 @@ type Grid = Pick<InstrumentInfo, "tickSize" | "decimals">;
 export interface PreviewFacts {
   readonly grid: Grid;
   readonly tickValue: number;
-  /** Contracts of the next entry. */
-  readonly quantity: number;
   readonly position: Position | null;
-  readonly isReversing: boolean;
 }
 
 /** An area between two prices, from the newest bar to the right edge. */
@@ -47,9 +44,8 @@ export function positionRow({ quantity, average }: Position, grid: Grid, result:
 }
 
 export function previewRows(preview: Preview, facts: PreviewFacts): readonly Row[] {
-  const { side, entry, stop, target } = opened(preview, facts);
-  const exitText = (price: number): string =>
-    resultText(resultAt({ quantity: side * facts.quantity, average: entry }, price, facts.tickValue));
+  const { side, entry, stop, target, quantity } = opened(preview, facts.position);
+  const exitText = (price: number): string => resultText(resultAt({ quantity: side * quantity, average: entry }, price, facts.tickValue));
   const away = side === 1 ? -1 : 1;
   const rows = [previewRow("entry", entry, away, entryTexts(preview, facts), facts.grid)];
   if (stop !== null) rows.push(previewRow("stop", stop, side, ["Stop", exitText(stop)], facts.grid));
@@ -57,20 +53,19 @@ export function previewRows(preview: Preview, facts: PreviewFacts): readonly Row
   return rows;
 }
 
-export function previewTints(preview: Preview, facts: Pick<PreviewFacts, "position" | "isReversing">): readonly Tint[] {
-  const { entry, stop, target } = opened(preview, facts);
+export function previewTints(preview: Preview, position: Position | null): readonly Tint[] {
+  const { entry, stop, target } = opened(preview, position);
   const tint = (to: number | null, tone: Tone): readonly Tint[] => (to === null ? [] : [{ from: entry, to, tone }]);
   return [...tint(stop, "stop"), ...tint(target, "target")];
 }
 
 /** An entry that only ends the position opens nothing, so there is nothing to protect. */
-function opened(preview: Preview, facts: Pick<PreviewFacts, "position" | "isReversing">): Preview {
-  const isExit = intentOf(preview.side, facts.position?.quantity ?? 0, facts.isReversing) === "exit";
+function opened(preview: Preview, position: Position | null): Preview {
+  const isExit = intentOf(preview.side, position?.quantity ?? 0, preview.isReversing) === "exit";
   return isExit ? { ...preview, stop: null, target: null } : preview;
 }
 
-function entryTexts({ side, entry, stop }: Preview, facts: PreviewFacts): readonly [string, string] {
-  const { quantity, position, tickValue, isReversing } = facts;
+function entryTexts({ side, entry, stop, quantity, isReversing }: Preview, { position, tickValue }: PreviewFacts): readonly [string, string] {
   const intent = intentOf(side, position?.quantity ?? 0, isReversing);
   if (position !== null && (intent === "exit" || intent === "reverse")) {
     return [intent === "exit" ? "Exit" : "Reverse", resultText(resultAt(position, entry, tickValue))];

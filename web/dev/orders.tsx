@@ -118,7 +118,7 @@ const SCENES: Readonly<Record<string, () => void>> = {
   },
   draft: () => void (state.draftPrice.value = now() - 11),
   pair: () => void (state.draftPair.value = { upper: now() + 10, lower: now() - 9 }),
-  preview: () => void (state.preview.value = { side: 1, entry: now() + 6, stop: now() - 11, target: now() + 40 }),
+  preview: () => void (state.preview.value = { side: 1, entry: now() + 6, stop: now() - 11, target: now() + 40, quantity: 1, isReversing: false }),
   "no preview": () => void (state.preview.value = null),
   fills: () => desk.show(groups(), positions(), fills()),
   "refuse next": () => desk.refuseNext(),
