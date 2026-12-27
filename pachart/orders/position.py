@@ -15,12 +15,12 @@ from pachart.errors import CommandRejected
 from pachart.market.bars import Bar
 from pachart.market.instruments import Instrument
 from pachart.orders import words
-from pachart.orders.book import Group, Leg, Repair
+from pachart.orders.book import Group, Leg
 from pachart.orders.facts import Facts
 from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.sense import check_exit, is_passed
 from pachart.orders.setups import Exits, bar_trail, swing_trail
-from pachart.orders.wishes import close, is_ending, protect, take_profit, tighten
+from pachart.orders.wishes import close, protect, staying, take_profit, tighten
 
 Groups = tuple[Group, ...]
 
@@ -139,7 +139,7 @@ def exit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:
 def take_profit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:
     """Give the trades without a target one at `price`."""
     groups = tuple(groups)
-    bare = [group for group in groups if group.mend is not None or not any(_lasting(group, Role.TARGET))]
+    bare = [group for group in groups if group.mend is not None or not staying(group, Role.TARGET)]
     if not bare:
         text = "a limit against the position is its target: move the target instead"
         raise CommandRejected("not_possible", text)
@@ -177,9 +177,8 @@ def _protected_at(group: Group, price: int, facts: Facts) -> Group:
     is_free = group.held > 0 and not group.is_closing and group.mend is None and not group.is_in_doubt
     if group.living(Role.STOP) or not is_free:
         return group
-    is_due = group.repair is not Repair.SPENT and not group.is_waived
-    living = next((leg.aim for leg in _lasting(group, Role.TARGET)), None)
-    return protect(group, Exits(price, group.lasting_target if is_due else living), facts)
+    target = next((leg.aim for leg in staying(group, Role.TARGET)), None)
+    return protect(group, Exits(price, target), facts)
 
 
 def _prices(groups: Groups, role: Role) -> list[int]:
@@ -187,14 +186,10 @@ def _prices(groups: Groups, role: Role) -> list[int]:
     prices: list[int | None] = []
     for group in groups:
         if group.mend is None:
-            prices += [leg.aim for leg in _lasting(group, role)]
+            prices += [leg.aim for leg in staying(group, role)]
         else:
             prices.append(group.mend.stop if role is Role.STOP else group.mend.target)
     return [price for price in prices if price is not None]
-
-
-def _lasting(group: Group, role: Role) -> Iterable[Leg]:
-    return (leg for leg in group.living(role) if not is_ending(leg))
 
 
 # --- trailing -------------------------------------------------------------------------------------------

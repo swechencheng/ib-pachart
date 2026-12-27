@@ -10,7 +10,7 @@ from pachart.errors import CommandRejected
 from pachart.market.bars import Bar
 from pachart.market.instruments import instrument
 from pachart.market.ports import Quote
-from pachart.orders.book import Closing, LegState, Terms
+from pachart.orders.book import Closing, LegState, Repair, Terms
 from pachart.orders.commands import EnterSignal, When
 from pachart.orders.entries import Decision, Draft, bracket_of, decide
 from pachart.orders.model import OrderType, Role, Side, Tif, Trail
@@ -122,10 +122,12 @@ def test_an_added_trade_can_bring_its_own_exits():
     assert draft.exits == Exits(995, 1040)
 
 
-def test_a_trade_is_added_with_the_rule_when_the_position_has_no_stop():
-    bare = changed(LONG, STOP_ID, state=LegState.CANCELLED)
+@pytest.mark.parametrize(("repair", "stop"), [(Repair.SPENT, 989), (Repair.ASKING, 980)])
+def test_a_trade_is_added_with_the_rule_when_the_position_has_no_stop(repair, stop):
+    """And with the stop of the position when the desk is about to bring that one back."""
+    bare = replace(changed(LONG, STOP_ID, state=LegState.CANCELLED), repair=repair)
 
-    assert drafted(scene(bare), market(position=1)).exits == Exits(989, 1040)
+    assert drafted(scene(bare), market(position=1)).exits == Exits(stop, 1040)
 
 
 def test_an_added_trade_whose_exits_would_lie_on_the_wrong_side_is_refused():

@@ -1,13 +1,15 @@
 """What overlaps ends like one thing after the other: two keys of the trader and something that the market or
 the broker does, while the messages of each are still on their way."""
 
+from dataclasses import replace
+
 import pytest
 
 from pachart.config import StopMode
-from pachart.orders.commands import Cancel, Close, Move, ToMarket, When
-from pachart.orders.model import OrderType, Role, Side
+from pachart.orders.commands import BreakEven, Cancel, Close, Move, SetTrail, ToMarket, When
+from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.setups import ExitRule
-from tests.orders.stage import at, is_empty, now, signal
+from tests.orders.stage import at, is_empty, now, refusal, signal
 
 BUY, SELL = Side.BUY, Side.SELL
 ENTRY, TARGET, STOP = Role.ENTRY, Role.TARGET, Role.STOP
@@ -219,6 +221,72 @@ def test_a_stop_that_ends_by_itself_comes_back_where_it_was_to_go(stage, wished)
 
     assert stage.prices(STOP, TARGET) == [wished.get(STOP, 1000), wished.get(TARGET, 1060)]
     assert f"MES stop {wished.get(STOP, 1000) / 4:.2f} was gone, a new one is on its way" in stage.said
+
+
+def lose_stop(stage, place: int = 0) -> None:
+    """The broker has ended a stop, and the desk asks whether that is true before it places a new one."""
+    stops = stage.prices(STOP)
+    stage.broker.holds_news = True
+    stage.broker.end(stage.leg(STOP, place).order_id)
+    stage.broker.deliver(1)
+    assert stage.prices(STOP) == stops[:place] + stops[place + 1 :]
+
+
+@pytest.mark.parametrize("wish", ["drag", "break-even", "exit", "trail"])
+def test_a_stop_that_is_about_to_come_back_goes_along_with_the_others(stage, wish):
+    """So it is after every entry that was filled in part when IBKR ends the exits with its rest."""
+    two_trades(stage)
+    lose_stop(stage, 1)
+
+    match wish:
+        case "drag":
+            drag(stage, stage.leg(STOP, 0), 1010)
+        case "break-even":
+            stage.do(BreakEven("MES"))
+        case "exit":
+            stage.do(at(1010, SELL, position=2))
+        case "trail":
+            stage.do(SetTrail("MES", Trail.BAR))
+            bar = stage.market.running["MES"]
+            stage.market.finish(replace(bar, open=1030, high=1034, low=1011, close=1031))
+            stage.desk.on_final_bar("MES")
+    settle(stage)
+
+    wished = {"break-even": 1027}.get(wish, 1010)
+    assert stage.prices(STOP) == [wished, wished]
+
+
+def test_a_target_that_is_about_to_come_back_goes_along_too(stage):
+    two_trades(stage, target=1070)
+    lose_stop(stage, 1)
+    stage.broker.end(stage.leg(TARGET, 1).order_id)
+    stage.broker.deliver(1)
+    assert stage.prices(TARGET) == [1070]
+
+    drag(stage, stage.leg(TARGET, 0), 1080)
+    settle(stage)
+
+    assert stage.prices(TARGET) == [1080, 1080]
+
+
+def test_an_add_shares_a_stop_that_is_about_to_come_back(stage):
+    stage.open()
+    lose_stop(stage)
+
+    stage.buy(1045, stop=None, target=None)
+    settle(stage)
+
+    assert stage.prices(STOP) == [1000, 1000]
+
+
+def test_a_reversal_is_not_placed_behind_a_stop_that_is_about_to_come_back(stage):
+    stage.open()
+    lose_stop(stage)
+
+    assert refusal(stage, at(990, SELL, position=1, reverse=True, stop=1012, target=940)) == (
+        "not_possible",
+        "a stop of the position is nearer: it would be flat before the reversal",
+    )
 
 
 def test_a_stop_of_the_trader_brings_the_target_back_that_has_just_vanished_with_the_old_one(stage):

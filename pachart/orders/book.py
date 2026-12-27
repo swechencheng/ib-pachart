@@ -314,7 +314,20 @@ class Group:
         """Where its stops are meant to be. New exits that are wished take the place of the present ones."""
         if self.mend is not None:
             return (self.mend.stop,)
-        return tuple(leg.aim for leg in self.living(Role.STOP) if leg.aim is not None)
+        lost = self.lost_stop
+        stops = self.living(Role.STOP) if lost is None else (lost,)
+        return tuple(leg.aim for leg in stops if leg.aim is not None)
+
+    @property
+    def lost_stop(self) -> Leg | None:
+        """The stop that has ended although nobody wished it, until the desk has placed another one. That goes
+        where this one was meant to be, so whatever moves the stop of the position moves this one too."""
+        is_covered = self.held == 0 or not self.entry.is_over or bool(self.living(Role.STOP))
+        is_settled = self.is_waived or self.closing is not None or self.mend is not None
+        if is_covered or is_settled or self.repair is Repair.SPENT:
+            return None
+        stop = self.newest(Role.STOP)
+        return stop if stop is not None and stop.side is self.exit_side else None
 
     @property
     def lasting_target(self) -> int | None:

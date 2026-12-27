@@ -55,7 +55,7 @@ from pachart.orders.sequels import convert
 from pachart.orders.setups import Exits, exits_for, target_price
 from pachart.orders.state import Armed, State
 from pachart.orders.view import Level, Note
-from pachart.orders.wishes import cancel, check_order, is_ending, move, protect, settle, shift
+from pachart.orders.wishes import cancel, check_order, move, protect, settle, shift, staying
 
 
 @dataclass(frozen=True, slots=True)
@@ -391,7 +391,7 @@ def _exits_for(group: Group, command: Protect, facts: Facts, outlook: Outlook) -
     else:
         bars, running = outlook.market.final_bars(group.symbol), outlook.market.running_bar(group.symbol)
         stop = exits_for(bars, running, side, last, command.rule).stop
-    target = next((leg.aim for leg in group.living(Role.TARGET) if not is_ending(leg)), None)
+    target = next((leg.aim for leg in staying(group, Role.TARGET)), None)
     if target is None and last is not None:
         target = target_price(side, entry=last, stop=stop, target_r=command.rule.target_r)
     return Exits(stop, target)

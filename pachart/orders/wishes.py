@@ -46,7 +46,7 @@ def shift(group: Group, role: Role, old: int, new: int | None) -> Group:
         group = replace(group, mend=replace(mend, stop=new))
     if mend is not None and role is Role.TARGET and mend.target == old:
         group = replace(group, mend=replace(mend, target=new))
-    legs = (leg for leg in group.living(role) if leg.aim == old and not is_ending(leg))
+    legs = (leg for leg in staying(group, role) if leg.aim == old)
     return group.with_legs(leg.unwanted() if new is None else leg.meant_for(new) for leg in legs)
 
 
@@ -94,9 +94,7 @@ def close(group: Group, now: float, *, keep: int = 0) -> Group:
 def tighten(group: Group, price: int) -> Group:
     """Move every stop to `price` that is further away from the market, one that is still to come as well."""
     looser = (
-        leg
-        for leg in group.living(Role.STOP)
-        if leg.aim is not None and (price - leg.aim) * group.side > 0 and not is_ending(leg)
+        leg for leg in staying(group, Role.STOP) if leg.aim is not None and (price - leg.aim) * group.side > 0
     )
     mend = group.mend
     if mend is not None and (price - mend.stop) * group.side > 0:
@@ -115,7 +113,7 @@ def take_profit(group: Group, price: int, facts: Facts) -> Group:
         raise _impossible("the exits are being replaced, try again in a moment")
     if not group.entry.is_over:
         raise _impossible("the entry of a trade still waits for its rest: cancel that first")
-    stop = next((leg.aim for leg in group.living(Role.STOP) if not is_ending(leg)), None)
+    stop = next((leg.aim for leg in staying(group, Role.STOP)), None)
     if stop is None:
         raise _impossible('a trade is without a stop: "Protect now" brings a target too')
     _check_replaceable(group, facts)
@@ -175,6 +173,16 @@ def _check_replaceable(group: Group, facts: Facts) -> None:
     if group.held and group.living(Role.STOP) and not facts.is_open:
         text = "the market is closed: the stop would end with this, and a new one has to wait for the open"
         raise CommandRejected("market_closed", text)
+
+
+def staying(group: Group, role: Role) -> tuple[Leg, ...]:
+    """The exits of this role that are not about to end. A stop that is lost counts as well, and so does the
+    target that went with it: the desk is about to place both again where these were meant to be."""
+    living = tuple(leg for leg in group.living(role) if not is_ending(leg))
+    lost = None if living else group.lost_stop
+    if lost is not None and role is Role.TARGET:
+        lost = None if group.lasting_target is None else group.newest(role)
+    return living if lost is None else (lost,)
 
 
 def is_ending(leg: Leg) -> bool:

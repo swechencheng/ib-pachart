@@ -306,6 +306,8 @@ wish. A reconciler (`orders/plan.py`) looks at a group after every event and ret
   after an outage without counting that;
 - an order that ends remembers where it was to go, and what takes its place goes there: the new stop, or the market order of
   "Fill now" with its exits. Only when the broker has refused the order its last confirmed price counts;
+- until a lost stop is replaced it counts as if it were still there: a drag of the line, break-even and the trail move it, an
+  add shares it, and no reversal is placed behind it. The target that went with it counts in the same way;
 - no answer within 10 s: the desk reads all lists of the broker again, later once a minute;
 - while a trade is open the desk reads them every five minutes in any case: when the end of a stop was not told, no answer is
   overdue, and the page would show a stop that does not exist.

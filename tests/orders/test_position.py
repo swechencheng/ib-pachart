@@ -6,7 +6,7 @@ from pachart.market.bars import Bar
 from pachart.market.instruments import instrument
 from pachart.market.ports import Quote
 from pachart.orders import position
-from pachart.orders.book import Closing, Group, LegState, Way
+from pachart.orders.book import Closing, Group, LegState, Repair, Way
 from pachart.orders.facts import Facts
 from pachart.orders.model import Side, Trail
 from pachart.orders.setups import Exits
@@ -207,10 +207,13 @@ def test_shorts_share_the_lowest_stop_and_the_highest_target():
     assert position.shared_exits((first, second), Side.SELL) == (1015, 970)
 
 
-def test_a_trade_that_lost_its_exits_has_none_to_share():
+@pytest.mark.parametrize(("repair", "stop"), [(Repair.SPENT, None), (Repair.ASKING, 980)])
+def test_a_trade_that_lost_its_exits_has_none_to_share(repair, stop):
+    """Unless the desk is about to place them again."""
     (group,) = trades(1, target=None)
+    group = replace(changed(group, 13, state=LegState.CANCELLED), repair=repair)
 
-    assert position.shared_exits((changed(group, 13, state=LegState.CANCELLED),), Side.BUY) == (None, None)
+    assert position.shared_exits((group,), Side.BUY) == (stop, None)
 
 
 # --- trailing -------------------------------------------------------------------------------------------
