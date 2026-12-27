@@ -184,8 +184,10 @@ def test_the_end_of_an_order_is_remembered_with_its_time_and_reason():
         ({"asked": Terms(1, 985), "wanted": 990}, OrderState.CANCELLED, 990),
         ({}, OrderState.CANCELLED, 980),
         ({"asked": Terms(1, 985)}, OrderState.REJECTED, 980),
+        ({"wanted": 990}, OrderState.REJECTED, 990),
+        ({"asked": Terms(1, 985), "wanted": 990}, OrderState.REJECTED, 990),
     ],
-    ids=["on its way", "wished", "nothing", "refused with it"],
+    ids=["on its way", "wished", "nothing", "refused with it", "refused before it", "refused with another"],
 )
 def test_an_order_that_has_ended_remembers_where_it_was_to_go(changes, state, aim):
     """Another one may take its place."""

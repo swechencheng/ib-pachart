@@ -186,8 +186,9 @@ def _ended(group: Group, leg: Leg, state: LegState, now: float) -> Group:
 
 def _last_wish(leg: Leg, state: LegState) -> int | None:
     """Where an order that has ended was still to go: whatever takes its place belongs there. But what the
-    broker refuses may be refused for its new price, so then only the old one counts."""
-    return None if state is LegState.REJECTED or leg.aim == leg.terms.price else leg.aim
+    broker refuses may be refused for the new price it was asked for, so that one does not count then."""
+    is_at_fault = state is LegState.REJECTED and leg.asked is not None and leg.asked.price == leg.aim
+    return None if is_at_fault or leg.aim == leg.terms.price else leg.aim
 
 
 def _goes_with_target(group: Group, stop: Leg) -> bool:
