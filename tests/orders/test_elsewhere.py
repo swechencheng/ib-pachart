@@ -125,6 +125,16 @@ def test_a_trade_of_ours_that_has_no_stop_for_a_moment_was_not_called_off(stop, 
     assert shares(state_of(older, newer), MES.con_id, 1) == {"g2": 1}
 
 
+def test_a_trade_whose_target_was_just_filled_was_not_called_off():
+    """IBKR ends its stop at once, and the execution may come later."""
+    older, newer = trade("g1", age=30), trade("g2", age=10)
+    older = changed(older, older.newest(Role.STOP).order_id, state=LegState.CANCELLED)
+    older = changed(older, older.newest(Role.TARGET).order_id, state=LegState.FILLED, reported=1)
+    newer = changed(newer, newer.newest(Role.STOP).order_id, state=LegState.CANCELLED)
+
+    assert shares(state_of(older, newer), MES.con_id, 1) == {"g2": 1}
+
+
 def test_every_contract_is_looked_at_by_itself(outlook):
     state = state_of(
         trade("g1", BUY, 2),

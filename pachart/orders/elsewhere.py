@@ -157,10 +157,11 @@ def shares(state: State, con_id: int, count: int) -> dict[str, int]:
 
 def _rank(group: Group) -> int:
     """First a trade whose orders were called off, so that nothing of ours protects or closes it; then one
-    that is so because the desk is closing it; then the others. A stop that was just filled has closed its
-    trade, although the execution may not be here yet."""
-    exits = (leg for leg in group.legs if leg.role in (Role.STOP, Role.EXIT))
-    if group.mend is not None or any(not leg.is_over or leg.missing for leg in exits):
+    that is so because the desk is closing it; then the others. A stop or target that was just filled has
+    closed its trade, although the execution may not be here yet."""
+    exits = [leg for leg in group.legs if leg.role is not Role.ENTRY]
+    is_closed = any(leg.missing for leg in exits)
+    if is_closed or group.mend is not None or group.living(Role.STOP, Role.EXIT):
         return 2
     return 0 if group.closing is None else 1
 
