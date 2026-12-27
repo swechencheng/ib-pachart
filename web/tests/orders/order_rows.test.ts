@@ -129,11 +129,15 @@ test("an order that closes the position belongs to the server", () => {
   expect(obstacleOf(row)).toBe("The order that closes the position cannot be cancelled.");
 });
 
-test("the stop of a waiting entry can be moved, but only be cancelled with the entry", () => {
+test("the exits of a waiting entry can be moved, but only be cancelled with the entry", () => {
   const [entry, target, stop] = rowsOf([waitingGroup()]);
 
-  expect(stop?.grip).toBe(grip);
-  expect([entry, target, stop].map(obstacleOf)).toEqual(["", "", "An entry never waits without a stop. Cancel the entry."]);
+  expect([target?.grip, stop?.grip]).toEqual([grip, grip]);
+  expect([entry, target, stop].map(obstacleOf)).toEqual([
+    "",
+    "Its stop would be cancelled with it. Cancel the entry.",
+    "An entry never waits without a stop. Cancel the entry.",
+  ]);
 });
 
 test("while a position is being closed its orders cannot be moved or cancelled, those of others can", () => {

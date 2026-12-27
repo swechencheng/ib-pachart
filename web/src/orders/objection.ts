@@ -19,12 +19,14 @@ type Where = "above" | "below";
 /** From then on the orders of the position belong to the server. */
 export const CLOSING = "The position is being closed.";
 
-/** A sentence for the trader, empty when he can cancel the line. */
+/** A sentence for the trader, empty when he can cancel the line. The broker ends the exits of a trade together. */
 export function cancelObstacle({ role, status, isWaiting }: OrderLine): string {
   if (status === "cancelling") return "It is being cancelled already.";
   if (status === "unknown") return "It is not known what became of this order.";
   if (role === "exit") return "The order that closes the position cannot be cancelled.";
-  return role === "stop" && isWaiting ? "An entry never waits without a stop. Cancel the entry." : "";
+  if (!isWaiting) return "";
+  const why = role === "stop" ? "An entry never waits without a stop." : "Its stop would be cancelled with it.";
+  return `${why} Cancel the entry.`;
 }
 
 /** A sentence for the trader, empty when the price is fine. */
