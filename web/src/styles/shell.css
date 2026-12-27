@@ -125,8 +125,11 @@
   opacity: 1;
 }
 
-.level:hover {
-  color: var(--ink);
+/* A finger leaves its hover behind: the switch would stay white, whether it is on or off now. */
+@media (hover: hover) {
+  .level:hover {
+    color: var(--ink);
+  }
 }
 
 .level-group[data-day="yesterday"] {
