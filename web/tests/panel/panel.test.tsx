@@ -2,7 +2,7 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import { TradingPanel } from "../../src/panel/panel.tsx";
 import { isReversing } from "../../src/settings.ts";
-import { ask, lastPrice, market, pad, preview, trade } from "../../src/state.ts";
+import { ask, hello, lastPrice, market, pad, preview, trade } from "../../src/state.ts";
 import { CONTRACT, EMPTY_TRADE, MES, openPage, positionOf } from "../fake_page.ts";
 import { longTrade, openGroup } from "../orders/build.ts";
 import { react, show } from "../ui/render.ts";
@@ -22,6 +22,7 @@ test("below them everything that comes and goes, and the day in its own place at
       positions: [positionOf(2), { ...positionOf(2), contractId: 10, contract: "MESZ6" }, { ...positionOf(-1), symbol: "ES", contractId: 31 }],
       alerts: [{ kind: "mismatch", subject: "MES", level: "warn", text: "the account holds something else" }],
     });
+    if (hello.value !== null) hello.value = { ...hello.value, instruments: [MES, { ...MES, symbol: "ES" }] };
   });
 
   expect(stage.all(".panel-body > *").map((part) => part.className)).toEqual(["pad", "panel-reason", "ticket", "position", "orders", "older"]);

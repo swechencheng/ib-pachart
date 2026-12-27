@@ -2,9 +2,9 @@
 import { expect, test } from "vitest";
 import { Elsewhere } from "../../src/panel/elsewhere.tsx";
 import { OlderContract } from "../../src/panel/older.tsx";
-import type { Group, Position } from "../../src/protocol.ts";
-import { connection, trade } from "../../src/state.ts";
-import { answerQuestion, EMPTY_TRADE, positionOf } from "../fake_page.ts";
+import type { Group, Position, Trade } from "../../src/protocol.ts";
+import { connection, hello, trade } from "../../src/state.ts";
+import { answerQuestion, EMPTY_TRADE, MES, positionOf } from "../fake_page.ts";
 import { group, leg, longTrade, openGroup, tradeOf, waitingGroup } from "../orders/build.ts";
 import { click, openStage, type Stage } from "./stage.ts";
 
@@ -87,11 +87,15 @@ test("without the connection nothing can be pressed", () => {
 
 // --- other symbols ---
 
+const openElsewhere = (value: Trade): Stage =>
+  openStage(<Elsewhere />, () => {
+    trade.value = value;
+    if (hello.value !== null) hello.value = { ...hello.value, instruments: ["MES", "ES", "MNQ", "NQ"].map((symbol) => ({ ...MES, symbol })) };
+  });
+
 test("a position in another symbol is not forgotten: one key brings it onto the chart", () => {
   const elsewhere = { symbol: "MNQ", contractId: 21, contract: "MNQH7" };
-  const stage = openStage(<Elsewhere />, () => {
-    trade.value = longTrade({ positions: [positionOf(2), { ...positionOf(-1), ...elsewhere }] });
-  });
+  const stage = openElsewhere(longTrade({ positions: [positionOf(2), { ...positionOf(-1), ...elsewhere }] }));
   expect(stage.text(".elsewhere")).toBe("Also open MNQ short 1");
 
   stage.frame(() => stage.key("MNQ short 1").click());
@@ -102,10 +106,16 @@ test("a position in another symbol is not forgotten: one key brings it onto the 
 test("entries that wait in another symbol are named too, whether sent or armed", () => {
   const waiting = { ...waitingGroup(), symbol: "ES", contractId: 31 };
   const armed = { id: "a", symbol: "NQ", side: 1, quantity: 1, bar: 3300, rule: EMPTY_TRADE.limits.rule, reverse: false } as const;
-  const stage = openStage(<Elsewhere />, () => (trade.value = tradeOf([waiting], { armed: [armed] })));
+  const stage = openElsewhere(tradeOf([waiting], { armed: [armed] }));
 
   expect(stage.all("button").map((key) => key.textContent)).toEqual(["ES orders", "NQ orders"]);
 
   stage.frame(() => (trade.value = longTrade()));
   expect(stage.root.childElementCount).toBe(0);
+});
+
+test("a symbol that is not set up any more has no chart to go to; a warning tells of its trade", () => {
+  const oil = { symbol: "CL", contractId: 41, contract: "CLG7" };
+
+  expect(openElsewhere(longTrade({ positions: [positionOf(2), { ...positionOf(1), ...oil }] })).root.childElementCount).toBe(0);
 });
