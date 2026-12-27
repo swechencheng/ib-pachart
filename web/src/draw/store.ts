@@ -9,7 +9,7 @@ import { notify } from "../state.ts";
 import { type Book, createBook } from "./book.ts";
 import { carrySteps, dropSteps } from "./carry.ts";
 import { createConsent } from "./consent.ts";
-import { readDocument, writeDocument } from "./document.ts";
+import { readDocument, type StoredDrawings, writeDocument } from "./document.ts";
 import { areSameDrawings, type Drawing } from "./drawing.ts";
 import { type Known, receive } from "./receive.ts";
 import { loadDocument, saveDocument } from "./requests.ts";
@@ -34,6 +34,8 @@ export interface Store {
 }
 
 const SAVE_AFTER_MS = 400;
+/** So long after its start a server may still load the old bars that tell the price difference of two contracts. */
+const PATIENCE_MS = 90_000;
 const CARRIED_STEPS = 20;
 
 export function createStore({ family, tickSize, contractMonth }: StoreOptions): Store {
@@ -43,6 +45,8 @@ export function createStore({ family, tickSize, contractMonth }: StoreOptions): 
   let isStale = false;
   /** The month on the chart when the drawings were loaded, null before that. */
   let loadedFor: string | null = null;
+  /** Since when the server has not known by how much the prices have to be shifted, null when it does. */
+  let unknownSince: number | null = null;
   /** On its way to the server. */
   let sending: readonly Drawing[] | null = null;
   /** The server did not take it and will not take it next time. */
@@ -57,6 +61,12 @@ export function createStore({ family, tickSize, contractMonth }: StoreOptions): 
   };
   /** The chart has gone over to another month while a change was unsaved. That went first. */
   const isElsewhere = (): boolean => loadedFor !== null && loadedFor !== contractMonth() && !consent.isMissing();
+  /** The server may know the shift in a moment. Until then nothing is shown or saved at prices that are wrong. */
+  const isTooEarly = ({ month, shift }: StoredDrawings): boolean => {
+    const now = performance.now();
+    unknownSince = shift === null && month !== known?.month ? (unknownSince ?? now) : null;
+    return unknownSince !== null && now - unknownSince < PATIENCE_MS;
+  };
   const send = (month: string, drawings: readonly Drawing[]) =>
     saveDocument(family, writeDocument(month, drawings, tickSize));
 
@@ -64,9 +74,10 @@ export function createStore({ family, tickSize, contractMonth }: StoreOptions): 
     const month = contractMonth();
     const answer = await loadDocument(family, month);
     if (answer === null) return false;
+    const stored = readDocument(answer.raw, tickSize);
+    if (stored !== null && isTooEarly(stored)) return false;
     isStale = false;
     loadedFor = month;
-    const stored = readDocument(answer.raw, tickSize);
     if (stored === null) {
       known ??= { month, drawings: book.drawings.peek(), isDue: false };
       consent.demand();

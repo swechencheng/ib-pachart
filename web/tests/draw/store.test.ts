@@ -228,13 +228,44 @@ test("drawings of an earlier contract are shifted and saved for the new one", as
   expect(server.log).toEqual(["PUT ES"]);
 });
 
+test("a server that is still loading old bars is asked again until it knows the shift", async () => {
+  put("202612", line("one", 27_640));
+  const store = await loaded();
+  await pass(500);
+  expect(store.book.drawings.value).toEqual([]);
+
+  server.spreads.set("202612", 220);
+  await pass(1000);
+
+  expect(store.book.drawings.value).toEqual([line("one", 27_860)]);
+  expect(said()).toEqual([]);
+});
+
+test("a page that was open over the restart waits for the shift as well, and saves nothing before", async () => {
+  server.month = "202612";
+  put("202612", line("one", 27_640));
+  const store = await loaded();
+
+  server.month = "202703";
+  store.refresh();
+  add(store, line("two", 27_600));
+  await pass(500);
+  expect(server.log).toEqual(["GET ES"]);
+  server.spreads.set("202612", 220);
+  await pass(3000);
+
+  expect(store.book.drawings.value).toEqual([line("one", 27_860), line("two", 27_820)]);
+  expect(saved()).toEqual(documentOf("202703", line("one", 27_860), line("two", 27_820)));
+  expect(said()).toEqual([]);
+});
+
 test("without a known shift they stay where they are, which is said once and saved only with a change", async () => {
   put("202612", line("one", 27_640));
   const store = await loaded();
-  await pass(3000);
+  await pass(92_000); // a minute and a half, because the server could still get to know it
   expect(store.book.drawings.value).toEqual([line("one", 27_640)]);
-  expect(said()).toEqual([expect.stringMatching(/^warn: .*old prices/)]);
-  expect(server.log).toEqual([]);
+  expect(said().filter((text) => /old prices/.test(text))).toHaveLength(1);
+  expect(server.log).not.toContain("PUT ES");
 
   toasts.value = [];
   store.refresh();

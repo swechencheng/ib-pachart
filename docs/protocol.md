@@ -101,7 +101,8 @@ Codes of a refused command (`ack.code`):
 `GET ?month=202703` names the delivery month of the contract on the chart and returns `{"version": 1, "month": "202703", "shift": 0,
 "drawings": [...]}`, with an empty list when nothing is stored. ES and MES can show two months at the same time: one has rolled, the other waits
 for an open trade. When no chart shows the month that was asked for, `month` in the answer is the one of ES or NQ. `shift` is the number of ticks
-the page has to add to every price, because the drawings were saved under another contract; `null` when the server cannot tell. The page then
-saves the shifted drawings. `PUT` takes `{"version": 1, "month": "202703", "drawings": [...]}` and replaces the document. It is refused with 409
-when no chart shows `month`, and with 413 above 512 KiB. Both answer 503 as long as the active contract is not known, for a moment after the
-first start. To the server the drawings are opaque; prices in them are decimal prices, not ticks, because they belong to the drawing library.
+the page has to add to every price, because the drawings were saved under another contract. It is `null` when the server cannot tell; just after
+its start it may know a moment later, so the page keeps asking for a minute and a half. The page then saves the shifted drawings. `PUT` takes
+`{"version": 1, "month": "202703", "drawings": [...]}` and replaces the document. It is refused with 409 when no chart shows `month`, and with
+413 above 512 KiB. Both answer 503 as long as the active contract is not known, for a moment after the first start. To the server the drawings
+are opaque; prices in them are decimal prices, not ticks, because they belong to the drawing library.
