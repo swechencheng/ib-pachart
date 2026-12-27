@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
 from itertools import pairwise
 
@@ -12,7 +13,7 @@ from pachart.market.calendar import SessionCalendar
 from pachart.market.continuous import ContinuousChart, Piece
 from pachart.market.history import Answer, Span
 from pachart.market.live import NOTHING, News
-from pachart.market.store import MarketStore
+from pachart.market.store import MarketStore, RollRecord
 from pachart.market.tape import Archive
 from tests.fakes import FakeClock
 from tests.market.fake_source import H7, U6, Z6, FakeMarket, at
@@ -149,6 +150,31 @@ def test_without_common_bars_the_chart_begins_with_the_later_contract(table, cap
     assert "no bars to compare MESZ6 with MESH7" in caplog.text
     table.chart.start_at(START)
     assert table.chart.start == JUNCTION
+
+
+def test_a_roll_from_a_contract_without_bars_begins_a_new_chart(table):
+    table.chart.learn(MES)
+    table.chart.begin_with(Z6, NOW)
+    plan = table.chart.book.due_roll(CALENDAR, NOW, table.chart.last_used())
+    table.chart.absorb(Z6, Answer((), table.chart.piece_for(plan, NOW).span), NOW)
+    table.tell(table.chart.piece_for(plan, NOW))
+
+    assert table.chart.roll(plan, NOW).is_reset
+
+    assert table.chart.book.active == H7
+    assert times(table.chart)[0] == table.chart.start == plan.junction
+    assert table.store.rolls("MES") == ()
+
+
+def test_a_roll_from_a_contract_the_store_has_lost_only_shortens_the_chart(table):
+    table.store.save_roll(RollRecord("MES", 99, H7.con_id, dt.date(2026, 12, 14), JUNCTION, 260))
+    table.store.save_contracts([H7])
+    table.open()
+    table.chart.begin_with(H7, NOW)
+
+    assert [piece.contract for piece in table.load()] == [H7]
+
+    assert times(table.chart)[0] == JUNCTION
 
 
 def test_a_roll_needs_the_old_contract_up_to_the_junction_and_the_new_one_up_to_now(table):

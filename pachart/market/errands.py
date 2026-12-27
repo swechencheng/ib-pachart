@@ -75,8 +75,8 @@ class Errands:
     @property
     def trouble(self) -> str:
         """What fails again and again, for people; empty when nothing does."""
-        reasons = (item.reason for item in self._troubles.values() if item.count > 1)
-        return next((f"{self._keeper.symbol}: {reason}" for reason in reasons), "")
+        lasting = ((topic, item.reason) for topic, item in self._troubles.items() if item.count > 1)
+        return next((f"{self._keeper.symbol}: no {topic} ({reason})" for topic, reason in lasting), "")
 
     def ring(self) -> None:
         """There may be something to ask."""

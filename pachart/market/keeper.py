@@ -270,7 +270,7 @@ class Keeper:
         self._chart.learn(item.contract for item in listings)
         news = self._choose_contract(now) if listings else NOTHING
         if not listings or self.contract is None:
-            raise FeedError(f"no contract of {self.symbol} is listed")
+            raise FeedError("none is listed")
         self._take_hours(listings, now)
         self._contracts_at = next_upkeep(self.calendar, now)
         self._chart.start_at(chart_start(self.calendar, now, self._session_count))
@@ -282,7 +282,7 @@ class Keeper:
         """FeedError when an answer about the present is empty: that is trouble, not a silent market."""
         contract = wish.piece.contract
         if not answer.bars and wish.topic not in _CAN_BE_EMPTY:
-            raise FeedError(f"no bars of {contract.local_symbol}")
+            raise FeedError(f"{contract.local_symbol}: an empty answer")
         news = self._chart.absorb(contract, answer, now)
         if wish.topic in (Topic.NEWEST, Topic.REFRESH) and contract == self.contract:
             self._refresh.has_heard(

@@ -8,6 +8,7 @@ from collections import defaultdict
 import pytest
 
 from pachart.market.bars import Bar, bar_start
+from pachart.market.keeper import Keeper
 from pachart.market.ports import LinkState, Print, Quote, Stream
 from tests.market.fake_source import H7, Z6, at
 from tests.market.stage import prices
@@ -338,7 +339,7 @@ async def test_a_question_that_keeps_failing_is_in_the_status(stage_at):
     await stage.start(4)
     assert stage.feed.status().reason == ""
     await stage.clock.advance(6)
-    assert stage.feed.status().reason == "MES: no permission"
+    assert stage.feed.status().reason == "MES: no newest bars (no permission)"
 
     stage.market.trouble = lambda question: None
     await stage.clock.advance(32)
@@ -370,6 +371,36 @@ async def test_a_listener_that_fails_does_not_keep_the_news_from_the_others(stag
     assert second.log == stage.page.log
     assert second.finals["MES"] == [("12:00", 0.5)]
     assert caplog.text.count("Broken has failed to hear news of the market") == 2  # one line per minute
+
+
+async def test_a_symbol_that_is_not_listed_is_reported_and_does_not_hold_up_the_others(stage_at):
+    stage = stage_at("2027-02-25 12:01", symbols=("ES", "MES"), sessions=40)
+    stage.market.contracts = [contract for contract in stage.market.contracts if contract.symbol != "ES"]
+
+    await stage.start(15)
+
+    assert stage.feed.chart("ES") is None
+    assert stage.feed.status().reason == "ES: no contracts (none is listed)"
+    assert stage.market.streams == ["open MESH7"]
+    assert prices(stage.chart("MES").bars[:-1]) == stage.truth(H7, "2026-12-27 18:00")[:-1]
+
+
+async def test_a_symbol_that_breaks_does_not_stop_the_beat_of_the_others(stage_at, monkeypatch, caplog):
+    stage = stage_at("2027-01-20 12:04", symbols=("MES", "ES"))
+    await stage.start(30)
+
+    def wishes(keeper: Keeper, now: float, real=Keeper.wishes):
+        if keeper.symbol == "MES":
+            raise RuntimeError("a bug")
+        return real(keeper, now)
+
+    monkeypatch.setattr(Keeper, "is_resting", lambda keeper, now: next(keeper.wishes(now), None) is None)
+    monkeypatch.setattr(Keeper, "wishes", wishes)
+    await stage.until("2027-01-20 12:05", 8)
+
+    assert stage.page.finals == {"MES": [("12:00", 0.5)], "ES": [("12:00", 0.5)]}
+    assert "MES: the chart has failed" in caplog.text
+    assert [question.what for question in stage.market.questions[-1:]] == ["ESH7"]
 
 
 async def test_a_symbol_without_answers_does_not_hold_up_the_others(stage_at):

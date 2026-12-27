@@ -292,7 +292,7 @@ async def test_history_that_is_missing_only_delays_the_roll(stage_at):
 
     await stage.until("2026-12-11 17:20")
     assert stage.feed.contract("MES") == Z6
-    assert "MES: no data" in stage.feed.status().reason
+    assert stage.feed.status().reason == "MES: no bars of the next contract (no data)"
     stage.market.trouble = lambda question: None
     await stage.clock.advance(40)
 

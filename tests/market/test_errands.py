@@ -244,7 +244,7 @@ async def test_what_has_failed_twice_is_told_and_forgotten_when_it_works_again(o
     await office.clock.advance(3)
     assert errands.trouble == ""
     await office.clock.advance(5)
-    assert errands.trouble == "MES: no permission"
+    assert errands.trouble == "MES: no newest bars (no permission)"
     office.source.trouble = None
     await office.clock.advance(35)
 
@@ -287,7 +287,7 @@ async def test_a_question_that_crashes_is_logged_and_asked_again(office, caplog)
 
     assert office.times() == [0, 6]
     assert "MES: the question for newest bars crashed" in caplog.text
-    assert errands.trouble == "MES: KeyError"
+    assert errands.trouble == "MES: no newest bars (KeyError)"
 
 
 async def test_a_keeper_that_fails_does_not_end_the_errands(office, caplog):
