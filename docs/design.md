@@ -37,13 +37,16 @@ Not wanted: volume studies, more indicators, alerts, a strategy that trades alon
 
 | Folder | Holds | May import |
 |---|---|---|
-| `pachart/market/` | instruments, calendar, bars, series, roll, store, feed; no IBKR | `errors`, `clock` |
+| `pachart/market/` | instruments, calendar, bars, series, roll, store, feed; no IBKR | none of the others |
 | `pachart/orders/` | order model, price formulas, engine, ledger, risk; no IBKR | `market` |
 | `pachart/ib/` | the only place that knows ib_async | `market`, `orders` (ports and models) |
 | `pachart/sim/` | a simulated market and a simulated broker | `market`, `orders` |
-| `pachart/server/` | HTTP, WebSocket, protocol | `market`, `orders` |
+| `pachart/accounts.py` | the two desks, and which of them is active | `market`, `orders` |
+| `pachart/server/` | HTTP, WebSocket, protocol | `market`, `orders`, `accounts` |
 | `pachart/app.py`, `cli.py` | wiring and start | everything |
 | `web/` | the page (TypeScript, Vite) | |
+
+The small modules beside the folders (`clock`, `config`, `errors`, `logs`, `supervision`) are for all of them.
 
 Two ports separate the logic from IBKR: `market/ports.py` (`MarketSource`) and `orders/broker.py` (`Broker`).
 Everything above a port runs against the simulator as well, which is how it is tested.
@@ -161,7 +164,7 @@ Both the chart and the desks ask one object, the feed, for the active contract o
   shifted by the spread at that moment, so the chart has no gap and the EMAs run on. The record (`RollRecord`) with the spread is
   written once.
 - The roll is carried out in the break before the first session of the new contract. While a desk holds a position or a working
-  order in the old contract it waits for that symbol. The page says so and offers "Roll now", which works as soon as the desk
+  order in the old contract it waits for that symbol. The page says so and offers "Roll to ... now", which works as soon as the desk
   is flat. From two business days before the last trade date on, the old contract accepts only orders that reduce a position.
 - Two weeks before the last trade date the page starts to show the date of the coming roll.
 - Drawings are stored with the contract's month; the server tells the page by how much to shift them.
@@ -217,9 +220,9 @@ entry (at market, at a price, the new trade of a reversal at market) and the one
 `exits_for` in `orders/setups.py` decides. The page shows the same before the click: with the prices of the signal pad it is
 told how near a stop may be, and the farther stop of the two bars is the structure. `tests/exit_cases.json` holds both together.
 
-**At close** arms the signal stop: when the bar is final the server computes the prices and sends the order.
-Armed orders live on the server, survive a page refresh and are visible on every page. They are dropped at a server
-restart, at the end of the session and when the link is down at that moment. **Now** uses the
+**At close** (the keys of "This bar") arms the signal stop: when the bar is final the server computes the prices and sends
+the order. Armed orders live on the server, survive a page refresh and are visible on every page. They are dropped at a server
+restart, at the end of the session and when the link is down at that moment. **Now** (the keys of "Last bar") uses the
 last final bar and is refused when the prices on the button are no longer the server's prices.
 
 If the market is already beyond a stop entry, it is sent as long as the distance is at most `max_chase_ticks` (4 for ES
@@ -272,7 +275,7 @@ for NQ and MNQ, once a bar has closed beyond the high between). A trailing stop 
   leave it alive until the next reading of the open orders says otherwise.
 - After a reconnect: read open orders, executions and completed orders, match them by `orderRef` and permanent id,
   adopt what is found. An order that had been acknowledged and is nowhere now is `UNKNOWN`: the group shows a warning,
-  blocks nothing but itself, and the user settles it ("it was filled at ...", "it is gone"). An order that was never
+  blocks nothing but itself, and the user settles it ("It was filled" with the price, or "It is gone"). An order that was never
   acknowledged and is not listed 10 s later is cancelled by its number and never sent again.
 - An open quantity without a working stop for more than 3 s raises an alarm on the page with "Protect now".
 - A stop is **overdue** when the last price has been beyond it for 3 s without a fill: the market jumped over the
@@ -284,8 +287,8 @@ for NQ and MNQ, once a bar has closed beyond the high between). A trailing stop 
 New entries, never closing orders, are refused when: the link is not ready, the market is closed, the prices are
 older than 10 s, the contract is not the active one, the account of the request is not the active one, the
 request is older than 5 s, `max_contracts` would be exceeded (position plus waiting entries), the number of losing
-round trips or the loss of the day has reached its limit (`allow_override` lets paper go on), or an entry in the
-same group of bars was sent within 0.4 s (double click).
+round trips or the loss of the day has reached its limit (`allow_override` lets paper go on), or an entry of the same
+symbol and side was accepted less than 0.4 s before (double click).
 
 **End of session**: `minutes_before_close` before the daily break the desk closes its position and cancels its
 entries. The page warns `warn_minutes` ahead and has "Keep position" for that day.
@@ -305,14 +308,14 @@ not. Account numbers appear in no message, log line or page.
 
 ### 5.1 Speed
 
-- One WebSocket. The first message is a full snapshot, built in the same loop turn in which the client is
-  registered, so nothing can fall between snapshot and stream. A refresh therefore shows the bar in progress with
-  its full open, high and low.
+- One WebSocket. The page names its symbol and gets a full snapshot. In the loop turn in which that is built the server begins
+  to collect the changes for this page, so nothing can fall between snapshot and stream. A refresh therefore shows the bar in
+  progress with its full open, high and low.
 - The page derives everything from the five-minute bars: 15-minute and 1-hour bars, EMAs, levels. A symbol switch or a
   reconnect is one message.
 - Server side: the first change is sent at once, further ones at most every 25 ms, only the newest state, one queue per
   client. A slow phone never holds up the others.
-- Page side: `FrameFeed` writes the newest bar once per animation frame, before the library paints. The close glides to a new
+- Page side: `web/src/chart/feed.ts` writes the newest bar once per animation frame, before the library paints. The close glides to a new
   price over about 80 ms, which makes four samples per second look continuous. Labels, orders and P&L always use the
   exact price.
 - 2,500 five-minute bars are on the chart; older ones are added from memory when the user scrolls there.
