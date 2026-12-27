@@ -158,10 +158,17 @@ def test_an_entry_that_ends_by_itself_is_told():
 
 
 def test_an_entry_that_never_arrived_is_told():
-    group = changed(bracket(), ENTRY_ID, state=LegState.ABSENT)
-    after = changed(group, ENTRY_ID, state=LegState.LOST, cancel_wanted=True)
+    group = bracket(state=LegState.ABSENT)
+    after = group.with_legs(replace(leg, state=LegState.LOST) for leg in group.legs)
 
     assert told(group, after) == [(Level.WARN, "MES buy stop 250.00 never reached the broker")]
+
+
+@pytest.mark.parametrize(("order_id", "name"), [(STOP_ID, "stop 245.00"), (TARGET_ID, "target 260.00")])
+def test_an_exit_of_an_open_trade_that_never_arrived_is_told(order_id, name):
+    after = changed(LONG, order_id, state=LegState.LOST)
+
+    assert told(LONG, after) == [(Level.WARN, f"MES {name} never reached the broker")]
 
 
 @pytest.mark.parametrize("wish", [{"cancel_wanted": True}, {"cancel_sent": True}])

@@ -91,11 +91,11 @@ def _end(before: Group, after: Group, old: Leg, leg: Leg, name: str, said: str) 
     if leg.state is LegState.REJECTED:
         is_bad = before.held > 0 and leg.role in (Role.STOP, Role.EXIT)
         return Note(Level.BAD if is_bad else Level.WARN, f"{name} refused{said}")
-    if leg.role is not Role.ENTRY or leg.filled or leg.missing:
+    if leg.filled or leg.missing:
         return None
     if leg.state is LegState.LOST:
         return Note(Level.WARN, f"{name} never reached the broker")
-    if before.pair or old.cancel_wanted or old.cancel_sent:
+    if leg.role is not Role.ENTRY or before.pair or old.cancel_wanted or old.cancel_sent:
         return None
     return Note(Level.INFO, f"{name} has ended without a fill{said}")
 
