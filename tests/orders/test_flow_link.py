@@ -356,6 +356,22 @@ def test_an_order_that_is_nowhere_is_left_to_the_trader(stage, lost):
     assert stage.desk.holds("MES", MES.con_id)
 
 
+def test_an_entry_that_is_nowhere_is_not_called_cancelled(stage):
+    """Nobody knows its stop either, but it may have been filled."""
+    stage.buy()
+    stage.broker.disconnect()
+    stage.broker.forget(*(leg.order_id for leg in stage.groups[0].legs))
+    stage.broker.connect()
+    sent = len(stage.broker.sent)
+
+    stage.wait(60)
+
+    assert len(stage.broker.sent) == sent
+    assert [leg.status for leg in stage.groups[0].legs] == ["unknown"] * 3
+    assert "MES buy stop 255.00" in stage.alerts["unknown"]
+    assert not any("cancelled" in text for text in stage.said)
+
+
 def test_the_trader_says_that_nothing_was_filled(stage, lost):
     stage.do(Settle(lost.group_id))
     stage.wait(5)

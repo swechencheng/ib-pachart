@@ -260,10 +260,11 @@ def test_a_second_close_changes_nothing(outlook):
     assert act(state, Close("MES", 1), outlook).state is state
 
 
-def test_a_close_stops_a_reversal_that_waits(outlook):
+@pytest.mark.parametrize("command", [Close("MES", 1), Close("MES", 1, 1)], ids=["close", "close one"])
+def test_a_close_stops_a_reversal_that_waits(outlook, command):
     state = act(state_of(LONG), replace(MARKET, side=SELL, position=1, reverse=True), outlook).state
 
-    outcome = act(state, Close("MES", 1), outlook)
+    outcome = act(state, command, outlook)
 
     assert outcome.state.sequels == ()
     assert [(note.level, note.text) for note in outcome.notes] == [
@@ -288,6 +289,13 @@ def test_a_part_of_a_position_in_an_old_contract_is_closed(outlook):
     old = opened(bracket(contract=MES_OLD, quantity=3))
 
     assert act(state_of(old), Close("MES", 3, 1), outlook).state.groups["g1"].closing.keep == 2
+
+
+def test_a_part_is_not_closed_before_it_is_known_what_became_of_the_stop(outlook):
+    """The stop may have been filled: one more sale would open the opposite position."""
+    lost = changed(opened(bracket(quantity=2)), STOP_ID, state=LegState.UNKNOWN)
+
+    assert refusal(state_of(lost), Close("MES", 2, 1), outlook) == "not_possible"
 
 
 @pytest.mark.parametrize(
