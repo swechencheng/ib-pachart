@@ -229,6 +229,10 @@ export const SCENES: Readonly<Record<string, () => void>> = {
       alerts: [alert("roll", "MES", "warn", "MESZ6 is not traded here any more: close what is left of it")],
     });
   },
+  retired: () => {
+    const text = "a trade in ES is still open, but ES is not set up here any more: its orders go on working, close it here or set ES up again";
+    set({ alerts: [alert("retired", "ES", "warn", text)] });
+  },
   "three alerts": () =>
     set({
       positions: [position(1, now() - 3)],
