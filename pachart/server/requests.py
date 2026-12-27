@@ -19,6 +19,7 @@ from pachart.orders.commands import (
     BreakEven,
     Cancel,
     Close,
+    ClosedElsewhere,
     Command,
     Disarm,
     EnterAt,
@@ -325,6 +326,10 @@ def _position_changes() -> Mapping[str, _Form]:
         "flatten": _Form(Flatten, only_symbol),
         "breakEven": _Form(BreakEven, only_symbol),
         "trail": _Form(SetTrail, {**only_symbol, "mode": ("trail", _one_of(Trail))}),
+        "closedElsewhere": _Form(
+            ClosedElsewhere,
+            {"contractId": ("con_id", _NUMBER_ID), **_same(quantity=_QUANTITY, price=_PRICE)},
+        ),
         "keepPosition": _Form(KeepPosition, _same(keep=_flag)),
         "override": _Form(Override, {}),
     }

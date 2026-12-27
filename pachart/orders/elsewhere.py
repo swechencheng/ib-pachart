@@ -11,9 +11,16 @@ from collections.abc import Mapping
 from dataclasses import replace
 from typing import Final
 
-from pachart.orders.book import Closing, Group, Way
+from pachart.errors import CommandRejected
+from pachart.orders import words
+from pachart.orders.book import Closing, Group, Repair, Way, by_word
+from pachart.orders.commands import ClosedElsewhere
+from pachart.orders.facts import Facts
 from pachart.orders.outlook import Outlook
+from pachart.orders.position import check_known
+from pachart.orders.sense import check_near
 from pachart.orders.state import State
+from pachart.orders.view import Level, Note
 
 ODD_SECONDS: Final = 5.0  # how long the account may differ: executions and positions arrive one by one
 
@@ -93,3 +100,52 @@ def _without(group: Group, count: int, closing: Closing) -> Group:
 def _lack(here: int, there: int) -> int:
     side = 1 if here > 0 else -1
     return max(0, abs(here) - max(0, there * side))
+
+
+# --- the word of the trader -----------------------------------------------------------------------------
+
+
+def closed_elsewhere(state: State, command: ClosedElsewhere, outlook: Outlook) -> tuple[State, Note]:
+    """What the account lacks is closed here too, at the price of the trader. The rest follows from that as
+    after every other exit: the orders of a trade that is flat go, those of a smaller one get smaller. No
+    order of ours was filled, so nothing has to settle at the broker before."""
+    facts = _checked(state, command, outlook)
+    booked = []
+    for name, count in shares(state, command.con_id, command.quantity).items():
+        group = state.groups[name]
+        word = by_word(group, count, command.price, outlook.now)
+        booked.append(replace(group.with_fill(word), repair=Repair.READY))
+    is_alive = any(group.living() for group in booked)
+    return state.with_groups(booked), Note(Level.INFO, _booked(command, facts, is_alive=is_alive))
+
+
+def _checked(state: State, command: ClosedElsewhere, outlook: Outlook) -> Facts:
+    """The contract, when nothing stands against the word of the trader. The page may show what was true a
+    moment ago, and an order of ours that is being filled could be the reason of it all."""
+    count = missing(state, outlook).get(command.con_id, 0)
+    holdings = outlook.books.review(state).holdings
+    holding = next((item for item in holdings if item.con_id == command.con_id), None)
+    if holding is None or count != command.quantity:
+        text = f"the account lacks {count} of our contracts now, the page showed {command.quantity}"
+        raise CommandRejected("stale_position", text)
+    facts = outlook.facts(holding.symbol, holding.con_id)
+    here = [group for group in state.living if group.contract.con_id == command.con_id]
+    check_known(here, facts.instrument)
+    if any(group.is_in_doubt for group in here):
+        text = "it is not known yet what became of an order of this trade: try again in a moment"
+        raise CommandRejected("stale_position", text)
+    if facts.is_open and any(group.closing is not None and group.held for group in here):
+        raise CommandRejected("not_possible", "the trade is being closed already")
+    last = facts.last()
+    check_near(command.price, holding.average if last is None else last, facts.instrument)
+    return facts
+
+
+def _booked(command: ClosedElsewhere, facts: Facts, *, is_alive: bool) -> str:
+    """'MES: 1 closed elsewhere at 6912.25, the orders for it are cancelled'"""
+    price = words.price(facts.instrument, command.price)
+    text = f"{facts.instrument.symbol}: {command.quantity} closed elsewhere at {price}"
+    if not is_alive:
+        return text
+    text += f", the orders for {'it' if command.quantity == 1 else 'them'} are cancelled"
+    return text if facts.is_open else f"{text} when the market opens"

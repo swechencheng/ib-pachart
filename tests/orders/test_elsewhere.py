@@ -3,9 +3,18 @@ from dataclasses import replace
 import pytest
 
 from pachart.config import AccountKind, TradingConfig
+from pachart.errors import CommandRejected
 from pachart.market.instruments import CATALOGUE
-from pachart.orders.book import Closing, Way
-from pachart.orders.elsewhere import ODD_SECONDS, lacking, missing, reconsidered, shares
+from pachart.orders.book import Closing, LegState, Repair, Way
+from pachart.orders.commands import ClosedElsewhere
+from pachart.orders.elsewhere import (
+    ODD_SECONDS,
+    closed_elsewhere,
+    lacking,
+    missing,
+    reconsidered,
+    shares,
+)
 from pachart.orders.model import Side
 from pachart.orders.outlook import Books, Outlook
 from pachart.orders.state import State
@@ -148,3 +157,45 @@ def test_a_close_that_is_refused_ends_when_the_account_has_lost_the_trade_for_a_
     state = state_of(group, account={}, odd_since={MES.con_id: START - seconds})
 
     assert reconsidered(state, outlook).groups["g1"].closing.keep == keep
+
+
+# --- the word of the trader -----------------------------------------------------------------------------
+
+
+def test_the_word_makes_a_new_situation_in_which_a_stop_may_be_repaired_again(outlook):
+    group = replace(trade("g1", quantity=2), repair=Repair.SPENT)
+    state = state_of(group, account={MES.con_id: 1}, odd_since={MES.con_id: START - ODD_SECONDS})
+
+    after, _ = closed_elsewhere(state, ClosedElsewhere(MES.con_id, 1, 1003), outlook)
+
+    group = after.groups["g1"]
+    assert (group.held, group.repair, group.fills[-1].price) == (1, Repair.READY, 1003)
+
+
+@pytest.mark.parametrize(
+    ("contract", "near", "far"), [(MES, 1207, 1208), (MES, 805, 804), (MES_OLD, 1200, 1201)]
+)
+def test_the_price_must_be_near_the_last_one_and_where_nobody_knows_that_near_the_entry(
+    outlook, contract, near, far
+):
+    """The last price is 1006, but only of the active contract. The entry was filled at 1000."""
+    con_id = contract.con_id
+    state = state_of(trade("g1", contract=contract), account={}, odd_since={con_id: START - ODD_SECONDS})
+
+    after, _ = closed_elsewhere(state, ClosedElsewhere(con_id, 1, near), outlook)
+    with pytest.raises(CommandRejected, match="cannot have been traded at") as caught:
+        closed_elsewhere(state, ClosedElsewhere(con_id, 1, far), outlook)
+
+    assert after.living[0].fills[-1].price == near
+    assert caught.value.code == "bad_request"
+
+
+def test_a_trade_without_orders_ends_without_a_word_about_them(outlook):
+    group = trade("g1")
+    group = group.with_legs(replace(leg, state=LegState.CANCELLED) for leg in group.living())
+    state = state_of(group, account={}, odd_since={MES.con_id: START - ODD_SECONDS})
+
+    after, note = closed_elsewhere(state, ClosedElsewhere(MES.con_id, 1, 1003), outlook)
+
+    assert after.living == ()
+    assert note.text == "MES: 1 closed elsewhere at 250.75"

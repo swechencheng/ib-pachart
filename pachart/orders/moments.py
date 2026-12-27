@@ -14,10 +14,9 @@ from pachart.market.bars import BAR_SECONDS, Bar
 from pachart.market.hours import session_from
 from pachart.orders import words
 from pachart.orders.acts import Outcome, decided, flattened
-from pachart.orders.book import Fill, Group, LegState
+from pachart.orders.book import Group, LegState, by_word
 from pachart.orders.elsewhere import by_trade, lacking, odd_since, reconsidered
 from pachart.orders.entries import Draft, decide, out_at
-from pachart.orders.model import Role
 from pachart.orders.news import without_dead_exits
 from pachart.orders.outlook import Outlook
 from pachart.orders.position import follow
@@ -143,22 +142,10 @@ def _expired(group: Group, end: float) -> Group:
     group = group.with_legs(replace(leg, reported=leg.filled, is_unexplained=False) for leg in legs)
     if not group.held:
         return group
-    side, count = group.direction, sum(fill.is_word for fill in group.fills)
+    side = group.direction
     into = [fill for fill in group.fills if fill.side is side]
     average = Fraction(sum(fill.price * fill.quantity for fill in into), sum(fill.quantity for fill in into))
-    word = Fill(
-        exec_id=Fill.word_id(group.group_id, 0, count + 1),
-        group_id=group.group_id,
-        order_id=0,
-        role=Role.EXIT,
-        symbol=group.symbol,
-        con_id=group.contract.con_id,
-        side=side.opposite,
-        quantity=group.held,
-        price=math.ceil(average * side) * side,
-        moment=end,
-    )
-    return group.with_fill(word)
+    return group.with_fill(by_word(group, group.held, math.ceil(average * side) * side, end))
 
 
 def without_bygone_entries(state: State, outlook: Outlook) -> State:

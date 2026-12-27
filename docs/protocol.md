@@ -70,6 +70,11 @@ accepted; the answer to all others is an `ack` with `not_allowed`. For them `sig
 - An alert of the kind `stranger` stands for living orders that carry our name although the ledger does not know them, all those of one trade
   together. The desk never touches them by itself. `cancel` with the `orderIds` of the alert ends all of them: an entry that waits takes its
   exits with it. The list is empty while they are being cancelled already.
+- `closedElsewhere` is the word of the trader that contracts of our position were closed in TWS or in IBKR's app: which contract, how many the
+  account lacks, and at which price. The desk books them as an exit, the oldest trade first, and then does what it does after every exit: the
+  orders of a flat trade are cancelled, those of a smaller one get smaller. No limit and no closed market stands against it. It is refused when
+  the account lacks another number by now, while the end of an order of this trade is not known or the trade is being closed, and for a price
+  that is more than a fifth away from the last one.
 - Every `cmd` is answered with one `ack`. `ok: true` means that the engine accepted it and has sent the orders, not that the broker did; what
   comes later shows up in `trade` and as a `note`. The `trade` that shows what the command itself has changed comes before the `ack`.
 - The page never sends a command twice by itself. When the connection breaks before the `ack`, the page says that the outcome is unknown and the
@@ -90,7 +95,7 @@ Codes of a refused command (`ack.code`):
 | `not_ready` | no connection to the gateway, old prices, or bars that lack prices after an interruption |
 | `market_closed` | also for a target of an open trade that is given or taken away: its stop would go with it |
 | `stale_price` | the bar behind the button has changed |
-| `stale_position` | the position is not the one the page showed |
+| `stale_position` | the position, or what the account lacks of it, is not what the page showed |
 | `wrong_contract` | the contract has rolled |
 | `limit` | contracts, losing trades or daily loss |
 | `duplicate` | the same entry again within a moment |

@@ -6,12 +6,16 @@ the broker can judge.
 
 from __future__ import annotations
 
+from typing import Final
+
 from pachart.errors import CommandRejected
 from pachart.market.instruments import Instrument
 from pachart.orders import words
 from pachart.orders.facts import Facts
 from pachart.orders.model import OrderType, Role, Side
 from pachart.orders.setups import Exits
+
+MAX_DISTANCE: Final = 0.2  # a price further away is a slip of the finger, and the page takes none either
 
 
 def check_entry(type: OrderType, side: Side, price: int, facts: Facts, *, max_chase: int) -> None:
@@ -71,6 +75,14 @@ def check_exit(role: Role, side: Side, price: int, facts: Facts) -> None:
         f"{instrument.symbol} {role} {words.price(instrument, price)} is not {where} the market "
         f"at {words.price(instrument, market)}: use Close",
     )
+
+
+def check_near(price: int, near: float, instrument: Instrument) -> None:
+    """The trader tells at which price something was traded: that was not far from this one."""
+    if abs(price - near) > near * MAX_DISTANCE:
+        there, here = words.price(instrument, price), words.price(instrument, round(near))
+        text = f"{instrument.symbol} cannot have been traded at {there}, it is near {here}"
+        raise CommandRejected("bad_request", text)
 
 
 def check_bracket(instrument: Instrument, side: Side, entry: int, exits: Exits) -> None:

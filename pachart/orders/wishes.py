@@ -10,7 +10,7 @@ from dataclasses import replace
 from typing import Final
 
 from pachart.errors import CommandRejected
-from pachart.orders.book import Closing, Fill, Group, Leg, LegState, Repair, Way
+from pachart.orders.book import Closing, Group, Leg, LegState, Repair, Way, by_word
 from pachart.orders.facts import Facts
 from pachart.orders.model import OrderType, Role
 from pachart.orders.news import without_dead_exits
@@ -207,19 +207,7 @@ def _settled_filled(group: Group, leg: Leg, price: int, now: float) -> Group:
     """This is about what the broker has called filled, if there is something of that kind: the rest may still
     be working. Without a word from the broker it is about the whole order."""
     quantity = leg.missing or leg.remaining
-    number = 1 + sum(1 for fill in group.fills if fill.is_word)
-    word = Fill(
-        exec_id=Fill.word_id(group.group_id, leg.order_id, number),
-        group_id=group.group_id,
-        order_id=leg.order_id,
-        role=leg.role,
-        symbol=group.symbol,
-        con_id=group.contract.con_id,
-        side=leg.side,
-        quantity=quantity,
-        price=price,
-        moment=now,
-    )
+    word = by_word(group, quantity, price, now, leg)
     # The broker "reported" what the trader says: if fewer real executions turn up, the rest is missed again.
     known = replace(leg, reported=max(leg.reported, leg.filled + quantity), is_unexplained=False)
     group = replace(group.with_leg(known).with_fill(word), quiet_since=now, repair=Repair.READY)

@@ -2,9 +2,9 @@ from dataclasses import replace
 
 import pytest
 
-from pachart.orders.book import Fill, LegState, Terms
+from pachart.orders.book import Fill, Group, LegState, Terms, by_word
 from pachart.orders.model import Role, Side
-from tests.orders.samples import ENTRY_ID, STOP_ID, TARGET_ID, bracket, fill_of, opened
+from tests.orders.samples import ENTRY_ID, START, STOP_ID, TARGET_ID, bracket, fill_of, opened
 
 
 def leg_of(group, order_id, **changes):
@@ -187,6 +187,58 @@ def test_the_word_of_the_trader_does_not_replace_a_real_execution():
     word = fill_of(group, STOP_ID, quantity=1, price=980, exec_id=Fill.word_id("g1", STOP_ID))
 
     assert group.with_fill(real).with_fill(word).held == 0
+
+
+def without_order(quantity: int) -> Group:
+    """Long 3, of which somebody calls so many closed at START, by no order of ours."""
+    group = opened(bracket(quantity=3))
+    return group.with_fill(by_word(group, quantity, 990, START))
+
+
+@pytest.mark.parametrize(("quantity", "words", "held"), [(1, [1], 1), (2, [], 1), (3, [], 0)])
+def test_an_older_execution_explains_contracts_that_were_called_closed_without_an_order(
+    quantity, words, held
+):
+    group = without_order(2)
+    real = fill_of(group, STOP_ID, quantity=quantity, price=980, exec_id="r.1.01", moment=START - 3)
+
+    after = group.with_fill(real)
+
+    assert [fill.quantity for fill in after.fills if fill.is_word] == words
+    assert after.held == held
+    assert after.with_fill(real) == after
+    corrected = after.with_fill(replace(real, exec_id="r.1.02", price=981))
+    assert (corrected.held, corrected.fills[-1].price) == (held, 981)
+
+
+def test_an_execution_from_after_the_word_closes_the_trade_a_second_time():
+    group = without_order(3)
+
+    after = group.with_fill(fill_of(group, STOP_ID, quantity=1, exec_id="r.1.01", moment=START - 2))
+
+    assert after.balance == -1
+
+
+def test_an_execution_on_the_side_of_the_entry_explains_no_exit():
+    group = bracket(quantity=3)
+    group = group.with_fill(fill_of(group, ENTRY_ID, quantity=1))
+    group = group.with_fill(by_word(group, 1, 990, START))
+
+    after = group.with_fill(fill_of(group, ENTRY_ID, quantity=2, exec_id="r.1.01", moment=START - 9))
+
+    assert after.held == 2
+
+
+def test_every_word_has_a_number_of_its_own():
+    """Also when the one before has gone, because the execution it stood for has turned up."""
+    group = without_order(1)
+    group = group.with_fill(by_word(group, 1, 990, START, group.leg(STOP_ID)))
+    group = group.with_fill(by_word(group, 1, 991, START))
+    group = group.with_fill(fill_of(group, STOP_ID, exec_id="r.1.01", moment=START))
+
+    word = by_word(group, 1, 992, START)
+
+    assert word.exec_id not in {fill.exec_id for fill in group.fills}
 
 
 def test_an_order_is_filled_when_its_executions_say_so_even_after_a_cancel():

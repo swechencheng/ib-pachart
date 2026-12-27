@@ -28,7 +28,7 @@ from pachart.orders.broker import Broker, BrokerEvent, LinkChanged, Restored
 from pachart.orders.commands import Command, EnterAt, EnterMarket, EnterPair, EnterSignal
 from pachart.orders.desk import DeskListener
 from pachart.orders.dispatch import Message, Parcel, packed
-from pachart.orders.elsewhere import reconsidered
+from pachart.orders.elsewhere import missing, reconsidered
 from pachart.orders.entries import Draft
 from pachart.orders.intake import take
 from pachart.orders.keeper import Keeper
@@ -36,7 +36,7 @@ from pachart.orders.ledger import Ledger
 from pachart.orders.moments import at_final_bar, at_tick
 from pachart.orders.numbering import Numbering
 from pachart.orders.outlook import Books, Outlook
-from pachart.orders.plan import URGENT_SECONDS
+from pachart.orders.plan import SLOW_SECONDS, URGENT_SECONDS
 from pachart.orders.present import present
 from pachart.orders.reconcile import not_sent, resumed, settled
 from pachart.orders.state import State
@@ -145,7 +145,8 @@ class TradingDesk:
                 self._ask(URGENT_SECONDS)
             elif self._is_ready and any(group.held for group in self._state.living):
                 # The end of a stop may not have been told: nothing is overdue then, and nobody would miss it.
-                self._ask(WATCH_SECONDS)
+                # When the account lacks what we hold, that may be the reason: the trader is asked otherwise.
+                self._ask(SLOW_SECONDS if missing(self._state, outlook) else WATCH_SECONDS)
             try:
                 outcome = at_tick(self._state, outlook)
             except Exception:

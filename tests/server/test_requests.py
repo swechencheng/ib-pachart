@@ -225,6 +225,8 @@ def test_changes_of_the_position():
     assert command(c="breakEven", symbol="NQ") == commands.BreakEven("NQ")
     assert command(c="trail", symbol="NQ", mode="swing") == commands.SetTrail("NQ", Trail.SWING)
     assert command(c="keepPosition", keep=False) == commands.KeepPosition(False)
+    word = command(c="closedElsewhere", contractId=750150193, quantity=2, price=9)
+    assert word == commands.ClosedElsewhere(750150193, 2, 9)
     assert command(c="override") == commands.Override()
 
 
@@ -269,6 +271,9 @@ def test_the_rule_of_the_panel():
         ("cmd pair", ("cmd", "upper"), [27_600, 27_599]),
         ("cmd move", ("cmd", "orderIds"), [[0], [3, 3], list(range(1, 102))]),
         ("cmd close", ("cmd", "quantity"), [0]),
+        ("cmd closedElsewhere", ("cmd", "contractId"), [0]),
+        ("cmd closedElsewhere", ("cmd", "quantity"), [0, -1, None]),
+        ("cmd closedElsewhere", ("cmd", "price"), [0, None]),
         ("cmd settle", ("cmd", "orderId"), [None]),
         ("cmd settle", ("cmd", "price"), [None]),
         ("cmd disarm", ("cmd", "id"), [""]),

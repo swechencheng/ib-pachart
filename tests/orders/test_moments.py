@@ -122,15 +122,14 @@ def test_an_order_that_is_in_doubt_has_ended_with_its_contract(expired):
     assert len(notes) == 1  # nothing was open in the other one
 
 
-def test_a_late_execution_does_not_open_what_has_expired_again(expired):
+def test_a_late_execution_takes_the_place_of_what_the_desk_has_said_about_the_end(expired):
     state, _ = without_expired(state_of(opened(bracket())), expired)
     (group,) = state.groups.values()
     stopped = group.with_fill(fill_of(group, STOP_ID, price=980))
-    assert stopped.held == 1
 
-    state, _ = without_expired(state.with_groups([stopped]), expired)
+    state = state.with_groups([stopped])
 
-    assert state.living == ()
+    assert (state.living, [fill.price for fill in state.fills]) == ((), [1000, 980])
     assert without_expired(state, expired) == (state, ())
 
 

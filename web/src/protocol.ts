@@ -405,6 +405,7 @@ export type Command =
   | { readonly c: "trail"; readonly symbol: string; readonly mode: Trail }
   | { readonly c: "protect"; readonly groupId: string; readonly rule: ExitRule; readonly stop: number | null }
   | { readonly c: "settle"; readonly groupId: string; readonly orderId: number | null; readonly price: number | null }
+  | { readonly c: "closedElsewhere"; readonly contractId: number; readonly quantity: number; readonly price: number }
   | { readonly c: "keepPosition"; readonly keep: boolean }
   | { readonly c: "override" };
 

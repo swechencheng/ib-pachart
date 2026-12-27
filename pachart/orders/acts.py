@@ -15,6 +15,7 @@ from pachart.orders.commands import (
     BreakEven,
     Cancel,
     Close,
+    ClosedElsewhere,
     Command,
     Disarm,
     EnterAt,
@@ -30,6 +31,7 @@ from pachart.orders.commands import (
     SetTrail,
     ToMarket,
 )
+from pachart.orders.elsewhere import closed_elsewhere
 from pachart.orders.entries import Decision, Draft, decide, way_out
 from pachart.orders.facts import Facts
 from pachart.orders.gate import Entry
@@ -80,6 +82,10 @@ def act(state: State, command: Command, outlook: Outlook, *, last_entry: float =
             return _close(state, command, outlook)
         case Flatten():
             return _flatten(state, command, outlook)
+        case ClosedElsewhere():
+            _check_ready(outlook)
+            state, note = closed_elsewhere(state, command, outlook)
+            return Outcome(state, notes=(note,))
         case _:
             return Outcome(_wished(state, command, outlook))
 

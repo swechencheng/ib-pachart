@@ -17,6 +17,7 @@ from pachart.orders.model import OrderType, Role, Side, Tif, Trail
 from pachart.orders.setups import Exits
 
 _WORD_PREFIX: Final = "settled-"
+_EARLIER_SECONDS: Final = 3.0  # our clock is not that of the exchange, and executions carry whole seconds
 
 
 class LegState(StrEnum):
@@ -187,6 +188,27 @@ class Fill:
     @staticmethod
     def word_id(group_id: str, order_id: int, number: int = 1) -> str:
         return f"{_WORD_PREFIX}{group_id}-{order_id}-{number}"
+
+
+def by_word(group: Group, quantity: int, price: int, moment: float, leg: Leg | None = None) -> Fill:
+    """An execution that somebody has told instead of the broker: of the order `leg`, or without one, of an
+    exit that was no order of ours."""
+    order_id, role, side = 0, Role.EXIT, group.exit_side
+    if leg is not None:
+        order_id, role, side = leg.order_id, leg.role, leg.side
+    numbers = (int(fill.exec_id.rpartition("-")[2]) for fill in group.fills if fill.is_word)
+    return Fill(
+        exec_id=Fill.word_id(group.group_id, order_id, 1 + max(numbers, default=0)),
+        group_id=group.group_id,
+        order_id=order_id,
+        role=role,
+        symbol=group.symbol,
+        con_id=group.contract.con_id,
+        side=side,
+        quantity=quantity,
+        price=price,
+        moment=moment,
+    )
 
 
 def split_exec_id(exec_id: str) -> tuple[str, int]:
@@ -389,11 +411,27 @@ def _merged(fills: tuple[Fill, ...], new: Fill) -> tuple[Fill, ...]:
     kept = tuple(old for old in fills if not _is_overruled(old, new))
     if any(old.key == new.key for old in kept):
         return tuple(new if old.key == new.key else old for old in kept)
-    return (*kept, new)
+    return (*_without_explained(kept, new), new)
 
 
 def _is_overruled(old: Fill, new: Fill) -> bool:
     return old.is_word and not new.is_word and old.order_id == new.order_id
+
+
+def _without_explained(fills: tuple[Fill, ...], new: Fill) -> tuple[Fill, ...]:
+    """Contracts were called closed without an order of ours, and now the execution of one turns up that is
+    older than that word: it was this order after all. A later one has closed the trade a second time."""
+    left, kept = 0 if new.is_word else new.quantity, []
+    for old in fills:
+        is_meant = old.is_word and not old.order_id and old.side is new.side
+        is_older = new.moment <= old.moment - _EARLIER_SECONDS
+        part = min(left, old.quantity) if is_meant and is_older else 0
+        left -= part
+        if part == 0:
+            kept.append(old)
+        elif part < old.quantity:
+            kept.append(replace(old, quantity=old.quantity - part))
+    return tuple(kept)
 
 
 def _counted(leg: Leg, fills: tuple[Fill, ...]) -> Leg:

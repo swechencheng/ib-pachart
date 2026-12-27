@@ -153,6 +153,16 @@ class Settle:
 
 
 @dataclass(frozen=True, slots=True)
+class ClosedElsewhere:
+    """The trader's word that he has closed so many contracts of our position in TWS or in IBKR's app, at this
+    price. It is the number that the account lacks and that the page has shown."""
+
+    con_id: int
+    quantity: int
+    price: int
+
+
+@dataclass(frozen=True, slots=True)
 class KeepPosition:
     """Do not close at the end of this session."""
 
@@ -179,6 +189,7 @@ Command = (
     | SetTrail
     | Protect
     | Settle
+    | ClosedElsewhere
     | KeepPosition
     | Override
 )
