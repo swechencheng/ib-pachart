@@ -49,12 +49,13 @@ def keeps(groups: tuple[Group, ...]) -> dict[str, int]:
 # --- closing --------------------------------------------------------------------------------------------
 
 
-def test_closing_everything_closes_every_open_trade():
-    groups = (*trades(1, 2), bracket(group_id="waiting", first_id=91))
+def test_closing_everything_is_about_every_trade_that_is_open_or_may_still_be_opened():
+    waiting = bracket(group_id="waiting", first_id=91)
+    ended = changed(bracket(group_id="ended", first_id=81), 81, state=LegState.CANCELLED)
 
-    after = position.close_all(groups, NOW)
+    after = position.close_all((*trades(1, 2), waiting, ended), NOW)
 
-    assert keeps(after) == {"g1": 0, "g2": 0}
+    assert keeps(after) == {"g1": 0, "g2": 0, "waiting": 0}
 
 
 @pytest.mark.parametrize(

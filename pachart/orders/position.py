@@ -32,7 +32,8 @@ def opened(groups: Iterable[Group]) -> Groups:
 
 
 def close_all(groups: Iterable[Group], now: float) -> Groups:
-    return tuple(close(group, now) if group.held else group for group in groups)
+    """Close every trade that is open or can still be opened by its entry."""
+    return tuple(close(group, now) if group.held or not group.entry.is_over else group for group in groups)
 
 
 def close_part(groups: Iterable[Group], quantity: int, now: float) -> Groups:

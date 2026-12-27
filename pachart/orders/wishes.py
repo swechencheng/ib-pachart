@@ -50,23 +50,15 @@ def cancel(group: Group, leg: Leg, *, is_sure: bool) -> Group:
     return replace(group.with_leg(_unwanted(leg)), is_waived=True)
 
 
-def give_up(group: Group) -> Group:
-    """The entry shall not be filled any more, whatever is known about it at the moment."""
-    entry = group.entry
-    return group if entry.is_over or entry.cancel_wanted else group.with_leg(_unwanted(entry))
-
-
 def close(group: Group, now: float, *, keep: int = 0) -> Group:
-    """Reduce the trade to `keep` contracts. The way with the target is the better one, because the broker
-    links target and stop, but it needs a trade whose contracts are not being sold already."""
+    """Reduce the trade to `keep` contracts, also one that waits for its entry: what is filled before the
+    entry has ended is closed. The way with the target is the better one, because the broker links target and
+    stop, but it needs a trade whose contracts are not being sold already."""
     closing = group.closing
     if closing is not None and closing.keep <= keep:
         return group
     way = Way.MARKET if keep or group.living(Role.EXIT) else Way.TARGET
-    legs = (
-        replace(leg, refused=None, wanted=None if leg.role is Role.TARGET else leg.wanted)
-        for leg in group.living()
-    )
+    legs = (_released(leg) for leg in group.living())
     return replace(group.with_legs(legs), closing=Closing(keep=keep, way=way, since=now), mend=None)
 
 
@@ -128,6 +120,12 @@ def is_ending(leg: Leg) -> bool:
 
 def _unwanted(leg: Leg) -> Leg:
     return replace(leg, cancel_wanted=True, wanted=None)
+
+
+def _released(leg: Leg) -> Leg:
+    """Without the wishes that a close replaces."""
+    leg = replace(leg, refused=None, wanted=None if leg.role is Role.TARGET else leg.wanted)
+    return _unwanted(leg) if leg.role is Role.ENTRY else leg
 
 
 def _check_order(group: Group, leg: Leg, price: int, facts: Facts) -> None:

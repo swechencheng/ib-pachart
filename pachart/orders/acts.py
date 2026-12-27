@@ -40,7 +40,7 @@ from pachart.orders.sequels import convert
 from pachart.orders.setups import Exits, exits_for, target_price
 from pachart.orders.state import Armed, State
 from pachart.orders.view import Level, Note
-from pachart.orders.wishes import cancel, give_up, is_ending, move, protect, settle
+from pachart.orders.wishes import cancel, is_ending, move, protect, settle
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,7 +223,6 @@ def flattened(state: State, symbol: str, now: float, *, pause: float = 0.0) -> O
     armed = tuple(item for item in state.armed if item.command.symbol != symbol)
     if armed != state.armed:
         state = replace(state, armed=armed)
-    state = state.with_groups(give_up(group) for group in state.of(symbol))
     due = (item for item in state.of(symbol) if now - item.quiet_since >= pause or not _was_given_up(item))
     return Outcome(state.with_groups(close_all(due, now)), notes=notes)
 

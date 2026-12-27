@@ -158,6 +158,22 @@ def test_a_close_works_when_the_children_of_a_partly_filled_entry_live_on(stage)
     assert is_empty(stage)
 
 
+@pytest.mark.parametrize("size", [None, 1])
+def test_an_entry_that_is_filled_while_everything_is_being_closed_is_closed_too(stage, size):
+    stage.buy(quantity=2)
+    stage.broker.holds_requests = True
+    stage.do(Flatten("MES"))
+    assert stage.leg(ENTRY).status == "cancelling"
+
+    stage.price(1020, size=size)
+    stage.broker.holds_requests = False
+    stage.broker.arrive()  # the cancel comes too late
+    stage.wait(5)
+
+    assert is_empty(stage)
+    assert stage.view.day.trades == 1
+
+
 def test_a_close_in_a_closed_market_is_refused(stage):
     stage.open()
     stage.clock.pass_by(17.6 * 3600)

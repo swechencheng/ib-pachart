@@ -204,6 +204,13 @@ def test_a_close_replaces_every_other_wish():
     assert (after.leg(TARGET_ID).wanted, after.leg(TARGET_ID).refused) == (None, None)
 
 
+def test_a_close_takes_back_an_entry_that_still_waits():
+    after = wishes.close(changed(bracket(), ENTRY_ID, wanted=1005), NOW)
+
+    assert (after.entry.cancel_wanted, after.entry.wanted) == (True, None)
+    assert after.closing == Closing(since=NOW)
+
+
 def test_a_partial_close_goes_to_the_market():
     after = wishes.close(opened(bracket(quantity=3)), NOW, keep=2)
 
