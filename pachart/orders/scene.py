@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Final
 
 from pachart.config import TradingConfig
 from pachart.market.bars import Bar
@@ -13,6 +14,8 @@ from pachart.orders.facts import Facts
 from pachart.orders.model import Side
 from pachart.orders.position import opened
 from pachart.orders.setups import ExitRule, Exits
+
+FINAL_SECONDS: Final = 10.0  # how long after its end a bar may become final
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +57,12 @@ class Scene:
         """The groups of the active contract."""
         con_id = None if self.contract is None else self.contract.con_id
         return tuple(group for group in self.groups if group.contract.con_id == con_id)
+
+    @property
+    def has_gap(self) -> bool:
+        """Whether prices of a bar that has ended were missed, and history has not told them yet. Until then
+        the last final bar is an older one."""
+        return self.running is not None and self.facts.now > self.running.end + FINAL_SECONDS
 
     @property
     def max_chase(self) -> int:

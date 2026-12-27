@@ -290,6 +290,20 @@ def test_the_prices_on_the_button_must_still_be_right(command):
     assert refusal(decide, scene(), command)[0] == "stale_price"
 
 
+@pytest.mark.parametrize(("late", "is_accepted"), [(9.0, True), (10.5, False)])
+def test_a_signal_is_refused_while_a_bar_that_has_ended_lacks_prices(late, is_accepted):
+    """After an interruption the last final bar is an old one until history has told what came after it."""
+    now = RUNNING.end + late
+    known = with_facts(scene(), now=now, quote=Quote(1005, 1006, 1006, arrived=now))
+
+    if is_accepted:
+        assert decide(known, signal()).drafts
+    else:
+        text = "prices were missed, and the newest bars are not complete yet"
+        assert refusal(decide, known, signal()) == ("not_ready", text)
+        assert decide(known, market()).drafts
+
+
 def test_the_stop_on_the_button_does_not_matter_for_an_added_trade_or_an_exit():
     assert decide(scene(LONG), signal(position=1, stop=5)).drafts
     assert decide(scene(LONG), signal(SELL, position=1, stop=5)).groups

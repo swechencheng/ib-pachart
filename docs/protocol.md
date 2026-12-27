@@ -86,7 +86,7 @@ Codes of a refused command (`ack.code`):
 | `not_allowed` | this address may not trade |
 | `wrong_account` | another account is active now |
 | `too_old` | the command was on its way for more than 5 s, or the clock of the page is ahead by as much |
-| `not_ready` | no connection to the gateway, or old prices |
+| `not_ready` | no connection to the gateway, old prices, or bars that lack prices after an interruption |
 | `market_closed` | |
 | `stale_price` | the bar behind the button has changed |
 | `stale_position` | the position is not the one the page showed |

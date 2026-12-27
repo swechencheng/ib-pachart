@@ -13,10 +13,10 @@ from pachart.orders.acts import Outcome, decided, flattened
 from pachart.orders.entries import Draft, decide
 from pachart.orders.outlook import Outlook
 from pachart.orders.position import follow
+from pachart.orders.scene import FINAL_SECONDS
 from pachart.orders.state import Armed, State
 from pachart.orders.view import Level, Note
 
-FINAL_SECONDS: Final = 10.0  # how long after its end a bar may become final
 RETRY_SECONDS: Final = 60.0  # until the desk starts a close again that the broker did not let happen
 ODD_SECONDS: Final = 5.0  # how long the account may differ: executions and positions arrive one by one
 

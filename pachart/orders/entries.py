@@ -285,6 +285,8 @@ def _check_button(scene: Scene, command: SidedEntry, *, is_exact: bool) -> None:
     """Whether a signal still is what the button said. Its stop matters only when it is used."""
     if not isinstance(command, EnterSignal):
         return
+    if command.when is When.NOW and scene.has_gap:
+        raise CommandRejected("not_ready", "prices were missed, and the newest bars are not complete yet")
     setup = _setup(scene, command)
     is_same = command.bar_time == setup.bar_time
     if command.when is When.NOW:
