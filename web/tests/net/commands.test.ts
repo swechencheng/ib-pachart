@@ -6,7 +6,7 @@ let sent: ClientMessage[];
 let isOnline: boolean;
 let commands: Commands;
 
-const roll = (id: string): ClientMessage => ({ t: "roll", id, symbol: "MES" });
+const roll = (id: string): ClientMessage => ({ t: "roll", id, atMs: 1_798_000_000_000, symbol: "MES" });
 const accepted = (id: string): Ack => ({ t: "ack", id, ok: true, code: "", text: "" });
 const idOf = (message: ClientMessage | undefined): string => {
   if (message === undefined || !("id" in message)) throw new Error("nothing with an id was sent");

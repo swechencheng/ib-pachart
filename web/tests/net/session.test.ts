@@ -232,7 +232,8 @@ test("switching the account and rolling are answered as well", async () => {
 
   const [account] = page.heard("account");
   const [roll] = page.heard("roll");
-  expect(account).toMatchObject({ to: "real", isConfirmed: true });
+  expect(account).toMatchObject({ to: "real", isConfirmed: true, atMs: page.nowMs() });
+  expect(roll).toMatchObject({ symbol: "MES", atMs: page.nowMs() });
   page.say({ t: "ack", id: roll?.id ?? "", ok: false, code: "not_possible", text: "a position is open" });
   page.say({ t: "ack", id: account?.id ?? "", ok: true, code: "", text: "" });
   await expect(switched).resolves.toMatchObject({ ok: true });

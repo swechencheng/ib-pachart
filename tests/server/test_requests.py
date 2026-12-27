@@ -173,10 +173,11 @@ def test_messages_that_are_no_commands():
         "NQ", samples.RULE, True
     )
     assert parse({"t": "ping", "echoMs": 12.5}) == Ping(12.5)
-    assert parse({"t": "roll", "id": "r1", "symbol": "MES"}) == RollNow("r1", "MES")
-    assert parse({"t": "account", "id": "a1", "to": "real", "isConfirmed": True}) == SwitchAccount(
-        "a1", AccountKind.REAL, True
+    assert parse({"t": "roll", "id": "r1", "atMs": 1_798_000_000_500, "symbol": "MES"}) == RollNow(
+        "r1", 1_798_000_000.5, "MES"
     )
+    switch = {"t": "account", "id": "a1", "atMs": 1_798_000_000_500, "to": "real", "isConfirmed": True}
+    assert parse(switch) == SwitchAccount("a1", 1_798_000_000.5, AccountKind.REAL, True)
 
 
 def test_a_command_names_its_account_and_its_moment():

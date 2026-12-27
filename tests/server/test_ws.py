@@ -296,14 +296,19 @@ async def test_a_page_that_never_reads_does_not_hold_up_another_one(world, monke
 
 
 def command(world: World, cmd: dict, *, key: str = "k1", account: str = "paper") -> dict:
-    return {"t": "cmd", "id": key, "account": account, "atMs": world.clock.now() * 1000, "cmd": cmd}
+    return {"t": "cmd", "id": key, "account": account, **now(world), "cmd": cmd}
+
+
+def now(world) -> dict:
+    """The moment of the press."""
+    return {"atMs": world.clock.now() * 1000}
 
 
 @pytest.mark.parametrize("name", [name for name in SAMPLES if name.startswith("cmd")])
 async def test_every_kind_of_command_reaches_the_desk(world, name):
     page = await world.page()
 
-    answer = await page.ask({**SAMPLES[name], "id": name, "atMs": world.clock.now() * 1000})
+    answer = await page.ask({**SAMPLES[name], "id": name, **now(world)})
 
     assert (answer["id"], answer["ok"]) == (name, True)
     assert len(world.paper.commands) == 1
@@ -362,7 +367,7 @@ async def test_a_repeated_id_is_answered_on_another_connection_too(world):
 async def test_an_account_switch_reaches_every_page(world):
     first, second = await world.page(), await world.page()
 
-    answer = await first.ask({"t": "account", "id": "a1", "to": "real", "isConfirmed": True})
+    answer = await first.ask({"t": "account", "id": "a1", **now(world), "to": "real", "isConfirmed": True})
 
     assert answer["ok"]
     assert first.last["trade"]["account"] == "real"
@@ -372,7 +377,7 @@ async def test_an_account_switch_reaches_every_page(world):
 async def test_a_roll_and_a_note(world):
     page = await world.page()
 
-    assert (await page.ask({"t": "roll", "id": "r1", "symbol": "MES"}))["ok"]
+    assert (await page.ask({"t": "roll", "id": "r1", **now(world), "symbol": "MES"}))["ok"]
     world.paper.say(Level.GOOD, "MES bought at 6900.25")
 
     assert world.feed.rolled == ["MES"]

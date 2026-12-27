@@ -62,7 +62,8 @@ async def open_page(client: ClientSession) -> tuple[Page, dict]:
 
 
 async def switch_to_real(page: Page) -> dict:
-    return await page.ask({"t": "account", "id": "a1", "to": "real", "isConfirmed": True})
+    pressed = {"t": "account", "id": "a1", "atMs": time.time() * 1000}
+    return await page.ask({**pressed, "to": "real", "isConfirmed": True})
 
 
 def with_host(setup: Setup, host: str) -> Setup:

@@ -94,7 +94,7 @@ class Page:
         return await self.command(c="market", **self._entry(quantity), side=side, rule=RULE, reverse=False)
 
     async def roll_now(self) -> Json:
-        return await self._ask({"t": "roll", "symbol": self.symbol})
+        return await self._ask({"t": "roll", "atMs": self.now_ms(), "symbol": self.symbol})
 
     async def close(self, quantity: int | None = None) -> Json:
         return await self.command(c="close", symbol=self.symbol, position=self.position, quantity=quantity)
@@ -105,7 +105,7 @@ class Page:
         return await self._ask({"t": "cmd", "account": shown, "atMs": self.now_ms(), "cmd": command})
 
     async def switch_account(self, to: str) -> Json:
-        return await self._ask({"t": "account", "to": to, "isConfirmed": to == "real"})
+        return await self._ask({"t": "account", "atMs": self.now_ms(), "to": to, "isConfirmed": to == "real"})
 
     async def until[T](self, what: Callable[[Page], T], seconds: float = WAIT_SECONDS) -> T:
         """Wait until `what(page)` is true and return it."""

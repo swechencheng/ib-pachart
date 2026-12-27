@@ -63,9 +63,13 @@ class Ping:
     echo_ms: float
 
 
+# In what a page asks for, `at` is the server's time in seconds when the button was pressed.
+
+
 @dataclass(frozen=True, slots=True)
 class SwitchAccount:
     request_id: str
+    at: float
     to: AccountKind
     is_confirmed: bool
 
@@ -73,12 +77,13 @@ class SwitchAccount:
 @dataclass(frozen=True, slots=True)
 class RollNow:
     request_id: str
+    at: float
     symbol: str
 
 
 @dataclass(frozen=True, slots=True)
 class CommandMessage:
-    """`account` is the one the page showed, `at` the server's time in seconds when the button was pressed."""
+    """`account` is the one the page showed."""
 
     request_id: str
     account: AccountKind
@@ -267,18 +272,15 @@ _RULE: Final = _Form(
 def _messages(symbol: _Reader) -> Mapping[str, _Form]:
     account = _one_of(AccountKind)
     command = _Choice("c", {**_entries(symbol), **_order_changes(), **_position_changes()})
-    request_id = {"id": ("request_id", _name)}
+    asked = {"id": ("request_id", _name), "atMs": ("at", _seconds)}
     return {
         "watch": _Form(Watch, {**_same(symbol=symbol, rule=_RULE), "fresh": ("is_fresh", _flag)}),
         "ping": _Form(Ping, {"echoMs": ("echo_ms", _MOMENT_MS)}),
         "account": _Form(
-            SwitchAccount, {**request_id, **_same(to=account), "isConfirmed": ("is_confirmed", _flag)}
+            SwitchAccount, {**asked, **_same(to=account), "isConfirmed": ("is_confirmed", _flag)}
         ),
-        "roll": _Form(RollNow, {**request_id, **_same(symbol=symbol)}),
-        "cmd": _Form(
-            CommandMessage,
-            {**request_id, **_same(account=account), "atMs": ("at", _seconds), "cmd": ("command", command)},
-        ),
+        "roll": _Form(RollNow, {**asked, **_same(symbol=symbol)}),
+        "cmd": _Form(CommandMessage, {**asked, **_same(account=account), "cmd": ("command", command)}),
     }
 
 

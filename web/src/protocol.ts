@@ -328,6 +328,8 @@ export interface Ping {
 export interface SwitchAccount {
   readonly t: "account";
   readonly id: string;
+  /** Server time when the button was pressed, as the page knows it. The same in the next two. */
+  readonly atMs: number;
   readonly to: AccountKind;
   readonly isConfirmed: boolean;
 }
@@ -336,6 +338,7 @@ export interface SwitchAccount {
 export interface RollNow {
   readonly t: "roll";
   readonly id: string;
+  readonly atMs: number;
   readonly symbol: string;
 }
 
@@ -345,7 +348,6 @@ export interface CommandMessage {
   readonly id: string;
   /** The account the page showed when the button was pressed. */
   readonly account: AccountKind;
-  /** Server time at that moment, as the page knows it. */
   readonly atMs: number;
   readonly cmd: Command;
 }

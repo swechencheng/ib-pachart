@@ -118,14 +118,15 @@ function inOneStep(change: () => void): void {
   }
 }
 
-/** What the trader can ask for. Each request gets its own id and is sent once. */
+/** What the trader can ask for. Each request gets its own id and the moment of the press, and is sent once. */
 function ordersOf(commands: Commands, desk: DeskNews, time: Timekeeper): Omit<ServerApi, "watch" | "nowMs"> {
   return {
     command(cmd) {
       const account = desk.account();
       return commands.send((id) => (account === null ? null : { t: "cmd", id, account, atMs: time.nowMs(), cmd }));
     },
-    switchAccount: (to, isConfirmed) => desk.asked(to, commands.send((id) => ({ t: "account", id, to, isConfirmed }))),
-    rollNow: (symbol) => commands.send((id) => ({ t: "roll", id, symbol })),
+    switchAccount: (to, isConfirmed) =>
+      desk.asked(to, commands.send((id) => ({ t: "account", id, atMs: time.nowMs(), to, isConfirmed }))),
+    rollNow: (symbol) => commands.send((id) => ({ t: "roll", id, atMs: time.nowMs(), symbol })),
   };
 }

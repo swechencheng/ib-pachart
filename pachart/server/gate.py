@@ -27,6 +27,7 @@ from pachart.server.requests import BadMessage, CommandMessage, RollNow, SwitchA
 REMEMBERED: Final = 500
 MAX_AGE_SECONDS: Final = 5.0
 _NOT_ALLOWED: Final = CommandRejected("not_allowed", "this address may not trade")
+_UNTOLD: Final = ("request_id", "at")  # the line in the log has its own time
 
 Order = CommandMessage | SwitchAccount | RollNow
 
@@ -73,8 +74,9 @@ class CommandGate:
     def _try(self, order: Order) -> CommandRejected | None:
         """Carry out an order; the refusal when nothing was done."""
         try:
+            self._check_age(order)
             if isinstance(order, CommandMessage):
-                self._check(order)
+                self._check_account(order)
                 self._accounts.execute(order.command)
             elif isinstance(order, SwitchAccount):
                 self._switch(order)
@@ -87,12 +89,15 @@ class CommandGate:
             return CommandRejected("not_possible", "internal error, see the log")
         return None
 
-    def _check(self, message: CommandMessage) -> None:
-        age = self._clock.now() - message.at
+    def _check_age(self, order: Order) -> None:
+        """A line that is about to break can hold a message back, and the trader has gone on meanwhile."""
+        age = self._clock.now() - order.at
         if age > MAX_AGE_SECONDS:
             raise CommandRejected("too_old", f"the command arrived {age:.0f} s late, nothing was done")
         if age < -MAX_AGE_SECONDS:
             raise CommandRejected("too_old", f"the clock of the page is {-age:.0f} s ahead, load it again")
+
+    def _check_account(self, message: CommandMessage) -> None:
         active = self._accounts.active
         if message.account is not active:
             raise CommandRejected("wrong_account", f"the {active} account is active now, nothing was done")
@@ -114,7 +119,7 @@ class CommandGate:
 
 def describe(item: Command | SwitchAccount | RollNow) -> str:
     """What was asked for, for the log. Prices are in ticks."""
-    names = (field.name for field in fields(item) if field.name != "request_id")
+    names = (field.name for field in fields(item) if field.name not in _UNTOLD)
     return " ".join((type(item).__name__, *(f"{name}={_short(getattr(item, name))}" for name in names)))
 
 

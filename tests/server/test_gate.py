@@ -55,6 +55,14 @@ class World:
     ) -> CommandMessage:
         return CommandMessage(key, account, self.clock.now() - age, command)
 
+    def switch(
+        self, to: AccountKind, *, key: str = "a1", is_confirmed: bool = True, age: float = 0.1
+    ) -> SwitchAccount:
+        return SwitchAccount(key, self.clock.now() - age, to, is_confirmed)
+
+    def roll(self, *, key: str = "r1", age: float = 0.1) -> RollNow:
+        return RollNow(key, self.clock.now() - age, "MES")
+
 
 @pytest.fixture
 def world() -> World:
@@ -74,7 +82,7 @@ def test_a_good_command_reaches_the_desk(world):
 
 
 def test_a_visitor_who_may_not_trade_is_refused_before_anything_else(world):
-    for request in (world.command(), SwitchAccount("a", REAL, True), RollNow("r", "MES")):
+    for request in (world.command(), world.switch(REAL), world.roll()):
         answer = world.send(request, VIEWER)
         assert (answer["ok"], answer["code"]) == (False, "not_allowed")
 
@@ -182,34 +190,43 @@ def test_the_memory_holds_the_last_five_hundred(world):
 
 
 def test_the_switch_to_the_real_account_needs_a_confirmation(world):
-    answer = world.send(SwitchAccount("a1", REAL, is_confirmed=False))
+    answer = world.send(world.switch(REAL, is_confirmed=False))
     assert (answer["ok"], answer["code"]) == (False, "bad_request")
     assert world.accounts.active is PAPER
 
-    assert world.send(SwitchAccount("a2", REAL, is_confirmed=True)) == accepted("a2")
+    assert world.send(world.switch(REAL, key="a2")) == accepted("a2")
     assert world.accounts.active is REAL
 
-    assert world.send(SwitchAccount("a3", PAPER, is_confirmed=False)) == accepted("a3")
+    assert world.send(world.switch(PAPER, key="a3", is_confirmed=False)) == accepted("a3")
     assert world.accounts.active is PAPER
+
+
+def test_what_was_asked_long_ago_changes_neither_the_account_nor_the_contract(world):
+    """A line that is about to break can hold a message back, and the page has gone on meanwhile."""
+    switch, roll = world.send(world.switch(REAL, age=20)), world.send(world.roll(age=20))
+
+    assert (switch["ok"], switch["code"], roll["ok"], roll["code"]) == (False, "too_old", False, "too_old")
+    assert world.accounts.active is PAPER
+    assert world.feed.rolled == []
 
 
 def test_a_real_account_that_cannot_be_opened_says_why(world):
     world.desks.refusals[REAL] = StoreError("real.db is damaged")
 
-    answer = world.send(SwitchAccount("a1", REAL, is_confirmed=True))
+    answer = world.send(world.switch(REAL))
 
     assert (answer["code"], answer["text"]) == ("not_possible", "real.db is damaged")
 
 
 def test_a_waiting_roll_is_carried_out_now(world):
-    assert world.send(RollNow("r1", "MES")) == accepted("r1")
+    assert world.send(world.roll()) == accepted("r1")
     assert world.feed.rolled == ["MES"]
 
 
 def test_a_roll_that_is_not_possible_says_why(world):
     world.feed.roll_refusal = ValueError("a position in MESH7 is still open")
 
-    answer = world.send(RollNow("r1", "MES"))
+    answer = world.send(world.roll())
 
     assert (answer["code"], answer["text"]) == ("not_possible", "a position in MESH7 is still open")
 
@@ -238,7 +255,7 @@ def test_every_command_is_one_line_in_the_log(world, caplog):
     world.send(world.command())
     world.paper.refusal = CommandRejected("limit", "two losing trades today")
     world.send(world.command(key="k2"))
-    world.send(RollNow("r1", "MES"))
+    world.send(world.roll())
     world.gate.refuse_malformed(BadMessage("cmd.price must be a number", "k7"), TRADER)
 
     lines = [record.getMessage() for record in caplog.records if record.name == "pachart.server.gate"]

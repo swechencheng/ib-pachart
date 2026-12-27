@@ -67,7 +67,9 @@ accepted. For all others `signal` is always `null`.
   comes later shows up in `trade` and as a `note`. The `trade` that shows what the command itself has changed comes before the `ack`.
 - The page never sends a command twice by itself. When the connection breaks before the `ack`, the page says that the outcome is unknown and the
   next `trade` shows what is true. The server remembers the last 500 command ids and answers a repeated one with its first `ack`.
-- `cmd.account` must be the active account, `cmd.atMs` at most 5 s old.
+- `cmd.account` must be the active account.
+- `cmd`, `account` and `roll` carry the moment of the press (`atMs`) and are refused when it was more than 5 s ago: a line that is about to
+  break can hold a message back while the trader goes on.
 - `account` switches all pages. The server answers with `ack` and sends every page a new `trade`.
 
 Codes of a refused command (`ack.code`):
