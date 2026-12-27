@@ -29,7 +29,7 @@ from ib_async import (
 from pachart.clock import Clock
 from pachart.config import GatewayConfig
 from pachart.errors import FeedError
-from pachart.ib.codes import stream_refusal
+from pachart.ib.codes import WARNINGS, stream_refusal
 from pachart.ib.convert import piece_bar
 from pachart.ib.history import BarHistory, listings
 from pachart.ib.link import Link, no_demo_account
@@ -54,7 +54,6 @@ _BACK_WITHIN_FARM_DOWN: Final = 60.0
 _KINDS: Final[Mapping[type[ContractStream], Kind]] = MappingProxyType(
     {MarketDataStream: Kind.FAST, TickByTickStream: Kind.EXACT, RealTimeBarsStream: Kind.PIECES}
 )
-_WARNINGS: Final = range(2100, 2200)
 
 
 class IbMarketData:
@@ -225,7 +224,7 @@ class IbMarketData:
         """Any error that we do not know is taken for the end of the stream; its next sign of life says
         otherwise. After 10225 ib_async has already asked for the five-second bars again."""
         why = stream_refusal(code)
-        if not why and code in _WARNINGS:
+        if not why and code in WARNINGS:
             return
         why = why or f"{mask_accounts(text)} (IBKR {code})"
         self._streams.refused(stream.contract.conId, _KINDS[type(stream)], why, has_ended=ended)

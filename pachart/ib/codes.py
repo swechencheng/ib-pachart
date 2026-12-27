@@ -22,6 +22,9 @@ from ib_async import RequestError
 
 from pachart.orders.broker import Request
 
+# IBKR's numbers for warnings: what such a code is about goes on, unless a table below says otherwise.
+WARNINGS: Final = range(2100, 2200)
+
 # --- the connection --------------------------------------------------------------------------------------
 
 CLIENT_ID_IN_USE: Final = 326
@@ -119,7 +122,6 @@ _ORDER_CANCELLED: Final = 202
 
 # The order goes on. After 481 (size reduced) its next echo has another quantity.
 _NOTICES: Final = frozenset({131, 399, 404, 481, 10018, 10233, 10349})
-_WARNINGS: Final = range(2100, 2200)
 
 # IBKR checks the terms of a new order and of a change in the same way (ib_async's reviewed list).
 _TERMS_REFUSED: Final = frozenset(
@@ -164,7 +166,7 @@ def order_answer(code: int, asked: Request | None) -> OrderAnswer:
         return OrderAnswer.CANCELLED
     if asked is not None and code in _REFUSED[asked]:
         return OrderAnswer.REFUSED
-    if code in _NOTICES or (code in _WARNINGS and code not in _CHANGE_REFUSED):
+    if code in _NOTICES or (code in WARNINGS and code not in _CHANGE_REFUSED):
         return OrderAnswer.NOTICE
     return OrderAnswer.UNSURE
 
