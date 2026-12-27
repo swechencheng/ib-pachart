@@ -48,12 +48,11 @@ test("the chip lies on the side of the line that is away from the market", () =>
   expect(sides).toEqual({ "Buy stop 1": -1, "Target 1": -1, "Stop 1": 1, "Target 2": -1, "Stop 2": 1 });
 });
 
-test("exits that wait for their entry are thin and dashed", () => {
-  const [entry, target, stop] = rowsOf([waitingGroup()]).map(lineTexts);
+test("exits that wait for their entry are thin and dashed, and say why", () => {
+  const rows = rowsOf([waitingGroup()]);
 
-  expect(entry).toEqual(["27648 solid full full"]);
-  expect(target).toEqual(["27682 dashed thin full"]);
-  expect(stop).toEqual(["27631 dashed thin full"]);
+  expect(rows.map(lineTexts)).toEqual([["27648 solid full full"], ["27682 dashed thin full"], ["27631 dashed thin full"]]);
+  expect(rows.map(({ hint }) => hint)).toEqual(["", "Waits for the entry.", "Waits for the entry."]);
 });
 
 test("exits that wait are not taken for those of an open position while they are being changed", () => {

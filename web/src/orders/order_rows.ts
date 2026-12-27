@@ -95,7 +95,7 @@ function rowOf(line: OrderLine, facts: OrderRowFacts): Row | null {
     strokes: [...confirmedStroke(line), ...(wished === null ? [] : [ghostStroke(line, wished)])],
     isPriceShown: wished !== null && isMovable(line),
     state: line.status === "unknown" ? "unknown" : isPending ? "pending" : "calm",
-    hint: line.note,
+    hint: line.note || (line.isWaiting ? "Waits for the entry." : ""),
   };
 }
 

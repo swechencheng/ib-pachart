@@ -21,7 +21,7 @@ export function Chips({ rows }: { readonly rows: ReadonlySignal<readonly Row[]> 
 }
 
 function Chip({ row }: { readonly row: Row }): JSX.Element {
-  const { key, kind, tone, state, name, priceText, isPriceShown, amount, hint, keys, grip } = row;
+  const { key, kind, tone, state, strokes, name, priceText, isPriceShown, amount, hint, keys, grip } = row;
   return (
     <div
       class="order-chip"
@@ -31,6 +31,7 @@ function Chip({ row }: { readonly row: Row }): JSX.Element {
       data-kind={kind}
       data-tone={tone}
       data-state={state}
+      data-dash={strokes[0]?.dash}
       data-movable={grip !== null}
       title={hint === "" ? undefined : hint}
     >

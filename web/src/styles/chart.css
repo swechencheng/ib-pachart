@@ -257,6 +257,12 @@
   cursor: ns-resize;
 }
 
+/* It waits for its entry: the exits of the position can lie at the same prices. */
+.order-chip[data-kind="order"][data-dash="dashed"] {
+  border-left-style: dashed;
+}
+
+.order-chip[data-kind="order"][data-dash="dashed"][data-state="calm"] > :is(b, span),
 .order-chip[data-state="pending"] > :is(b, span),
 .order-chip[data-state="unknown"] > :is(b, span) {
   color: var(--ink-soft);

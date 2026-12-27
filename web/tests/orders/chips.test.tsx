@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Chips, moveChips } from "../../src/orders/chips.tsx";
 import type { Place, Places } from "../../src/orders/layout.ts";
 import type { ChipKey, Row } from "../../src/orders/rows.ts";
-import { row } from "./build.ts";
+import { row, stroke } from "./build.ts";
 
 const rows = signal<readonly Row[]>([]);
 let layer: HTMLElement;
@@ -62,6 +62,12 @@ describe("a chip", () => {
 
     expect(chipOf("stop-12").title).toBe("The stop must stay below the market.");
     expect(chipOf("calm").hasAttribute("title")).toBe(false);
+  });
+
+  test("looks like its line: the stop of an entry that waits can lie at the same price as that of the position", () => {
+    show([row(), row({ key: "stop-3", strokes: [stroke(27614, { dash: "dashed", isThin: true }), stroke(27620, { dash: "dotted" })] })]);
+
+    expect(["stop-12", "stop-3"].map((key) => chipOf(key).dataset["dash"])).toEqual(["solid", "dashed"]);
   });
 
   test("follows the market in one text only", () => {
