@@ -41,7 +41,7 @@ export function createSession({ url, build, reload }: SessionOptions): Session {
       reload();
     }
     if (verdict === "reload" || verdict === "other version") return;
-    if (verdict === "other build") notify("warn", "This page and the server are from different builds. Restart the server.");
+    if (verdict === "other build") notify("warn", "This page and the server are from different builds. Load this page again.");
     time.begin(message.nowMs);
     hello.value = message;
     desk.begin(message.canTrade);

@@ -439,7 +439,7 @@ test("when that has not helped the page works on and says so", () => {
 
   expect(page.reload).not.toHaveBeenCalled();
   expect(state.connection.value).toBe("live");
-  expect(texts()).toEqual(["This page and the server are from different builds. Restart the server."]);
+  expect(texts()).toEqual(["This page and the server are from different builds. Load this page again."]);
 });
 
 test("with another version of the protocol the page does nothing, says so and waits for a server that fits", () => {
