@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 
 from pachart.market.instruments import CATALOGUE
-from pachart.orders.book import Closing, Group, LegState, Way
+from pachart.orders.book import Closing, Group, LegState, Terms, Way
 from pachart.orders.links import link
 from pachart.orders.model import Side
 from tests.orders.samples import ENTRY_ID, START, STOP_ID, TARGET_ID, bracket, changed, fill_of, opened
@@ -131,12 +131,12 @@ def test_a_partial_close_leaves_the_reversing_entry_alone():
     assert link((position, reversing()), CATALOGUE, START) == ((), ())
 
 
-def test_a_reversing_entry_moves_with_the_stop():
+def test_a_reversing_entry_moves_with_the_stop_and_takes_its_exits_along():
     position = changed(opened(bracket()), STOP_ID, wanted=985)
 
     after = linked(position, reversing())
 
-    assert after["g9"].entry.wanted == 985
+    assert [leg.wanted - leg.terms.price for leg in after["g9"].legs] == [5, 5, 5]
     assert not after["g9"].entry.cancel_wanted
 
 
@@ -149,16 +149,30 @@ def test_of_several_stops_the_last_one_to_be_hit_counts():
     assert after["g9"].entry.wanted == 975
 
 
-@pytest.mark.parametrize("price", [940, 1000])
-def test_a_reversing_entry_that_cannot_follow_beyond_its_own_exits_is_cancelled(price):
-    position = changed(opened(bracket()), STOP_ID, wanted=price)
+def test_a_reversing_entry_that_the_broker_does_not_let_follow_is_cancelled():
+    """It is not asked again and again, and its exits do not run away from it."""
+    position = changed(opened(bracket()), STOP_ID, wanted=985)
+    entry = changed(reversing(), 91, refused=Terms(1, 985))
 
-    after = linked(position, reversing())
-
-    assert after["g9"].entry.cancel_wanted
-    assert said(position, reversing()) == [
-        "MES sell stop 245.00 is cancelled: it cannot follow the stop beyond its own exits"
+    assert linked(position, entry)["g9"].entry.cancel_wanted
+    assert said(position, entry) == [
+        "MES sell stop 245.00 is cancelled: the broker does not let it follow the stop of the position"
     ]
+
+
+def test_a_reversing_entry_that_has_begun_to_fill_loses_its_rest_when_the_stop_moves():
+    """What it has keeps its stop: that of an open trade is never loosened."""
+    position = changed(opened(bracket(quantity=2)), STOP_ID, wanted=985)
+    begun = replace(
+        reversing(),
+        legs=tuple(replace(leg, terms=replace(leg.terms, quantity=2)) for leg in reversing().legs),
+    )
+    begun = begun.with_fill(fill_of(begun, 91))
+
+    after = linked(position, begun)["g9"]
+
+    assert after.entry.cancel_wanted
+    assert [leg.wanted for leg in after.legs] == [None, None, None]
 
 
 def test_a_reversing_entry_waits_while_the_stop_is_being_replaced():

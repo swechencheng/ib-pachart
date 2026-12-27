@@ -257,7 +257,7 @@ A breakout pair is allowed only when flat. The first fill cancels the other entr
 |---|---|
 | same direction | a new group; its exits start at the prices of the existing stop and target, held ones included |
 | opposite stop, "exit" (default) | the stops move to that price; nothing new is opened |
-| opposite stop, "reverse" | the stops move there and a new bracket waits at the same price; it is cancelled when the position ends in any other way |
+| opposite stop, "reverse" | the stops move there and a new bracket waits at the same price; when the stop moves later, the whole bracket moves by the same distance, so that its risk stays; it is cancelled when the position ends in any other way |
 | opposite market, "exit" | the same as Close |
 | opposite market, "reverse" | close, wait until flat, then a new market bracket |
 | opposite limit | refused; drag the target instead |

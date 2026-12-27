@@ -266,7 +266,41 @@ def test_a_reversal_goes_along_when_the_stop_is_dragged(stage):
 
     stage.do(Move((stage.leg(STOP, 0).order_id,), 1012))
 
-    assert stage.prices(STOP, ENTRY) == [1012, 1012, 1030]
+    assert stage.prices(ENTRY, STOP, TARGET) == [1060, 1012, 1012, 972, 1032]
+
+
+def test_a_reversal_keeps_its_risk_while_the_stop_trails(stage):
+    """Bought at 1020. The new trade risks 21 ticks to win 42, wherever the stop of the old one is."""
+    stage.open()
+    stage.do(at(1005, SELL, position=1, reverse=True, stop=1026, target=963))
+    stage.do(SetTrail("MES", Trail.BAR))
+    for low in (1008, 1012, 1016, 1020, 1024, 1028):
+        bar = stage.market.running["MES"]
+        stage.price(low + 8)
+        stage.market.finish(replace(bar, open=low + 2, high=low + 9, low=low, close=low + 8))
+        stage.desk.on_final_bar("MES")
+        stage.wait(1)
+
+    assert [stage.leg(role).price for role in (ENTRY, STOP, TARGET)] == [1027, 1048, 985]
+
+    stage.price(1027)
+
+    assert (stage.position, stage.alerts) == (-1, {})
+
+
+def test_a_reversal_that_the_broker_does_not_let_follow_goes(stage):
+    stage.open()
+    stage.do(at(1005, SELL, position=1, reverse=True))
+    stage.price(1040)
+    stage.broker.refuse(Request.MODIFY, "price is not possible", role=ENTRY, count=50)
+    before = len(stage.broker.sent)
+
+    stage.do(Move((stage.leg(STOP, 0).order_id,), 1010))
+    stage.wait(5)
+
+    assert len(stage.groups) == 1
+    assert sum(text.startswith("change entry") for text in stage.broker.sent[before:]) == 1
+    assert any("the broker does not let it follow the stop" in text for text in stage.said)
 
 
 def test_the_stop_goes_along_when_a_reversal_is_dragged(stage):

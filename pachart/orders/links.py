@@ -9,10 +9,10 @@ from typing import Final
 
 from pachart.market.instruments import Instrument
 from pachart.orders import words
-from pachart.orders.book import Group, LegState
+from pachart.orders.book import Group
 from pachart.orders.model import Role
 from pachart.orders.view import Level, Note
-from pachart.orders.wishes import close
+from pachart.orders.wishes import close, is_ending
 
 POSITION_CLOSED: Final = "the position it was to join is closed"
 
@@ -102,8 +102,8 @@ def _is_closing(group: Group) -> bool:
 
 def _followed(group: Group, groups: Sequence[Group]) -> tuple[Group, str]:
     """The entry sits where the last stop of the position is, so that the position is out when it is filled.
-    It moves with that stop, and it goes when the position ends in any other way. What has joined the position
-    by now is reversed with it."""
+    It moves with that stop and takes its own exits along, so that it risks what the trader has seen. It goes
+    when the position ends in any other way. What has joined the position by now is reversed with it."""
     price = group.entry.aim
     known = {item.group_id: item for item in groups}
     joined = (item.group_id for item in groups if _is_against(item, group))
@@ -115,11 +115,16 @@ def _followed(group: Group, groups: Sequence[Group]) -> tuple[Group, str]:
     group = replace(group, tied_to=tuple(item.group_id for item in staying))
     stops = [leg.aim for item in staying for leg in item.living(Role.STOP) if leg.aim is not None]
     last = max(stops, key=lambda stop: stop * group.side, default=price)
-    if last is None or last == price:
+    if price is None or last is None or last == price:
         return group, ""
-    if not _fits(group, last):
-        return group.with_leg(group.entry.unwanted()), "it cannot follow the stop beyond its own exits"
-    return group.with_leg(group.entry.meant_for(last)), ""
+    refused = group.entry.refused
+    if refused is not None and refused.price == last:
+        reason = "the broker does not let it follow the stop of the position"
+        return group.with_leg(group.entry.unwanted()), reason
+    if group.is_in:
+        return group.with_leg(group.entry.unwanted()), "the stop of the position has moved"
+    legs = [leg for leg in group.living(Role.ENTRY, Role.STOP, Role.TARGET) if not is_ending(leg)]
+    return group.with_legs(leg.meant_for(leg.aim + last - price) for leg in legs if leg.aim is not None), ""
 
 
 def _is_against(item: Group, group: Group) -> bool:
@@ -138,13 +143,3 @@ def _has_ended_at(position: Group, price: int | None) -> bool:
 def _is_flat(position: Group) -> bool:
     is_sure = position.entry.is_over and not position.is_in_doubt
     return is_sure and position.held == 0
-
-
-def _fits(group: Group, price: int) -> bool:
-    """Whether the entry may have this price between its own stop and target."""
-    exits = [leg for leg in group.living(Role.STOP, Role.TARGET) if leg.state is not LegState.CANCELLING]
-    return all(
-        ((price - leg.aim) if leg.role is Role.STOP else (leg.aim - price)) * group.side > 0
-        for leg in exits
-        if leg.aim is not None
-    )
