@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from bisect import insort
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from dataclasses import asdict, dataclass, field, replace
 from enum import StrEnum
 from operator import attrgetter
@@ -69,6 +69,13 @@ class Books:
         """Of two steps at the same moment the one that was added first happens first."""
         insort(self.steps, step, key=_DUE)
 
+    def hurry(self, kinds: Set[What], now: float) -> None:
+        """Let all that is still to come of these kinds happen now."""
+        hurried = (
+            replace(step, due=min(step.due, now)) if step.what in kinds else step for step in self.steps
+        )
+        self.steps = sorted(hurried, key=_DUE)
+
     def children(self, parent_id: int) -> tuple[SimOrder, ...]:
         """The living children of an order."""
         found = (order for order in self.orders.values() if order.parent_id == parent_id)
@@ -103,10 +110,7 @@ class Books:
         self.orders = {
             order.order_id: replace(order, touched=None, paused_until=0.0) for order in self.orders.values()
         }
-        at_once = (
-            step if step.what is What.EXPIRE else replace(step, due=min(step.due, now)) for step in self.steps
-        )
-        self.steps = sorted(at_once, key=_DUE)
+        self.hurry(set(What) - {What.EXPIRE}, now)
 
     # --- the state file ---------------------------------------------------------------------------------
 

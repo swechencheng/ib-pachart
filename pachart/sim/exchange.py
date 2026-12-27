@@ -117,11 +117,7 @@ class Exchange:
 
     def hurry_requests(self, now: float) -> None:
         """What is on its way arrives now."""
-        hurried = (
-            replace(step, due=min(step.due, now)) if step.what in REQUESTS else step
-            for step in self._books.steps
-        )
-        self._books.steps = sorted(hurried, key=lambda step: step.due)
+        self._books.hurry(REQUESTS, now)
 
     def answer_time(self, now: float) -> float:
         """When a request that is sent now will be answered. It does not overtake an earlier one."""
@@ -372,9 +368,7 @@ class Exchange:
         """Take in a new order. It first looks at the market when all that arrived with it is there."""
         books, tape = self._books, self._tapes(order.con_id)
         parent, group = books.orders.get(order.parent_id), books.group(order)
-        refusal = step.refusal or refusals.of_order(
-            order, parent=parent, group=group, tape=tape, moment=step.due
-        )
+        refusal = step.refusal or refusals.of_order(parent=parent, group=group, tape=tape, moment=step.due)
         if refusal is not None:
             self._refuse(step, Request.PLACE, refusal)
             ended = replace(order, state=OrderState.REJECTED, ended=step.due, text=refusal.text)

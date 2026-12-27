@@ -53,7 +53,6 @@ def check_terms(spec: OrderSpec) -> None:
 
 
 def of_order(
-    order: SimOrder,
     *,
     parent: SimOrder | None,
     group: Iterable[SimOrder],
