@@ -268,5 +268,5 @@ test("a limit against the position is what the target is for", () => {
 test("the rule of the ticket counts for the preview at once", () => {
   stage.frame(() => (exitRule.value = { mode: "ticks", ticks: 8, r: 3 }));
 
-  expect(faceOf("market", 1).preview.value).toEqual({ side: 1, entry: 27641, stop: 27633, target: 27665 });
+  expect(faceOf("market", 1).preview.value).toEqual({ side: 1, entry: 27641, stop: 27640 - 8, target: 27640 + 24 });
 });

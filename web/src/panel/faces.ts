@@ -94,6 +94,7 @@ function createFace(kind: KeyKind, side: Side): Face {
 function factsFor(intent: Intent): SetupFacts {
   return {
     pad: painted.pad.value,
+    last: painted.lastPrice.value,
     bid: painted.bid.value,
     ask: painted.ask.value,
     price: painted.draftPrice.value,

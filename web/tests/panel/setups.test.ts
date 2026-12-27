@@ -3,9 +3,10 @@ import { riskOfSetup, type SetupFacts, setupOf } from "../../src/panel/setups.ts
 import { SIGNAL_BAR } from "../fake_page.ts";
 import { group, leg, openGroup, waitingGroup } from "../orders/build.ts";
 
-/** Flat; the last bar goes from 27632 to 27647, the running one is a little higher. */
+/** Flat; the last bar goes from 27632 to 27647, the running one is a little higher. The last trade was at the bid. */
 const facts = (values: Partial<SetupFacts> = {}): SetupFacts => ({
   pad: { now: SIGNAL_BAR, close: { time: 3300, buy: [27651, 27635, 27683], sell: [27635, 27651, 27603] } },
+  last: 27640,
   bid: 27640,
   ask: 27641,
   price: null,
@@ -29,9 +30,13 @@ test("without the bar behind it, without a quote or a price there is no setup", 
   expect(setupOf("limit", 1, facts())).toBeNull();
 });
 
-test("at market: in at the other side of the quote, out behind the last bar, the target by the risk", () => {
-  expect(setupOf("market", 1, facts())).toEqual({ entry: 27641, stop: 27631, target: 27661 });
-  expect(setupOf("market", -1, facts())).toEqual({ entry: 27640, stop: 27648, target: 27624 });
+test("at market: in at the other side of the quote; the desk reckons the exits from the last price", () => {
+  expect(setupOf("market", 1, facts())).toEqual({ entry: 27641, stop: 27631, target: 27640 + 2 * 9 });
+  expect(setupOf("market", -1, facts())).toEqual({ entry: 27640, stop: 27648, target: 27640 - 2 * 8 });
+});
+
+test("at market before the first trade: the quote has to do", () => {
+  expect(setupOf("market", 1, facts({ last: null }))).toEqual({ entry: 27641, stop: 27631, target: 27641 + 2 * 10 });
 });
 
 test("at a price of the trader the exits follow the same rule", () => {
@@ -48,16 +53,16 @@ test("a structure on the wrong side of the price cannot be a stop: the fixed dis
 test("with a fixed distance the bars do not matter", () => {
   const rule = { mode: "ticks", ticks: 12, r: 1 } as const;
 
-  expect(setupOf("market", 1, facts({ rule }))).toEqual({ entry: 27641, stop: 27629, target: 27653 });
+  expect(setupOf("market", 1, facts({ rule }))).toEqual({ entry: 27641, stop: 27628, target: 27652 });
   expect(setupOf("market", -1, facts({ rule, pad: null }))).toEqual({ entry: 27640, stop: 27652, target: 27628 });
 });
 
 test("the target is rounded towards the entry and at least one tick away; without one there is none", () => {
   const at = (r: number, ticks: number): number | null | undefined =>
-    setupOf("market", 1, facts({ rule: { mode: "ticks", ticks, r } }))?.target;
+    setupOf("limit", 1, facts({ price: 27630, rule: { mode: "ticks", ticks, r } }))?.target;
 
-  expect(at(1.5, 5)).toBe(27641 + 7);
-  expect(at(0.1, 5)).toBe(27641 + 1);
+  expect(at(1.5, 5)).toBe(27630 + 7);
+  expect(at(0.1, 5)).toBe(27630 + 1);
   expect(at(0, 5)).toBeNull();
 });
 

@@ -16,6 +16,7 @@ export interface Setup {
 
 export interface SetupFacts {
   readonly pad: Signal | null;
+  readonly last: number | null;
   readonly bid: number | null;
   readonly ask: number | null;
   /** The price the trader has chosen for an order of his own. */
@@ -28,7 +29,7 @@ export interface SetupFacts {
 
 /** Null while something is missing: the bar, the quote or the price. */
 export function setupOf(way: Way, side: Side, facts: SetupFacts): Setup | null {
-  const setup = way === "now" || way === "close" ? fromPad(way, side, facts) : byRule(entryOf(way, side, facts), side, facts);
+  const setup = way === "now" || way === "close" ? fromPad(way, side, facts) : byRule(way, side, facts);
   return setup === null ? null : withExits(setup, side, facts);
 }
 
@@ -57,17 +58,16 @@ function fromPad(way: "now" | "close", side: Side, { pad }: SetupFacts): Setup |
   return { entry, stop, target };
 }
 
-function entryOf(way: "market" | "stop" | "limit", side: Side, { bid, ask, price }: SetupFacts): number | null {
-  if (way !== "market") return price;
-  return side === 1 ? ask : bid;
-}
-
-function byRule(entry: number | null, side: Side, { pad, rule }: SetupFacts): Setup | null {
+function byRule(way: "market" | "stop" | "limit", side: Side, { pad, last, bid, ask, price, rule }: SetupFacts): Setup | null {
+  const quote = side === 1 ? ask : bid;
+  const entry = way === "market" ? quote : price;
   if (entry === null) return null;
+  // Nobody knows before what an order at the market is going to pay: the desk reckons its exits from the last price.
+  const base = way === "market" ? (last ?? entry) : entry;
   const structure = rule.mode === "ticks" ? null : (fromPadStop(pad, side) ?? null);
-  const isUsable = structure !== null && (entry - structure) * side > 0;
-  const stop = isUsable ? structure : entry - side * rule.ticks;
-  return { entry, stop, target: targetOf(entry, stop, side, rule.r) };
+  const isUsable = structure !== null && (base - structure) * side > 0;
+  const stop = isUsable ? structure : base - side * rule.ticks;
+  return { entry, stop, target: targetOf(base, stop, side, rule.r) };
 }
 
 /** The stop behind the final bars is the same for every entry. */
