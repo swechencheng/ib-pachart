@@ -41,8 +41,12 @@ const OPEN_STATES: Readonly<Partial<Record<OrderLine["status"], string>>> = {
 export function orderRows(lines: readonly OrderLine[], facts: OrderRowFacts): readonly Row[] {
   const parts = partsInHand(lines, facts.held);
   return lines.flatMap((line) => {
-    if (!parts.includes(line)) return rowOf(line, facts) ?? [];
-    return line === parts[0] ? (handRow(parts, facts) ?? []) : [];
+    if (parts.includes(line)) return line === parts[0] ? (handRow(parts, facts) ?? []) : [];
+    const row = rowOf(line, facts);
+    if (row === null) return [];
+    // The key stays with what is in the hand, also when the order that gave its name to it has fallen out.
+    const isTaken = parts.length > 0 && row.key === facts.held?.key;
+    return isTaken ? { ...row, key: `${row.key}-out` } : row;
   });
 }
 

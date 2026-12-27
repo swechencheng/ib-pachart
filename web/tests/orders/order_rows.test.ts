@@ -192,6 +192,17 @@ test("lines that are split while one is in the hand stay one under the finger", 
   expect(rows[0]?.strokes.map((stroke) => stroke.price)).toEqual([27614, 27618, 27620]);
 });
 
+test("a part that falls out of the hand has a row and a key of its own", () => {
+  // The first trade is over: its stop, which the server was trailing, is being cancelled.
+  const ending = group("a", [leg(1, "stop", 27614, { asked: 27618, status: "cancelling" })]);
+
+  const rows = rowsOf([ending, group("b", [leg(2, "stop", 27614)])], { held: held({ orderIds: [1, 2] }) });
+
+  expect(rows.map(({ name, state }) => [name, state])).toEqual([["Stop 1", "pending"], ["Stop 1", "hand"]]);
+  expect(rows[1]?.key).toBe("stop-1");
+  expect(rows[0]?.key).not.toBe("stop-1");
+});
+
 test("a line that is joined with another one while it is in the hand keeps its place in the page", () => {
   const groups = [group("a", [leg(1, "stop", 27614)]), group("b", [leg(2, "stop", 27614)])];
 
