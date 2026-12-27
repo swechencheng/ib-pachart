@@ -8,7 +8,6 @@ from dataclasses import dataclass, replace
 import pytest
 
 from pachart.market.bars import Bar
-from pachart.orders.broker import OrderState
 from pachart.orders.commands import (
     BreakEven,
     Cancel,
@@ -20,13 +19,13 @@ from pachart.orders.commands import (
     When,
 )
 from pachart.orders.model import Role, Side, Trail
-from tests.orders.samples import MES
+from tests.orders.audit import problems
 from tests.orders.stage import RULE, Stage, at, now, pair, signal
 
 SELL = Side.SELL
-ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
+ENTRY, TARGET, STOP = Role.ENTRY, Role.TARGET, Role.STOP
 NO_TARGET = {"target": None, "rule": replace(RULE, target_r=0)}
-A_WHILE = 20  # seconds in which a new desk has to be done with everything
+A_WHILE = 8  # seconds in which a new desk has to be done with everything
 
 
 class Crash(BaseException):
@@ -256,26 +255,6 @@ def entries_sent(stage: Stage) -> int:
     return sum(text.startswith("place entry") for text in stage.broker.sent)
 
 
-def problems(stage: Stage, allowed: set[int]) -> list[str]:
-    """What is wrong with a desk that had time to put everything in order."""
-    held = stage.broker.positions.get(MES.con_id, 0)
-    alive = [order for order in stage.broker.orders.values() if order.is_alive]
-    known = {leg.order_id for group in stage.groups for leg in group.legs}
-    working = [order for order in alive if order.state is OrderState.WORKING]
-    works = {
-        role: sum(order.left for order in working if order.role is role) for role in (STOP, TARGET, EXIT)
-    }
-    facts = {
-        f"the position is {held}": held in allowed,
-        f"the desk shows a position of {stage.position} instead of {held}": stage.position == held,
-        f"{works} work, but {held} are open": works[STOP] == abs(held) and works[TARGET] in (0, abs(held)),
-        f"{works[EXIT]} are still being sold": works[EXIT] == 0,
-        f"alive are {alive}, known are {known}": known == {order.order_id for order in alive},
-        f"it complains: {stage.alerts}": not stage.alerts.keys() - {"flatten"},
-    }
-    return [text for text, is_true in facts.items() if not is_true]
-
-
 @pytest.mark.parametrize("is_done", [True, False], ids=["done", "not_done"])
 @pytest.mark.parametrize("flow", FLOWS, ids=lambda flow: flow.__name__)
 def test_the_next_program_goes_on(tmp_path, monkeypatch, flow, is_done):
@@ -292,14 +271,14 @@ def test_the_next_program_goes_on(tmp_path, monkeypatch, flow, is_done):
         stage.restart()
         stage.wait(A_WHILE)
 
-        assert problems(stage, FLOWS[flow]) == [], where
+        assert (problems(stage), stage.alerts.keys() - {"flatten"}) == ([], set()), where
+        assert stage.position in FLOWS[flow], where
         assert entries_sent(stage) == entries, where
 
         stage.do(Flatten("MES"))
         stage.wait(A_WHILE)
 
-        assert problems(stage, {0}) == [], where
-        assert stage.groups == (), where
+        assert (problems(stage), stage.groups, stage.position) == ([], (), 0), where
         stage.close()
     stage.close()
     assert moment > 2

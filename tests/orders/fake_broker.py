@@ -187,8 +187,9 @@ class FakeBroker:
 
     def _note(self, *events: BrokerEvent) -> None:
         """News that go out with the next `_tell`. Nobody hears them while there is no connection."""
+        copies = 2 if self.quirks.tells_twice else 1
         if self.state is LinkState.READY:
-            self.outbox.extend(events)
+            self.outbox.extend(event for event in events for _ in range(copies))
 
     def arrive(self, count: int | None = None) -> None:
         """Requests that were on their way reach the exchange, all of them or the first `count`."""
@@ -199,10 +200,8 @@ class FakeBroker:
         """News that were held back are told, all of them or the first `count`."""
         told = 0
         while self.outbox and (count is None or told < count):
-            event = self.outbox.popleft()
             told += 1
-            for _ in range(2 if self.quirks.tells_twice else 1):
-                self._listener(event)
+            self._listener(self.outbox.popleft())
 
     def lose(self, count: int = 1) -> None:
         """The next requests vanish, and nobody says so."""
@@ -378,6 +377,8 @@ class FakeBroker:
                 self._note(other.report())
 
     def _release(self, child: FakeOrder, quantity: int) -> None:
+        if not child.is_alive:
+            return  # its sibling was released first, was filled at once and has ended it
         child.state, child.quantity = OrderState.WORKING, quantity
         self._note(child.report())
         self._look(child)
