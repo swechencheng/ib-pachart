@@ -192,9 +192,12 @@ async def test_pieces_that_come_in_a_burst_repair_the_past_and_do_not_move_the_c
 # --- interruptions --------------------------------------------------------------------------------------
 
 
-async def test_after_a_short_cut_history_fills_the_gap_and_the_bar_is_announced(stage_at):
+@pytest.mark.parametrize("cut", [("2027-01-20 12:03", 5), ("2027-01-20 12:04", 58)])
+async def test_after_a_short_cut_history_fills_the_gap_and_the_bar_is_announced(stage_at, cut):
+    """Also when only the last seconds are missing: its close may be in them, and armed orders wait for it."""
     stage = stage_at("2027-01-20 12:03")
-    await stage.start(5)
+    await stage.start()
+    await stage.until(*cut)
 
     stage.market.disconnect()
     assert stage.feed.status().link is LinkState.DOWN

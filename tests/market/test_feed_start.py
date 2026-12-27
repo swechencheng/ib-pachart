@@ -183,13 +183,14 @@ async def test_a_restart_in_the_middle_of_a_bar_keeps_its_open_high_and_low(stag
     stage.market.trade(H7, 27_900)
     stage.market.trade(H7, 26_900)
     await stage.until("2027-01-20 12:03", 5)
+    stage.market.trade(H7, 27_950)  # it has not been saved yet when the program ends
     before = stage.chart().bars
 
     await stage.restart()
 
     assert stage.feed.status().link is not LinkState.READY
     assert stage.chart().bars == before
-    assert (before[-1].high, before[-1].low) == (27_900, 26_900)
+    assert (before[-1].high, before[-1].low) == (27_950, 26_900)
     await stage.until("2027-01-20 12:04", 45)
     assert prices(stage.chart().bars) == stage.truth(H7, "2027-01-13 18:00")
 
@@ -237,6 +238,19 @@ async def test_a_restart_while_the_past_is_loading_goes_on_with_the_next_piece(s
     again = [question.until for question in stage.market.questions if question.until is not None]
     assert again[0] == pieces[2]
     assert prices(stage.chart().bars) == stage.truth(H7, "2026-12-27 18:00")
+
+
+async def test_after_a_restart_the_newest_bars_of_all_symbols_go_before_the_past_of_any(stage_at):
+    stage = stage_at("2027-02-25 12:01", symbols=("MES", "MNQ"), sessions=40)
+    stage.market.past_seconds = 45
+    await stage.start(60)
+    stage.market.questions.clear()
+
+    await stage.restart(after=600)
+    await stage.clock.advance(60)
+
+    bars = [question.until is None for question in stage.market.questions if question.days]
+    assert bars[:3] == [True, True, False]
 
 
 async def test_weeks_without_the_program_leave_no_hole_even_when_it_is_stopped_while_it_loads(stage_at):
