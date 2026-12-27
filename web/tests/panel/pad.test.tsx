@@ -142,3 +142,30 @@ test("the answer was faster than the next frame", () => {
 
   expect(isOld(stage)).toBe(false);
 });
+
+// --- bars that are over ---
+
+test("the running bar is over and a gap in it keeps the server waiting: its prices are dimmed until the next ones are here", async () => {
+  const stage = openStage(<SignalPad />);
+  const at = async (now: number): Promise<boolean> => {
+    stage.server.now = now;
+    await stage.pass(1000);
+    return isOld(stage);
+  };
+
+  expect(await at(3602)).toBe(false); // so long it takes at the end of every bar
+  expect(await at(3603)).toBe(true);
+
+  stage.frame(() => (pad.value = { ...PAD, now: { ...SIGNAL_BAR, time: 3300 }, close: { ...SIGNAL_BAR, time: 3600 } }));
+  expect(isOld(stage)).toBe(false);
+});
+
+test("a closed market has no running bar, and the last one stays as it is", async () => {
+  const stage = openStage(<SignalPad />);
+  stage.frame(() => (pad.value = { ...PAD, close: null }));
+
+  stage.server.now = 90_000;
+  await stage.pass(1000);
+
+  expect(isOld(stage)).toBe(false);
+});

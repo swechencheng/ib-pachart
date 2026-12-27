@@ -16,6 +16,7 @@ export const BARS: readonly Bar[] = [
   { time: 3000, open: 27634, high: 27647, low: 27632, close: 27645 },
   { time: 3300, open: 27645, high: 27647, low: 27632, close: 27640 },
 ];
+const IN_THE_RUNNING_BAR = 3400;
 
 export interface Stage extends Shown {
   readonly server: FakeServer;
@@ -31,6 +32,7 @@ export interface Stage extends Shown {
 export function openStage(content: ComponentChild, prepare: () => void = () => {}): Stage {
   vi.useFakeTimers();
   const server = openPage();
+  server.now = IN_THE_RUNNING_BAR;
   status.value = { t: "status", feed: "ready", reason: "", markets: { MES: { isOpen: true, until: 90_000, isStale: false } } };
   live.sessions.value = new SessionIndex([]);
   live.store.reset(BARS, false);

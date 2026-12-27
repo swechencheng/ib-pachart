@@ -73,18 +73,20 @@ export interface FakeServer {
   readonly calls: string[];
   /** The next answers; without one every command is accepted. */
   answer: Partial<Ack> | null;
+  /** What its clock shows, in seconds. */
+  now: number;
 }
 
 /** Put the page into the state of a trader who is connected, flat and looks at MES. */
 export function openPage(): FakeServer {
-  const server: FakeServer = { commands: [], calls: [], answer: null };
+  const server: FakeServer = { commands: [], calls: [], answer: null, now: 1_799_200_000 };
   const ack = (): Promise<Ack> => Promise.resolve({ t: "ack", id: "1", ok: true, code: "", text: "", ...server.answer });
   const api: ServerApi = {
     watch: (symbol) => void server.calls.push(`watch ${symbol}`),
     command: (command) => (server.commands.push(command), ack()),
     switchAccount: (to, isConfirmed) => (server.calls.push(`account ${to} ${isConfirmed}`), ack()),
     rollNow: (symbol) => (server.calls.push(`roll ${symbol}`), ack()),
-    nowMs: () => 1_799_200_000_000,
+    nowMs: () => server.now * 1000,
   };
   connectServer(api);
   state.connection.value = "live";

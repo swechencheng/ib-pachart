@@ -195,7 +195,7 @@
   gap: 5px 8px;
 }
 
-/* The stop has been changed, and these are still the prices of the old one. */
+/* The stop has been changed or a new bar has begun, and these are still the prices from before. */
 .pad[data-old="true"] .order-key-price,
 .pad[data-old="true"] .order-key-risk {
   opacity: 0.4;
