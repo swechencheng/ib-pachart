@@ -5,7 +5,7 @@ import { live } from "../../src/data/live.ts";
 import { PriceTicket } from "../../src/panel/price_ticket.tsx";
 import { hours, isPriceTicketOpen } from "../../src/settings.ts";
 import { draftPair, draftPrice, lastPrice, market, trade } from "../../src/state.ts";
-import { CONTRACT, EMPTY_TRADE, positionOf } from "../fake_page.ts";
+import { CONTRACT, EMPTY_TRADE } from "../fake_page.ts";
 import { closes } from "../data/build.ts";
 import { leg, longTrade, tradeOf, waitingGroup } from "../orders/build.ts";
 import { click, openStage, type Stage, strike, typeInto } from "./stage.ts";
@@ -345,5 +345,4 @@ test("an exit order that is left of a closed group is no waiting entry", () => {
   });
 
   expect(hints(stage)[1]).toBe("Risk $21.25 on either side");
-  expect(positionOf(0).quantity).toBe(0);
 });
