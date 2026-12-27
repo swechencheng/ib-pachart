@@ -37,18 +37,24 @@ def at_final_bar(state: State, symbol: str, outlook: Outlook) -> Outcome:
     for armed in state.armed:
         if armed.command.symbol != symbol or armed.command.bar_time > bars[-1].time:
             continue
-        state = replace(state, armed=tuple(item for item in state.armed if item != armed))
-        if armed.command.bar_time < bars[-1].time:
-            notes.append(_dropped(armed, "its bar has passed"))
-            continue
-        try:
-            outcome = decided(state, decide(outlook.scene(state, symbol), armed.command, is_fired=True))
-        except CommandRejected as error:
-            notes.append(_dropped(armed, str(error)))
-            continue
+        rest = replace(state, armed=tuple(item for item in state.armed if item != armed))
+        outcome = _fired(rest, armed, bars[-1].time, outlook)
         state = outcome.state
         drafts += outcome.drafts
+        notes += outcome.notes
     return Outcome(state, tuple(drafts), tuple(notes))
+
+
+def _fired(state: State, armed: Armed, bar_time: int, outlook: Outlook) -> Outcome:
+    """What an armed entry does now that the bar of this time is final."""
+    command = armed.command
+    reason = "its bar has passed" if command.bar_time < bar_time else _vain(armed, state, outlook)
+    if reason:
+        return Outcome(state, notes=(_dropped(armed, reason),))
+    try:
+        return decided(state, decide(outlook.scene(state, command.symbol), command, is_fired=True))
+    except CommandRejected as error:
+        return Outcome(state, notes=(_dropped(armed, str(error)),))
 
 
 def _dropped(armed: Armed, reason: str) -> Note:
@@ -79,7 +85,7 @@ def at_tick(state: State, outlook: Outlook) -> Outcome:
 
 
 def _without_vain_entries(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
-    reasons = {armed: reason for armed in state.armed if (reason := _vain(armed, outlook))}
+    reasons = {armed: reason for armed in state.armed if (reason := _vain(armed, state, outlook))}
     if not reasons:
         return state, ()
     kept = tuple(armed for armed in state.armed if armed not in reasons)
@@ -87,14 +93,17 @@ def _without_vain_entries(state: State, outlook: Outlook) -> tuple[State, tuple[
     return replace(state, armed=kept), notes
 
 
-def _vain(armed: Armed, outlook: Outlook) -> str:
+def _vain(armed: Armed, state: State, outlook: Outlook) -> str:
     """Why an armed entry cannot fire any more, empty when it still can."""
     command = armed.command
+    here = (group for group in state.of(command.symbol) if group.contract.con_id == command.con_id)
     contract = outlook.market.contract(command.symbol)
     if contract is not None and contract.con_id != command.con_id:
         return f"the contract is {contract.local_symbol} now"
     if outlook.now > command.bar_time + BAR_SECONDS + FINAL_SECONDS:
         return "its bar did not become final in time"
+    if sum(group.balance for group in here) != command.position:
+        return "the position has changed since"
     return ""
 
 

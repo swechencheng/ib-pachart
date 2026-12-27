@@ -478,7 +478,7 @@ def test_an_armed_signal_is_armed_once(stage):
     [
         ("link", "the order connection is not ready"),
         ("data", "there are no live prices"),
-        ("position", "the position is 1 now, the page showed 0"),
+        ("position", "the position has changed since"),
         ("late", "its bar did not become final in time"),
         ("roll", "the contract is MESM7 now"),
         ("passed", "its bar has passed"),
@@ -504,6 +504,18 @@ def test_an_armed_signal_that_cannot_be_sent_any_more_is_dropped_with_its_reason
 
     assert stage.view.armed == ()
     assert f"MES buy at the close is dropped: {text}" in stage.said
+
+
+def test_an_armed_signal_does_not_wait_any_more_when_the_position_has_changed(stage):
+    stage.open()
+    bar = stage.market.running["MES"]
+    stage.do(signal(bar.time, when=When.CLOSE, entry=1, stop=1, position=1))
+    stage.shut()
+
+    stage.wait(1)
+
+    assert stage.view.armed == ()
+    assert "MES buy at the close is dropped: the position has changed since" in stage.said
 
 
 def test_an_armed_signal_is_lost_at_a_restart(stage, armed):

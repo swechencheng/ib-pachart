@@ -90,13 +90,11 @@ def test_an_armed_exit_moves_the_stop_when_its_bar_is_final(outlook, market, bar
 def test_an_armed_entry_that_is_not_allowed_any_more_is_dropped_with_the_reason(outlook, market, bar):
     market.finish(Bar(bar, 1005, 1012, 1003, 1009))
 
-    outcome = at_final_bar(state_of(LONG, armed=(armed(bar),)), "MES", outlook)
+    outcome = at_final_bar(State(armed=(armed(bar, quantity=0),)), "MES", outlook)
 
     assert (outcome.state.armed, outcome.drafts) == ((), ())
     assert [note.level for note in outcome.notes] == [Level.WARN]
-    assert texts(outcome) == [
-        "MES buy at the close is dropped: the position is 1 now, the page showed 0",
-    ]
+    assert texts(outcome) == ["MES buy at the close is dropped: the quantity must be between 1 and 5"]
 
 
 def test_other_bars_and_symbols_do_not_fire(outlook, market, bar):
@@ -141,6 +139,23 @@ def test_a_bar_that_never_becomes_final_does_not_keep_an_entry_waiting(outlook, 
         assert texts(outcome) == ["MES buy at the close is dropped: its bar did not become final in time"]
 
 
+def test_an_entry_does_not_wait_for_its_bar_when_the_position_has_changed(outlook, market, bar):
+    state = state_of(LONG, armed=(armed(bar), armed(bar, SELL, position=1)))
+    market.finish(Bar(bar, 1005, 1012, 1003, 1009))
+
+    outcomes = at_tick(state, outlook), at_final_bar(state, "MES", outlook)
+
+    assert [[item.command.side for item in outcome.state.armed] for outcome in outcomes] == [[SELL], []]
+    for outcome in outcomes:
+        assert texts(outcome) == ["MES buy at the close is dropped: the position has changed since"]
+
+
+def test_a_position_in_an_old_contract_does_not_matter_for_an_armed_entry(outlook, bar):
+    old = opened(bracket(contract=MES_OLD))
+
+    assert at_tick(state_of(old, armed=(armed(bar),)), outlook).state.armed
+
+
 def test_a_roll_drops_what_was_armed_before(outlook, market, bar):
     market.contracts["MES"] = replace(MES, con_id=102)
 
@@ -155,7 +170,7 @@ def test_a_roll_drops_what_was_armed_before(outlook, market, bar):
 
 def busy(bar: int) -> State:
     waiting = bracket(group_id="w", first_id=41)
-    return state_of(LONG, waiting, armed=(armed(bar),))
+    return state_of(LONG, waiting, armed=(armed(bar, position=1),))
 
 
 def test_the_desk_closes_before_the_break(outlook, bar):
