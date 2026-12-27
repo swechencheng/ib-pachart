@@ -79,6 +79,16 @@ def test_an_answer_from_before_our_last_price_does_not_pull_the_close_back(live)
     assert live.running_bar == Bar(T0, 100, 104, 99, 104)
 
 
+def test_history_without_a_trade_in_the_bar_tells_no_price_of_it(live):
+    """It lags behind the streams, and carries the price of the bar before into one that has no trade yet."""
+    play(live, fast(T0 + 1, 104))
+    cut(live, back=T0 + 4)
+
+    live.absorb(answer(told(T0, 100, 100, 100, 100, volume=0), asked=T0 + 5, start=T0), T0 + 6)
+
+    assert live.running_bar == Bar(T0, 104, 104, 104, 104)
+
+
 def test_history_that_does_not_reach_into_the_live_time_leaves_the_gap(live):
     cut(live, back=T0 + 100)
 
