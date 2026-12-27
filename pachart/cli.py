@@ -74,9 +74,15 @@ def _simulation(options: argparse.Namespace, config: Config) -> Setup:
     simulated = replace(config, app=replace(config.app, paths=paths))
     simulated = _at_address(simulated, options.host, options.port or SIM_PORT)
     setup = Setup(simulated, _simulated_clock(options), is_simulated=True)
-    if setup.data_dir.resolve() == Setup(config, setup.clock, is_simulated=False).data_dir.resolve():
+    real = Setup(config, setup.clock, is_simulated=False)
+    if _spelling(setup.data_dir) == _spelling(real.data_dir):
         raise ConfigError(f"{setup.data_dir} has the data of the real program; a simulation needs its own")
     return setup
+
+
+def _spelling(folder: Path) -> str:
+    """The same for every way to write a folder. On a Mac capital letters make no difference."""
+    return str(folder.resolve()).casefold()
 
 
 def _at_address(config: Config, host: str | None, port: int | None) -> Config:

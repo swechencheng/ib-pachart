@@ -157,6 +157,7 @@ def test_the_simulation_can_start_at_any_moment(started, moment):
         (["run", "--sim", "--start-at", MOMENT, "--next-bar-in", "20"], "not allowed with"),
         (["run", "--sim", "--data", str(ROOT / "data" / "live")], "the data of the real program"),
         (["run", "--sim", "--data", str(ROOT / "data" / "sim" / ".." / "live")], "real program"),
+        (["run", "--sim", "--data", str(ROOT / "Data" / "LIVE")], "real program"),
         (["check-config", "--sim"], "--sim"),
     ],
 )
