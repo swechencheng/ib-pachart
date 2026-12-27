@@ -314,7 +314,7 @@ def test_a_reversal_takes_back_what_waits_on_the_old_side(stage):
     ids=["close, just before", "close, just after", "the sell key"],
 )
 def test_a_close_also_ends_an_entry_that_is_filled_faster_than_it_is_taken_back(stage, command, is_late):
-    """Two stop entries were given while flat. The upper one is filled, so the desk takes back the lower one."""
+    """Two stop entries were given while flat. The upper one is filled, so the lower one is taken back."""
     stage.do(at(1012))
     stage.do(at(1000, SELL))
     stage.broker.holds_requests = True
