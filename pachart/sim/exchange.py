@@ -64,7 +64,6 @@ class Exchange:
         self._last_sent = max(self._books.orders, default=0)  # the highest order id
         self._to_refuse: Counter[Request] = Counter()
         self._news: list[News] = []
-        self._told_until = 0.0
 
     # --- requests ---------------------------------------------------------------------------------------
 
@@ -166,7 +165,8 @@ class Exchange:
         return has_changed
 
     def take_news(self) -> list[News]:
-        """What has happened since the last call, in the order in which it will be told."""
+        """What has happened since the last call, in the order in which it has to be told: nothing before the
+        news ahead of it, even when it is due earlier."""
         news, self._news = self._news, []
         return news
 
@@ -193,9 +193,7 @@ class Exchange:
         return session
 
     def _tell(self, due: float, *events: BrokerEvent) -> None:
-        """Nothing is told before the news of what has happened earlier."""
-        self._told_until = max(self._told_until, due)
-        self._news.extend(News(self._told_until, event) for event in events)
+        self._news.extend(News(due, event) for event in events)
 
     # --- the market -------------------------------------------------------------------------------------
 

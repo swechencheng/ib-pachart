@@ -117,7 +117,8 @@ class Pit:
         self.exchange = Exchange(self.tape, self.exchange.latency, books)
 
     def until(self, second: float) -> list[tuple[float, BrokerEvent]]:
-        """What is told by then: pairs of seconds after `START` and event."""
+        """What has happened by then, in the order of telling: pairs of the moment at which we are to hear of
+        it and the event."""
         self.exchange.advance(START + second)
         return [(round(news.due - START, 4), news.event) for news in self.exchange.take_news()]
 

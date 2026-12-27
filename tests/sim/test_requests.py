@@ -323,7 +323,7 @@ def test_a_held_order_can_be_changed():
     pit.until(1)
     pit.change(stop, at=1, price=70)
 
-    assert reports(pit.until(4), stop) == [(1.1, HELD, 1, 70), (2.62, WORKING, 1, 70)]
+    assert reports(pit.until(4), stop) == [(1.1, HELD, 1, 70), (2.6, WORKING, 1, 70)]
 
 
 def test_the_exits_are_never_larger_than_what_was_bought():
@@ -336,8 +336,8 @@ def test_the_exits_are_never_larger_than_what_was_bought():
 
     told = pit.until(4)
 
-    assert reports(told, target)[-1] == (2.62, WORKING, 2, 140)
-    assert reports(told, stop)[-1] == (2.62, WORKING, 2, 70)
+    assert reports(told, target)[-1] == (2.6, WORKING, 2, 140)
+    assert reports(told, stop)[-1] == (2.6, WORKING, 2, 70)
 
 
 def test_a_fill_also_reduces_a_change_that_was_sent_before_it_was_known():
@@ -352,7 +352,7 @@ def test_a_fill_also_reduces_a_change_that_was_sent_before_it_was_known():
 
     told = pit.until(5)
 
-    assert reports(told, stop) == [(3.12, WORKING, 2, 90), (3.17, WORKING, 2, 95)]
+    assert reports(told, stop) == [(3.1, WORKING, 2, 90), (3.17, WORKING, 2, 95)]
     assert reports(told, other) == [(3.17, WORKING, 4, 80)], "it has nothing to do with the fill"
 
 

@@ -341,6 +341,42 @@ async def test_a_reading_makes_older_news_superfluous_but_not_a_refusal(account)
     assert events[3].order_id == refused.order_id
 
 
+async def test_news_do_not_overtake_each_other(account):
+    async with account.running():
+        account.broker.slow(3)
+        account.send(MARKET, BUY)
+        await account.clock.advance(4)
+        account.broker.slow(0.05)
+        account.send(LIMIT, BUY, account.price - 50)
+
+        told = await account.after(5)
+
+    assert [(moment, *kinds([event])) for moment, event in told] == [
+        (0.5, "BrokerPosition"),
+        (2, "Filled"),
+        (2, "filled"),
+        (2.02, "Commission"),
+        (2.02, "working"),
+    ]
+
+
+@pytest.mark.parametrize("renew", [SimBroker.refresh, lambda it: it.outage(0)], ids=["refresh", "outage"])
+async def test_news_do_not_wait_for_older_ones_that_a_reading_has_replaced(account, renew):
+    async with account.running():
+        account.broker.slow(20)
+        account.send(MARKET, BUY)
+        await account.clock.advance(21)
+        account.broker.slow(LATENCY)
+        renew(account.broker)
+        before = await account.events(1)
+        account.send(LIMIT, BUY, account.price - 50)
+
+        told = await account.after(60)
+
+    assert [len(reading.fills) for reading in only(Restored, before)] == [1]
+    assert [(moment, *kinds([event])) for moment, event in told] == [(LATENCY, "working")]
+
+
 async def test_a_reading_that_is_on_its_way_does_not_answer_a_later_request(account):
     async with account.running():
         account.broker.refresh()

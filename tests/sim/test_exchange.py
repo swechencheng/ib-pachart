@@ -239,8 +239,8 @@ def test_children_wait_until_their_parent_is_filled():
         (0.1, target.order_id, HELD),
         (0.1, stop.order_id, HELD),
         (3.1, entry.order_id, FILLED),
-        (3.12, target.order_id, WORKING),
-        (3.12, stop.order_id, WORKING),
+        (3.1, target.order_id, WORKING),
+        (3.1, stop.order_id, WORKING),
     ]
 
 
@@ -289,7 +289,7 @@ def test_the_fill_of_one_exit_ends_the_other_a_moment_later():
     told = pit.until(9)
 
     ended = [(moment, it.order_id, it.state) for moment, it in told if isinstance(it, OrderReport)][-2:]
-    assert ended == [(3.2, target.order_id, FILLED), (3.22, stop.order_id, CANCELLED)]
+    assert ended == [(3.2, target.order_id, FILLED), (3.2, stop.order_id, CANCELLED)]
     assert [event for _, event in told if isinstance(event, BrokerPosition)][-1].quantity == 0
 
 
