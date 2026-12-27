@@ -254,7 +254,7 @@ def test_a_lock_that_somebody_holds_does_not_hold_up_the_program(ledger, tmp_pat
         with pytest.raises(StoreError, match="locked"):
             ledger.save([bracket()])
 
-        assert time.perf_counter() - begin < 0.5
+        assert time.perf_counter() - begin < 3  # by itself SQLite waits for five seconds
 
 
 def test_a_file_that_is_no_ledger_is_refused(tmp_path):

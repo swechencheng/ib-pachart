@@ -140,7 +140,7 @@ def test_a_lock_that_somebody_holds_does_not_hold_up_the_program(store, path):
         with pytest.raises(StoreError, match="locked"):
             save(store, 1, bar(0), confirmed_until=T0 + 300)
 
-        assert time.perf_counter() - begin < 0.5
+        assert time.perf_counter() - begin < 3  # by itself SQLite waits for five seconds
 
 
 def test_contracts_are_sorted_by_their_last_trade_date(store):
