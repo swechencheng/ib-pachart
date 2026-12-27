@@ -50,9 +50,11 @@ class OrderSpec:
 
 
 class OrderState(StrEnum):
-    """`HELD` waits for the fill of its parent. `UNSURE` means that the broker said something about the order
+    """`PENDING`: the broker has the order, the exchange has not confirmed it, which can take a whole weekend.
+    `HELD` waits for the fill of its parent. `UNSURE` means that the broker said something about the order
     that may or may not have ended it; only a fresh `Restored` can tell."""
 
+    PENDING = "pending"
     HELD = "held"
     WORKING = "working"
     CANCELLING = "cancelling"
