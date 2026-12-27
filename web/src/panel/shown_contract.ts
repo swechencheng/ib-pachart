@@ -2,7 +2,7 @@
 
 import { computed } from "@preact/signals";
 import { priceText } from "../format.ts";
-import type { Group, InstrumentInfo, Side } from "../protocol.ts";
+import type { Group, InstrumentInfo } from "../protocol.ts";
 import { hello } from "../state.ts";
 import { painted } from "./painted.ts";
 
@@ -29,13 +29,10 @@ export const shownGroups = computed<readonly Group[]>(() => {
   return painted.trade.value?.groups.filter((group) => group.contractId === contractId) ?? [];
 });
 
-/** Open and ordered contracts of this side: what the limit of the account counts. Those of an older contract are among them. */
-export function contractsOn(side: Side): number {
+/** Those in an older contract as well: the limit of the account counts them together. */
+export const groupsOfSymbol = computed<readonly Group[]>(() => {
   const symbol = painted.market.value?.symbol;
-  const groups = painted.trade.value?.groups.filter((group) => group.symbol === symbol && group.side === side) ?? [];
-  const entries = groups.flatMap(({ legs }) => legs.filter(({ role }) => role === "entry"));
-  const open = groups.reduce((sum, group) => sum + group.open, 0);
-  return entries.reduce((sum, { quantity, filled }) => sum + quantity - filled, open);
-}
+  return painted.trade.value?.groups.filter((group) => group.symbol === symbol) ?? [];
+});
 
 export const isClosing = computed(() => shownGroups.value.some((group) => group.isClosing));
