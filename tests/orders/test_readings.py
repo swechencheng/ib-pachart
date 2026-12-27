@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from pachart.orders import news
+from pachart.orders import news, wishes
 from pachart.orders.book import Fill, LegState, Repair, Terms
 from pachart.orders.broker import OrderState
 from pachart.orders.model import Side
@@ -101,6 +101,28 @@ def test_an_order_the_trader_called_filled_lives_when_a_reading_lists_it():
     assert settled.held == 0
     assert after.held == 1
     assert after.leg(STOP_ID).state is LegState.WORKING
+
+
+def test_a_word_that_was_true_for_a_part_is_taken_back_when_a_reading_lists_the_order():
+    group = opened(bracket(quantity=3))
+    lost = changed(group, STOP_ID, state=LegState.UNKNOWN)
+    settled = wishes.settle(lost, STOP_ID, 980, NOW)
+    booked = settled.with_fill(fill_of(group, STOP_ID, quantity=1, price=980, exec_id="r.1.01"))
+
+    after = news.read(booked, reading([report_of(group, STOP_ID, OrderState.WORKING, filled=1)]), NOW)
+
+    stop = after.leg(STOP_ID)
+    assert booked.leg(STOP_ID).is_in_doubt
+    assert (after.held, stop.state, stop.is_in_doubt) == (2, LegState.WORKING, False)
+
+
+def test_a_word_that_the_broker_agrees_with_stays():
+    group = changed(opened(bracket(quantity=3)), STOP_ID, reported=1, is_unexplained=True)
+    settled = wishes.settle(group, STOP_ID, 980, NOW)
+
+    after = news.read(settled, reading([report_of(settled, STOP_ID, OrderState.WORKING)]), NOW)
+
+    assert (after.held, after.leg(STOP_ID).is_in_doubt) == (2, False)
 
 
 def test_an_acknowledged_order_that_is_nowhere_is_unknown():

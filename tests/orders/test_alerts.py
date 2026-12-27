@@ -109,10 +109,12 @@ def test_a_missing_execution_is_told_when_no_reading_explains_it(outlook):
     missing = changed(LONG, STOP_ID, state=LegState.FILLED, reported=1)
     unexplained = changed(missing, STOP_ID, is_unexplained=True)
 
+    lost = changed(LONG, STOP_ID, state=LegState.UNKNOWN, reported=1)
+
+    said = "the broker says that MES stop 245.00 was filled, but the execution is missing"
     assert told(state_of(missing), outlook) == []
-    assert text(state_of(unexplained), outlook) == (
-        "the broker says that MES stop 245.00 was filled, but the execution is missing"
-    )
+    assert text(state_of(unexplained), outlook) == said
+    assert text(state_of(lost), outlook) == said
 
 
 # --- orders that no ledger knows ------------------------------------------------------------------------

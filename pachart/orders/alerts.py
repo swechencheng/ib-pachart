@@ -6,7 +6,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 from pachart.market.contracts import FuturesContract
 from pachart.orders import words
-from pachart.orders.book import Group, Leg, LegState
+from pachart.orders.book import Group, Leg
 from pachart.orders.model import Role, Side
 from pachart.orders.moments import ODD_SECONDS
 from pachart.orders.outlook import Ending, Outlook
@@ -48,7 +48,7 @@ def _of_group(group: Group, state: State, outlook: Outlook) -> Iterator[Alert]:
 
 def _unknown(group: Group, leg: Leg, state: State, outlook: Outlook) -> str:
     name = words.name(outlook.instruments[group.symbol], leg)
-    if leg.state is not LegState.UNKNOWN:
+    if leg.missing:
         return f"the broker says that {name} was filled, but the execution is missing"
     return f"the broker does not know {name} any more{_holding(group.contract, state)}"
 

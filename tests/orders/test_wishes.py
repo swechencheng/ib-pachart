@@ -321,6 +321,17 @@ def test_the_word_about_an_order_that_still_works_covers_only_what_the_broker_ca
     assert not after.is_in_doubt
 
 
+def test_the_word_about_a_lost_order_covers_first_what_the_broker_has_called_filled():
+    """The rest is a question of its own: it may be gone, or still be working."""
+    group = changed(opened(bracket(quantity=3)), TARGET_ID, state=LegState.UNKNOWN, reported=1)
+
+    first = wishes.settle(group, TARGET_ID, 1040, NOW)
+    second = wishes.settle(first, TARGET_ID, 1040, NOW)
+
+    assert (first.held, first.leg(TARGET_ID).is_unknown) == (2, True)
+    assert second.held == 0
+
+
 def test_a_filled_entry_leaves_its_exits_to_the_next_question():
     after = wishes.settle(unknown(ENTRY_ID, STOP_ID, TARGET_ID, group=bracket()), ENTRY_ID, 1001, NOW)
 

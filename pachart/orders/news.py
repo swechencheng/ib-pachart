@@ -77,8 +77,8 @@ def refused(group: Group, refusal: Refused, now: float) -> Group:
 def read(group: Group, reading: Reading, now: float) -> Group:
     """The broker's complete lists have arrived; the fills in them are booked already."""
     opened, finished = _by_leg(group, reading.open), _by_leg(group, reading.finished)
-    for order_id in opened:
-        group = group.without_word(order_id)
+    for order_id, report in opened.items():
+        group = group.without_wrong_word(order_id, report.filled)
     for leg in group.legs:
         if leg.order_id in opened and leg.state is not LegState.FILLED:
             group = _adopted(group, leg, opened[leg.order_id], reading, now)

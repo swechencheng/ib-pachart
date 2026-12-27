@@ -402,6 +402,45 @@ async def test_the_first_list_after_a_restart_of_the_gateway_is_not_complete(sta
     await stand.check()
 
 
+async def test_the_first_list_lacks_a_target_that_was_filled_in_part(stand):
+    """What IBKR has told is booked first. The desk asks again about the rest and keeps the stop for it."""
+    await stand.open(quantity=3)
+    stand.ibkr.habits.execution_after = 120
+    stand.trade(1060, 1)
+    await stand.wait(1)
+    stand.ibkr.lacks = {stand.order(TARGET).number}
+    stand.ibkr.restart(20)
+    await stand.wait(40)
+    assert "MES target 265.00 was filled, but the execution is missing" in stand.alerts["unknown"]
+
+    await stand.do(Settle(stand.groups[0].group_id, stand.leg(TARGET).order_id, 1060))
+    await stand.wait(10)
+    assert (stand.position, stand.prices(STOP)) == (2, [1000])
+    assert "does not know MES target 265.00 any more" in stand.alerts["unknown"]
+
+    stand.ibkr.lacks = set()
+    await stand.wait(100)
+    await stand.check()
+    assert (stand.position, stand.prices(TARGET, STOP), stand.alerts) == (2, [1060, 1000], {})
+
+
+async def test_a_target_that_the_trader_called_filled_lives_on_with_its_rest(stand):
+    await stand.open(quantity=3)
+    stand.ibkr.habits.execution_after = 60
+    stand.ibkr.lacks = {stand.order(TARGET).number, stand.order(STOP).number}
+    stand.ibkr.restart(20)
+    stand.trade(1060, 1)
+    await stand.wait(40)
+    await stand.do(Settle(stand.groups[0].group_id, stand.leg(TARGET).order_id, 1060))
+    assert stand.position == 0
+
+    stand.ibkr.lacks = set()
+    await stand.wait(100)
+    await stand.check()
+
+    assert (stand.position, stand.prices(TARGET, STOP), stand.alerts) == (2, [1060, 1000], {})
+
+
 async def test_exits_that_turn_up_after_the_trader_called_them_gone_are_cancelled(stand):
     await stand.open(quantity=2)
     stand.ibkr.lacks = {stand.order(STOP).number, stand.order(TARGET).number}

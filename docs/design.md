@@ -330,6 +330,9 @@ beyond the market is still refused, because that is a slip of the hand.
   adopt what is found. An order that had been acknowledged and is nowhere now is `UNKNOWN`: the group shows a warning,
   blocks nothing but itself, and the user settles it ("It was filled" with the price, or "It is gone"). An order that was never
   acknowledged and is not listed 10 s later is cancelled by its number and never sent again.
+- "It was filled" is about the contracts that the broker has called filled, when their executions are what is missing; only
+  without such a word from the broker it is about the whole order. If the broker lists the order as open later, with
+  fewer contracts, the word of the trader is taken back.
 - As long as that is not settled, Close, exit and reverse are refused with this reason: the order may have closed the trade
   already, and one more would open the opposite position. Flatten closes the other trades and names the one it leaves. An
   entry can always be taken back, and the desk does so by itself when it is the stop of the entry that nobody knows.

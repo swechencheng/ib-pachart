@@ -330,11 +330,17 @@ class Group:
             return self
         return replace(self, fills=fills, legs=tuple(_counted(leg, fills) for leg in self.legs))
 
-    def without_word(self, order_id: int) -> Group:
-        """With the trader's word about an order taken back: the broker knows better."""
-        fills = tuple(fill for fill in self.fills if fill.order_id != order_id or not fill.is_word)
+    def without_wrong_word(self, order_id: int, done: int) -> Group:
+        """The broker lists an order as open and calls `done` contracts filled. When the trader has said that
+        there were more, his word is taken back. A real execution can have replaced it already; what is left
+        of it then is an order that counts as filled and is not."""
         leg = self.leg(order_id)
-        if leg is None or fills == self.fills:
+        if leg is None:
+            return self
+        fills = tuple(fill for fill in self.fills if fill.order_id != order_id or not fill.is_word)
+        has_word = fills != self.fills
+        is_wrong = leg.filled > done if has_word else leg.state is LegState.FILLED and leg.missing > 0
+        if not is_wrong:
             return self
         filled = sum(fill.quantity for fill in fills if fill.order_id == order_id)
         doubtful = replace(leg, state=LegState.UNKNOWN, filled=filled, reported=filled)
