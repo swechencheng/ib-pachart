@@ -93,9 +93,9 @@ A trade with a price or size of 0 is a halt marker and is dropped.
 Two moments, on purpose:
 
 - **On screen** the new bar appears with its first trade, and the countdown restarts by the clock.
-- **For trading** a bar is final when the first exact trade of a later bar has arrived, or 1.5 s after the boundary
-  (1.0 s without an exact stream). Then `feed` reports it once. Armed orders, trailing stops and signal prices
-  use only final bars.
+- **For trading** a bar is final when the first exact trade of a later bar has arrived, or 1.5 s after the boundary:
+  then its last five-second piece is there too, which without an exact stream is the only one that knows every high
+  and low. Then `feed` reports it once. Armed orders, trailing stops and signal prices use only final bars.
 
 A bar with a gap is not final before history has filled the gap. The same holds when neither a price nor a quote came in
 the last three seconds of the bar: a quiet market looks like a broken line, so the next price or history decides. When

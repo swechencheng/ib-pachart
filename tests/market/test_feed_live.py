@@ -39,9 +39,8 @@ async def test_a_bar_is_final_with_the_first_exact_trade_of_the_next_one(stage_a
     assert stage.feed.running_bar("MES") == stage.chart().bars[-1]
 
 
-@pytest.mark.parametrize(("last_trade", "delay"), [(59, 1.5), (52, 1.5), (51, 1.0)])
-async def test_without_a_later_trade_a_bar_is_final_by_the_clock(stage_at, last_trade, delay):
-    """1.5 seconds after its end; one second when the exact stream has been silent for ten seconds."""
+@pytest.mark.parametrize("last_trade", [59, 51])
+async def test_without_a_later_trade_a_bar_is_final_by_the_clock(stage_at, last_trade):
     stage = stage_at("2027-01-20 12:04")
     stage.market.pauses.append((at("2027-01-20 12:04") + 55, at("2027-01-20 12:07")))
     await stage.start()
@@ -50,7 +49,7 @@ async def test_without_a_later_trade_a_bar_is_final_by_the_clock(stage_at, last_
 
     await stage.until("2027-01-20 12:05", 3)
 
-    assert stage.page.finals["MES"] == [("12:00", delay)]
+    assert stage.page.finals["MES"] == [("12:00", 1.5)]
 
 
 async def test_exact_trades_that_come_late_still_belong_to_the_final_bar(stage_at):

@@ -22,8 +22,7 @@ from pachart.market.race import FUTURE_LIMIT, StreamRace, Verdict, is_plausible
 from pachart.market.series import Update
 from pachart.market.tape import Tape
 
-FINAL_DELAY: Final = 1.5  # after the end of a bar: exact trades are up to half a second late
-FINAL_DELAY_SAMPLED: Final = 1.0  # without an exact stream there is less to wait for
+FINAL_DELAY: Final = 1.5  # after the end of a bar: the last trades and five seconds have come by then
 ANNOUNCE_LIMIT: Final = 30.0  # an armed order must not fire on a bar that ended longer ago
 QUIET_LIMIT: Final = 12.0  # longer without any price is a gap: a cut that nobody has reported
 SHORT_QUIET: Final = 3.0  # hardly ever is a market quiet for longer, but it happens
@@ -173,7 +172,7 @@ class LiveBars:
     def settle(self, now: float) -> News:
         """Make the bars final whose time has come. May be called at any moment."""
         news = self._keep(self.tape.series.with_time(now))
-        ended = [bar for bar in self._waiting() if bar.end <= max(self._proven_until, now - self._delay(now))]
+        ended = [bar for bar in self._waiting() if bar.end <= max(self._proven_until, now - FINAL_DELAY)]
         ready = None
         for bar in ended:
             if not self._is_whole(bar) and not self._is_given_up(bar, now):
@@ -195,10 +194,6 @@ class LiveBars:
         if not closed or closed[-1].time < self._final_until:
             return ()
         return closed[index_from(closed, self._final_until) :]
-
-    def _delay(self, now: float) -> float:
-        is_exact = self._race is not None and self._race.is_exact_alive(now)
-        return FINAL_DELAY if is_exact else FINAL_DELAY_SAMPLED
 
     def _is_whole(self, bar: Bar) -> bool:
         """Whether no trade of an ended bar can be missing."""

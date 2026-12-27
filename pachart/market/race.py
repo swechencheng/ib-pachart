@@ -24,7 +24,6 @@ COMPARED_SECONDS: Final = 20
 LEAD_LAG: Final = 0.050  # the exact stream leads when it is at most this far behind
 LOSE_LAG: Final = 0.150  # and loses the lead when it is further behind than this
 SILENCE: Final = 2.0  # a leader that is silent for so long is replaced by newer trades of the other stream
-EXACT_LIFE: Final = 10.0  # the exact stream counts as alive for so long after a trade
 FUTURE_LIMIT: Final = 2.0
 UNPLACED: Final = 1.0  # so long after a boundary a price without an exchange time belongs to either bar
 ECHO: Final = 1.0  # a sample repeats a price of RTVolume within this time, usually within 0.3 s
@@ -77,9 +76,6 @@ class StreamRace:
     @property
     def leader(self) -> Stream:
         return self._leader
-
-    def is_exact_alive(self, now: float) -> bool:
-        return now - self._exact.arrived < EXACT_LIFE
 
     def judge(self, trade: Print) -> Verdict | None:
         """What the print may do; None when it is to be ignored."""

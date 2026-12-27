@@ -46,11 +46,15 @@ def test_a_bar_is_final_one_and_a_half_seconds_after_its_end(live):
     assert live.settle(T1 + 1.6) == News()
 
 
-def test_without_an_exact_stream_one_second_is_enough(live):
-    play(live, exact(T0 + 10, 100), fast(T0 + 298, 100))
+def test_without_an_exact_stream_a_bar_waits_for_its_last_five_seconds(live):
+    """Between two samples a high can hide. Its five-second bar comes 0.9 to 1.3 s after its end."""
+    play(live, fast(T0 + 10, 100), fast(T0 + 298, 100))
 
-    assert not live.settle(T1 + 0.9).is_final
-    assert live.settle(T1 + 1.0).is_final
+    assert not live.settle(T1 + 1.2).is_final
+    live.on_piece(Bar(T1 - 5, 100, 103, 100, 100, 9), T1 + 1.3)
+
+    assert live.settle(T1 + 1.5).is_final
+    assert live.final_bars[-1] == Bar(T0, 100, 103, 100, 100)
 
 
 def test_a_bar_is_announced_only_once(live):

@@ -30,7 +30,7 @@ async def test_in_the_daily_break_history_and_contracts_are_asked_for_once(stage
     await stage.until("2027-01-20 18:06")
 
     assert questions(stage) == ["MESH7 17:00:06", "MES 17:05", "MESH7 18:05:06"]
-    assert stage.page.finals["MES"] == [("16:55", 1.0), ("18:00", 0.5)]
+    assert stage.page.finals["MES"] == [("16:55", 1.5), ("18:00", 0.5)]
     assert shown_bars(stage, 3) == ["16:55", "18:00", "18:05"]
     assert prices(stage.chart().bars) == stage.truth(H7, stage.chart().bars[0].time)
 
@@ -100,7 +100,7 @@ async def test_over_the_weekend_it_waits_for_sunday_evening(stage_at):
     await stage.until("2027-01-24 18:06")
 
     assert questions(stage) == ["MESH7 17:00:06", "MES 17:05", "MESH7 18:05:06"]
-    assert stage.page.finals["MES"] == [("16:55", 1.0), ("18:00", 0.5)]
+    assert stage.page.finals["MES"] == [("16:55", 1.5), ("18:00", 0.5)]
     assert stage.chart().bars[-2].time == at("2027-01-24 18:00")
 
 

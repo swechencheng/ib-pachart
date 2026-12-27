@@ -383,16 +383,7 @@ def test_an_old_price_without_a_time_does_not_block_a_sample_of_the_same_price(w
     assert moves(warm, fast(BAR + 12, 101))
 
 
-# --- life and plausibility ------------------------------------------------------------------------------
-
-
-def test_the_exact_stream_counts_as_alive_while_it_reports_trades(race):
-    assert not race.is_exact_alive(BAR)
-
-    race.judge(exact(BAR + 10))
-
-    assert race.is_exact_alive(BAR + 20.4)
-    assert not race.is_exact_alive(BAR + 21)
+# --- plausibility ---------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
