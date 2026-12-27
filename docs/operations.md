@@ -84,8 +84,8 @@ that trade is left alone; new entries are possible.
 
 **The price on the button has changed.** The bar has ended between your look and your click. Nothing was sent; look at the new price.
 
-**The program does not start.** It says why in one line. `check-config` finds mistakes in the configuration. "is already running" means that another pachart uses the same client id
-or data folder. An address that is in use is another program on that port.
+**The program does not start.** It says why in one line. `check-config` finds mistakes in the configuration. "another pachart already uses ..." names the process that has the same
+client id or data folder. An address that is in use is another program on that port. When the market database cannot be used, delete `data/live/market.db`.
 
 **A login of the wrong kind.** The port in `config/paper.json` answers with a real account or the other way round. pachart keeps that desk closed until the port is right.
 
