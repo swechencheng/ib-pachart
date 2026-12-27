@@ -400,6 +400,16 @@ async def test_the_refused_cancel_of_an_unknown_order_is_told(table, desk):
     assert table.is_unclear
 
 
+async def test_the_reason_for_an_order_that_was_given_up_can_still_come(table, desk):
+    """IBKR was so slow with its answer that a reading of the lists has not found the order."""
+    await table.send(ENTRY)
+    await table.read()
+
+    desk.refuse(11, 201, "Order rejected - reason:No margin")
+
+    assert table.told == [Refused(11, Request.PLACE, 201, "Order rejected - reason:No margin")]
+
+
 async def test_codes_about_anything_else_are_ignored(trade, desk):
     desk.refuse(4711, 201, "about a request")
     desk.refuse(-1, 2104, "Market data farm connection is OK:usfarm")

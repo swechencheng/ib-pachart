@@ -54,7 +54,7 @@ class OrderTable:
         self._alive: set[int] = set()  # listed by the last reading, or heard of since it began
         self._doubted: set[int] = set()  # in doubt since the last reading began
         self._unexplained: set[int] = set()  # numbers that only the lists can say something about
-        self._withdrawn: set[int] = set()  # cancelled although nothing was known about them
+        self._awaited: set[int] = set()  # not known here, but IBKR may still answer about them
         self._asleep: set[int] = set()  # stops of which it was told that they sleep
         self._logged: set[str] = set()
 
@@ -81,8 +81,8 @@ class OrderTable:
         self._orders.pop(order_id, None)
 
     def withdraw(self, order_id: int) -> None:
-        """An order that is not known here is about to be cancelled."""
-        self._withdrawn.add(order_id)
+        """The order is about to be cancelled, whether it is known here or not."""
+        self._awaited.add(order_id)
 
     # --- the library's events ----------------------------------------------------------------------------
 
@@ -119,7 +119,7 @@ class OrderTable:
         """Codes come for orders and for requests, which share their numbers but never the same one."""
         record = self._orders.get(number)
         if record is None:
-            if number in self._withdrawn:
+            if number in self._awaited:
                 self._on_late_code(number, code, text)
             return
         after, news = record.answered(code, text)
@@ -133,9 +133,10 @@ class OrderTable:
         self._announce(after, always=is_refused_change)
 
     def _on_late_code(self, number: int, code: int, text: str) -> None:
-        """An answer to the cancel of an unknown order: it may exist after all."""
-        if order_answer(code, Request.CANCEL) is OrderAnswer.REFUSED:
-            self._tell(Refused(number, Request.CANCEL, code, order_wire.words(text)))
+        """An answer to the cancel of an unknown order, or about one that was given up: it may exist."""
+        for request in (Request.CANCEL, Request.PLACE):
+            if order_answer(code, request) is OrderAnswer.REFUSED:
+                self._tell(Refused(number, request, code, order_wire.words(text)))
         self._wonder(number)
 
     # --- reading the library's objects -------------------------------------------------------------------
@@ -307,6 +308,7 @@ class OrderTable:
                 continue
             logger.warning("order %d (%s) is neither open nor finished at IBKR", order_id, record.ref)
             self.drop(order_id)
+            self._awaited.add(order_id)
 
     def lists(self) -> tuple[tuple[OrderReport, ...], tuple[OrderReport, ...]]:
         """The open and the finished orders as they are known now. They count as told."""
