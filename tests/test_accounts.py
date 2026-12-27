@@ -9,12 +9,14 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from pachart.accounts import FINISH_SECONDS, Accounts, OtherDesk
+from pachart.accounts import FINISH_SECONDS, TIMER_SECONDS, Accounts, OtherDesk
 from pachart.config import AccountKind, TradingConfig
 from pachart.errors import CommandRejected, StoreError
 from pachart.market.ports import LinkState
 from pachart.orders.commands import Override
+from pachart.orders.plan import SETTLE_SECONDS
 from pachart.orders.view import Alert, Level, Note
+from pachart.orders.watch import PATIENCE_SECONDS
 from tests.fakes import FakeClock
 from tests.server import samples
 from tests.server.fakes import FakeDesks
@@ -381,6 +383,11 @@ async def test_a_stop_does_not_wait_for_ever(caplog):
 
     assert (desks.desks[PAPER].is_running, task.cancelled()) == (False, True)
     assert "the paper desk stops in the middle of something" in caplog.text
+
+
+def test_a_stop_leaves_time_for_the_longest_thing_a_desk_does_by_itself():
+    """It gives up the rest of an entry that is filled in part, and only then its stop gets the right size."""
+    assert FINISH_SECONDS > PATIENCE_SECONDS + SETTLE_SECONDS + 4 * TIMER_SECONDS
 
 
 async def test_a_desk_that_cannot_tell_does_not_hold_up_the_stop():

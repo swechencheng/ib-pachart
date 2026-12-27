@@ -25,7 +25,7 @@ from pachart.orders.view import DeskView, Level, Note
 from pachart.supervision import keep_running, stop_tasks
 
 TIMER_SECONDS: Final = 0.5
-FINISH_SECONDS: Final = 5.0  # for what is under way in a desk when the program stops
+FINISH_SECONDS: Final = 8.0  # for what is under way in a desk when the program stops
 STOP_SECONDS: Final = 5.0
 
 _log = logging.getLogger("pachart.accounts")
