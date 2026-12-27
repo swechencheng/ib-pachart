@@ -33,6 +33,7 @@ from pachart.orders.position import (
     ends_at,
     exit_at,
     involved,
+    recalled,
     shared_exits,
     take_profit_at,
 )
@@ -96,9 +97,10 @@ def decide(scene: Scene, command: Entry, *, is_fired: bool = False) -> Decision:
 
 def way_out(scene: Scene, groups: tuple[Group, ...]) -> Decision:
     """Out of these trades now. It is the last word of the trader: what waits behind something else in this
-    symbol does not come any more."""
+    symbol does not come any more, and an entry that is being taken back leaves no trade behind."""
     check_known(groups, scene.facts.instrument)
-    return Decision(groups=close_all(involved(groups), scene.facts.now), dropped=scene.sequels)
+    due = (*involved(groups), *recalled(scene.here))
+    return Decision(groups=close_all(due, scene.facts.now), dropped=scene.sequels)
 
 
 def out_at(scene: Scene, price: int) -> Decision:
@@ -223,7 +225,8 @@ def _turned(scene: Scene, command: SidedEntry) -> Decision:
     the last word: no market order that waits joins the old position any more. An entry on the old side goes
     now and not only with the new trade: filled meanwhile it would keep that one from being opened."""
     trades, now = involved(scene.here), scene.facts.now
-    waiting = [group for group in scene.here if group.side is not command.side and not group.entry.is_over]
+    behind = [group for group in scene.here if group.side is not command.side and not group.entry.is_over]
+    waiting = (*behind, *recalled(scene.here))
     apart = [group for group in waiting if group not in trades and not group.is_added]
     # What is being taken back can still be filled, and then it has to be closed first too.
     names = tuple(dict.fromkeys(group.group_id for group in (*trades, *waiting)))

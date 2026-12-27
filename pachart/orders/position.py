@@ -34,6 +34,12 @@ def involved(groups: Iterable[Group]) -> Groups:
     return tuple(group for group in groups if group.is_in or _is_going_in(group.entry))
 
 
+def recalled(groups: Iterable[Group]) -> Groups:
+    """The groups whose entry is being taken back. Its fill can be faster than the cancel, so whoever gets out
+    in that moment means them too."""
+    return tuple(group for group in groups if group.entry.cancel_wanted and not group.entry.is_over)
+
+
 def members(groups: Iterable[Group], position: int) -> Groups:
     """All that belongs to a position on this side, a positive or a negative number: its trades, also those
     whose executions are missing, and the adds that wait to join it. They share one stop: whatever moves the

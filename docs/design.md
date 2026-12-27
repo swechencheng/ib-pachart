@@ -321,11 +321,12 @@ neither given nor taken away before the market opens: IBKR ends the stop with it
 restart has held up waits for the open, too.
 
 **Out means out.** Close, the opposite market order and Flatten end everything that is the position now or in a moment: what
-is held, what the broker calls filled although its execution is still missing, and a market entry on its way, which nobody
-can stop. The last word of the trader counts: a market order that waits for its turn (a reversal, "Fill now") is not sent
-any more after one of them, nor when he cancels the entry whose place it was to take. The entry of a reversal that waits at the
-stop is cancelled, and what it gets faster than that is closed; so it is whenever the position ends by anything else than its
-stop. **Flatten** also takes back every entry of the symbol that waits or is armed.
+is held, what the broker calls filled although its execution is still missing, a market entry on its way, which nobody can
+stop, and what an entry still gets that is just being taken back. The last word of the trader counts: a market order that
+waits for its turn (a reversal, "Fill now") is not sent any more after one of them, nor when he cancels the entry whose place
+it was to take. The entry of a reversal that waits at the stop is cancelled, and what it gets faster than that is closed; so it
+is whenever the position ends by anything else than its stop. **Flatten** also takes back every entry of the symbol that waits
+or is armed.
 
 **Break-even** moves the stops to the average entry price, one tick on the winning side. **Trail**: off, bar (one
 tick behind every final bar), swing (`trail_swing_ticks` behind the newest confirmed higher low, also while a newer one waits for its confirmation, 3 for ES and MES, 10

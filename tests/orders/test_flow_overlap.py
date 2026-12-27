@@ -303,3 +303,53 @@ def test_a_reversal_takes_back_what_waits_on_the_old_side(stage):
     assert stage.said[-1] == "MES buy limit 247.50 is cancelled: the position is reversed"
     settle(stage)
     assert (stage.position, len(stage.groups)) == (-1, 1)
+
+
+# --- a way out, while an entry is being taken back -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("command", "is_late"),
+    [(Close("MES", 1), False), (Close("MES", 1), True), (now(SELL, position=1), False)],
+    ids=["close, just before", "close, just after", "the sell key"],
+)
+def test_a_close_also_ends_an_entry_that_is_filled_faster_than_it_is_taken_back(stage, command, is_late):
+    """Two stop entries were given while flat. The upper one is filled, so the desk takes back the lower one."""
+    stage.do(at(1012))
+    stage.do(at(1000, SELL))
+    stage.broker.holds_requests = True
+    stage.price(1012)
+    assert stage.said[-2] == "MES sell stop 250.00 is cancelled: a trade on the other side is open now"
+
+    for step in (stage.price, stage.do) if is_late else (stage.do, stage.price):
+        step(1000 if step == stage.price else command)
+    settle(stage)
+
+    assert is_empty(stage)
+
+
+def test_a_close_also_ends_an_entry_that_the_trader_has_just_cancelled(stage):
+    for price in (1000, 990):
+        stage.do(at(price, type=OrderType.LIMIT))
+    stage.price(1000)
+    stage.broker.holds_requests = stage.broker.holds_news = True
+    stage.do(Cancel((stage.groups[1].legs[0].order_id,)))
+
+    stage.do(Close("MES", 1))
+    stage.price(990)
+    settle(stage)
+
+    assert is_empty(stage)
+
+
+def test_a_reversal_is_as_large_as_ordered_when_an_entry_is_filled_faster_than_it_is_taken_back(stage):
+    stage.do(at(1012))
+    stage.do(at(1000, SELL))
+    stage.broker.holds_requests = True
+    stage.price(1012)
+
+    stage.do(now(SELL, quantity=2, position=1, reverse=True))
+    stage.price(1000)
+    settle(stage)
+
+    assert (stage.position, len(stage.groups)) == (-2, 1)
