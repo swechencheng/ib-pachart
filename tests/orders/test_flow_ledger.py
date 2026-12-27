@@ -66,6 +66,20 @@ def test_news_are_kept_until_they_can_be_saved(stage, broken):
     assert stage.ledger.open_groups()[0].held == 1
 
 
+def test_a_stop_that_is_filled_is_told_once_although_it_cannot_be_saved(stage, broken):
+    stage.open()
+    stage.notes.clear()
+    broken(True)
+
+    stage.price(1000)
+    stage.wait(6)
+    broken(False)
+    stage.wait(6)
+
+    assert (stage.position, stage.view.link) == (0, LinkState.READY)
+    assert stage.said == ["MES stop 250.00 filled at 250.00"]
+
+
 def test_a_ledger_that_stays_broken_does_not_fill_the_log(stage, broken, caplog):
     stage.buy()
     broken(True)

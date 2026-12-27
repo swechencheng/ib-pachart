@@ -225,8 +225,9 @@ class TradingDesk:
             parcel, told = self._saved(later.state, new, outlook)
         except StoreError as error:
             self._failures.log("ledger", "nothing is sent, because it cannot be saved")
+            unsent = _not_sent(drafts if new else (), str(error))
+            self._notes += (*self._tidings(later.state), *unsent)
             self._state = later.state
-            self._notes += _not_sent(drafts if new else (), str(error))
             return
         self._notes += told
         self._ship(parcel, parcel.messages, outlook.now)
