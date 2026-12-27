@@ -7,6 +7,7 @@ import logging
 import stat
 import sys
 import threading
+import time
 
 import pytest
 
@@ -65,6 +66,16 @@ def test_messages_and_tracebacks_reach_the_file_without_account_numbers(tmp_path
     assert "ValueError: unknown account [account]" in text
     assert "1234567" not in text
     assert "7654321" not in text
+
+
+def test_a_moment_is_written_as_the_local_time_of_day_like_on_the_page(tmp_path):
+    moment = 1_798_135_800
+
+    with logs.log_to(tmp_path / "logs", "pachart") as path:
+        LOG.info("closed before the break at {%d}, order {%d}", moment, 12345)
+
+    local = time.strftime("%H:%M", time.localtime(moment))
+    assert f"closed before the break at {local}, order {{12345}}" in path.read_text(encoding="utf-8")
 
 
 def test_the_log_belongs_to_the_user_alone(tmp_path):

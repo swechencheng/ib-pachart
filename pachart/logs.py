@@ -7,6 +7,7 @@ import os
 import re
 import sys
 import threading
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from io import TextIOWrapper
@@ -27,6 +28,7 @@ _PRIVATE_FOLDER: Final = 0o700
 # U1234567, DU1234567 and DUM123456 (paper), F, I and DF (advisors). Our own ids have small letters.
 _ACCOUNT: Final = re.compile(r"(?<![A-Z0-9])D?[UFI][A-Z]?\d{5,}")
 _MASK: Final = "[account]"
+_MOMENT: Final = re.compile(r"\{(\d{10})\}")  # in epoch seconds, as texts for the trader carry it
 
 _log = logging.getLogger("pachart")
 
@@ -85,11 +87,16 @@ def log_to(folder: Path, name: str) -> Iterator[Path]:
         _log.setLevel(levels[1])
 
 
-class _MaskingFormatter(logging.Formatter):
-    """Masks the finished text, so that arguments and tracebacks are covered too."""
+class _Formatter(logging.Formatter):
+    """Works on the finished text, so that arguments and tracebacks are covered too: masks account numbers,
+    and writes moments as the time of day, as the page does."""
 
     def format(self, record: logging.LogRecord) -> str:
-        return mask_accounts(super().format(record))
+        return _MOMENT.sub(_time_of_day, mask_accounts(super().format(record)))
+
+
+def _time_of_day(moment: re.Match[str]) -> str:
+    return time.strftime("%H:%M", time.localtime(int(moment[1])))
 
 
 class _PrivateFile(RotatingFileHandler):
@@ -105,7 +112,7 @@ def _open_private(path: str, flags: int) -> int:
 
 def _file_handler(path: Path) -> logging.Handler:
     handler = _PrivateFile(path, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding="utf-8")
-    handler.setFormatter(_MaskingFormatter(_FORMAT))
+    handler.setFormatter(_Formatter(_FORMAT))
     return handler
 
 
@@ -114,7 +121,7 @@ def _stderr_handler() -> logging.Handler:
     program, because any device in the network can cause warnings and errors without end."""
     handler = logging.StreamHandler(sys.stderr)
     handler.setLevel(logging.INFO if sys.stderr.isatty() else logging.CRITICAL)
-    handler.setFormatter(_MaskingFormatter(_FORMAT))
+    handler.setFormatter(_Formatter(_FORMAT))
     return handler
 
 
