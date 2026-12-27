@@ -137,7 +137,9 @@ def _check_order(group: Group, leg: Leg, price: int, facts: Facts) -> None:
 
 
 def _settled_filled(group: Group, leg: Leg, price: int, now: float) -> Group:
-    quantity = leg.missing if leg.is_over else leg.terms.quantity - leg.filled
+    """An order that the broker does not know any more was filled completely. Of one that it knows it has told
+    how much was filled, and the rest may still be working."""
+    quantity = leg.remaining if leg.state is LegState.UNKNOWN else leg.missing
     number = 1 + sum(1 for fill in group.fills if fill.is_word)
     word = Fill(
         exec_id=Fill.word_id(group.group_id, leg.order_id, number),

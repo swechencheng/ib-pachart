@@ -463,6 +463,24 @@ async def test_an_execution_that_comes_half_a_minute_late(stand):
     assert (stand.position, stand.alerts) == (2, {})
 
 
+async def test_the_trader_can_say_at_which_price_a_part_of_the_stop_was_filled(stand):
+    """The market has jumped over the rest, and the desk closes that as soon as it knows how much it is."""
+    await stand.open(quantity=3)
+    stand.ibkr.habits.execution_after = 60
+    stand.trade(1000, 1)
+    await stand.price(960)
+    await stand.wait(12)
+    assert "MES stop 250.00 was filled, but the execution is missing" in stand.alerts["unknown"]
+
+    await stand.do(Settle(stand.groups[0].group_id, stand.leg(STOP).order_id, 1000))
+    await stand.wait(10)
+    assert stand.held == 0
+
+    await stand.wait(60)
+    await stand.check()
+    assert (stand.position, stand.groups, stand.alerts) == (0, (), {})
+
+
 async def test_the_finished_orders_never_come(stand):
     stand.ibkr.answers_finished = False
     await stand.open(quantity=2)

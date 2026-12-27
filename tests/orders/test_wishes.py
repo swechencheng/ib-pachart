@@ -312,6 +312,15 @@ def test_the_word_of_the_trader_covers_only_what_is_not_known():
     assert not after.is_in_doubt
 
 
+def test_the_word_about_an_order_that_still_works_covers_only_what_the_broker_calls_filled():
+    group = changed(opened(bracket(quantity=3)), STOP_ID, reported=1, is_unexplained=True)
+
+    after = wishes.settle(group, STOP_ID, 978, NOW)
+
+    assert (after.fills[-1].quantity, after.held, after.covered) == (1, 2, 2)
+    assert not after.is_in_doubt
+
+
 def test_a_filled_entry_leaves_its_exits_to_the_next_question():
     after = wishes.settle(unknown(ENTRY_ID, STOP_ID, TARGET_ID, group=bracket()), ENTRY_ID, 1001, NOW)
 
