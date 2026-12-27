@@ -40,7 +40,8 @@ class Gain:
 
 @dataclass(frozen=True, slots=True)
 class Trip:
-    """A trade from flat to flat, after commission."""
+    """A trade from flat to flat. `result` is what its prices made, before commission: a trade that was
+    closed where it began, or at "Break even", has not been lost."""
 
     symbol: str
     ended: float
@@ -70,7 +71,7 @@ class _Open:
 
     quantity: int = 0
     average: Fraction = Fraction(0)
-    result: Fraction = Fraction(0)  # of the running trade, after commission
+    result: Fraction = Fraction(0)  # of the running trade, before commission
     gains: tuple[Gain, ...] = field(default=())
     trips: tuple[Trip, ...] = field(default=())
 
@@ -140,19 +141,16 @@ def _after(state: _Open, fill: Fill, commission: Fraction, tick_value: Fraction)
     if state.quantity * signed >= 0:
         average = (state.average * held + fill.price * fill.quantity) / (held + fill.quantity)
         gain = Gain(fill.symbol, fill.moment, Fraction(0), commission)
-        return _Open(
-            state.quantity + signed, average, state.result - commission, (*state.gains, gain), state.trips
-        )
+        return _Open(state.quantity + signed, average, state.result, (*state.gains, gain), state.trips)
     closed = min(held, fill.quantity)
     result = (state.average - fill.price) * fill.side * closed * tick_value
-    share = commission * closed / fill.quantity
     gains = (*state.gains, Gain(fill.symbol, fill.moment, result, commission))
-    total = state.result + result - share
+    total = state.result + result
     if fill.quantity < held:
         return _Open(state.quantity + signed, state.average, total, gains, state.trips)
     trips = (*state.trips, Trip(fill.symbol, fill.moment, total))
     rest = fill.quantity - closed
-    return _Open(fill.side * rest, Fraction(fill.price if rest else 0), share - commission, gains, trips)
+    return _Open(fill.side * rest, Fraction(fill.price if rest else 0), Fraction(0), gains, trips)
 
 
 def _money(amount: Fraction) -> Decimal:

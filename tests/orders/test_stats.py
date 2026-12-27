@@ -103,16 +103,10 @@ def test_a_trade_lasts_from_flat_to_flat(fills, expected):
     assert results(*fills) == expected
 
 
-def test_the_result_of_a_trade_is_after_commission():
-    fills = [fill(BUY, 1, 1000), fill(SELL, 1, 1000, at=1)]
+def test_the_result_of_a_trade_is_what_its_prices_made():
+    fills = [fill(BUY, 1, 1000), fill(SELL, 2, 1000, at=1), fill(BUY, 1, 999, at=2)]
 
-    assert results(*fills, commissions=commission(*fills)) == [-1.24]
-
-
-def test_a_fill_that_turns_the_position_around_shares_its_commission():
-    fills = [fill(BUY, 1, 1000), fill(SELL, 2, 1000, at=1), fill(BUY, 1, 1000, at=2)]
-
-    assert results(*fills, commissions=commission(*fills)) == [-1.24, -1.24]
+    assert results(*fills, commissions=commission(*fills)) == [0, 1.25]
 
 
 def test_thirds_do_not_make_a_scratch_trade_a_loser():
@@ -143,17 +137,26 @@ def test_a_day_adds_up_closed_results_and_all_commissions():
     )
 
 
-def test_a_day_counts_trades_and_losers_after_commission():
+def test_a_day_counts_trades_and_those_that_lost():
     fills = [
         *(fill(BUY, 1, 1000), fill(SELL, 1, 1010, at=1)),
-        *(fill(BUY, 1, 1000, at=2), fill(SELL, 1, 1000, at=3)),
         *(fill(SELL, 1, 4000, at=4, contract=MNQ), fill(BUY, 1, 4010, at=5, contract=MNQ)),
     ]
 
     result = day(*fills, commissions=commission(*fills))
 
-    assert (result.trades, result.losers) == (3, 2)
-    assert result.realized == Decimal("12.5") - 5 - Decimal("3.72")
+    assert (result.trades, result.losers) == (2, 1)
+    assert result.realized == Decimal("12.5") - 5 - Decimal("2.48")
+
+
+@pytest.mark.parametrize("ticks", [0, 1], ids=["at the price of the entry", "at break even, one tick better"])
+def test_a_trade_that_only_cost_its_commission_is_not_lost(ticks):
+    fills = [fill(BUY, 1, 4000, contract=MNQ), fill(SELL, 1, 4000 + ticks, at=1, contract=MNQ)]
+
+    result = day(*fills, commissions=commission(*fills))
+
+    assert result.realized < 0
+    assert (result.trades, result.losers) == (1, 0)
 
 
 def test_a_trade_counts_on_the_day_it_ends():
@@ -202,9 +205,9 @@ def test_a_correction_counts_with_its_commission():
     corrected = replace(first, exec_id="a.b.02", price=1001)
     out = fill(SELL, 1, 1001, at=1)
 
-    found = results(corrected, out, commissions=commission(first, out))
+    result = day(corrected, out, commissions=commission(first, out))
 
-    assert found == [-1.24]
+    assert (result.realized, result.commission) == (Decimal("-1.24"), Decimal("1.24"))
 
 
 def test_an_execution_that_was_taken_back_counts_for_nothing():

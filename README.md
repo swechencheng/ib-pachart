@@ -70,7 +70,7 @@ Everything has a default; unknown keys and impossible values stop the start with
 | `config/paper.json`, `config/real.json` | Paper | Real | |
 |---|---|---|---|
 | `risk.max_contracts` | 5 | 2 | position and waiting entries together |
-| `risk.max_losing_trades` | 2 | 2 | losing round trips of a day that stop new entries; 0 is off |
+| `risk.max_losing_trades` | 2 | 2 | so many lost trades in a day stop new entries; 0 is off |
 | `risk.max_daily_loss_usd` | 0 | 300 | the same in dollars; 0 is off |
 | `risk.allow_override` | yes | no | whether "Trade on today" may lift the two limits |
 | `orders.quantity` | 1 | 1 | |
