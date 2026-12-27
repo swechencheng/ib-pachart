@@ -169,6 +169,17 @@ test("what is typed is kept when the field has to go", () => {
   expect(words()).toEqual(["new"]);
 });
 
+test("a refresh keeps what is typed, before the page sends its drawings", () => {
+  let sent: readonly string[] = [];
+  window.addEventListener("pagehide", () => void (sent = words()), { once: true });
+  open();
+  type("new");
+
+  react(() => void window.dispatchEvent(new Event("pagehide")));
+
+  expect(sent).toEqual(["new"]);
+});
+
 test("a double click on another text ends the first one with its own words", () => {
   const other = drawingOf("text", [at(20, 27_600)], { id: "other", text: "second" });
   react(() => {

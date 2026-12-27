@@ -54,13 +54,15 @@ function write(field: HTMLTextAreaElement, { text, chart, layer }: FieldProps): 
     if (performance.now() - openedAt < OPENING_MS) setTimeout(focus);
     else end(field.value);
   };
-  // In the capture phase, so that the words are kept before the press selects or moves something.
   const onPress = ({ target }: PointerEvent): void => {
     if (target !== field) end(field.value);
   };
   field.addEventListener("keydown", onKeyDown, { signal });
   field.addEventListener("blur", onBlur, { signal });
+  // In the capture phase, so that the words are kept before the press selects or moves something, and before a page
+  // that goes away sends its drawings.
   window.addEventListener("pointerdown", onPress, { signal, capture: true });
+  window.addEventListener("pagehide", () => end(field.value), { signal, capture: true });
 
   const place = (): void => placeAt(field, text, chart, layer);
   place();
