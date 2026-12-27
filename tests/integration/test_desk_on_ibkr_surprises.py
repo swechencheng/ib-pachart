@@ -43,6 +43,16 @@ async def test_a_cancelled_that_comes_after_the_fill_is_ignored(stand):
     assert (stand.position, stand.groups) == (0, ())
 
 
+async def test_an_entry_ends_with_its_day_and_exits_do_not(stand):
+    await stand.open(quantity=2)
+    await stand.buy(1030)
+
+    stand.ibkr.book.end_day()
+    await stand.check()
+
+    assert (stand.position, stand.prices(ENTRY, TARGET, STOP)) == (2, [1060, 1000])
+
+
 async def test_a_stop_that_is_cancelled_by_hand_is_replaced_once(stand):
     """IBKR ends the target with it."""
     await stand.open(quantity=2)

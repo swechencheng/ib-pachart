@@ -44,6 +44,8 @@ HABITS: Final = {
     "exits_start": ("complete", "complete", "gradual"),
     "rest_of_entry": ("cut", "cancelled", "full"),
     "orphans": ("told", "silent", "listed"),
+    "depth": (None, None, 1, 2),
+    "pieces": (1, 1, 2, 3),
     "latency": (0.02, 0.05, 0.3, 1.0),
     "cancel_takes": (0.02, 0.05, 0.5, 2.0),
     "repeats": (1, 3),

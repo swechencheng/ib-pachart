@@ -86,6 +86,7 @@ class IbkrGateway(FakeGateway):
         self._mishaps: list[Mishap] = []
         self._family: list[IbOrder] = []  # orders that wait for the one that transmits
         self._limbo: list[list[IbOrder]] = []
+        self._forgotten: set[int] = set()  # orders that had ended before the gateway was restarted
         self._reasons: dict[int, str] = {}  # why orders have ended
         self._told: set[int] = set()  # orders that IBKR has spoken of
         self._mute: set[int] = set()  # orders of which it says nothing more
@@ -148,8 +149,10 @@ class IbkrGateway(FakeGateway):
             self.line.hang_up()
 
     def restart(self, seconds: float) -> None:
-        """The gateway ends and comes back. What was not transmitted is gone, the rest lives at IBKR."""
+        """The gateway ends and comes back. What had not reached IBKR is gone, and so is what was finished."""
         self._is_up = False
+        self._limbo = []
+        self._forgotten = {number for number, order in self.book.orders.items() if order.is_over}
         self.hang_up()
 
         def is_back() -> None:
@@ -491,7 +494,7 @@ class IbkrGateway(FakeGateway):
         if not self.answers_finished:
             return
         for order in self._orders() if self._memory is None else ():
-            if order.is_over:
+            if order.is_over and order.number not in self._forgotten:
                 reason = self._reasons.get(order.number, "")
                 contract, has_number = self._contracts[order.con_id], self.habits.lists_numbers
                 row = messages.finished_order(order, contract, reason, has_number=has_number)

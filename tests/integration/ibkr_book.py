@@ -41,6 +41,8 @@ class Habits:
     # that part, "cancelled", or they work at their "full" size. Nobody has seen it yet.
     orphans: str = "told"  # the end of the exits of an entry that never filled: "told", "silent", or they
     # stay "listed" as open for ever (seen by the older tools)
+    depth: int | None = None  # contracts that an order gets at one price; None: all it wants
+    pieces: int = 1  # executions of one fill
 
     latency: float = 0.05  # from the gateway to IBKR
     cancel_takes: float = 0.05  # from "being cancelled" to the end; a fill in between wins
@@ -236,26 +238,29 @@ class Book:
         if order.limit is not None and (order.limit - price) * order.side < 0:
             return  # beyond its limit it only rests, a stop that was jumped over too
         room = order.left if order.may_fill is None else min(order.left, order.may_fill - order.filled)
-        quantity = min(room, size or room)
+        quantity = min(room, size or self._habits.depth or room)
         if quantity > 0:
             self._fill(order, quantity, price)
 
     def _fill(self, order: IbOrder, quantity: int, price: int) -> None:
+        """IBKR's words about the order already tell of all executions while it still sends them."""
+        so_far, now = order.filled, self._clock.now()
         order.filled += quantity
         if order.filled >= order.total:
             order.word, order.is_over = FILLED, True
-        now = self._clock.now()
-        deal = Deal(
-            exec_id=f"0000e1a7.{len(self.deals) + 1:08x}.01.01",
-            order=order,
-            quantity=quantity,
-            price=price,
-            moment=now,
-            so_far=order.filled,
-            known_at=now + self._habits.execution_after,
-        )
-        self.deals.append(deal)
-        self._ears.on_deal(deal)
+        for part in _split(quantity, self._habits.pieces):
+            so_far += part
+            deal = Deal(
+                exec_id=f"0000e1a7.{len(self.deals) + 1:08x}.01.01",
+                order=order,
+                quantity=part,
+                price=price,
+                moment=now,
+                so_far=so_far,
+                known_at=now + self._habits.execution_after,
+            )
+            self.deals.append(deal)
+            self._ears.on_deal(deal)
         self._later(self._habits.links_after, lambda: self._after_fill(order, quantity))
 
     # --- what follows for the others ---------------------------------------------------------------------
@@ -302,3 +307,9 @@ class Book:
             child.word = RESTING if child.is_triggered else self._first_word(child)
         self._ears.on_order(child)
         self._match(child)
+
+
+def _split(quantity: int, pieces: int) -> list[int]:
+    """4 in 3 pieces: 1, 1 and 2."""
+    first = [1] * (min(quantity, pieces) - 1)
+    return [*first, quantity - len(first)]
