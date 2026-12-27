@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, test } from "vitest";
-import { chosenQuantity, exitRule, isReversing } from "../../src/settings.ts";
+import { chosenQuantity, chosenRule, isReversing } from "../../src/settings.ts";
 import { hello, market, pad, question, toasts, trade } from "../../src/state.ts";
 import * as actions from "../../src/trade/actions.ts";
 import type { OrderLine } from "../../src/trade/lines.ts";
@@ -35,7 +35,7 @@ test("a key that took a picture when it was pressed sends the picture, whatever 
   pad.value = { ...PAD, now: { ...SIGNAL_BAR, time: 3300, buy: [27700, 27690, null] }, close: null };
   chosenQuantity.value = 4;
   isReversing.value = true;
-  exitRule.value = { mode: "bar", ticks: 5, r: 3 };
+  chosenRule.value = { mode: "bar", ticks: { ES: 5 }, r: 3 };
 
   await actions.enterSignal(1, "now", pressed);
   await actions.enterSignal(1, "close", pressed);
@@ -96,7 +96,7 @@ test("an entry has the distances of the index on the chart", async () => {
 
 test("the ticket's choices go into the command, but never more contracts than allowed", async () => {
   chosenQuantity.value = 9;
-  exitRule.value = { mode: "ticks", ticks: 12, r: 1 };
+  chosenRule.value = { mode: "ticks", ticks: { ES: 12 }, r: 1 };
   isReversing.value = true;
   trade.value = { ...EMPTY_TRADE, positions: [positionOf(1)] };
 

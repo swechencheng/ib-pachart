@@ -41,15 +41,29 @@ test("new level lines are shown until they are switched off", () => {
 });
 
 test.each([
-  [{ mode: "swing", ticks: 20, r: 2 }, true],
-  [{ mode: "ticks", ticks: 8, r: 0 }, true],
-  [{ mode: "ticks", ticks: 1000, r: 20 }, true],
-  [{ mode: "ticks", ticks: 1001, r: 2 }, false],
-  [{ mode: "atr", ticks: 20, r: 2 }, false],
-  [{ mode: "swing", ticks: 0, r: 2 }, false],
-  [{ mode: "swing", ticks: 20, r: -1 }, false],
-  [{ mode: "swing", ticks: 20 }, false],
-  ["swing", false],
-])("the exit rule %j is valid: %s", (raw, isValid) => {
-  expect(readRule(raw) !== null).toBe(isValid);
+  [{ mode: "swing", ticks: {}, r: 2 }],
+  [{ mode: "ticks", ticks: { ES: 8 }, r: 0 }],
+  [{ mode: "ticks", ticks: { ES: 1, NQ: 1000 }, r: 20 }],
+])("the exit rule %j is valid", (raw) => {
+  expect(readRule(raw)).toEqual(raw);
+});
+
+test.each([
+  [{ mode: "ticks", ticks: { ES: 8, NQ: 1001 }, r: 2 }],
+  [{ mode: "ticks", ticks: { ES: "8" }, r: 2 }],
+  [{ mode: "swing", ticks: 0, r: 2 }],
+  [{ mode: "swing", ticks: null, r: 2 }],
+  [{ mode: "swing", r: 2 }],
+  [{ mode: "atr", ticks: {}, r: 2 }],
+  [{ mode: "swing", ticks: {}, r: -1 }],
+  [{ mode: "swing", ticks: {} }],
+  ["swing"],
+])("the exit rule %j is not valid", (raw) => {
+  expect(readRule(raw)).toBeNull();
+});
+
+test("a rule from the time of one distance for all is the choice for the S&P, for which it was made", () => {
+  localStorage.setItem("pachart.rule", '{"mode":"ticks","ticks":12,"r":3}');
+
+  expect(stored(localStorage, "rule", null, readRule).value).toEqual({ mode: "ticks", ticks: { ES: 12 }, r: 3 });
 });

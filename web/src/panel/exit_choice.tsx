@@ -3,10 +3,9 @@
 import { computed, useSignal } from "@preact/signals";
 import type { JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
-import type { ExitRule, StopMode } from "../protocol.ts";
-import { exitRule } from "../settings.ts";
+import type { StopMode } from "../protocol.ts";
 import { market } from "../state.ts";
-import { ruleNow, usualRule } from "../trade/rule.ts";
+import { chooseRule, ruleNow, usualRule } from "../trade/rule.ts";
 import { Field } from "./field.tsx";
 import { distanceProblem } from "./inputs.ts";
 
@@ -18,12 +17,10 @@ const rule = computed(ruleNow);
 const usual = computed(() => usualRule(market.value?.symbol ?? "").r);
 const ticks = computed(() => rule.value.ticks);
 
-const change = (part: Partial<ExitRule>): void => void (exitRule.value = { ...rule.peek(), ...part });
-
 export function StopChoice(): JSX.Element {
   const chooses = (mode: StopMode): { "aria-pressed": boolean; onClick: () => void } => ({
     "aria-pressed": rule.value.mode === mode,
-    onClick: () => change({ mode }),
+    onClick: () => chooseRule({ mode }),
   });
   return (
     <>
@@ -35,7 +32,8 @@ export function StopChoice(): JSX.Element {
         <button type="button" title="Behind the signal bar" {...chooses("bar")}>
           Bar
         </button>
-        <DistanceKey isChosen={rule.value.mode === "ticks"} />
+        {/* A new one for every index: a number that is being typed belongs to the old one. */}
+        <DistanceKey key={market.value?.instrument.family} isChosen={rule.value.mode === "ticks"} />
       </div>
     </>
   );
@@ -49,7 +47,7 @@ export function TargetChoice(): JSX.Element {
       <span>Target</span>
       <div class="choice" role="group" aria-label="Target">
         {targets.map((multiple) => (
-          <button key={multiple} type="button" aria-pressed={multiple === r} onClick={() => change({ r: multiple })}>
+          <button key={multiple} type="button" aria-pressed={multiple === r} onClick={() => chooseRule({ r: multiple })}>
             {multiple === 0 ? "None" : `${multiple}R`}
           </button>
         ))}
@@ -79,7 +77,7 @@ function DistanceKey({ isChosen }: { readonly isChosen: boolean }): JSX.Element 
         write={String}
         read={readDistance}
         step={(from, by) => allowed(from + by)}
-        apply={(distance) => change({ ticks: distance })}
+        apply={(distance) => chooseRule({ ticks: distance })}
         onWrong={(isWrong) => (distanceProblem.value = isWrong ? `Stop: a distance from 1 to ${MAX_TICKS} ticks.` : "")}
         onDone={(by) => {
           wasLeftByKey.current ||= by === "key";
@@ -94,7 +92,7 @@ function DistanceKey({ isChosen }: { readonly isChosen: boolean }): JSX.Element 
       type="button"
       aria-pressed={isChosen}
       title={isChosen ? "Press again to change the distance" : "A fixed distance from the entry"}
-      onClick={() => (isChosen ? (isOpen.value = true) : change({ mode: "ticks" }))}
+      onClick={() => (isChosen ? (isOpen.value = true) : chooseRule({ mode: "ticks" }))}
     >
       {ticks} ticks
     </button>

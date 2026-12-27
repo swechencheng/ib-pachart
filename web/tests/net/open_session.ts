@@ -6,7 +6,7 @@ import { SessionIndex } from "../../src/data/sessions.ts";
 import * as line from "../../src/net/line.ts";
 import { type Session, createSession } from "../../src/net/session.ts";
 import type { ClientMessage, ServerMessage } from "../../src/protocol.ts";
-import { exitRule, watchedSymbol } from "../../src/settings.ts";
+import { chosenRule, watchedSymbol } from "../../src/settings.ts";
 import * as state from "../../src/state.ts";
 import { installSockets, type SocketRow } from "./fake_socket.ts";
 import * as says from "./server_says.ts";
@@ -58,7 +58,7 @@ export function openSession(build = "test"): OpenSession {
 function clearPage(): void {
   sessionStorage.clear();
   watchedSymbol.value = null;
-  exitRule.value = null;
+  chosenRule.value = null;
   state.connection.value = "opening";
   for (const known of [state.hello, state.status, state.trade, state.market, state.lastPrice, state.bid, state.ask, state.pad]) {
     known.value = null;

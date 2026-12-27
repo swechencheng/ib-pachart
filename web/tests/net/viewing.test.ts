@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { live } from "../../src/data/live.ts";
 import { wantedSymbol } from "../../src/net/line.ts";
-import { exitRule, watchedSymbol } from "../../src/settings.ts";
+import { chosenRule, watchedSymbol } from "../../src/settings.ts";
 import * as state from "../../src/state.ts";
 import { CONTRACT } from "../fake_page.ts";
 import { type OpenSession, openSession } from "./open_session.ts";
@@ -267,7 +267,7 @@ test("while the trader changes his rule the server hears of it at most every 150
   const before = page.heard("watch").length;
 
   for (let ticks = 1; ticks <= 20; ticks += 1) {
-    exitRule.value = { mode: "ticks", ticks, r: 2 };
+    chosenRule.value = { mode: "ticks", ticks: { ES: ticks }, r: 2 };
     vi.advanceTimersByTime(30);
   }
   vi.advanceTimersByTime(1000);

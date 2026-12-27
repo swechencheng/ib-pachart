@@ -3,16 +3,14 @@ import { expect, test } from "vitest";
 import { live } from "../../src/data/live.ts";
 import { timeText } from "../../src/format.ts";
 import { SignalPad } from "../../src/panel/pad.tsx";
-import type { ExitRule } from "../../src/protocol.ts";
-import { exitRule } from "../../src/settings.ts";
 import { lastPrice, market, pad, trade } from "../../src/state.ts";
+import { chooseRule } from "../../src/trade/rule.ts";
 import { EMPTY_TRADE, PAD, SIGNAL_BAR } from "../fake_page.ts";
 import { openStage, type Stage } from "./stage.ts";
 
 const candle = (stage: Stage, state: "final" | "running"): HTMLElement => stage.get(`[data-state="${state}"]`);
 const labels = (stage: Stage, state: "final" | "running"): readonly (string | null)[] =>
   [...candle(stage, state).querySelectorAll("text")].map((label) => label.textContent);
-const choose = (rule: Partial<ExitRule>): void => void (exitRule.value = { mode: "swing", ticks: 20, r: 2, ...rule });
 const isOld = (stage: Stage): boolean => stage.get(".pad").dataset["old"] === "true";
 
 test("the last bar on the left, the running one on the right; buy above them and sell below", () => {
@@ -102,7 +100,7 @@ test("another stop: the old prices are dimmed until the server has sent the new 
   const stage = openStage(<SignalPad />);
   expect(isOld(stage)).toBe(false);
 
-  stage.frame(() => choose({ mode: "bar" }));
+  stage.frame(() => chooseRule({ mode: "bar" }));
   expect(isOld(stage)).toBe(true);
 
   stage.frame(() => (pad.value = { ...PAD, now: { ...SIGNAL_BAR, buy: [27648, 27640, 27664] } }));
@@ -113,7 +111,7 @@ test("another stop: the old prices are dimmed until the server has sent the new 
 
 test("equal prices are not sent again, so the old ones count as new after half a second", async () => {
   const stage = openStage(<SignalPad />);
-  stage.frame(() => choose({ mode: "ticks", ticks: 17 }));
+  stage.frame(() => chooseRule({ mode: "ticks", ticks: 17 }));
 
   // Every message of the desk brings the default rule again. That is no change.
   const symbols = { MES: { maxChaseTicks: 4, rule: { mode: "bar", ticks: 5, r: 1 } } } as const;
@@ -127,10 +125,10 @@ test("equal prices are not sent again, so the old ones count as new after half a
 test("another target changes nothing on the keys", () => {
   const stage = openStage(<SignalPad />);
 
-  stage.frame(() => choose({ r: 3 }));
+  stage.frame(() => chooseRule({ r: 3 }));
   expect(isOld(stage)).toBe(false);
 
-  stage.frame(() => choose({ r: 3, ticks: 40 })); // the distance is not in use
+  stage.frame(() => chooseRule({ r: 3, ticks: 40 })); // the distance is not in use
   expect(isOld(stage)).toBe(false);
 });
 
@@ -138,7 +136,7 @@ test("the answer was faster than the next frame", () => {
   const stage = openStage(<SignalPad />);
 
   stage.frame(() => {
-    choose({ mode: "bar" });
+    chooseRule({ mode: "bar" });
     pad.value = { ...PAD, now: { ...SIGNAL_BAR, buy: [27648, 27640, 27664] } };
   });
 

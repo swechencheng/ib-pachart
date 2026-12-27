@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { OrderKey } from "../../src/panel/order_key.tsx";
 import { followPointer } from "../../src/panel/pointing.ts";
 import type { Armed } from "../../src/protocol.ts";
-import { chosenQuantity, exitRule, isReversing } from "../../src/settings.ts";
+import { chosenQuantity, chosenRule, isReversing } from "../../src/settings.ts";
 import { ask, bid, connection, draftPrice, lastPrice, market, pad, preview, toasts, trade } from "../../src/state.ts";
 import { CONTRACT, EMPTY_TRADE, MES, PAD, positionOf, RULE, SIGNAL_BAR } from "../fake_page.ts";
 import { longTrade } from "../orders/build.ts";
@@ -44,7 +44,7 @@ test("everything in the command is what was painted when the pointer went down",
   stage.frame(() => {
     pad.value = { ...PAD, now: { time: 3300, buy: [27660, 27640, null], sell: [27640, 27660, null] }, close: null };
     chosenQuantity.value = 3;
-    exitRule.value = { mode: "bar", ticks: 20, r: 1 };
+    chosenRule.value = { mode: "bar", ticks: { ES: 20 }, r: 1 };
     trade.value = { ...EMPTY_TRADE, positions: [positionOf(1)] };
   });
   release(stage.get('[data-when="now"]'));

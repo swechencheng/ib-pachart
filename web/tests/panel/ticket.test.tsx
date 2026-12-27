@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { Ticket } from "../../src/panel/ticket.tsx";
 import { reason } from "../../src/panel/faces.ts";
-import { chosenQuantity, exitRule } from "../../src/settings.ts";
+import { chosenQuantity, chosenRule } from "../../src/settings.ts";
 import { market, trade } from "../../src/state.ts";
 import { EMPTY_TRADE, NASDAQ, RULE } from "../fake_page.ts";
 import { longTrade } from "../orders/build.ts";
@@ -85,12 +85,12 @@ test("the server's rule counts until the trader chooses one", () => {
   expect([isPressed(stage, "1R"), isPressed(stage, "2R"), isPressed(stage, "None")]).toEqual([false, true, false]);
 
   press(stage, "Bar");
-  expect(exitRule.value).toEqual({ mode: "bar", ticks: 20, r: 2 });
+  expect(chosenRule.value).toEqual({ mode: "bar", ticks: {}, r: 2 });
   press(stage, "3R");
-  expect(exitRule.value).toEqual({ mode: "bar", ticks: 20, r: 3 });
+  expect(chosenRule.value).toEqual({ mode: "bar", ticks: {}, r: 3 });
   press(stage, "None");
 
-  expect(exitRule.value).toEqual({ mode: "bar", ticks: 20, r: 0 });
+  expect(chosenRule.value).toEqual({ mode: "bar", ticks: {}, r: 0 });
   expect([isPressed(stage, "Bar"), isPressed(stage, "None"), isPressed(stage, "3R")]).toEqual([true, true, false]);
 });
 
@@ -115,7 +115,7 @@ test("a target from the configuration gets a key of its own, which stays when an
 });
 
 test("a target that was chosen before the configuration changed is still shown", () => {
-  const stage = open(() => (exitRule.value = { mode: "swing", ticks: 20, r: 1.5 }));
+  const stage = open(() => (chosenRule.value = { mode: "swing", ticks: { ES: 20 }, r: 1.5 }));
 
   expect(isPressed(stage, "1.5R")).toBe(true);
 });
@@ -125,7 +125,7 @@ test("the first press on the distance chooses it, the second one opens a field f
   expect(stage.key("20 ticks").title).toBe("A fixed distance from the entry");
   press(stage, "20 ticks");
   expect(stage.key("20 ticks").title).toBe("Press again to change the distance");
-  expect(exitRule.value).toEqual({ mode: "ticks", ticks: 20, r: 2 });
+  expect(chosenRule.value).toEqual({ mode: "ticks", ticks: {}, r: 2 });
   expect(stage.all('input[aria-label="Distance of the stop in ticks"]')).toHaveLength(0);
 
   press(stage, "20 ticks");
@@ -133,7 +133,7 @@ test("the first press on the distance chooses it, the second one opens a field f
   const distance = field(stage, "Distance of the stop in ticks");
   expect(document.activeElement).toBe(distance);
   typeInto(distance, "12");
-  expect(exitRule.value?.ticks).toBe(12);
+  expect(chosenRule.value?.ticks).toEqual({ ES: 12 });
   stage.frame(() => void strike(distance, "Enter"));
   await stage.pass(0);
 
@@ -142,21 +142,51 @@ test("the first press on the distance chooses it, the second one opens a field f
 });
 
 test("the distance goes from 1 to 1000 ticks, with the arrow keys too", () => {
-  const stage = open(() => (exitRule.value = { mode: "ticks", ticks: 20, r: 2 }));
+  const stage = open(() => (chosenRule.value = { mode: "ticks", ticks: { ES: 20 }, r: 2 }));
   press(stage, "20 ticks");
   const distance = field(stage, "Distance of the stop in ticks");
 
   strike(distance, "ArrowUp");
-  expect(exitRule.value?.ticks).toBe(21);
+  expect(chosenRule.value?.ticks).toEqual({ ES: 21 });
 
   for (const [text, counts] of [["1", 1], ["1000", 1000], ["1001", 1000], ["0", 1000]] as const) {
     typeInto(distance, text);
-    expect([text, exitRule.value?.ticks]).toEqual([text, counts]);
+    expect([text, chosenRule.value?.ticks]).toEqual([text, { ES: counts }]);
   }
 });
 
+test("a typed distance counts for the index on the charts, the kind of stop and the target for all", () => {
+  const stage = open(() => (chosenRule.value = { mode: "ticks", ticks: { ES: 12 }, r: 2 }));
+  const chart = market.value;
+  stage.frame(() => (market.value = NASDAQ));
+  expect(isPressed(stage, "80 ticks")).toBe(true);
+
+  press(stage, "80 ticks");
+  typeInto(field(stage, "Distance of the stop in ticks"), "40");
+  press(stage, "3R");
+  stage.frame(() => (market.value = chart));
+
+  expect([isPressed(stage, "12 ticks"), isPressed(stage, "3R")]).toEqual([true, true]);
+  expect(chosenRule.value).toEqual({ mode: "ticks", ticks: { ES: 12, NQ: 40 }, r: 3 });
+});
+
+test("the field for the distance closes when another index comes: what was in it is no distance of the new one", () => {
+  const stage = open(() => (chosenRule.value = { mode: "ticks", ticks: {}, r: 2 }));
+  press(stage, "20 ticks");
+  typeInto(field(stage, "Distance of the stop in ticks"), "0");
+  stage.frame();
+  expect(reason.value).not.toBe("");
+
+  stage.frame(() => (market.value = NASDAQ));
+
+  expect(isPressed(stage, "80 ticks")).toBe(true);
+  expect(stage.all('input[aria-label="Distance of the stop in ticks"]')).toHaveLength(0);
+  stage.frame();
+  expect(reason.value).toBe("");
+});
+
 test("the ticket never takes the focus by itself: not when it appears, nor when its field is left for another one", async () => {
-  const stage = open(() => (exitRule.value = { mode: "ticks", ticks: 20, r: 2 }));
+  const stage = open(() => (chosenRule.value = { mode: "ticks", ticks: { ES: 20 }, r: 2 }));
   expect(document.activeElement).toBe(document.body);
 
   press(stage, "20 ticks");
@@ -167,7 +197,7 @@ test("the ticket never takes the focus by itself: not when it appears, nor when 
 });
 
 test("a wrong distance keeps entries away; leaving turns it back and closes the field", () => {
-  const stage = open(() => (exitRule.value = { mode: "ticks", ticks: 20, r: 2 }));
+  const stage = open(() => (chosenRule.value = { mode: "ticks", ticks: { ES: 20 }, r: 2 }));
   press(stage, "20 ticks");
   typeInto(field(stage, "Distance of the stop in ticks"), "0");
   stage.frame();
@@ -177,7 +207,7 @@ test("a wrong distance keeps entries away; leaving turns it back and closes the 
   stage.frame();
 
   expect(reason.value).toBe("");
-  expect(exitRule.value?.ticks).toBe(20);
+  expect(chosenRule.value?.ticks).toEqual({ ES: 20 });
   expect(isPressed(stage, "20 ticks")).toBe(true);
 });
 

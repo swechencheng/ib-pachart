@@ -10,7 +10,7 @@ import {
   type SignalBar,
   type Trade,
 } from "../src/protocol.ts";
-import { chosenQuantity, exitRule, isReversing } from "../src/settings.ts";
+import { chosenQuantity, chosenRule, isReversing } from "../src/settings.ts";
 import * as state from "../src/state.ts";
 
 export const MES = {
@@ -110,7 +110,7 @@ export function openPage(): FakeServer {
   state.toasts.value = [];
   state.question.value = null;
   chosenQuantity.value = null;
-  exitRule.value = null;
+  chosenRule.value = null;
   isReversing.value = false;
   return server;
 }

@@ -7,12 +7,21 @@
 import { effect, type Signal, signal } from "@preact/signals";
 import { LEVEL_NAMES, type LevelName } from "./data/levels.ts";
 import type { Hours } from "./data/sessions.ts";
-import type { ExitRule, StopMode } from "./protocol.ts";
+import type { StopMode } from "./protocol.ts";
 
 export type LevelChoice = Readonly<Record<LevelName, boolean>>;
 
+/** The exits the trader likes. A distance in ticks counts for one index: there is one for each `family` he has typed it for. */
+export interface RuleChoice {
+  readonly mode: StopMode;
+  readonly ticks: Readonly<Record<string, number>>;
+  readonly r: number;
+}
+
 const PREFIX = "pachart.";
 const STOP_MODES: readonly StopMode[] = ["swing", "bar", "ticks"];
+/** The one distance of older versions of this page was made for the S&P. */
+const OLD_FAMILY = "ES";
 /** The limits of the server: it does not even answer a page with a rule beyond them. */
 const MAX_TICKS = 1000;
 const MAX_R = 20;
@@ -43,6 +52,8 @@ function save(storage: Storage, name: string, value: unknown): void {
 
 const isObject = (raw: unknown): raw is Record<string, unknown> => typeof raw === "object" && raw !== null;
 const isWhole = (raw: unknown, max: number): raw is number => Number.isInteger(raw) && Number(raw) >= 1 && Number(raw) <= max;
+const areDistances = (raw: unknown): raw is RuleChoice["ticks"] =>
+  isObject(raw) && Object.values(raw).every((item) => isWhole(item, MAX_TICKS));
 
 export function readHours(raw: unknown): Hours | null {
   return raw === "all" || raw === "regular" ? raw : null;
@@ -53,13 +64,14 @@ export function readLevels(raw: unknown): LevelChoice | null {
   return Object.fromEntries(LEVEL_NAMES.map((name) => [name, raw[name] !== false])) as Record<LevelName, boolean>;
 }
 
-export function readRule(raw: unknown): ExitRule | null {
+export function readRule(raw: unknown): RuleChoice | null {
   if (!isObject(raw)) return null;
   const { mode, ticks, r } = raw;
   const known = STOP_MODES.find((item) => item === mode);
-  if (known === undefined || !isWhole(ticks, MAX_TICKS)) return null;
+  const distances = isWhole(ticks, MAX_TICKS) ? { [OLD_FAMILY]: ticks } : ticks;
+  if (known === undefined || !areDistances(distances)) return null;
   if (typeof r !== "number" || !(r >= 0 && r <= MAX_R)) return null;
-  return { mode: known, ticks, r };
+  return { mode: known, ticks: distances, r };
 }
 
 export function readText(raw: unknown): string | null {
@@ -79,7 +91,7 @@ const allLevels = Object.fromEntries(LEVEL_NAMES.map((name) => [name, true])) as
 export const hours = stored<Hours>(localStorage, "hours", "all", readHours);
 export const shownLevels = stored<LevelChoice>(localStorage, "levels", allLevels, readLevels);
 /** Null until the trader has chosen: then the server's default counts. */
-export const exitRule = stored<ExitRule | null>(localStorage, "rule", null, readRule);
+export const chosenRule = stored<RuleChoice | null>(localStorage, "rule", null, readRule);
 export const isPriceTicketOpen = stored<boolean>(localStorage, "priceTicket", false, readSwitch);
 
 export const watchedSymbol = stored<string | null>(sessionStorage, "symbol", null, readText);

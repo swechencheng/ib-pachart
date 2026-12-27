@@ -4,7 +4,7 @@ import { type Face, faceOf, isReasonMinor, reason } from "../../src/panel/faces.
 import { quantityProblem } from "../../src/panel/inputs.ts";
 import type { Armed, Side, Trade } from "../../src/protocol.ts";
 import { server } from "../../src/net/api.ts";
-import { chosenQuantity, exitRule, isReversing } from "../../src/settings.ts";
+import { chosenQuantity, chosenRule, isReversing } from "../../src/settings.ts";
 import { ask, connection, draftPrice, lastPrice, market, pad, status, trade } from "../../src/state.ts";
 import { EMPTY_TRADE, NASDAQ, PAD, positionOf, RULE, SIGNAL_BAR } from "../fake_page.ts";
 import { leg, longTrade, openGroup, reversal, tradeOf, waitingGroup } from "../orders/build.ts";
@@ -162,13 +162,13 @@ test("an armed entry keeps the rule it was armed with, whatever the ticket says 
 
   // The prices of the pad follow the ticket.
   stage.frame(() => {
-    exitRule.value = { ...RULE, r: 0 };
+    chosenRule.value = { mode: "swing", ticks: {}, r: 0 };
     pad.value = { ...PAD, close: { ...SIGNAL_BAR, time: 3300, buy: [27648, 27631, null] } };
   });
   expect(lines(1)).toEqual([1, 27648, 27631, 27682]);
 
   // Where the stop of another rule is, only the desk knows.
-  stage.frame(() => (exitRule.value = { ...RULE, mode: "bar" }));
+  stage.frame(() => (chosenRule.value = { mode: "bar", ticks: {}, r: 2 }));
   expect(lines(1)).toEqual([1, 27648, null, null]);
 });
 
@@ -495,7 +495,7 @@ test("a limit against the position is what the target is for", () => {
 });
 
 test("the rule of the ticket counts for the preview at once", () => {
-  stage.frame(() => (exitRule.value = { mode: "ticks", ticks: 8, r: 3 }));
+  stage.frame(() => (chosenRule.value = { mode: "ticks", ticks: { ES: 8 }, r: 3 }));
 
   expect(faceOf("market", 1).preview.value).toEqual({ side: 1, entry: 27641, stop: 27640 - 8, target: 27640 + 24 });
 });
