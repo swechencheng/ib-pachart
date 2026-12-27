@@ -80,7 +80,6 @@ stop may trigger late.
 ## When something is wrong
 
 **"... open without a stop".** The stop has vanished or was refused. Press "Protect now": a stop and a target go in as chosen in the ticket; when the bars would put the stop right at the price, it goes in at the fixed distance. When a new stop is on its way already, the key only says so. If the broker refuses the new one too, press Close.
-When you have closed the trade and cancelled its orders in TWS or the app yourself, press neither, but "It was closed elsewhere" in the other red message.
 
 **"The account holds ..., this desk ..."** Another program or you yourself traded the same contract on this account, or a fill happened that pachart did not
 hear of. Nothing is corrected by itself. Look at the account in TWS or the IBKR app. If the difference is an order of pachart, settle it as below, else ignore the message.
@@ -92,9 +91,11 @@ counts for the day, without its commission, which pachart does not hear. Of seve
 
 - Do it soon. Until then the stop and the target go on working, and each of them opens a position the other way when the market gets there.
 - Do not press "Close" for it: that sells or buys the same contracts once more. pachart itself neither closes nor protects what the account does not hold, not before the break either.
-- When pachart is not running, cancel the stop and the target of the trade over there too, because nobody else does it. Start pachart when you can, and answer the red message then.
+- When pachart is not running, cancel the stop and the target of the trade over there too, because nobody else does it. Start pachart when you can, and answer the red message then. When the page says
+  before that the broker does not know an order of the trade any more, press "It is gone" for it first.
 - When nobody has closed the trade, wait a minute: pachart asks IBKR whether one of its own orders was filled. If the message stays, another program holds the same contract the other way round in this
-  account. Then do not answer it. The stop and the target work, but as long as that lasts pachart does not replace a stop that got lost, and it does not close the trade before the break: that is up to you.
+  account. Then do not answer it. The stop and the target work, but as long as that lasts pachart does not close the trade before the break, and it does not replace a stop that got lost. The message says
+  when no stop is left; "Exit at stop" gives the trade a new one.
 
 **"The broker does not know ... any more".** After a long outage an order was neither among the open ones nor among the finished ones. Look it up at the broker, then press "It was filled" and give the price, or "It is gone". When a part of it is known as filled, the warning says how much, and both keys are about the rest. Until then
 that trade is left alone; new entries are possible. An entry whose day is over settles itself after three minutes, when IBKR has told no fill of it.

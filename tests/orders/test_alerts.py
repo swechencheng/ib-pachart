@@ -271,7 +271,10 @@ def test_fewer_contracts_in_the_account_are_bad_news_and_the_trader_can_say_why(
     [
         ([TARGET_ID], "the stop still works and would open a new position"),
         ([STOP_ID], "the target still works and would open a new position"),
-        ([STOP_ID, TARGET_ID], "the rest was closed by hand or by another program"),
+        (
+            [STOP_ID, TARGET_ID],
+            "the rest was closed by hand or by another program, and no stop is left for it",
+        ),
     ],
     ids=["a stop", "a target", "nothing"],
 )
@@ -281,6 +284,18 @@ def test_the_alert_names_the_orders_that_still_work(outlook, gone, said):
         group = changed(group, order_id, state=LegState.CANCELLED)
 
     assert text(lacking(group), outlook) == f"the account holds 0 MESH7, this desk 1: {said}"
+
+
+@pytest.mark.parametrize(("there", "bare"), [(0, None), (1, "1 MESH7 is"), (2, "2 MESH7 are")])
+def test_what_the_account_does_not_hold_needs_no_stop(outlook, there, bare):
+    """ "Protect now" and "Close" beside that alert would open a new position."""
+    group = changed(opened(bracket(quantity=3)), STOP_ID, state=LegState.CANCELLED)
+    group = replace(group, bare_since=START - 60)
+
+    found = {alert.kind: alert.text for alert in alerts(lacking(group, account=there), outlook)}
+
+    assert found.get("unprotected") == (bare and f"{bare} open without a stop")
+    assert "mismatch" in found
 
 
 @pytest.mark.parametrize("state", [LegState.UNKNOWN, LegState.FILLED])

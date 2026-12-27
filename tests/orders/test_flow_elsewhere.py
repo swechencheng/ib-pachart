@@ -237,7 +237,8 @@ def test_a_trade_that_was_closed_and_whose_orders_were_cancelled_over_there_is_l
 
     assert (account(stage), stage.position, alive(stage)) == (0, 1, [])
     assert stage.broker.sent[before:] == []
-    assert set(stage.alerts) == {"mismatch", "unprotected"}
+    text = "the rest was closed by hand or by another program, and no stop is left for it"
+    assert stage.alerts == {"mismatch": f"the account holds 0 MESH7, this desk 1: {text}"}
     stage.do(said())
     assert (stage.position, stage.groups, stage.alerts) == (0, (), {})
 
@@ -260,12 +261,25 @@ def test_orders_that_nobody_knows_any_more_are_not_placed_again_for_a_trade_that
     assert (stage.position, stage.groups) == (0, ())
 
 
+def test_the_trader_can_give_a_stop_to_a_trade_that_only_looks_closed(stage):
+    """Another program holds the same contract the other way round."""
+    enter(stage)
+    stage.broker.by_hand(-1)
+    call_off(stage)
+    stage.wait(12)
+
+    stage.do(signal(stage.market.running["MES"].time - 300, SELL, position=1))
+    stage.wait(12)
+
+    assert (set(alive(stage)), stage.prices(STOP), stage.position) == ({STOP, TARGET}, [989], 1)
+
+
 def test_the_part_that_stays_has_its_stop_again_after_the_word_of_the_trader(stage):
     enter(stage, quantity=2)
     stage.broker.by_hand(-1)
     call_off(stage)
     stage.wait(12)
-    assert alive(stage) == []
+    assert (alive(stage), stage.alerts["unprotected"]) == ([], "1 MESH7 is open without a stop")
 
     stage.do(said())
     stage.wait(6)

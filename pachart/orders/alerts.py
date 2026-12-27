@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pachart.market.contracts import FuturesContract
 from pachart.orders import words
 from pachart.orders.book import Group, Leg
-from pachart.orders.elsewhere import ODD_SECONDS, missing
+from pachart.orders.elsewhere import ODD_SECONDS, by_trade, lacking, missing
 from pachart.orders.model import Role, Side
 from pachart.orders.outlook import Ending, Outlook
 from pachart.orders.position import opened
@@ -38,11 +38,11 @@ def _of_group(group: Group, state: State, outlook: Outlook) -> Iterator[Alert]:
     unknown = next((leg for leg in group.legs if leg.is_unknown), None)
     if unknown is not None:
         yield Alert("unknown", group.group_id, Level.BAD, _unknown(group, unknown, state, outlook))
-    if group.is_overdue and group.held and not _are_gone((group,), state, outlook):
+    here = group.held - by_trade(state, lacking(state, outlook)).get(group.group_id, 0)
+    if group.is_overdue and here:
         yield Alert("overdue", group.group_id, Level.BAD, _overdue(group, outlook))
-    since = group.bare_since
-    if since is not None and outlook.now - since >= PATIENCE_SECONDS and unknown is None:
-        bare = group.held - group.covered
+    since, bare = group.bare_since, here - group.covered
+    if since is not None and outlook.now - since >= PATIENCE_SECONDS and unknown is None and bare > 0:
         text = f"{bare} {group.contract.local_symbol} {'is' if bare == 1 else 'are'} open without a stop"
         yield Alert("unprotected", group.group_id, Level.BAD, text)
 
@@ -161,7 +161,7 @@ def _still_there(groups: Iterable[Group]) -> str:
     """What the orders of trades would do that the account does not hold any more."""
     roles = {leg.role for group in groups for leg in group.living(Role.STOP, Role.TARGET)}
     if not roles:
-        return "the rest was closed by hand or by another program"
+        return "the rest was closed by hand or by another program, and no stop is left for it"
     named = " and ".join(f"the {role}" for role in (Role.STOP, Role.TARGET) if role in roles)
     return f"{named} still {'works' if len(roles) == 1 else 'work'} and would open a new position"
 

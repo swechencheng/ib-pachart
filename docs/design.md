@@ -378,8 +378,8 @@ beyond the market is still refused, because that is a slip of the hand.
 - As long as that is not settled, Close, exit and reverse are refused with this reason: the order may have closed the trade
   already, and one more would open the opposite position. Flatten closes the other trades and names the one it leaves. An
   entry can always be taken back, and the desk does so by itself when it is the stop of the entry that nobody knows.
-- An open quantity without a working stop for more than 3 s raises an alarm on the page with "Protect now". That is
-  refused while a new stop is on its way: with another one in its place the trade would be without a stop for longer.
+- An open quantity without a working stop for more than 3 s raises an alarm on the page with "Protect now", as far as the
+  account holds it. That is refused while a new stop is on its way: with another one in its place the trade would be without a stop for longer.
   It is also refused while the broker does not close the half of a trade and the part that stays has its stop.
 - A stop that ends although nobody has asked for that is placed again as soon as the lists of the broker confirm its
   end, where it was meant to be: at its last price, or at the one it was just moving to. The account must hold the trade
