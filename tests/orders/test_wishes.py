@@ -270,6 +270,15 @@ def test_protection_brings_new_exits_and_ends_the_waiver():
     assert (after.mend, after.is_waived, after.repair) == (Exits(985, 1040), False, Repair.SPENT)
 
 
+def test_what_stays_after_a_partial_close_can_be_protected_already():
+    smaller = Closing(keep=1, way=Way.MARKET)
+    bare = replace(changed(opened(bracket(quantity=2)), STOP_ID, state=LegState.CANCELLED), closing=smaller)
+
+    after = wishes.protect(bare, Exits(985, 1040))
+
+    assert (after.mend, after.closing) == (Exits(985, 1040), smaller)
+
+
 @pytest.mark.parametrize(
     "group",
     [

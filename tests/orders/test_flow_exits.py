@@ -102,6 +102,26 @@ def test_break_even_can_follow_close_half_at_once(stage):
     assert (stage.position, stage.prices(STOP), stage.leg(STOP).quantity) == (1, [1021], 1)
 
 
+@pytest.mark.parametrize("way", ["protect now", "a stop order"])
+def test_what_stays_can_get_a_stop_while_half_of_it_is_closed(stage, way):
+    """It has none, and the desk said that it was there already."""
+    stage.open(quantity=2)
+    stage.do(Cancel((stage.leg(STOP).order_id,), force=True))
+    stage.wait(5)
+    stage.broker.holds_news = True
+    stage.do(Close("MES", 2, 1))
+
+    if way == "protect now":
+        stage.do(Protect(stage.groups[0].group_id, RULE, 1001))
+    else:
+        stage.do(at(1001, SELL, position=2, stop=None, target=None))
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(5)
+
+    assert (stage.position, stage.prices(STOP), stage.alerts) == (1, [1001], {})
+
+
 def test_an_add_shares_the_stop_that_is_on_its_way(stage):
     """The stop at 1000 makes way for one that has a target, and the rule would give the add another one."""
     stage.open(target=None, rule=ExitRule(StopMode.BAR, 20, 0))

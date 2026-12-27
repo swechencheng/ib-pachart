@@ -160,7 +160,7 @@ def _tightened(groups: Groups, price: int, facts: Facts) -> Groups:
 def _protected_at(group: Group, price: int) -> Group:
     """With a stop when it has none. A target that has just vanished with the old stop comes back too: the
     desk was about to replace both."""
-    is_free = group.held > 0 and group.closing is None and group.mend is None and not group.is_in_doubt
+    is_free = group.held > 0 and not group.is_closing and group.mend is None and not group.is_in_doubt
     if group.living(Role.STOP) or not is_free:
         return group
     is_due = group.repair is not Repair.SPENT and not group.is_waived

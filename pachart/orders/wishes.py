@@ -120,10 +120,11 @@ def take_profit(group: Group, price: int, facts: Facts) -> Group:
 
 
 def protect(group: Group, exits: Exits) -> Group:
-    """Give an open trade without a working stop new exits in place of what is left of the old ones."""
+    """Give an open trade without a working stop new exits in place of what is left of the old ones. While a
+    part of it is being closed they wait for the end of that."""
     if group.held == 0 or group.covered >= group.held:
         raise _impossible("nothing is open without a stop")
-    if group.closing is not None:
+    if group.is_closing:
         raise _impossible("the trade is being closed")
     if group.is_in_doubt:
         raise _impossible("first it has to be settled what became of its orders")

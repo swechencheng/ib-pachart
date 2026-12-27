@@ -111,6 +111,12 @@ def _half_closing(stage: Stage) -> None:
     _close_one(stage)
 
 
+def _bare_half_closing(stage: Stage) -> None:
+    """What stays has no stop. It can get one before the other half is gone."""
+    _without_exits(stage)
+    _close_one(stage)
+
+
 def _one_of_two_closing(stage: Stage) -> None:
     """The newer trade goes as a whole, the other one stays as it is."""
     _two_trades(stage)
@@ -147,6 +153,7 @@ SITUATIONS: Final[dict[str, Callable[[Stage], None]]] = {
     "long, and only one of two trades has a target": _one_target,
     "two trades with different exits": _two_trades,
     "long, and half of it is being closed": _half_closing,
+    "long without any exit, and half of it is being closed": _bare_half_closing,
     "two trades, and one of them is being closed": _one_of_two_closing,
     "long, and the entry waits for its rest": _partly_filled,
     "long, and a limit order waits to add": _waiting_to_add,
