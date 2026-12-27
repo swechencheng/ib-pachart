@@ -54,7 +54,7 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 |---|---|---|---|
 | O1 | A plain stop (`STP`) on a US future is accepted at night but sleeps until the regular hours, so a position has no protection. IBKR's own documents contradict each other on whether `outsideRth` helps. | Every stop is a stop-limit with `outsideRth`, which rests at the exchange and works at any hour; the flag is checked in IBKR's echo. | `ib/order_wire.py` `ibkr_order`, `ib/order_table.py` `_check_hours` |
 | O2 | Exits placed after the fill leave the position naked for a moment, or for good when something fails. | Every entry is a bracket: IBKR holds the exits before the entry can fill. | `ib/orders.py` `place` |
-| O3 | Two stops for one position, exits larger than the position, exits that open a new position after a close by hand. | One stop per part of the position, sizes follow the fills, Close changes the target so that IBKR itself removes the stop. | `orders/plan.py` |
+| O3 | Two stops for one position, exits larger than the position, exits that open a new position after a close by hand. | One stop per part of the position, sizes follow the fills, Close changes the target so that IBKR itself removes the stop. After a close by hand the page asks, and the word of the trader cancels the exits. | `orders/plan.py`, `orders/elsewhere.py` |
 | O4 | A reduced exit was sent with the remaining size, but IBKR counts the filled part too. | Total = filled + remaining. | `orders/plan.py` |
 | O5 | A change before the acknowledgement is "duplicate order id". | Waits for it. | `ib/orders.py` `_changeable`, `orders/plan.py` |
 | O6 | Ten changes per second while dragging a line: "too late to replace", lost changes. | Sends on release, one change at a time, the newest wish wins. | `orders/plan.py`, `web/src/orders/` |
@@ -85,7 +85,7 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 | | What goes wrong | What pachart does | Where |
 |---|---|---|---|
 | F1 | The position arrives before the fill (41 of 41 times), so "was I flat before?" got the wrong answer. | Counts only its own executions. | `orders/stats.py` |
-| F2 | A position is a sum without an owner: other programs trade the same account. | Never derives an order from it; shows a difference as a message. | `orders/alerts.py` `_mismatches` |
+| F2 | A position is a sum without an owner: other programs trade the same account, and so does the trader in TWS or the app. | Never derives an order from it. Shows a difference as a message, leaves alone what the account does not hold, and asks the trader what became of it. | `orders/alerts.py` `_mismatches`, `orders/elsewhere.py` `lacking`, `closed_elsewhere` |
 | F3 | Corrections of a fill count twice. | The newest version of an execution id replaces the older one. | `ib/executions.py`, `orders/ledger.py` |
 | F4 | The gateway tells only today's executions unless asked for more (`lastNDays`, seven at most, more gives nothing without an error), and forgets finished orders at a restart. | Asks for seven days after every connect, and keeps its own ledger, written before anything is sent. | `ib/order_reading.py` `_DAYS_BACK`, `orders/ledger.py` |
 | F5 | The library adds the commission to the average price. | Average from the fills, commission apart. | `orders/stats.py` |

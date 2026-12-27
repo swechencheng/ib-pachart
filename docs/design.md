@@ -333,6 +333,19 @@ it was to take. The entry of a reversal that waits at the stop is cancelled, and
 is whenever the position ends by anything else than its stop. **Flatten** also takes back every entry of the symbol that waits
 or is armed.
 
+**Closed somewhere else.** The trader can close a trade in TWS or in IBKR's app, because that is faster or because this program
+is down. Others trade in the same account, so its position is never by itself a reason to send, change or cancel an order. But
+what the account does not hold in the direction of our position the desk leaves alone, the oldest trade first: it is not closed
+before the break, nor when its stop is overdue or a trailing stop has been reached, no stop that is gone is placed again, and what
+waits for the close of the bar is dropped. Each of these would open a position the other way, often while nobody looks. When the
+difference has lasted for 5 s the page says it in red, with the orders that still work, and asks. **"It was closed elsewhere"** is
+the word of the trader, with the number the page has shown and the price: the desk books an exit that was no order of ours, and
+what follows is as after every other exit. The orders of a flat trade are cancelled, those of a smaller one get smaller, and an
+add or a reversal that waits for the position goes with it. No limit, block or closed market stands against it, because nothing is
+bought or sold. It is refused when the number is another one by now, and while an order of the trade is in doubt or a close is on
+its way, because that may be the reason of it all. An execution of ours from before the word that turns up later takes its place;
+while contracts are missing, IBKR is asked for it every minute. "Close" remains what it is, whatever the account holds.
+
 **Break-even** moves the stops to the average entry price, one tick on the winning side. **Trail**: off, bar (one
 tick behind every final bar), swing (`trail_swing_ticks` behind the newest confirmed higher low, also while a newer one waits for its confirmation, 3 for ES and MES, 10
 for NQ and MNQ, once a bar has closed beyond the high between). A trailing stop only ever tightens.
@@ -348,7 +361,8 @@ beyond the market is still refused, because that is a slip of the hand.
 ### 4.5 What counts as true
 
 - A fill counts when its execution arrives, once per `execId`; a correction (same id up to the last dot) replaces
-  the earlier one. The position update arrives before the execution, so it decides nothing.
+  the earlier one. The position update arrives before the execution, so it books nothing; it only tells what the desk leaves
+  alone and when it has to ask (4.4, closed somewhere else).
 - An order is over when its executions fill it, when IBKR reports a final status, or on 202. All other error codes
   leave it alive until the next reading of the open orders says otherwise.
 - After a reconnect: read open orders, executions and completed orders, match them by `orderRef` and permanent id,
@@ -368,7 +382,8 @@ beyond the market is still refused, because that is a slip of the hand.
   refused while a new stop is on its way: with another one in its place the trade would be without a stop for longer.
   It is also refused while the broker does not close the half of a trade and the part that stays has its stop.
 - A stop that ends although nobody has asked for that is placed again as soon as the lists of the broker confirm its
-  end, where it was meant to be: at its last price, or at the one it was just moving to. This happens once: when the
+  end, where it was meant to be: at its last price, or at the one it was just moving to. The account must hold the trade
+  for that: whoever closes it elsewhere cancels its orders there too. This happens once: when the
   new one goes too, the trader has to act. A fill, a new connection or a target that he takes away allows it once
   more. IBKR ends the stop with such a target; a new one takes its place without a question to the broker, at the
   price at which the stop was meant to be by then.
@@ -403,7 +418,8 @@ keeps its contracts and its exits, and an armed reversal still ends its position
 
 **End of session**: `minutes_before_close` before the daily break the desk closes its position and cancels its
 entries. The page warns `warn_minutes` ahead and has "Keep position" for that break. What could not be closed in time is
-told until trading begins again, and a close that has begun goes on then.
+told until trading begins again, and a close that has begun goes on then. What the account does not hold is not closed; it keeps
+its stop, and the page says why.
 
 ### 4.7 Accounts
 
