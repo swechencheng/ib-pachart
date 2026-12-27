@@ -6,7 +6,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 from pachart.market.contracts import FuturesContract
 from pachart.orders import words
-from pachart.orders.book import Group, Leg
+from pachart.orders.book import Closing, Group, Leg
 from pachart.orders.elsewhere import by_trade, lacking, lasting, missing, shares
 from pachart.orders.model import Role, Side
 from pachart.orders.outlook import Ending, Outlook
@@ -68,8 +68,15 @@ def _holding(contract: FuturesContract, state: State) -> str:
 def _overdue(group: Group, outlook: Outlook) -> str:
     stop = group.newest(Role.STOP)
     name = "its stop" if stop is None else words.name(outlook.instruments[group.symbol], stop)
-    what = "close it by hand" if group.closing is None else "the desk is closing the trade"
+    is_under_way = group.closing is not None and not _is_held_up(group, group.closing)
+    what = "the desk is closing the trade" if is_under_way else "close it by hand"
     return f"the market went beyond {name} and it was not filled: {what}"
+
+
+def _is_held_up(group: Group, closing: Closing) -> bool:
+    """Whether the close waits because the broker has refused the smaller stop that belongs to it."""
+    asked = ((leg, leg.refused) for leg in group.living(Role.STOP))
+    return closing.keep > 0 and any(no is not None and no.quantity != leg.terms.quantity for leg, no in asked)
 
 
 def _opposed(state: State, outlook: Outlook) -> Iterator[Alert]:

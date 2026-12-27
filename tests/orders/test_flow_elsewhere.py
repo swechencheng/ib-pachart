@@ -351,6 +351,25 @@ def test_the_rest_of_an_overdue_trade_is_closed_when_the_execution_of_its_stop_c
     assert (account(stage), stage.position, stage.groups, stage.alerts) == (0, 0, (), {})
 
 
+def test_the_trader_is_asked_to_close_an_overdue_trade_as_long_as_its_stop_does_not_get_smaller(stage):
+    """The desk does not sell beside a stop that is too large, and tries again once a minute."""
+    enter(stage, quantity=3)
+    stage.broker.by_hand(-1)
+    stage.wait(6)
+    stage.broker.refuse(Request.MODIFY, role=STOP, count=2)
+    stage.price(979)
+    before = len(stage.broker.sent)
+    stage.wait(10)
+
+    text = "the market went beyond MES stop 250.00 and it was not filled: close it by hand"
+    assert (account(stage), stage.position, stage.alerts["overdue"]) == (2, 3, text)
+    stage.wait(130)
+
+    assert (account(stage), stage.position) == (0, 1)
+    assert stage.broker.sent[before:].count("change stop: sell 1 at 1000") == 3
+    assert "overdue" not in stage.alerts
+
+
 def test_a_trade_that_was_closed_while_its_stop_is_being_replaced_is_not_closed_again(stage):
     """IBKR has ended the stop together with the target, and the market is where the stop was."""
     stage.broker.quirks.cancels_spread = True
