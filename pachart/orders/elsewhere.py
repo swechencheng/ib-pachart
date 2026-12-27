@@ -7,13 +7,13 @@ desk once more: that would open a position nobody wants.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from typing import Final
 
 from pachart.errors import CommandRejected
 from pachart.orders import words
-from pachart.orders.book import Closing, Group, Repair, Way, by_word
+from pachart.orders.book import Closing, Fill, Group, Repair, Way, by_word
 from pachart.orders.commands import ClosedElsewhere
 from pachart.orders.facts import Facts
 from pachart.orders.outlook import Outlook
@@ -53,17 +53,20 @@ def lacks_since(state: State, outlook: Outlook) -> Mapping[int, Lack]:
     return found
 
 
-def lacking(state: State, outlook: Outlook) -> dict[int, int]:
+def lacking(state: State, outlook: Outlook, *, is_sure: bool = False) -> dict[int, int]:
     """By contract: how much of our position the account does not hold in the same direction. Nothing is said
-    while nobody knows what it holds."""
+    while nobody knows what it holds. `is_sure` leaves out what we have just got, because the account tells
+    that a moment later: for a decision that cannot wait for it."""
     account = state.account
     if account is None or not outlook.is_ready:
         return {}
-    lacks = {
-        con_id: max(_lack(here, account.get(con_id, 0)), _still_lacking(state, con_id, here, outlook.now))
-        for con_id, here in _ours(state, outlook).items()
-    }
-    return {con_id: count for con_id, count in lacks.items() if count}
+    lacks = {}
+    for con_id, here in _ours(state, outlook).items():
+        count, fills = _lack(here, account.get(con_id, 0)), _just_filled(state, con_id, outlook.now)
+        if is_sure:
+            count -= sum(fill.quantity for fill in fills if fill.side * here > 0)
+        lacks[con_id] = max(count, _still_lacking(state.lacks.get(con_id), here, fills))
+    return {con_id: count for con_id, count in lacks.items() if count > 0}
 
 
 def missing(state: State, outlook: Outlook) -> dict[int, int]:
@@ -73,15 +76,19 @@ def missing(state: State, outlook: Outlook) -> dict[int, int]:
     return {con_id: count for con_id, count in lacks if now - since.get(con_id, now) >= ODD_SECONDS}
 
 
-def _still_lacking(state: State, con_id: int, here: int, now: float) -> int:
+def _still_lacking(lack: Lack | None, here: int, fills: Iterable[Fill]) -> int:
     """A fill of ours makes our position smaller a moment before that of the account, and for that moment both
     can look alike. What was missing before is missing still: nobody has bought it back."""
-    lack = state.lacks.get(con_id)
     if lack is None or lack.count * here <= 0:
         return 0
-    ours = (fill.moment for fill in state.fills if fill.con_id == con_id and fill.order_id)
-    is_late = any(lack.since + _BEFORE_SECONDS <= moment and now - moment < ODD_SECONDS for moment in ours)
-    return min(abs(lack.count), abs(here)) if is_late else 0
+    was_there = any(lack.since + _BEFORE_SECONDS <= fill.moment for fill in fills)
+    return min(abs(lack.count), abs(here)) if was_there else 0
+
+
+def _just_filled(state: State, con_id: int, now: float) -> tuple[Fill, ...]:
+    """The executions of our orders that the account may not know yet."""
+    ours = (fill for fill in state.fills if fill.con_id == con_id and fill.order_id)
+    return tuple(fill for fill in ours if now - fill.moment < ODD_SECONDS)
 
 
 def _ours(state: State, outlook: Outlook) -> dict[int, int]:

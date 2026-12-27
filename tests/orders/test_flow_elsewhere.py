@@ -375,6 +375,7 @@ def end_bar(stage: Stage, last: int) -> None:
 def test_a_trailing_stop_that_the_market_has_reached_does_not_close_what_the_account_does_not_hold(stage):
     enter(stage)
     stage.do(SetTrail("MES", Trail.BAR))
+    stage.wait(6)
     stage.broker.by_hand(-1)
     stage.wait(1)
 
@@ -393,6 +394,7 @@ def test_what_waits_for_the_close_is_dropped_when_the_trade_was_closed_elsewhere
     enter(stage)
     bar = stage.market.running["MES"]
     stage.do(signal(bar.time, side, When.CLOSE, position=1, reverse=is_reversal))
+    stage.wait(6)
     stage.broker.by_hand(-1)
     stage.wait(1)
 
@@ -470,3 +472,43 @@ def test_the_warning_is_back_as_soon_as_the_account_has_told_its_new_position(st
     assert "the account holds 0 MESH7, this desk 1" in stage.alerts["mismatch"]
     stage.do(said())
     assert (stage.position, stage.groups, stage.alerts) == (0, (), {})
+
+
+@pytest.mark.parametrize("what", ["exit", "reversal", "trail"])
+@pytest.mark.parametrize("last", [1012, 1008], ids=["the stop moves", "it is reached"])
+def test_a_way_out_at_the_end_of_the_bar_is_not_lost_because_an_add_was_filled_just_before(stage, what, last):
+    enter(stage)
+    stage.do(at(1025, position=1, stop=1000, target=1070))
+    if what == "trail":
+        stage.do(SetTrail("MES", Trail.BAR))
+    else:
+        time = stage.market.running["MES"].time
+        stage.do(signal(time, SELL, When.CLOSE, position=1, reverse=what == "reversal"))
+    stage.wait(6)
+    stage.broker.quirks.fill_news = "frc"
+    stage.price(1025)
+
+    end_bar(stage, last)
+    tell_account(stage)
+    stage.wait(3)
+
+    is_out = last == 1008
+    position = 0 if what != "reversal" else -1
+    assert (account(stage), stage.position) == ((position, position) if is_out else (2, 2))
+    if not is_out:
+        assert {price for price in stage.prices(STOP) if price < last} == {1009}
+
+
+@pytest.mark.parametrize("last", [1012, 1008], ids=["the stop would move", "it would be closed"])
+def test_a_way_out_at_the_end_of_the_bar_stays_away_from_what_was_closed_before_the_add(stage, last):
+    enter(stage)
+    stage.do(at(1025, position=1, stop=1000, target=1070))
+    stage.do(signal(stage.market.running["MES"].time, SELL, When.CLOSE, position=1))
+    stage.wait(6)
+    stage.broker.by_hand(-1)
+    stage.wait(3)
+    stage.price(1025)
+
+    end_bar(stage, last)
+
+    assert (account(stage), stage.position, stage.prices(STOP)) == (1, 2, [1000, 1000])

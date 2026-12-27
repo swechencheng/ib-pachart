@@ -62,7 +62,7 @@ def _fired(state: State, outlook: Outlook, *, armed: Armed, bar_time: int) -> Ou
     command = armed.command
     state = replace(state, armed=tuple(item for item in state.armed if item != armed))
     reason = "its bar has passed" if command.bar_time < bar_time else _vain(armed, state, outlook)
-    if not reason and command.con_id in lacking(state, outlook):
+    if not reason and command.con_id in lacking(state, outlook, is_sure=True):
         reason = "the account does not hold the position"
     if reason:
         return Outcome(state, notes=(_dropped(armed, reason),))
@@ -80,7 +80,7 @@ def _trailed(state: State, outlook: Outlook, *, symbol: str, bars: Sequence[Bar]
     scene = outlook.scene(state, symbol)
     offset = outlook.config.orders.trail_swing_ticks.of(scene.facts.instrument.family)
     groups, reached = follow(scene.here, bars, scene.facts, offset=offset)
-    lacks = lacking(state, outlook)
+    lacks = lacking(state, outlook, is_sure=True)
     if reached is None or any(group.contract.con_id in lacks for group in scene.here):
         return Outcome(state.with_groups(groups))
     try:
