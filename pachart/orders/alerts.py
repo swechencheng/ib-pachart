@@ -39,8 +39,8 @@ def _of_group(group: Group, state: State, outlook: Outlook) -> Iterator[Alert]:
         yield Alert("overdue", group.group_id, Level.BAD, _overdue(group, outlook))
     since = group.bare_since
     if since is not None and outlook.now - since >= PATIENCE_SECONDS and unknown is None:
-        verb = "is" if group.held == 1 else "are"
-        text = f"{group.held} {group.contract.local_symbol} {verb} open without a stop"
+        bare = group.held - group.covered
+        text = f"{bare} {group.contract.local_symbol} {'is' if bare == 1 else 'are'} open without a stop"
         yield Alert("unprotected", group.group_id, Level.BAD, text)
 
 

@@ -5,7 +5,7 @@ import pytest
 from pachart.config import AccountKind, StopMode, TradingConfig
 from pachart.market.instruments import CATALOGUE
 from pachart.orders.alerts import alerts
-from pachart.orders.book import Closing, Group, LegState
+from pachart.orders.book import Closing, Group, LegState, Terms
 from pachart.orders.commands import EnterSignal, When
 from pachart.orders.model import Side
 from pachart.orders.moments import ODD_SECONDS
@@ -66,6 +66,12 @@ def test_a_trade_without_a_stop_is_told_after_a_moment(outlook, seconds, is_told
     assert told(state_of(bare), outlook) == ([("unprotected", "g1", Level.BAD)] if is_told else [])
     if is_told:
         assert text(state_of(bare), outlook) == "1 MESH7 is open without a stop"
+
+
+def test_only_the_contracts_that_no_stop_covers_are_told(outlook):
+    group = changed(opened(bracket(quantity=3)), STOP_ID, terms=Terms(1, 980))
+
+    assert text(state_of(replace(group, bare_since=START - 5)), outlook) == "2 MESH7 are open without a stop"
 
 
 def test_an_overdue_stop_is_told_until_the_trade_is_flat(outlook):
