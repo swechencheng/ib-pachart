@@ -131,7 +131,7 @@ def _has_to_go(group: Group, leg: Leg, facts: Facts) -> bool:
     if not leg.can_cancel(facts.now):
         return False
     if leg.cancel_wanted:
-        return True
+        return facts.is_open or not _takes_stop_along(group, leg)
     closing = group.closing
     if leg.role is Role.ENTRY:
         return closing is not None
@@ -140,9 +140,16 @@ def _has_to_go(group: Group, leg: Leg, facts: Facts) -> bool:
     if group.held == 0:
         return _is_left_over(group, leg, facts.now)
     if closing is None:
-        return group.mend is not None
+        return group.mend is not None and (facts.is_open or not group.living(Role.STOP))
     makes_way = closing.way is Way.MARKET and closing.keep == 0 and leg.role is not Role.EXIT
     return makes_way and _can_follow(closing, facts)
+
+
+def _takes_stop_along(group: Group, leg: Leg) -> bool:
+    """Whether the stop of an open trade ends with this target. While the market is closed both stay, because
+    a new stop could not follow. The desk refuses such a wish then, but an earlier one can still be due."""
+    is_shared = any(stop.is_linked_to(leg) for stop in group.living(Role.STOP))
+    return leg.role is Role.TARGET and group.held > 0 and is_shared
 
 
 def _can_follow(closing: Closing, facts: Facts) -> bool:

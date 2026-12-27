@@ -134,6 +134,10 @@ class Leg:
         """Whether the broker has declined the price with which it was to go along with another order."""
         return self.is_led and self.refused is not None and self.wanted is None
 
+    def is_linked_to(self, other: Leg) -> bool:
+        """Whether the broker ends these two exits together."""
+        return (self.parent_id, self.oca) == (other.parent_id, other.oca)
+
     def can_cancel(self, now: float) -> bool:
         return self.state in _ACKNOWLEDGED and not self.cancel_sent and now >= self.not_before
 

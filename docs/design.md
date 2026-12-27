@@ -306,7 +306,8 @@ difference.
 
 **A stop never makes way while the market is closed.** The exchange takes neither the cancel nor the new order then. The stop
 would end at the open, and only a program that runs in that moment could bring it back. So the target of an open trade is
-neither given nor taken away before the market opens: IBKR ends the stop with it.
+neither given nor taken away before the market opens: IBKR ends the stop with it. A wish from before that an outage or a
+restart has held up waits for the open, too.
 
 **Out means out.** Close, the opposite market order and Flatten end everything that is the position now or in a moment: what
 is held, what the broker calls filled although its execution is still missing, and a market entry on its way, which nobody

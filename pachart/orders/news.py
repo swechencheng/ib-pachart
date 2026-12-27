@@ -189,9 +189,8 @@ def _goes_with_target(group: Group, stop: Leg) -> bool:
     target = group.newest(Role.TARGET)
     if stop.role is not Role.STOP or target is None or not target.cancel_wanted:
         return False
-    is_linked = (stop.parent_id, stop.oca) == (target.parent_id, target.oca)
     is_settled = group.is_waived or group.is_closing or group.mend is not None
-    return is_linked and group.held > 0 and not is_settled
+    return stop.is_linked_to(target) and group.held > 0 and not is_settled
 
 
 def _without_unknown(group: Group) -> Group:

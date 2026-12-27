@@ -232,6 +232,26 @@ def test_a_child_that_works_although_its_entry_never_filled_is_withdrawn():
     assert plan(group, facts())[0] == Withdraw(STOP_ID)
 
 
+@pytest.mark.parametrize("wish", ["new exits", "the target goes"])
+def test_a_stop_never_makes_way_while_the_market_is_closed(wish):
+    """Whoever wished this did so before the market closed, and it could not be sent any more."""
+    group = opened(bracket())
+    if wish == "new exits":
+        group = replace(group, mend=Exits(985, 1040))
+    else:
+        group = changed(group, TARGET_ID, cancel_wanted=True)
+
+    assert plan(group, facts(is_open=False)) == ()
+    assert Withdraw(TARGET_ID) in plan(group, facts())
+
+
+@pytest.mark.parametrize("stop", [{"state": LegState.CANCELLED}, {"oca": "another", "parent_id": 0}])
+def test_a_target_goes_while_the_market_is_closed_when_no_stop_goes_with_it(stop):
+    group = changed(changed(opened(bracket()), STOP_ID, **stop), TARGET_ID, cancel_wanted=True)
+
+    assert plan(group, facts(is_open=False)) == (Withdraw(TARGET_ID),)
+
+
 # --- closing with the target ----------------------------------------------------------------------------
 
 

@@ -180,6 +180,34 @@ def test_a_target_stays_while_the_market_is_closed_when_a_stop_would_go_with_it(
         assert stage.groups[0].legs == ()
 
 
+@pytest.mark.parametrize("way", ["the target is taken away", "a target is given"])
+def test_a_stop_stays_when_the_market_closes_before_it_could_make_way(stage, way):
+    """The line is cut when the trader presses, and it comes back in the daily break."""
+    stage.broker.quirks.cancels_spread = True
+    is_given = way == "a target is given"
+    stage.open(target=None if is_given else 1060, rule=ExitRule(StopMode.BAR, 20, 0))
+    stage.broker.lose()
+    stage.do(
+        at(1070, SELL, OrderType.LIMIT, position=1, stop=None, target=None)
+        if is_given
+        else Cancel((stage.leg(TARGET).order_id,))
+    )
+    stage.broker.disconnect()
+    before = list(stage.broker.sent)
+
+    stage.clock.pass_by(17.6 * 3600)
+    stage.broker.sleep()
+    stage.broker.connect()
+    stage.wait(30)
+    assert (stage.leg(STOP).status, stage.broker.sent, stage.alerts) == ("working", before, {})
+
+    stage.clock.pass_by(3600)
+    stage.broker.wake()
+    stage.wait(10)
+    assert (stage.leg(STOP).status, stage.prices(STOP)) == ("working", [1000])
+    assert stage.prices(TARGET) == ([1070] if is_given else [])
+
+
 def test_a_cancelled_target_leaves_the_stop_alone(stage):
     stage.open()
 
