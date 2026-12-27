@@ -197,8 +197,11 @@ def _kept(group: Group, change: int) -> Group:
 
 
 def _adopted(group: Group, leg: Leg, report: OrderReport, reading: Reading, now: float) -> Group:
-    """The broker lists the order as open, so it is, whatever was believed."""
+    """The broker lists the order as open, so it is, whatever was believed. When another one stands in its
+    place by now, it has to go."""
+    is_replaced = leg.is_over and bool(group.living(leg.role))
     leg = _living(_told(leg, report), report, now)
+    leg = replace(leg, cancel_wanted=leg.cancel_wanted or is_replaced)
     if _is_late(leg, reading, now):
         is_pending = leg.cancel_sent and leg.state is LegState.CANCELLING
         leg = replace(leg, cancel_sent=is_pending)

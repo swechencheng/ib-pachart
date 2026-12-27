@@ -8,7 +8,7 @@ from __future__ import annotations
 import pytest
 
 from pachart.config import StopMode
-from pachart.orders.commands import Cancel, Move, Protect
+from pachart.orders.commands import Cancel, Move, Protect, Settle
 from pachart.orders.model import Role, Side
 from pachart.orders.setups import ExitRule
 from tests.integration.ibkr_book import INACTIVE, PENDING
@@ -294,6 +294,24 @@ async def test_the_first_list_after_a_restart_of_the_gateway_is_not_complete(sta
     await stand.wait(60)
 
     assert (stand.position, stand.prices(TARGET, STOP), stand.alerts) == (2, [1060, 1000], {})
+    await stand.check()
+
+
+async def test_exits_that_turn_up_after_the_trader_called_them_gone_are_cancelled(stand):
+    await stand.open(quantity=2)
+    stand.ibkr.lacks = {stand.order(STOP).number, stand.order(TARGET).number}
+    stand.ibkr.restart(20)
+    await stand.wait(40)
+    await stand.do(Settle(stand.groups[0].group_id))
+    await stand.wait(10)
+    assert [leg.status for leg in stand.groups[0].legs] == ["working", "working"]
+
+    stand.ibkr.lacks = set()
+    stand.ibkr.restart(20)
+    await stand.wait(40)
+
+    assert len(stand.orders()) == 2
+    stand.ibkr.complaints.clear()  # there were exits for four contracts while the trader was wrong
     await stand.check()
 
 

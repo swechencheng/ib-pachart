@@ -70,6 +70,17 @@ def test_an_order_we_believed_dead_lives_when_a_reading_lists_it():
     assert after.leg(STOP_ID).state is LegState.WORKING
 
 
+def test_an_order_that_comes_back_after_it_was_replaced_has_to_go():
+    """Two stops of the full size would turn the position around."""
+    group = changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED)
+    group = group.with_leg(replace(group.leg(STOP_ID), order_id=17, state=LegState.WORKING))
+    listed = [report_of(group, order_id, OrderState.WORKING) for order_id in (STOP_ID, TARGET_ID, 17)]
+
+    after = news.read(group, reading(listed), NOW)
+
+    assert [leg.order_id for leg in after.living() if leg.cancel_wanted] == [STOP_ID]
+
+
 def test_an_order_filled_by_its_executions_stays_filled():
     group = opened(bracket())
     listed = [report_of(group, order_id, OrderState.WORKING) for order_id in (ENTRY_ID, STOP_ID, TARGET_ID)]
