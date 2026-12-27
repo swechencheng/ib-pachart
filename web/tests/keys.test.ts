@@ -8,8 +8,8 @@ afterEach(() => {
   cleanUps = [];
 });
 
-const press = (key: string, target: EventTarget = document.body): KeyboardEvent => {
-  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+const press = (key: string, target: EventTarget = document.body, repeat = false): KeyboardEvent => {
+  const event = new KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true });
   target.dispatchEvent(event);
   return event;
 };
@@ -50,4 +50,14 @@ test("a handler that was taken away hears nothing", () => {
   press("a");
 
   expect(heard).toEqual([]);
+});
+
+test("a key that stays down presses a button once, even when the focus has moved to another one meanwhile", () => {
+  const button = document.body.appendChild(document.createElement("button"));
+  cleanUps.push(listenToKeys(window), () => button.remove());
+  const isTakenAway = (key: string, repeat: boolean): boolean => press(key, button, repeat).defaultPrevented;
+
+  expect([isTakenAway("Enter", false), isTakenAway(" ", false)]).toEqual([false, false]);
+  expect([isTakenAway("Enter", true), isTakenAway(" ", true)]).toEqual([true, true]);
+  expect(isTakenAway("Tab", true)).toBe(false);
 });

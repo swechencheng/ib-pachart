@@ -28,11 +28,19 @@ function isTyping(target: EventTarget | null): boolean {
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
+/**
+ * A key that stays down would go on pressing whatever has the focus by then. Who holds the space bar to trade the real
+ * account would be back on paper at once, because the account key gets the focus again when the question has gone.
+ */
+function pressesAgain({ repeat, key, target }: KeyboardEvent): boolean {
+  return repeat && (key === "Enter" || key === " ") && target instanceof HTMLButtonElement;
+}
+
 /** Call it once at the start. */
 export function listenToKeys(target: Window): () => void {
   const onKey = (event: KeyboardEvent): void => {
     if (event.isComposing || isTyping(event.target)) return;
-    if (entries.some((entry) => entry.handler(event))) event.preventDefault();
+    if (pressesAgain(event) || entries.some((entry) => entry.handler(event))) event.preventDefault();
   };
   target.addEventListener("keydown", onKey);
   return () => target.removeEventListener("keydown", onKey);
