@@ -78,6 +78,8 @@ def _filled(state: State, event: Filled, now: float, archive: Archive) -> State:
 
 def _fill(group: Group, event: Filled) -> Fill:
     order_id, role = _order_of(group, event)
+    if role is Role.TARGET and group.is_closing:
+        role = Role.EXIT  # it went through the market to close the trade, whatever that brought
     return Fill(
         exec_id=event.exec_id,
         group_id=group.group_id,

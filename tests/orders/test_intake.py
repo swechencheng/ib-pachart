@@ -5,7 +5,7 @@ import pytest
 
 from pachart.market.ports import LinkState
 from pachart.orders import news
-from pachart.orders.book import Fill, Group, LegState, Terms
+from pachart.orders.book import Closing, Fill, Group, LegState, Terms, Way
 from pachart.orders.broker import (
     BrokerPosition,
     Commission,
@@ -94,6 +94,20 @@ def test_an_execution_without_a_reference_is_recognised_by_its_number():
     state = take(state_of(group), filled(group, ENTRY_ID, ref=""), NOW, Archive())
 
     assert state.groups["g1"].entry.filled == 1
+
+
+@pytest.mark.parametrize(
+    ("closing", "role"),
+    [(None, Role.TARGET), (Closing(), Role.EXIT), (Closing(keep=1, way=Way.MARKET), Role.TARGET)],
+)
+def test_a_target_that_closes_the_trade_is_booked_as_a_close(closing, role):
+    """The list of the day said "target" beside a trade that was closed by hand at a loss."""
+    group = replace(opened(bracket(quantity=2)), closing=closing)
+
+    state = take(state_of(group), filled(group, TARGET_ID, price=990), NOW, Archive())
+
+    fill = state.groups[group.group_id].fills[-1]
+    assert (fill.order_id, fill.role) == (TARGET_ID, role)
 
 
 def test_an_execution_of_an_order_the_group_does_not_know_still_counts():
