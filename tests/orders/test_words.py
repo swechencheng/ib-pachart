@@ -43,6 +43,10 @@ def test_an_entry_is_called_by_its_side_and_type(type, price, text):
     assert words.name(MES, entry) == text
 
 
+def test_a_moment_is_left_to_the_page_which_knows_the_time_of_the_trader():
+    assert words.moment(1_798_063_200.0) == "{1798063200}"
+
+
 def test_a_changed_order_is_called_by_the_price_it_is_meant_to_have():
     leg = replace(bracket().leg(STOP_ID), wanted=984)
 

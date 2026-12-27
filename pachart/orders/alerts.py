@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import datetime as dt
 from collections.abc import Iterator
 
-from pachart.market.calendar import NEW_YORK
 from pachart.orders import words
 from pachart.orders.book import Group, Leg, LegState
 from pachart.orders.model import OrderType
@@ -100,18 +98,14 @@ def _endings(state: State, outlook: Outlook) -> Iterator[Alert]:
 
 
 def _announcement(symbol: str, ending: Ending, *, is_open: bool) -> tuple[Level, str]:
-    end = f"{_time(ending.end)} New York time"
+    end = words.moment(ending.end)
     if ending.is_kept:
         return Level.INFO, f"{symbol} stays open over the break at {end}"
     if ending.is_late and is_open:
         return Level.BAD, f"{symbol} is still open and the market closes at {end}"
     if ending.is_due:
         return Level.WARN, f"{symbol} is being closed before the break at {end}"
-    return Level.WARN, f"{symbol} is closed at {_time(ending.at)}, before the break at {end}"
-
-
-def _time(moment: float) -> str:
-    return f"{dt.datetime.fromtimestamp(moment, NEW_YORK):%H:%M}"
+    return Level.WARN, f"{symbol} is closed at {words.moment(ending.at)}, before the break at {end}"
 
 
 def _rolls(state: State, outlook: Outlook) -> Iterator[Alert]:

@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import datetime as dt
 from collections.abc import Mapping
 from dataclasses import replace
 from typing import Final
 
 from pachart.errors import CommandRejected
 from pachart.market.bars import BAR_SECONDS
-from pachart.market.calendar import NEW_YORK
+from pachart.orders import words
 from pachart.orders.acts import Outcome, decided, flattened
 from pachart.orders.entries import Draft, decide
 from pachart.orders.outlook import Outlook
@@ -70,8 +69,7 @@ def at_tick(state: State, outlook: Outlook) -> Outcome:
             continue
         outcome = flattened(state, symbol, outlook.now, pause=RETRY_SECONDS)
         if outcome.state is not state:
-            end = dt.datetime.fromtimestamp(ending.end, NEW_YORK)
-            text = f"{symbol} is closed before the break at {end:%H:%M} New York time"
+            text = f"{symbol} is closed before the break at {words.moment(ending.end)}"
             notes = (*notes, Note(Level.INFO, text), *outcome.notes)
         state = outcome.state
     odd_since = _odd_since(state, outlook)

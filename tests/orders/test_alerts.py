@@ -140,10 +140,10 @@ def test_a_mismatch_in_a_contract_that_is_flat_here(outlook):
     ("before", "marks", "expected"),
     [
         (601, (), None),
-        (600, (), (Level.WARN, "MES is closed at 16:55, before the break at 17:00 New York time")),
-        (299, (), (Level.WARN, "MES is being closed before the break at 17:00 New York time")),
-        (59, (), (Level.BAD, "MES is still open and the market closes at 17:00 New York time")),
-        (59, (KEEP,), (Level.INFO, "MES stays open over the break at 17:00 New York time")),
+        (600, (), (Level.WARN, "MES is closed at {1798062900}, before the break at {1798063200}")),
+        (299, (), (Level.WARN, "MES is being closed before the break at {1798063200}")),
+        (59, (), (Level.BAD, "MES is still open and the market closes at {1798063200}")),
+        (59, (KEEP,), (Level.INFO, "MES stays open over the break at {1798063200}")),
     ],
 )
 def test_the_end_of_the_session_is_announced(outlook, before, marks, expected):

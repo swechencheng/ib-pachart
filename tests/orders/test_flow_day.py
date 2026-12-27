@@ -58,12 +58,12 @@ def test_the_desk_warns_and_then_closes_before_the_break(stage):
     assert (stage.alerts, stage.view.flatten.at) == ({}, BREAK - 5 * 60)
 
     go_to(stage, BREAK - 10 * 60)
-    assert stage.alerts == {"flatten": "MES is closed at 16:55, before the break at 17:00 New York time"}
+    assert stage.alerts == {"flatten": "MES is closed at {1798062900}, before the break at {1798063200}"}
     go_to(stage, BREAK - 5 * 60)
 
     assert (stage.position, stage.groups, stage.alerts) == (0, (), {})
     assert not any(order.is_alive for order in stage.broker.orders.values())
-    assert "MES is closed before the break at 17:00 New York time" in stage.said
+    assert "MES is closed before the break at {1798063200}" in stage.said
 
 
 def test_no_entry_is_taken_while_the_session_ends(stage):
@@ -93,7 +93,7 @@ def test_a_position_that_is_kept_stays_open_also_after_a_restart(stage):
     go_to(stage, BREAK - 60)
 
     assert (stage.position, stage.view.flatten.is_kept) == (1, True)
-    assert stage.alerts == {"flatten": "MES stays open over the break at 17:00 New York time"}
+    assert stage.alerts == {"flatten": "MES stays open over the break at {1798063200}"}
     assert stage.view.alerts[0].level is Level.INFO
 
 
@@ -133,7 +133,7 @@ def test_a_close_that_fails_before_the_break_is_tried_again_and_told_loudly(stag
     alert = next(item for item in stage.view.alerts if item.kind == "flatten")
     assert (alert.level, alert.text) == (
         Level.BAD,
-        "MES is still open and the market closes at 17:00 New York time",
+        "MES is still open and the market closes at {1798063200}",
     )
 
 

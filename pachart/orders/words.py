@@ -1,4 +1,4 @@
-"""How prices and orders are called in messages for the trader."""
+"""How prices, orders and moments are called in messages for the trader."""
 
 from __future__ import annotations
 
@@ -18,6 +18,11 @@ _KINDS: Final[Mapping[OrderType, str]] = MappingProxyType(
 def price(instrument: Instrument, ticks: int) -> str:
     """'6912.25'"""
     return f"{instrument.to_price(ticks):.{instrument.decimals}f}"
+
+
+def moment(seconds: float) -> str:
+    """'{1798135800}': the page writes the time of day there as it is where the trader sits."""
+    return f"{{{seconds:.0f}}}"
 
 
 def kind(type: OrderType) -> str:

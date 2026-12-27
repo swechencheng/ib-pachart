@@ -167,7 +167,7 @@ def test_the_desk_closes_before_the_break(outlook, bar):
     assert outcome.state.groups["g1"].closing == Closing(since=now)
     assert outcome.state.groups["w"].entry.cancel_wanted
     assert outcome.state.armed == ()
-    assert texts(outcome) == ["MES is closed before the break at 17:00 New York time"]
+    assert texts(outcome) == ["MES is closed before the break at {1798063200}"]
     assert at_tick(outcome.state, late).state is outcome.state
 
 
