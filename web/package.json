@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "lint": "oxlint --deny-warnings src tests",
+    "lint": "oxlint --deny-warnings src tests dev e2e playwright.config.ts vite.config.ts vitest.config.ts",
     "e2e": "playwright test"
   },
   "dependencies": {
