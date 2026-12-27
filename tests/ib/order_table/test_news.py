@@ -11,6 +11,7 @@ from pachart.market.instruments import CATALOGUE
 from pachart.orders.broker import Notice, OrderReport, Refused, Request
 from pachart.orders.model import OrderType
 from tests.ib.order_gateway import CON_ID
+from tests.ib.order_news import states
 from tests.ib.order_samples import BRACKET, ENTRY, STOP, TARGET
 from tests.ib.order_table.scene import (
     CANCELLED,
@@ -22,7 +23,6 @@ from tests.ib.order_table.scene import (
     UNSURE,
     WORKING,
     Table,
-    states_in,
 )
 
 # --- news ------------------------------------------------------------------------------------------------
@@ -281,7 +281,7 @@ async def test_the_end_of_an_order_right_after_a_refused_change_shows_in_the_lis
 
     _, finished = await trade.read()
 
-    assert states_in(finished) == [(11, FILLED), (13, CANCELLED)]
+    assert states(finished) == [(11, FILLED), (13, CANCELLED)]
 
 
 async def test_an_unknown_order_that_may_be_over_calls_for_a_look(trade, desk, restart):

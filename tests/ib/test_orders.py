@@ -15,9 +15,18 @@ from pachart.ib.link import demo_account_only
 from pachart.ib.orders import IbBroker
 from pachart.market.instruments import CATALOGUE
 from pachart.market.ports import LinkState
-from pachart.orders.broker import BrokerEvent, LinkChanged, OrderState, Refused, Restored
+from pachart.orders.broker import (
+    BrokerEvent,
+    Filled,
+    LinkChanged,
+    OrderReport,
+    OrderState,
+    Refused,
+    Restored,
+)
 from tests.ib.fake_gateway import DEMO_ACCOUNT
 from tests.ib.order_gateway import REQ_POSITIONS, Sent
+from tests.ib.order_news import states
 from tests.ib.order_samples import BRACKET, ENTRY, EXIT, STOP, TARGET
 
 MOVED = replace(STOP, price=27629)
@@ -112,6 +121,17 @@ async def test_the_answer_to_an_order_is_an_event(ready, desk, heard, clock):
     desk.acknowledge(11)
 
     assert [event.state for event in heard] == [OrderState.PENDING, OrderState.WORKING]
+
+
+@pytest.mark.parametrize("is_fill_first", [True, False])
+async def test_a_fill_and_its_status_come_in_any_order(trade, desk, heard, is_fill_first):
+    steps = [lambda: desk.execute(13, 2, 6902.25), lambda: desk.status(13, "Filled", filled=2)]
+    for step in steps if is_fill_first else reversed(steps):
+        step()
+
+    kinds = [Filled, OrderReport] if is_fill_first else [OrderReport, Filled]
+    assert [type(event) for event in heard] == kinds
+    assert states(heard) == [(13, OrderState.FILLED)]
 
 
 @pytest.mark.parametrize(

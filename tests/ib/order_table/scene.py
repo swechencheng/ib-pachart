@@ -8,8 +8,9 @@ from pachart.ib import order_wire
 from pachart.ib.convert import ibkr_contract
 from pachart.ib.order_state import OrderRecord
 from pachart.ib.order_table import OrderTable
-from pachart.orders.broker import OrderReport, OrderSpec, OrderState
+from pachart.orders.broker import OrderSpec, OrderState
 from tests.ib.order_gateway import CLIENT_ID
+from tests.ib.order_news import states
 from tests.ib.order_samples import MES, STOP
 
 PENDING, HELD, WORKING = OrderState.PENDING, OrderState.HELD, OrderState.WORKING
@@ -54,10 +55,6 @@ class Table(OrderTable):
     @property
     def states(self) -> list[tuple[int, OrderState]]:
         """The reports that were told since the last look."""
-        states = [(event.order_id, event.state) for event in self.told if isinstance(event, OrderReport)]
+        found = states(self.told)
         self.told.clear()
-        return states
-
-
-def states_in(reports: tuple[OrderReport, ...]) -> list[tuple[int, OrderState]]:
-    return [(report.order_id, report.state) for report in reports]
+        return found

@@ -176,14 +176,21 @@ async def ready(broker, connect, heard) -> IbBroker:
 
 
 @pytest.fixture
-async def trade(ready, desk, heard, clock) -> IbBroker:
-    """An entry that was filled, with a target and a stop that work."""
+async def bracket(ready, desk, heard, clock) -> IbBroker:
+    """An entry that waits for its price; its exits wait for its fill."""
     ready.place(BRACKET)
     await clock.settle()
     desk.acknowledge(11)
     desk.acknowledge(12, 13, word="PreSubmitted", why_held="child")
-    desk.status(11, "Filled", filled=2)
-    desk.acknowledge(12, 13)
     heard.clear()
     desk.sent.clear()
     return ready
+
+
+@pytest.fixture
+async def trade(bracket, desk, heard) -> IbBroker:
+    """The bracket after its entry was filled: target and stop work."""
+    desk.status(11, "Filled", filled=2)
+    desk.acknowledge(12, 13)
+    heard.clear()
+    return bracket
