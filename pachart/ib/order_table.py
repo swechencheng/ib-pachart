@@ -54,7 +54,8 @@ class OrderTable:
         self._doubted: set[int] = set()  # in doubt since the last reading began
         self._unexplained: set[int] = set()  # numbers that only the lists can say something about
         self._withdrawn: set[int] = set()  # cancelled although nothing was known about them
-        self._warned: set[int] = set()
+        self._asleep: set[int] = set()  # stops of which it was told that they sleep
+        self._logged: set[str] = set()
 
     def attach(self, ib: IB) -> None:
         ib.openOrderEvent += self._on_echo
@@ -153,23 +154,23 @@ class OrderTable:
                 raise ValueError(f"{trade.contract.symbol} is no instrument of ours")
             echo = order_wire.read_echo(trade, instrument)
         except ValueError as error:
-            self._warn_once(number, f"order {number} cannot be read: {error}")
+            self._log_once(f"order {number} cannot be read: {error}")
             return None
         known = self._orders.get(echo.order_id)
         if known is not None and known.ref != echo.ref:
-            self._warn_once(number, f"order {number} is {known.ref} here and {echo.ref} at IBKR")
+            self._log_once(f"order {number} is {known.ref} here and {echo.ref} at IBKR")
             return None
         return echo
 
-    def _warn_once(self, number: int, message: str) -> None:
-        if number not in self._warned:
-            self._warned.add(number)
+    def _log_once(self, message: str) -> None:
+        if message not in self._logged:
+            self._logged.add(message)
             logger.error(message)
 
     def _check_hours(self, echo: Echo) -> None:
         """A stop goes out with the wish to work at any hour. IBKR can drop it, and it cannot be repaired."""
-        if echo.is_asleep and echo.order_id not in self._warned:
-            self._warned.add(echo.order_id)
+        if echo.is_asleep and echo.order_id not in self._asleep:
+            self._asleep.add(echo.order_id)
             self._tell(Notice(echo.order_id, OWN_WARNING, _ASLEEP))
 
     # --- telling -----------------------------------------------------------------------------------------

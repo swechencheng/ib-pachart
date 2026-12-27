@@ -238,6 +238,14 @@ async def test_a_stop_that_sleeps_outside_the_regular_hours_is_told_loudly_and_o
     assert notices == [Notice(11, 0, "this stop does not work outside of the regular trading hours")]
 
 
+async def test_a_stop_that_sleeps_is_told_even_when_the_order_was_odd_before(trade, desk):
+    desk.echo(13, orderRef="pachart_g7_stop")
+
+    desk.echo(13, orderRef="pachart_g1_stop", outsideRth=False)
+
+    assert trade.told == [Notice(13, 0, "this stop does not work outside of the regular trading hours")]
+
+
 # --- other people's orders -------------------------------------------------------------------------------
 
 
