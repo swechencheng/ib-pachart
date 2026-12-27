@@ -16,10 +16,10 @@
   "orders": {
     "quantity": 1,
     "stop_mode": "swing",
-    "stop_ticks": 20,
+    "stop_ticks": {"ES": 20, "NQ": 80},
     "target_r": 2.0,
-    "max_chase_ticks": 4,
-    "trail_swing_ticks": 3
+    "max_chase_ticks": {"ES": 4, "NQ": 16},
+    "trail_swing_ticks": {"ES": 3, "NQ": 10}
   },
   "flatten": {
     "enabled": true,

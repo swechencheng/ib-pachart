@@ -24,7 +24,7 @@ from types import MappingProxyType
 from typing import Any, Final
 
 from pachart.errors import ConfigError
-from pachart.market.instruments import instrument
+from pachart.market.instruments import CATALOGUE, instrument
 
 ROOT: Final = Path(__file__).resolve().parent.parent
 CONFIG_DIR: Final = ROOT / "config"
@@ -49,6 +49,7 @@ GATEWAY_PORTS: Final[Mapping[AccountKind, int]] = MappingProxyType(
 _CLIENT_IDS: Final[Mapping[AccountKind, int]] = MappingProxyType(
     {AccountKind.PAPER: 8772, AccountKind.REAL: 8773}
 )
+_USUAL_FAMILY: Final = "ES"
 
 
 # --- blocks ---------------------------------------------------------------------------------------------
@@ -132,16 +133,27 @@ class RiskConfig:
 
 
 @dataclass(frozen=True, slots=True)
+class FamilyTicks:
+    """A distance that differs with the family of the instrument: NQ moves four to five times as many ticks as
+    ES. A family that is not named has the distance of ES."""
+
+    by_family: Mapping[str, int]
+
+    def of(self, family: str) -> int:
+        return self.by_family.get(family, self.by_family[_USUAL_FAMILY])
+
+
+@dataclass(frozen=True, slots=True)
 class OrdersConfig:
     """What the trading panel starts with. `target_r` is a multiple of the risk, 0 means no target.
     `max_chase_ticks` is how far the market may already be beyond a stop entry that is sent anyway."""
 
     quantity: int = 1
     stop_mode: StopMode = StopMode.SWING
-    stop_ticks: int = 20
+    stop_ticks: FamilyTicks = FamilyTicks({"ES": 20, "NQ": 80})
     target_r: float = 2.0
-    max_chase_ticks: int = 4
-    trail_swing_ticks: int = 3
+    max_chase_ticks: FamilyTicks = FamilyTicks({"ES": 4, "NQ": 16})
+    trail_swing_ticks: FamilyTicks = FamilyTicks({"ES": 3, "NQ": 10})
 
 
 @dataclass(frozen=True, slots=True)
@@ -238,6 +250,18 @@ def _stop_mode(where: str, value: object) -> StopMode:
         raise _fail(where, f"must be one of {[mode.value for mode in StopMode]}, got {value!r}") from None
 
 
+def _family_ticks(where: str, value: object) -> FamilyTicks:
+    if isinstance(value, bool) or not isinstance(value, int | Mapping):
+        raise _fail(where, f'must be an integer or an object like {{"ES": 20, "NQ": 80}}, got {value!r}')
+    if isinstance(value, int):
+        return FamilyTicks({_USUAL_FAMILY: value})
+    known = sorted({item.family for item in CATALOGUE.values()})
+    unknown = sorted(set(value) - set(known))
+    _require(not unknown, where, f"has unknown families {unknown} (known: {', '.join(known)})")
+    _require(_USUAL_FAMILY in value, where, "must name ES, whose number counts for families without one")
+    return FamilyTicks({family: _integer(f"{where}.{family}", item) for family, item in value.items()})
+
+
 _PARSERS: Final[Mapping[type, Callable[[str, object], object]]] = MappingProxyType(
     {
         bool: _boolean,
@@ -248,6 +272,7 @@ _PARSERS: Final[Mapping[type, Callable[[str, object], object]]] = MappingProxyTy
         dt.time: _time,
         tuple: _texts,
         StopMode: _stop_mode,
+        FamilyTicks: _family_ticks,
     }
 )
 
@@ -284,6 +309,11 @@ def _require(condition: bool, where: str, message: str) -> None:
 
 def _between(where: str, value: float, low: float, high: float) -> None:
     _require(low <= value <= high, where, f"must be between {low} and {high}, got {value}")
+
+
+def _each_between(where: str, ticks: FamilyTicks, low: int, high: int) -> None:
+    for family, value in ticks.by_family.items():
+        _between(where if len(ticks.by_family) == 1 else f"{where}.{family}", value, low, high)
 
 
 def _check_gateway(gateway: GatewayConfig) -> None:
@@ -335,10 +365,10 @@ def _check_trading(trading: TradingConfig) -> TradingConfig:
     _between("risk.max_losing_trades", risk.max_losing_trades, 0, 100)
     _require(risk.max_daily_loss_usd >= 0, "risk.max_daily_loss_usd", "must not be negative")
     _between("orders.quantity", orders.quantity, 1, risk.max_contracts)
-    _between("orders.stop_ticks", orders.stop_ticks, 1, 1000)
+    _each_between("orders.stop_ticks", orders.stop_ticks, 1, 1000)
     _between("orders.target_r", orders.target_r, 0, 20)
-    _between("orders.max_chase_ticks", orders.max_chase_ticks, 0, 40)
-    _between("orders.trail_swing_ticks", orders.trail_swing_ticks, 1, 40)
+    _each_between("orders.max_chase_ticks", orders.max_chase_ticks, 0, 40)
+    _each_between("orders.trail_swing_ticks", orders.trail_swing_ticks, 1, 40)
     _between("flatten.minutes_before_close", flatten.minutes_before_close, 1, 120)
     _between("flatten.warn_minutes", flatten.warn_minutes, 1, 60)
     return trading

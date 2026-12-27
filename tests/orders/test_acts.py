@@ -37,6 +37,7 @@ from tests.orders.samples import (
     ENTRY_ID,
     MES,
     MES_OLD,
+    MNQ,
     START,
     STOP_ID,
     TARGET_ID,
@@ -179,6 +180,16 @@ def test_a_reversing_entry_takes_the_stops_along(outlook):
     state = act(state_of(LONG, reversal), Move((21,), 985), outlook).state
 
     assert (state.groups["g2"].entry.wanted, state.groups["g1"].leg(STOP_ID).wanted) == (985, 985)
+
+
+@pytest.mark.parametrize(("contract", "most"), [(MES, 4), (MNQ, 16)])
+def test_how_far_an_entry_may_be_moved_beyond_the_market_depends_on_its_index(outlook, contract, most):
+    state = state_of(bracket(entry=1020, stop=900, target=1100, contract=contract))
+
+    moved = act(state, Move((ENTRY_ID,), 1006 - most), outlook).state
+
+    assert moved.groups["g1"].entry.wanted == 1006 - most
+    assert refusal(state, Move((ENTRY_ID,), 1006 - most - 1), outlook) == "not_possible"
 
 
 def test_a_price_below_zero_is_a_bad_request(outlook):

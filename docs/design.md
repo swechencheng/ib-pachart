@@ -208,8 +208,9 @@ Armed orders live on the server, survive a page refresh and are visible on every
 restart, at the end of the session and when the link is down at that moment. **Now** uses the
 last final bar and is refused when the prices on the button are no longer the server's prices.
 
-If the market is already beyond a stop entry, it is sent as long as the distance is at most `max_chase_ticks`;
-otherwise it is refused with a notice. The key on the page is off as long as that is so, and says why.
+If the market is already beyond a stop entry, it is sent as long as the distance is at most `max_chase_ticks` (4 for ES
+and MES, 16 for NQ and MNQ); otherwise it is refused with a notice. The key on the page is off as long as that is so, and
+says why.
 
 A breakout pair is allowed only when flat. The first fill cancels the other entry, and cancelling one side cancels both.
 
@@ -246,8 +247,8 @@ IBKR has confirmed that, a market order for exactly the open quantity goes out. 
 exits, waits for the confirmation, then sells the difference.
 
 **Break-even** moves the stops to the average entry price, one tick on the winning side. **Trail**: off, bar (one
-tick behind every final bar), swing (three ticks behind the newest confirmed higher low, once a bar has closed
-beyond the high between). A trailing stop only ever tightens.
+tick behind every final bar), swing (`trail_swing_ticks` behind the newest confirmed higher low, 3 for ES and MES, 10
+for NQ and MNQ, once a bar has closed beyond the high between). A trailing stop only ever tightens.
 
 ### 4.5 What counts as true
 

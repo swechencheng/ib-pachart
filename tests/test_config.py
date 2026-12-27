@@ -11,6 +11,7 @@ import pytest
 from pachart.config import (
     AccountKind,
     AppConfig,
+    OrdersConfig,
     StopMode,
     TradingConfig,
     app_config,
@@ -38,6 +39,14 @@ def test_the_shipped_files_are_valid():
     assert config.app.instruments.symbols == ("MES", "ES", "MNQ", "NQ")
     assert config.trading[PAPER].gateway.port == 4002
     assert config.trading[REAL].gateway.port == 4001
+
+
+@pytest.mark.parametrize("kind", list(AccountKind))
+def test_the_shipped_distances_are_wider_in_the_nasdaq_and_those_of_the_program_are_the_same(kind):
+    for orders in (load_config().trading[kind].orders, OrdersConfig()):
+        assert (orders.stop_ticks.of("ES"), orders.stop_ticks.of("NQ")) == (20, 80)
+        assert (orders.max_chase_ticks.of("ES"), orders.max_chase_ticks.of("NQ")) == (4, 16)
+        assert (orders.trail_swing_ticks.of("ES"), orders.trail_swing_ticks.of("NQ")) == (3, 10)
 
 
 def test_the_shipped_client_ids_are_all_different():
@@ -76,6 +85,65 @@ def test_values_are_converted_to_their_types():
     assert paper.risk.max_daily_loss_usd == Decimal("250.50")
     assert paper.orders.stop_mode is StopMode.BAR
     assert paper.orders.target_r == 1.5
+
+
+# --- distances of the families --------------------------------------------------------------------------
+
+
+def test_one_number_is_the_distance_of_every_family():
+    orders = trading_config({"orders": {"stop_ticks": 30}}, PAPER).orders
+
+    assert {family: orders.stop_ticks.of(family) for family in ("ES", "NQ", "MBT")} == {
+        "ES": 30,
+        "NQ": 30,
+        "MBT": 30,
+    }
+
+
+def test_a_family_that_is_not_named_has_the_distance_of_es():
+    orders = trading_config({"orders": {"max_chase_ticks": {"ES": 5, "NQ": 25}}}, PAPER).orders
+
+    assert [orders.max_chase_ticks.of(family) for family in ("ES", "NQ", "MBT")] == [5, 25, 5]
+    assert orders.stop_ticks.of("MBT") == 20  # the default has no number for it either
+
+
+@pytest.mark.parametrize(
+    ("value", "message"),
+    [
+        ("20", r"""stop_ticks must be an integer or an object like {"ES": 20, "NQ": 80}, got '20'"""),
+        (4.5, "stop_ticks must be an integer or an object"),
+        (True, "stop_ticks must be an integer or an object"),
+        ([20, 80], "stop_ticks must be an integer or an object"),
+        (0, "stop_ticks must be between 1 and 1000, got 0"),
+        ({"ES": 20, "RTY": 40}, "stop_ticks has unknown families ['RTY'] (known: ES, MBT, NQ)"),
+        ({"NQ": 80}, "stop_ticks must name ES"),
+        ({}, "stop_ticks must name ES"),
+        ({"ES": 20, "NQ": "80"}, "stop_ticks.NQ must be an integer, got '80'"),
+        ({"ES": 20, "NQ": 1001}, "stop_ticks.NQ must be between 1 and 1000, got 1001"),
+    ],
+)
+def test_a_mistake_in_a_distance_is_explained_in_one_line(value, message):
+    with pytest.raises(ConfigError) as caught:
+        trading_config({"orders": {"stop_ticks": value}}, PAPER)
+
+    assert str(caught.value).startswith(f"orders.{message}")
+    assert "\n" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("name", "least", "most"),
+    [("stop_ticks", 1, 1000), ("max_chase_ticks", 0, 40), ("trail_swing_ticks", 1, 40)],
+)
+def test_the_limits_of_a_distance_are_the_same_in_every_family(name, least, most):
+    for value in (least, most, {"ES": least, "NQ": most}):
+        trading_config({"orders": {name: value}}, PAPER)
+
+    for value in (least - 1, most + 1, {"ES": least, "NQ": most + 1}):
+        with pytest.raises(ConfigError, match=f"must be between {least} and {most}"):
+            trading_config({"orders": {name: value}}, PAPER)
+
+
+# --- mistakes -------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

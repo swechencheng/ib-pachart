@@ -30,7 +30,7 @@ def at_final_bar(state: State, symbol: str, outlook: Outlook) -> Outcome:
     if not bars:
         return Outcome(state)
     scene = outlook.scene(state, symbol)
-    offset = outlook.config.orders.trail_swing_ticks
+    offset = outlook.config.orders.trail_swing_ticks.of(scene.facts.instrument.family)
     state = state.with_groups(follow(scene.here, bars, scene.facts, offset=offset))
     drafts: list[Draft] = []
     notes: list[Note] = []

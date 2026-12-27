@@ -8,6 +8,7 @@ import pytest
 from pachart.config import AccountKind, RiskConfig, StopMode, TradingConfig
 from pachart.errors import CommandRejected
 from pachart.market.bars import Bar
+from pachart.market.instruments import instrument
 from pachart.market.ports import Quote
 from pachart.orders.book import Closing, LegState, Terms
 from pachart.orders.commands import EnterSignal, When
@@ -15,7 +16,7 @@ from pachart.orders.entries import Decision, Draft, bracket_of, decide
 from pachart.orders.model import OrderType, Role, Side, Tif, Trail
 from pachart.orders.scene import Scene, Sequel
 from pachart.orders.setups import ExitRule, Exits
-from tests.orders.samples import ENTRY_ID, MES, MES_OLD, STOP_ID, bracket, changed, opened, refusal
+from tests.orders.samples import ENTRY_ID, MES, MES_OLD, MNQ, STOP_ID, bracket, changed, opened, refusal
 from tests.orders.scenes import BARS, NOW, RULE, RUNNING, T0, at, market, pair, scene, signal, with_facts
 
 BUY, SELL = Side.BUY, Side.SELL
@@ -290,6 +291,19 @@ def test_a_stop_entry_may_be_passed_by_a_few_ticks(last, is_accepted):
             "not_possible",
             "MES buy stop 252.75: the market is already 1.25 beyond it",
         )
+
+
+@pytest.mark.parametrize(("contract", "most"), [(MES, 4), (MNQ, 16)])
+def test_how_far_an_entry_follows_the_market_depends_on_the_index(contract, most):
+    here = {"symbol": contract.symbol, "con_id": contract.con_id}
+    stop = at(type=OrderType.STOP, price=1010, **here)
+
+    def known(last: int) -> Scene:
+        return with_facts(scene(contract=contract, last=last), instrument=instrument(contract.symbol))
+
+    for command in (stop, pair(upper=1010, lower=900, **here)):
+        assert decide(known(1010 + most), command).drafts
+        assert refusal(decide, known(1010 + most + 1), command)[0] == "not_possible"
 
 
 def test_both_entries_of_a_pair_must_still_be_ahead_of_the_market():

@@ -168,13 +168,12 @@ def _pair(scene: Scene, command: EnterPair) -> Decision:
     if is_waiting or opened(scene.here) or scene.armed or scene.sequels:
         raise _impossible("a pair needs a flat position and no other entry that waits")
     size = command.upper - command.lower
-    chase = scene.config.orders.max_chase_ticks
     drafts = []
     for side, entry, stop in (
         (Side.BUY, command.upper, command.lower),
         (Side.SELL, command.lower, command.upper),
     ):
-        check_entry(OrderType.STOP, side, entry, scene.facts, max_chase=chase)
+        check_entry(OrderType.STOP, side, entry, scene.facts, max_chase=scene.max_chase)
         exits = Exits(stop, entry + side * size)
         draft = Draft(active(scene), side, OrderType.STOP, entry, command.quantity, exits, "pair")
         drafts.append(replace(draft, is_paired=True))
@@ -193,7 +192,7 @@ def _draft(scene: Scene, command: SidedEntry, *, is_exact: bool) -> Draft:
     else:
         type = command.type if isinstance(command, EnterAt) else OrderType.STOP
         price = entry = _entry_price(scene, command)
-        check_entry(type, side, price, scene.facts, max_chase=scene.config.orders.max_chase_ticks)
+        check_entry(type, side, price, scene.facts, max_chase=scene.max_chase)
         _check_button(scene, command, is_exact=is_exact)
     own = (command.stop, command.target) if isinstance(command, EnterAt) else (None, None)
     exits = _exits(scene, side, entry, command.rule, own, trades)

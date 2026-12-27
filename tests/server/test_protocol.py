@@ -10,7 +10,7 @@ from enum import StrEnum
 import pytest
 
 from pachart.accounts import OtherDesk
-from pachart.config import AccountKind, OrdersConfig, RiskConfig, StopMode, TradingConfig
+from pachart.config import AccountKind, FamilyTicks, OrdersConfig, RiskConfig, StopMode, TradingConfig
 from pachart.market.calendar import Session
 from pachart.market.instruments import CATALOGUE
 from pachart.market.ports import LinkState, Quote, RollView
@@ -346,7 +346,11 @@ def test_the_limits_come_from_the_configuration_of_the_account():
         kind=AccountKind.REAL,
         risk=RiskConfig(max_contracts=2, max_losing_trades=3, allow_override=False),
         orders=OrdersConfig(
-            quantity=2, stop_mode=StopMode.TICKS, stop_ticks=12, target_r=1.5, max_chase_ticks=6
+            quantity=2,
+            stop_mode=StopMode.TICKS,
+            stop_ticks=FamilyTicks({"ES": 12}),
+            target_r=1.5,
+            max_chase_ticks=FamilyTicks({"ES": 6}),
         ),
     )
 

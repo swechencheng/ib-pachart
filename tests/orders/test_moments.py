@@ -134,6 +134,21 @@ def test_a_final_bar_moves_the_trailing_stops_of_the_active_contract(outlook, ma
     assert state.groups["old"] == old
 
 
+@pytest.mark.parametrize(("contract", "room"), [(MES, 3), (MNQ, 10)])
+def test_the_room_behind_a_swing_depends_on_the_index(outlook, market, bar, contract, room):
+    """The low at 1004 is confirmed and the last bar closes above the high before it."""
+    lows = [1010, 1005, 1002, 1008, 1011, 1006, 1004, 1009, 1010, 1020]
+    market.bars[contract.symbol] = tuple(
+        Bar(bar - 300 * (len(lows) - number), low, low + 6, low, low + 6) for number, low in enumerate(lows)
+    )
+    market.trade(1026, contract.symbol)
+    trailing = replace(opened(bracket(contract=contract)), trail=Trail.SWING)
+
+    state = at_final_bar(state_of(trailing), contract.symbol, outlook).state
+
+    assert state.groups["g1"].leg(STOP_ID).wanted == 1004 - room
+
+
 # --- armed entries that cannot fire ---------------------------------------------------------------------
 
 

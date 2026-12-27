@@ -138,7 +138,8 @@ def _move(state: State, command: Move, outlook: Outlook) -> State:
         raise _gone()
     for order_id in _with_stops(state, living):
         group, leg = _find(state, order_id)
-        moved = move(group, leg, command.price, outlook.facts_of(group), max_chase=chase)
+        facts = outlook.facts_of(group)
+        moved = move(group, leg, command.price, facts, max_chase=chase.of(facts.instrument.family))
         state = state.with_groups([moved])
     return state
 

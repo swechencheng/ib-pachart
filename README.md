@@ -75,11 +75,14 @@ Everything has a default; unknown keys and impossible values stop the start with
 | `risk.allow_override` | yes | no | whether "Trade on today" may lift the two limits |
 | `orders.quantity` | 1 | 1 | |
 | `orders.stop_mode` | swing | swing | `swing` beyond the swing leg, `bar` beyond the signal bar, `ticks` a fixed distance |
-| `orders.stop_ticks` | 20 | 20 | the fixed distance |
+| `orders.stop_ticks` | ES 20, NQ 80 | ES 20, NQ 80 | the fixed distance |
 | `orders.target_r` | 2 | 2 | target in multiples of the risk, 0 for none |
-| `orders.max_chase_ticks` | 4 | 4 | a stop entry is still sent when the market is at most this far beyond it |
-| `orders.trail_swing_ticks` | 3 | 3 | room behind the swing for the trailing stop |
+| `orders.max_chase_ticks` | ES 4, NQ 16 | ES 4, NQ 16 | a stop entry is still sent when the market is at most this far beyond it |
+| `orders.trail_swing_ticks` | ES 3, NQ 10 | ES 3, NQ 10 | room behind the swing for the trailing stop |
 | `flatten.enabled`, `minutes_before_close`, `warn_minutes` | yes, 5, 5 | yes, 5, 5 | close positions before the daily break |
+
+NQ moves four to five times as many ticks as ES, so the three distances are written by family: `{"ES": 20, "NQ": 80}`. MES goes with ES
+and MNQ with NQ; a family that is not named has the number of ES. A number alone counts for all of them.
 
 Closing, cancelling and moving a stop closer are never blocked by a limit.
 

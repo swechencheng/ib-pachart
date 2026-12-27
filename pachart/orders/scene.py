@@ -56,6 +56,11 @@ class Scene:
         return tuple(group for group in self.groups if group.contract.con_id == con_id)
 
     @property
+    def max_chase(self) -> int:
+        """How many ticks the market may be beyond an entry that is sent anyway."""
+        return self.config.orders.max_chase_ticks.of(self.facts.instrument.family)
+
+    @property
     def position(self) -> int:
         return sum(group.balance for group in self.here)
 
