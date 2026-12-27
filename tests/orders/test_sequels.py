@@ -43,6 +43,11 @@ def test_a_reversal_waits_for_the_end_of_the_position_and_its_orders():
     assert resume(scene(flat), reversal()) is None
 
 
+def test_a_reversal_waits_while_the_execution_of_another_fill_is_on_its_way():
+    """No new trade is taken until then, but this one is only late."""
+    assert resume(scene(is_settling=True), reversal()) is None
+
+
 def test_a_reversal_enters_when_nothing_is_left():
     decision = resume(scene(last_entry=NOW), reversal())
 
