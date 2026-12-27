@@ -204,7 +204,7 @@ def test_an_order_that_has_to_be_withdrawn_stays_so_in_the_next_reading():
 
 @pytest.mark.parametrize(("is_new_link", "repair"), [(True, Repair.READY), (False, Repair.SPENT)])
 def test_a_stop_may_be_placed_again_when_it_was_lost_with_the_connection(is_new_link, repair):
-    """Any other loss counts as the one try the desk has."""
+    """Within one connection the desk has one try."""
     group = changed(replace(opened(bracket()), repair=Repair.SPENT), STOP_ID, state=LegState.SENDING)
 
     after = news.read(group, reading(is_new_link=is_new_link), LATE)

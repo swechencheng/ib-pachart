@@ -77,6 +77,7 @@ def refused(group: Group, refusal: Refused, now: float) -> Group:
 
 def read(group: Group, reading: Reading, now: float) -> Group:
     """The broker's complete lists have arrived; the fills in them are booked already."""
+    had_stop = bool(group.living(Role.STOP))
     opened, finished = _by_leg(group, reading.open), _by_leg(group, reading.finished)
     for order_id, report in opened.items():
         group = group.without_wrong_word(order_id, report.filled)
@@ -88,8 +89,8 @@ def read(group: Group, reading: Reading, now: float) -> Group:
         elif not leg.is_over:
             group = group.with_leg(_unlisted(leg, reading, now))
     group = group.with_legs(replace(leg, is_unexplained=leg.missing > 0) for leg in group.legs)
-    if reading.is_new_link and any(leg.state is LegState.ABSENT for leg in group.living(Role.STOP)):
-        group = replace(group, repair=Repair.READY)  # lost with the connection, so it may be placed again
+    if reading.is_new_link and had_stop:
+        group = replace(group, repair=Repair.READY)  # a trade that lasts for days may lose it more than once
     if group.repair in (Repair.READY, Repair.ASKING) and not group.living(Role.STOP):
         group = replace(group, repair=Repair.DUE)  # its loss is confirmed by now
     return without_dead_exits(group)
