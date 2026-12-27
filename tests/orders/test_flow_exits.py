@@ -102,6 +102,28 @@ def test_break_even_can_follow_close_half_at_once(stage):
     assert (stage.position, stage.prices(STOP), stage.leg(STOP).quantity) == (1, [1021], 1)
 
 
+def test_the_exits_stay_small_when_a_move_of_the_stop_is_refused_during_close_half(stage):
+    """The market order is on its way: together with exits for two it could sell three."""
+    stage.open(2)
+    stage.price(1030)
+    stage.wait(3)
+    stage.broker.holds_requests = True
+    stage.do(Close("MES", 2, 1))
+    stage.broker.arrive(2)  # both exits are smaller
+    sent = len(stage.broker.sent)
+
+    stage.do(BreakEven("MES"))
+    stage.broker.refuse(Request.MODIFY, "too near", role=STOP)
+    stage.broker.inbox.rotate()
+    stage.broker.arrive(1)  # the refusal comes before the market order is filled
+    assert stage.broker.sent[sent:] == ["change stop: sell 1 at 1021"]
+
+    stage.broker.holds_requests = False
+    stage.broker.arrive()
+    stage.wait(5)
+    assert (stage.position, stage.prices(STOP), stage.leg(STOP).quantity) == (1, [1000], 1)
+
+
 @pytest.mark.parametrize("way", ["protect now", "a stop order"])
 def test_what_stays_can_get_a_stop_while_half_of_it_is_closed(stage, way):
     """It has none, and the desk said that it was there already."""

@@ -250,7 +250,8 @@ def _change_lost(group: Group, leg: Leg, *, is_explained: bool) -> Group:
 
 
 def _change_failed(group: Group, leg: Leg) -> Group:
-    """The order lives on at its confirmed terms. A close that needed the change takes the other way."""
+    """The order lives on at its confirmed terms. A close that needed the change takes the other way. A
+    partial one ends without the smaller size, but another price of an exit is not its concern."""
     asked = leg.asked
     assert asked is not None
     wanted = None if leg.wanted == asked.price else leg.wanted
@@ -258,7 +259,9 @@ def _change_failed(group: Group, leg: Leg) -> Group:
     closing = group.closing
     if closing is None or leg.since < closing.since:
         return group
-    return replace(group, closing=None if closing.keep else replace(closing, way=Way.MARKET))
+    if closing.keep == 0:
+        return replace(group, closing=replace(closing, way=Way.MARKET))
+    return group if asked.quantity == leg.terms.quantity else replace(group, closing=None)
 
 
 def without_dead_exits(group: Group) -> Group:

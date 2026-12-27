@@ -403,6 +403,16 @@ def test_when_the_exits_cannot_be_reduced_a_partial_close_ends():
     assert after.closing is None
 
 
+def test_a_partial_close_goes_on_when_only_a_new_price_is_refused():
+    """The exits are small enough by then, and the market order is on its way."""
+    group = replace(opened(bracket(quantity=2)), closing=Closing(keep=2, way=Way.MARKET, since=NOW - 1))
+    group = changed(group, STOP_ID, asked=Terms(2, 985), wanted=985, since=NOW)
+
+    after = news.refused(group, Refused(STOP_ID, Request.MODIFY, 201, "too close"), NOW)
+
+    assert (after.closing, after.leg(STOP_ID).aim) == (group.closing, 980)
+
+
 def test_the_refusal_of_an_earlier_change_does_not_disturb_a_close():
     group = replace(opened(bracket(quantity=3)), closing=Closing(keep=2, way=Way.MARKET, since=NOW))
     group = changed(group, STOP_ID, asked=Terms(3, 985), wanted=985, since=NOW - 1)
