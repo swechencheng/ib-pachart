@@ -290,6 +290,7 @@ class Book:
         for other in self.linked(order) if spreads else ():
             if self._habits.partners == "silent":
                 other.is_over, other.word = True, CANCELLED
+                self._after_end(other, spreads=False)
             else:
                 self.cancel(other)
 
