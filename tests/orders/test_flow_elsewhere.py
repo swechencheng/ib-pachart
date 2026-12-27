@@ -566,6 +566,20 @@ def test_what_was_called_off_over_there_is_left_alone_while_the_stop_of_the_othe
     assert (account(stage), stage.position, alive(stage)) == (0, 1, [])
 
 
+def test_what_was_called_off_over_there_is_left_alone_when_an_outage_ends_shortly_before_the_break(stage):
+    """Meanwhile the desk wanted to close both, because it did not know what the account holds."""
+    two_of_which_the_newer_was_called_off(stage)
+    go_to(stage, DUE - 60)
+    stage.broker.disconnect()
+    go_to(stage, DUE + 30)
+
+    stage.broker.connect()
+    stage.price(1019)
+    stage.wait(6)
+
+    assert (account(stage), stage.position, alive(stage)) == (0, 1, [])
+
+
 def test_what_was_called_off_over_there_is_left_alone_while_the_other_trade_gets_new_exits(stage):
     """IBKR may end the stop together with the target that the trader takes away."""
     two_of_which_the_newer_was_called_off(stage)
