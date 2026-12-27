@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { amountAt, bracketsOf } from "../../src/orders/worth.ts";
+import type { Group } from "../../src/protocol.ts";
 import { positionOf } from "../fake_page.ts";
 import { group, leg, lineOf, openGroup, waitingGroup } from "./build.ts";
 
@@ -40,6 +41,19 @@ test("an exit that waits is still measured from its entry while it is being chan
   const facts = { groups: [moved], position: positionOf(2, 27000), tickValue: TICK_VALUE };
 
   expect(amountAt(lineOf(facts.groups, "stop"), 27638, facts)).toBe("−$12.50");
+});
+
+test("the target of a breakout pair goes along with its entry; one that the trader has moved limits it", () => {
+  const side = (id: number, values: Parameters<typeof group>[2], ...[entry, stop, target]: readonly number[]): Group =>
+    group(`p${id}`, [leg(id, "entry", entry ?? null), leg(id + 1, "stop", stop ?? null), leg(id + 2, "target", target ?? null)], { open: 0, ...values });
+  const lower = side(21, { side: -1 }, 27600, 27630, 27570);
+  const targetOf = (upper: Group, others: readonly Group[]): number | null | undefined =>
+    bracketsOf(lineOf([upper], "entry"), [upper, ...others])[0]?.target;
+
+  expect(targetOf(side(11, {}, 27630, 27600, 27660), [lower])).toBeNull();
+  expect(targetOf(side(11, {}, 27630, 27600, 27670), [lower])).toBe(27670);
+  expect(targetOf(side(11, {}, 27630, 27600, 27660), [])).toBe(27660);
+  expect(targetOf(side(11, {}, 27630, 27600, 27660), [{ ...lower, open: 1 }])).toBe(27660);
 });
 
 test("nothing is said about an exit that waits for an entry at the market", () => {

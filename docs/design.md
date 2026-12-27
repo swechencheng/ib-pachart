@@ -249,7 +249,9 @@ If the market is already beyond a stop entry, it is sent as long as the distance
 and MES, 16 for NQ and MNQ) and at least half of the way to its target is left; otherwise it is refused with a notice, because
 it would risk more than it can win. The key on the page is off as long as that is so, and says why.
 
-A breakout pair is allowed only when flat. The first fill cancels the other entry, and cancelling one side cancels both.
+A breakout pair is allowed only when flat. The first fill cancels the other entry, and cancelling one side cancels both. When one
+entry is moved, the stop of the other goes along, and so do targets that lie one range behind their entry; what the trader has
+moved himself stays.
 
 ### 4.3 With a position open
 

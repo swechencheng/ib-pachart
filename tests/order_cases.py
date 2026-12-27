@@ -21,7 +21,7 @@ from pachart.orders.model import OrderType, Role, Side
 from pachart.orders.view import GroupView, LegView
 from pachart.server import protocol
 from tests.orders.samples import MES, MNQ
-from tests.orders.stage import RULE, Stage, at
+from tests.orders.stage import RULE, Stage, at, pair
 
 PATH: Final = Path(__file__).with_suffix(".json")
 _REACH: Final = 70  # ticks around the last price
@@ -83,6 +83,10 @@ def _both_sides(stage: Stage) -> None:
     stage.do(at(990, Side.SELL))
 
 
+def _breakout_pair(stage: Stage) -> None:
+    stage.do(pair(1020, 990))
+
+
 def _waiting_to_add(stage: Stage) -> None:
     stage.open()
     stage.do(at(1010, type=OrderType.LIMIT, position=1, stop=None, target=None))
@@ -116,6 +120,7 @@ SITUATIONS: Final[dict[str, Callable[[Stage], None]]] = {
     "flat": lambda stage: None,
     "a stop entry waits": _waiting,
     "an entry waits on either side": _both_sides,
+    "a breakout pair waits": _breakout_pair,
     "long": _long,
     "short": _short,
     "long without a target": _without_target,

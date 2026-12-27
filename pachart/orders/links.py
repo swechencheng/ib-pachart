@@ -3,7 +3,7 @@ that reverses it, and one that would only open a second trade against it."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from typing import Final
 
@@ -62,6 +62,35 @@ def _paired(group: Group, groups: Sequence[Group]) -> Group:
     else:
         is_wanted = other is not None and not (other.entry.is_over or other.entry.cancel_wanted)
     return group if is_wanted else group.with_leg(group.entry.unwanted())
+
+
+def partner(group: Group, groups: Iterable[Group]) -> Group | None:
+    """The other side of a breakout pair while both entries wait."""
+    others = (item for item in groups if group.pair and item.pair == group.pair and item is not group)
+    other = next(others, None)
+    return other if other is not None and _still_waits(group) and _still_waits(other) else None
+
+
+def stretched(group: Group, other: Group, price: int) -> tuple[Group, Group]:
+    """A breakout pair before the entry of `group` goes to `price`: each entry is the stop of the other one,
+    and each target lies one range behind its entry. What the trader has moved himself stays where it is."""
+    here, there = group.entry.aim, other.entry.aim
+    if here is None or there is None:
+        return group, other
+    before, after = abs(here - there), abs(price - there)
+    side, across = group.side, other.side
+    group = _shifted(group, Role.TARGET, here + side * before, price + side * after)
+    other = _shifted(other, Role.TARGET, there + across * before, there + across * after)
+    return group, _shifted(other, Role.STOP, here, price)
+
+
+def _shifted(group: Group, role: Role, old: int, new: int) -> Group:
+    legs = (leg for leg in group.living(role) if leg.aim == old and not is_ending(leg))
+    return group.with_legs(leg.meant_for(new) for leg in legs)
+
+
+def _still_waits(group: Group) -> bool:
+    return not (group.entry.is_over or is_ending(group.entry) or _has_begun(group))
 
 
 def _has_begun(group: Group) -> bool:

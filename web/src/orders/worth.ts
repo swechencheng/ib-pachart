@@ -19,6 +19,7 @@ export interface Bracket {
   readonly isOpen: boolean;
   readonly entry: number | null;
   readonly stop: number | null;
+  /** Null as well when it goes along with its entry, and so does not limit it. */
   readonly target: number | null;
 }
 
@@ -32,9 +33,20 @@ export function bracketsOf(line: OrderLine, groups: readonly Group[]): readonly 
         isOpen: group.open > 0,
         entry: goalOf(group, "entry"),
         stop: goalOf(group, "stop"),
-        target: goalOf(group, "target"),
+        target: isStretching(group, groups) ? null : goalOf(group, "target"),
       })),
   );
+}
+
+/**
+ * Whether the group is one side of a breakout pair whose target lies one range behind its entry. When an entry of a pair is
+ * moved, the server moves such targets and the stop of the other side along.
+ */
+function isStretching(group: Group, groups: readonly Group[]): boolean {
+  const [entry, target] = [goalOf(group, "entry"), goalOf(group, "target")];
+  if (entry === null || target === null || group.open > 0) return false;
+  const others = groups.filter((other) => other.contractId === group.contractId && other.side !== group.side && other.open === 0);
+  return others.some((other) => (entry - (goalOf(other, "entry") ?? entry)) * group.side === (target - entry) * group.side);
 }
 
 /** The wish counts, because the broker is about to have it. */
