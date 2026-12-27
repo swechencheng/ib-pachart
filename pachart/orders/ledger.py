@@ -25,7 +25,7 @@ from pachart.orders.model import OrderType, Role, Side, Tif, Trail
 from pachart.orders.setups import Exits
 
 SCHEMA_VERSION: Final = 1
-_BUSY_TIMEOUT_MS: Final = 3000
+_BUSY_TIMEOUT_MS: Final = 100  # until a lock of somebody else is a failure; the whole program waits
 _OWNER_ONLY: Final = 0o600
 _SCHEMA: Final = """
 CREATE TABLE IF NOT EXISTS groups (

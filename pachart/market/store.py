@@ -21,7 +21,7 @@ from pachart.market.contracts import FuturesContract
 from pachart.market.series import Series
 
 SCHEMA_VERSION: Final = 1
-_BUSY_TIMEOUT_MS: Final = 3000
+_BUSY_TIMEOUT_MS: Final = 100  # until a lock of somebody else is a failure; the whole program waits
 _SCHEMA: Final = """
 CREATE TABLE IF NOT EXISTS bars (
     con_id INTEGER NOT NULL, time INTEGER NOT NULL,

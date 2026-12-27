@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 import sqlite3
+import time
 from contextlib import closing
 
 import pytest
@@ -128,6 +129,18 @@ def test_a_write_that_fails_half_way_changes_nothing(store, path):
     assert store.load_series(1, since=0, now=T0 + 700) == Series((bar(0), bar(1)), None, T0 + 600)
     save(store, 1, bar(0, 105), confirmed_until=T0 + 900)
     assert store.load_series(1, since=0, now=T0 + 700).closed == (bar(0, 105), bar(1))
+
+
+def test_a_lock_that_somebody_holds_does_not_hold_up_the_program(store, path):
+    """Everything else waits as long as a write does, the orders of the trader as well."""
+    with closing(sqlite3.connect(path, isolation_level=None)) as other:
+        other.execute("BEGIN IMMEDIATE")
+        begin = time.perf_counter()
+
+        with pytest.raises(StoreError, match="locked"):
+            save(store, 1, bar(0), confirmed_until=T0 + 300)
+
+        assert time.perf_counter() - begin < 0.5
 
 
 def test_contracts_are_sorted_by_their_last_trade_date(store):

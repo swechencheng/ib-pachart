@@ -1,6 +1,7 @@
 import contextlib
 import sqlite3
 import stat
+import time
 from dataclasses import fields, replace
 from decimal import Decimal
 
@@ -242,6 +243,18 @@ def test_only_the_owner_can_read_the_ledger(ledger, tmp_path):
     modes = {stat.S_IMODE(path.stat().st_mode) for path in (tmp_path / "live").glob("paper.db*")}
 
     assert modes == {0o600}
+
+
+def test_a_lock_that_somebody_holds_does_not_hold_up_the_program(ledger, tmp_path):
+    path = tmp_path / "live" / "paper.db"
+    with contextlib.closing(sqlite3.connect(path, isolation_level=None)) as other:
+        other.execute("BEGIN IMMEDIATE")
+        begin = time.perf_counter()
+
+        with pytest.raises(StoreError, match="locked"):
+            ledger.save([bracket()])
+
+        assert time.perf_counter() - begin < 0.5
 
 
 def test_a_file_that_is_no_ledger_is_refused(tmp_path):
