@@ -14,7 +14,7 @@ import { lineName, type OrderLine, orderLines } from "../trade/lines.ts";
 import { useAsSignal } from "./as_signal.ts";
 import { CommandKey } from "./command_key.tsx";
 import { Field } from "./field.tsx";
-import { linkObstacle, marketObstacle } from "./obstacles.ts";
+import { dayObstacle, linkObstacle, marketObstacle } from "./obstacles.ts";
 import { listed, stateWords } from "./order_list.ts";
 import { painted } from "./painted.ts";
 import { readPrice, stepPrice, writePrice } from "./prices.ts";
@@ -48,7 +48,7 @@ function OrderRow({ line, wishes }: { readonly line: OrderLine; readonly wishes:
           {state}
         </small>
       </span>
-      {line.role === "entry" && state === "" && line.orderIds.length === 1 && <FillNow line={line} />}
+      {line.role === "entry" && line.type !== "MKT" && state === "" && line.orderIds.length === 1 && <FillNow line={line} />}
       <OrderPrice name={name} line={line} wish={wish} wishes={wishes} isOff={linkObstacle.value !== "" || isClosing} />
       <CommandKey class="row-key" label={`Cancel ${name}`} obstacle={linkObstacle.value || (isClosing ? CLOSING : cancelObstacle(line))} read={() => () => cancelLine(line)}>
         ×
@@ -64,10 +64,13 @@ function confirmedText({ price }: OrderLine, wanted: number | null): string | un
   return isThere || instrument === null ? undefined : `The broker still has ${priceText(price, instrument)}.`;
 }
 
-function FillNow({ line: { orderIds } }: { readonly line: OrderLine }): JSX.Element {
+/** The desk takes the waiting order back before it sends the new one, so the key is off when that would be refused. */
+function FillNow({ line: { orderIds, side } }: { readonly line: OrderLine }): JSX.Element {
   const [orderId = 0] = orderIds;
+  const isAgainstPosition = (painted.position.value?.quantity ?? 0) * side < 0;
+  const obstacle = marketObstacle.value || dayObstacle.value || (isAgainstPosition ? "There is a position in the other direction." : "");
   return (
-    <CommandKey class="order-fill" obstacle={marketObstacle.value} hint="It becomes a market order" read={() => () => fillNow(orderId)}>
+    <CommandKey class="order-fill" obstacle={obstacle} hint="It becomes a market order" read={() => () => fillNow(orderId)}>
       Fill now
     </CommandKey>
   );

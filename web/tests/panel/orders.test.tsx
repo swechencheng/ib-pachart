@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { Orders } from "../../src/panel/orders.tsx";
 import type { Group, Leg, Trade } from "../../src/protocol.ts";
 import { ask, bid, connection, lastPrice, toasts, trade } from "../../src/state.ts";
-import { answerQuestion, EMPTY_TRADE } from "../fake_page.ts";
+import { answerQuestion, EMPTY_TRADE, positionOf } from "../fake_page.ts";
 import { group, leg, longTrade, openGroup, tradeOf, waitingGroup } from "../orders/build.ts";
 import { click, openStage, type Stage, strike, typeInto } from "./stage.ts";
 
@@ -205,13 +205,31 @@ test("a waiting entry can be filled now; several at one price have to be taken o
   expect(stage.all(".order-fill")).toHaveLength(0);
 });
 
-test("Fill now is off while the market is closed, but not because of the limits of the day", () => {
-  const stage = open(tradeOf([waitingGroup()], { day: { ...EMPTY_TRADE.day, blocked: "3 losing trades today, no more entries" } }));
+const OFFLINE = "Orders are not connected.";
+const BLOCKED = "3 losing trades today, no more entries";
+
+test.each<[string, Partial<Trade>]>([
+  [OFFLINE, { link: "down" }],
+  [BLOCKED, { day: { ...EMPTY_TRADE.day, blocked: BLOCKED } }],
+  // The desk would withdraw the entry first, and then send nothing in its place.
+  ["There is a position in the other direction.", { positions: [positionOf(-1)] }],
+])("Fill now is as impossible as any other entry: %s", (why, values) => {
+  const stage = open(tradeOf([waitingGroup()], values));
+
+  expect([stage.key("Fill now").disabled, stage.key("Fill now").title]).toEqual([true, why]);
+});
+
+test("more in the direction of the position can be filled now", () => {
+  const stage = open(tradeOf([waitingGroup()], { positions: [positionOf(1)] }));
+
   expect(stage.key("Fill now").disabled).toBe(false);
+});
 
-  stage.frame(() => (trade.value = tradeOf([waitingGroup("w", 1)], { link: "down" })));
+test("an entry that goes to the market already has no Fill now", () => {
+  const stage = open(tradeOf([group("w", [leg(1, "entry", null, { type: "MKT" })], { open: 0 })]));
 
-  expect(stage.key("Fill now").disabled).toBe(true);
+  expect(rows(stage)).toEqual(["Buy market 1 | - | "]);
+  expect(stage.all(".order-fill")).toHaveLength(0);
 });
 
 test("an entry that is still being sent has no Fill now yet", () => {
