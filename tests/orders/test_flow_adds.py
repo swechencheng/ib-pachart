@@ -189,6 +189,41 @@ def test_a_reversal_at_market_waits_for_the_end_of_an_add_that_was_filled_too_la
     assert [group.side for group in adding.groups] == [SELL]
 
 
+@pytest.mark.parametrize(
+    ("tighten", "price"),
+    [
+        (lambda stage: stage.do(BreakEven("MES")), 1021),
+        (lambda stage: (stage.do(SetTrail("MES", Trail.BAR)), finish_bar(stage, 1026, 1035)), 1025),
+        (lambda stage: stage.do(at(1012, SELL, position=1, stop=None, target=None)), 1012),
+        (lambda stage: drag(stage, 1015), 1015),
+    ],
+    ids=["break even", "trail", "exit at a stop", "a drag"],
+)
+def test_the_market_order_in_place_of_an_add_gets_the_stop_that_was_moved_meanwhile(adding, tighten, price):
+    adding.broker.holds_news = True
+    adding.do(ToMarket(adding.leg(ENTRY).order_id))
+
+    tighten(adding)
+    adding.broker.holds_news = False
+    adding.broker.deliver()
+    adding.wait(5)
+
+    assert (adding.position, adding.prices(STOP)) == (2, [price, price])
+
+
+def test_the_market_order_in_place_of_an_add_keeps_a_stop_of_its_own(adding):
+    adding.do(Move((adding.leg(STOP, 1).order_id,), 1025))
+    adding.broker.holds_news = True
+    adding.do(ToMarket(adding.leg(ENTRY).order_id))
+
+    drag(adding, 1015)
+    adding.broker.holds_news = False
+    adding.broker.deliver()
+    adding.wait(5)
+
+    assert (adding.position, adding.prices(STOP)) == (2, [1015, 1025])
+
+
 def test_the_market_order_in_place_of_an_add_does_not_come_when_the_position_has_ended(adding):
     adding.broker.holds_requests = True
     adding.do(ToMarket(adding.leg(ENTRY).order_id))

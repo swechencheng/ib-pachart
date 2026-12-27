@@ -33,6 +33,7 @@ class Sequel:
     exits: Exits | None
     after: tuple[str, ...]
     since: float
+    beside: int | None = None  # where the stop of the position was at that time
 
 
 def exposure(groups: Iterable[Group], sequels: Iterable[Sequel]) -> dict[Side, int]:
