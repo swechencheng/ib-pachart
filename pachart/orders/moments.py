@@ -22,9 +22,11 @@ from pachart.orders.position import follow
 from pachart.orders.scene import FINAL_SECONDS
 from pachart.orders.state import Armed, State
 from pachart.orders.view import Level, Note
+from pachart.orders.wishes import settle
 
 RETRY_SECONDS: Final = 60.0  # until the desk starts a close again that the broker did not let happen
 ODD_SECONDS: Final = 5.0  # how long the account may differ: executions and positions arrive one by one
+REPEATED_SECONDS: Final = 6 * 86_400.0  # the broker repeats the executions of seven days, today included
 
 
 # --- a final bar ----------------------------------------------------------------------------------------
@@ -154,6 +156,33 @@ def _expired(group: Group, end: float) -> Group:
         moment=end,
     )
     return group.with_fill(word)
+
+
+def without_bygone_entries(state: State, outlook: Outlook) -> State:
+    """An entry is good for its day, and the broker repeats the executions of a week. So one that no list of
+    the broker contains after its day was never filled, and its exits never worked. When the account holds
+    something else than our trades make, the trader has to look at it all the same."""
+    if not outlook.is_ready or state.account is None:
+        return state
+    bygone = [group for group in state.living if _is_bygone(group, outlook)]
+    if not bygone:
+        return state
+    ours = {item.con_id: item.quantity for item in outlook.books.review(state).holdings}
+    return state.with_groups(
+        settle(group, None, None, outlook.now)
+        for group in bygone
+        if ours.get(group.contract.con_id, 0) == state.account.get(group.contract.con_id, 0)
+    )
+
+
+def _is_bygone(group: Group, outlook: Outlook) -> bool:
+    entry = group.entry
+    is_nowhere = all(leg.state is LegState.UNKNOWN for leg in group.living())
+    if entry.state is not LegState.UNKNOWN or not is_nowhere or group.fills or entry.reported:
+        return False
+    calendar = outlook.market.calendar(group.symbol)
+    end = session_from(calendar, calendar.trade_date(entry.since)).close
+    return end <= outlook.now < end + REPEATED_SECONDS
 
 
 def without_vain_signals(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:

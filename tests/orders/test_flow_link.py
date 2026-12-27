@@ -372,6 +372,35 @@ def test_an_entry_that_is_nowhere_is_not_called_cancelled(stage):
     assert not any("cancelled" in text for text in stage.said)
 
 
+def forgotten_overnight(stage) -> None:
+    """The program is off when the day of an entry ends, and at night the gateway forgets what is finished."""
+    stage.buy()
+    stage.restart(is_connected=False)
+    stage.broker.forget(*(leg.order_id for leg in stage.groups[0].legs))
+    stage.clock.pass_by(20 * 3600)
+
+
+def test_an_entry_that_is_nowhere_after_its_day_was_never_filled(stage):
+    """The broker repeats the executions of a week, and there is none."""
+    forgotten_overnight(stage)
+
+    stage.broker.connect()
+
+    assert (stage.groups, stage.alerts) == ((), {})
+    assert stage.said[-1] == "MES buy stop 255.00 has ended without a fill"
+
+
+def test_an_entry_of_yesterday_is_left_to_the_trader_when_the_account_holds_more_than_we_know(stage):
+    forgotten_overnight(stage)
+    stage.broker.positions[MES.con_id] = 1
+
+    stage.broker.connect()
+    stage.wait(5)
+
+    text = "the broker does not know MES buy stop 255.00 any more; the account holds 1 MESH7"
+    assert stage.alerts["unknown"] == text
+
+
 def test_the_trader_says_that_nothing_was_filled(stage, lost):
     stage.do(Settle(lost.group_id))
     stage.wait(5)

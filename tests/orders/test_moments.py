@@ -14,6 +14,7 @@ from pachart.orders.moments import (
     ODD_SECONDS,
     at_final_bar,
     at_tick,
+    without_bygone_entries,
     without_expired,
     without_vain_signals,
 )
@@ -129,6 +130,39 @@ def test_a_late_execution_does_not_open_what_has_expired_again(expired):
 
     assert state.living == ()
     assert without_expired(state, expired) == (state, ())
+
+
+# --- an entry of another day ----------------------------------------------------------------------------
+
+
+def nowhere(group):
+    """No list of the broker contains any of its orders. It was sent before midnight, for the 23rd."""
+    return replace(group, legs=tuple(replace(leg, state=LegState.UNKNOWN, since=START) for leg in group.legs))
+
+
+def is_left(group, outlook, *, now: float, account: int = 0) -> bool:
+    state = state_of(group, account={MES.con_id: account} if account else {})
+    return bool(without_bygone_entries(state, replace(outlook, now=now)).living)
+
+
+def test_an_entry_that_is_nowhere_after_its_day_has_ended(outlook):
+    group = nowhere(bracket())
+
+    assert is_left(group, outlook, now=CLOSE_AT - 1)
+    assert not is_left(group, outlook, now=CLOSE_AT)
+    assert not is_left(group, outlook, now=CLOSE_AT + 5 * 86_400)
+
+
+def test_nothing_is_said_about_an_entry_of_which_something_is_known_or_nobody_can_know(outlook):
+    group, later, forgotten = nowhere(bracket()), CLOSE_AT + 3600, CLOSE_AT + 7 * 86_400
+
+    assert is_left(group, outlook, now=forgotten)
+    assert is_left(group, outlook, now=later, account=1)
+    assert is_left(group, replace(outlook, is_ready=False), now=later)
+    assert is_left(changed(group, STOP_ID, state=LegState.WORKING), outlook, now=later)
+    assert is_left(changed(group, ENTRY_ID, reported=1), outlook, now=later)
+    assert is_left(changed(group, ENTRY_ID, state=LegState.WORKING), outlook, now=later)
+    assert is_left(nowhere(opened(bracket())), outlook, now=later, account=1)
 
 
 # --- a final bar ----------------------------------------------------------------------------------------
