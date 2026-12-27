@@ -235,9 +235,10 @@ The engine keeps for every leg what the user *wants* and what the broker has *co
 wish. A reconciler (`orders/plan.py`) looks at a group after every event and returns the next steps:
 
 - one change in flight per order; a newer wish replaces a wish that has not been sent;
-- nothing is changed before the broker has acknowledged the order;
-- a refused change puts the wish back to the confirmed terms and tells the user;
-- no answer within 10 s: the group is read again from the broker.
+- an order is changed only after the exchange has taken it. While it is `pending`, which means that the broker has it and
+  the exchange does not (at the weekend for hours), it can be cancelled and nothing else;
+- a refused change puts the wish back to the confirmed terms and tells the user; one that got lost is sent once more;
+- no answer within 10 s: the desk reads all lists of the broker again, later once a minute.
 
 **Close** turns the target into a marketable limit (`max_slippage` through the market). IBKR cancels the stop
 with the fill, so a close can never open a new position. Without a target the stop is cancelled first, and when
@@ -255,8 +256,9 @@ beyond the high between). A trailing stop only ever tightens.
 - An order is over when its executions fill it, when IBKR reports a final status, or on 202. All other error codes
   leave it alive until the next reading of the open orders says otherwise.
 - After a reconnect: read open orders, executions and completed orders, match them by `orderRef` and permanent id,
-  adopt what is found. An order that is nowhere is `UNKNOWN`: the group shows a warning, blocks nothing but
-  itself, and the user settles it ("it was filled at ...", "it is gone").
+  adopt what is found. An order that had been acknowledged and is nowhere now is `UNKNOWN`: the group shows a warning,
+  blocks nothing but itself, and the user settles it ("it was filled at ...", "it is gone"). An order that was never
+  acknowledged and is not listed 10 s later is cancelled by its number and never sent again.
 - An open quantity without a working stop for more than 3 s raises an alarm on the page with "Protect now".
 - A stop is **overdue** when the last price has been beyond it for 3 s without a fill: the market jumped over the
   limit, or the order did not work. When a protective stop is overdue the desk closes the group by itself, as if Close
