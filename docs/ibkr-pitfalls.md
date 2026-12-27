@@ -28,12 +28,13 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 | P3 | A trading halt arrives as a trade at price 0. | Drops prices and sizes that are not positive. | `ib/ticks.py` |
 | P4 | The first tick after subscribing is an old trade, sometimes hours old. | A trade belongs to the bar of its exchange time; an old one moves nothing. | `ib/ticks.py` `OLDEST_TRADE`, `market/series.py` `with_print` |
 | P5 | The time in RTVolume is the clock of the gateway computer, almost a second off. | Bars are cut by the exchange's second. | `ib/ticks.py` |
-| P6 | Five tick-by-tick streams per login; the sixth is refused, and the library keeps the dead one so that asking again does nothing. | Never more than five; cancels before it asks again. | `ib/streams.py` `MAX_EXACT` |
+| P6 | Five tick-by-tick streams per login; the sixth is refused, and the library keeps the dead one so that asking again does nothing. | Never more than five; cancels before it asks again. A symbol without one takes the range, the open and the close of its bars from IBKR's five-second bars. | `ib/streams.py` `MAX_EXACT`, `market/series.py` `with_piece` |
 | P7 | IBKR corrects bars after they have closed, and sometimes serves them late. | Asks for the last bars again six seconds after every boundary; IBKR's version wins. | `market/refresh.py`, `market/series.py` `with_history` |
 | P8 | An empty history answer can mean "too many requests", "timed out" or "nothing traded". | Never replaces anything by nothing. | `ib/history.py`, `ib/codes.py` `is_no_data`, `is_pacing` |
 | P9 | A bar was taken as finished while it was running, and a stop order used its price. | A bar is final when a trade of a later bar has arrived or 1.5 s have passed; only final bars make orders. | `market/live.py` `FINAL_DELAY` |
 | P10 | `outsideRth` for history, session times and time zones cost hours; the computer's own date is not the trade date. | A session calendar in New York time with holidays, checked against IBKR's hours. | `market/calendar.py` |
 | P11 | An expired contract delivers silence instead of an error. | Leaves it before it expires, and says so when an open market is silent. | `market/keeper.py` `STALE_SECONDS`, `market/handover.py` |
+| P12 | The clock of this computer was two seconds behind for a while. Bars then end at the wrong moment, and some have a wrong high or low when orders use them. | The trades tell the time when the clock is off by more than a few tenths of a second. | `market/exchange_clock.py` `ExchangeClock` |
 
 ## Contracts and the roll
 
