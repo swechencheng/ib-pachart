@@ -176,6 +176,9 @@ def test_the_limits_of_a_distance_are_the_same_in_every_family(name, least, most
         ({"instruments": {"symbols": ["MES", "MES"]}}, "instruments.symbols must not repeat"),
         ({"history": {"sessions": 2}}, "history.sessions must be between"),
         ({"server": {"trading_clients": ["not an address"]}}, "server.trading_clients"),
+        ({"server": {"trading_clients": "192.168.1.20"}}, "server.trading_clients must be a list of texts"),
+        ({"server": {"allowed_hosts": [""]}}, r"server.allowed_hosts\[0\] must be a text that is not empty"),
+        ([], "a configuration file must hold a JSON object, got list"),
     ],
 )
 def test_mistakes_in_the_app_file_are_explained(raw, message):
@@ -192,7 +195,15 @@ def test_mistakes_in_the_app_file_are_explained(raw, message):
             "risk.max_daily_loss_usd must be a decimal written as text",
         ),
         ({"orders": {"stop_mode": "moon"}}, "orders.stop_mode must be one of"),
+        (
+            {"risk": {"max_daily_loss_usd": "a lot"}},
+            "risk.max_daily_loss_usd must be a decimal written as text",
+        ),
+        ({"risk": {"allow_override": "no"}}, "risk.allow_override must be true or false, got 'no'"),
         ({"orders": {"target_r": -1}}, "orders.target_r must be"),
+        ({"orders": {"target_r": "2"}}, "orders.target_r must be a number, got '2'"),
+        ({"account": {"kind": "paper", "name": "main"}}, "account must be"),
+        ({"account": "paper"}, "account must be"),
         ({"orders": {"quantity": 9}, "risk": {"max_contracts": 3}}, "orders.quantity must be between"),
         ({"flatten": {"minutes_before_close": 0}}, "flatten.minutes_before_close must be"),
     ],
