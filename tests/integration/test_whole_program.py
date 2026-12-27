@@ -162,6 +162,8 @@ async def test_an_armed_entry_is_sent_when_the_bar_ends(tmp_path):
 async def test_a_page_that_shows_an_old_price_cannot_enter(program):
     async with open_page(program.url) as page:
         await page.until(Page.is_ready)
+        # Beyond the entry, where the simulated price may just stand, there is another reason to refuse.
+        await stand_still(program, page, page.signal["now"]["buy"][0] - 8)
         page.signal["now"]["buy"][0] += 1
 
         answer = await page.enter_signal(BUY)
