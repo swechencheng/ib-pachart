@@ -4,8 +4,8 @@ import { toBar, unpackBars } from "../data/bars.ts";
 import { live } from "../data/live.ts";
 import { SessionIndex } from "../data/sessions.ts";
 import type { Live, Snap } from "../protocol.ts";
-import { ask, bid, connection, draftPair, draftPrice, hello, lastPrice, market, pad, preview, status } from "../state.ts";
-import { lastPriceMs } from "./line.ts";
+import { ask, bid, connection, draftPair, draftPrice, hello, lastPrice, market, pad, preview } from "../state.ts";
+import { arePricesComing, lastPriceMs } from "./line.ts";
 import { reportOnce } from "./report.ts";
 
 /** A damaged snapshot throws before anything has changed. */
@@ -16,13 +16,13 @@ export function showSnapshot(message: Snap): void {
   const bars = unpackBars(message.bars);
   const sessions = new SessionIndex(message.sessions);
   const isSameContract = market.peek()?.contract.id === contract.id;
-  if (!isSameContract) forgetDrafts();
+  if (!isSameContract) forgetContract();
   market.value = { symbol, instrument, contract, roll };
   bid.value = message.bid;
   ask.value = message.ask;
   pad.value = message.signal;
   lastPrice.value = bars.at(-1)?.close ?? null;
-  lastPriceMs.value = status.peek()?.markets[symbol]?.isStale === true ? null : message.nowMs;
+  if (arePricesComing.peek()) lastPriceMs.value = message.nowMs;
   connection.value = "live";
   live.sessions.value = sessions;
   tellCharts(() => live.store.reset(bars, isSameContract));
@@ -38,8 +38,9 @@ export function showChanges({ nowMs, bars, quote, signal }: Live): void {
   if (quote !== undefined || bars !== undefined) lastPriceMs.value = nowMs;
 }
 
-/** Prices that were being set up belong to their contract. */
-function forgetDrafts(): void {
+/** The last price belongs to its contract, and so do prices that are being set up. */
+function forgetContract(): void {
+  lastPriceMs.value = null;
   preview.value = null;
   draftPrice.value = null;
   draftPair.value = null;

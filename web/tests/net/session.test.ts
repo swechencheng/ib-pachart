@@ -6,7 +6,7 @@ import { connectServer } from "../../src/net/api.ts";
 import * as line from "../../src/net/line.ts";
 import * as state from "../../src/state.ts";
 import { cancelLine } from "../../src/trade/actions.ts";
-import { positionOf } from "../fake_page.ts";
+import { CONTRACT, positionOf } from "../fake_page.ts";
 import { group, lineOf } from "../orders/build.ts";
 import { type OpenSession, openSession } from "./open_session.ts";
 import * as says from "./server_says.ts";
@@ -164,12 +164,31 @@ test("the page remembers until when it was up to date", () => {
   expect(line.lastHeardMs.value).toBe(lastWord);
 });
 
-test("the snapshot of a market without prices does not tell how old the last one is", () => {
+test.each([
+  ["is silent", { markets: { MES: { isOpen: true, until: 0, isStale: true } } }],
+  ["is closed", { markets: { MES: { isOpen: false, until: 0, isStale: false } } }],
+  ["has lost its gateway", { feed: "down" }],
+] as const)("the snapshot of a market that %s does not tell how old the last price is", (_, trouble) => {
   page.sockets.last.accept();
-  const markets = { MES: { isOpen: true, until: 0, isStale: true } };
 
-  page.say(says.hello(), says.status({ markets }), says.snap(1));
+  page.say(says.hello(), says.status(trouble), says.snap(1));
 
+  expect(line.lastPriceMs.value).toBeNull();
+});
+
+test("a page that comes back while the gateway is gone remembers its last price, but not for another symbol", () => {
+  page.greet();
+  const lastPrice = page.nowMs();
+  page.sockets.last.break();
+  vi.advanceTimersByTime(250);
+  page.sockets.last.accept();
+
+  page.say(says.hello({ nowMs: page.nowMs() }), says.status({ feed: "down" }), says.snap(1, { nowMs: page.nowMs() }));
+  expect(line.lastPriceMs.value).toBe(lastPrice);
+
+  const markets = { NQ: { isOpen: true, until: 0, isStale: false } };
+  page.session.watch("NQ");
+  page.say(says.status({ feed: "down", markets }), says.snap(2, { symbol: "NQ", contract: { ...CONTRACT, id: 21 }, nowMs: page.nowMs() }));
   expect(line.lastPriceMs.value).toBeNull();
 });
 
