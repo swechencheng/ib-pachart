@@ -25,7 +25,4 @@ data/sim/
 # The launchd job file is written from its sample and names a folder of this machine
 launchd/*.plist
 
-# Local overrides of the shipped configuration
-config/*.local.json
-
 .DS_Store
