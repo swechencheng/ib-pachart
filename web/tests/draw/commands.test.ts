@@ -80,7 +80,7 @@ test("a locked drawing stays and the page says why", () => {
 
   expect(commands.removeSelected()).toBe(true);
   expect(ids()).toEqual(["one"]);
-  expect(said()).toContain("locked");
+  expect(said()).toMatch(/locked/i);
 });
 
 test("everything but the locked drawings can be removed at once and taken back", () => {
@@ -92,6 +92,15 @@ test("everything but the locked drawings can be removed at once and taken back",
 
   commands.undo();
   expect(ids()).toEqual(["one", "two", "three"]);
+});
+
+test("when only locked drawings are left, the page says why they stay", () => {
+  book.open([locked("one"), locked("two")]);
+
+  commands.removeAll();
+
+  expect(ids()).toEqual(["one", "two"]);
+  expect(said()).toMatch(/locked/i);
 });
 
 test("removing everything from an empty chart is no step and no message", () => {

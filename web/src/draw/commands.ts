@@ -26,6 +26,7 @@ export interface Commands {
 
 /** How far a copy lies from its original, in pixels. */
 const COPY_OFFSET = 16;
+const LOCKED = "Locked drawings stay. Unlock them to delete them.";
 
 export function createCommands(chart: PriceChart, layer: DrawingLayer, book: Book): Commands {
   const isSelected = ({ id }: Drawing): boolean => layer.selection.peek().includes(id);
@@ -41,7 +42,7 @@ export function createCommands(chart: PriceChart, layer: DrawingLayer, book: Boo
       layer.cancel();
       const doomed = selected();
       if (doomed.length === 0) return false;
-      if (doomed.every(({ isLocked }) => isLocked)) notify("info", "A locked drawing stays. Unlock it to delete it.");
+      if (doomed.every(({ isLocked }) => isLocked)) notify("info", LOCKED);
       book.record(book.drawings.peek().filter((drawing) => drawing.isLocked || !isSelected(drawing)));
       return true;
     },
@@ -50,6 +51,7 @@ export function createCommands(chart: PriceChart, layer: DrawingLayer, book: Boo
       const all = book.drawings.peek();
       const kept = all.filter(({ isLocked }) => isLocked);
       const count = all.length - kept.length;
+      if (count === 0 && kept.length > 0) notify("info", LOCKED);
       if (count === 0) return;
       book.record(kept);
       notify("info", `Deleted ${count === 1 ? "1 drawing" : `${count} drawings`}. ${undoKey()} brings back what you deleted.`);
