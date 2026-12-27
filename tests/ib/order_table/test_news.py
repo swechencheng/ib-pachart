@@ -71,6 +71,18 @@ async def test_a_fill_counts_without_a_status_that_says_so(bracket, desk):
     assert bracket.states == [(11, FILLED), (12, WORKING), (13, WORKING)]
 
 
+@pytest.mark.parametrize(
+    ("change", "is_counted"),
+    [({}, True), ({"clientId": 77}, False), ({"clientId": 77, "orderRef": "x"}, False)],
+)
+async def test_a_fill_without_a_reference_counts_when_the_client_id_is_ours(
+    bracket, desk, change, is_counted
+):
+    desk.execute(11, 2, 6912.25, **{"orderRef": "", **change})
+
+    assert bracket.states == ([(11, FILLED), (12, WORKING), (13, WORKING)] if is_counted else [])
+
+
 async def test_the_exits_of_a_market_entry_work_although_nothing_was_said_about_the_entry(table, desk):
     """IBKR often sends no status for a market order that is filled at once."""
     await table.send(replace(ENTRY, type=OrderType.MARKET, price=None), TARGET, STOP)

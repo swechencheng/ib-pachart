@@ -94,7 +94,8 @@ class OrderReport:
 
 @dataclass(frozen=True, slots=True)
 class Filled:
-    """One execution. A correction has the same `exec_id` up to its last dot and replaces the earlier one."""
+    """One execution. A correction has the same `exec_id` up to its last dot and replaces the earlier one.
+    `ref` is empty when the broker has left it out; then `order_id` alone tells whose execution it is."""
 
     exec_id: str
     order_id: int

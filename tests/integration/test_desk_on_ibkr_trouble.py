@@ -215,6 +215,19 @@ async def test_a_stop_that_is_moved_by_hand_is_shown_there(stand):
     assert stand.prices(STOP) == [1005]
 
 
+async def test_an_execution_without_a_reference_is_ours_all_the_same(stand):
+    stand.ibkr.habits.keeps_refs = False
+    await stand.open(quantity=2)
+    await stand.restart()
+    await stand.check()
+    assert stand.position == 2
+
+    await stand.price(1060)
+    await stand.check()
+
+    assert (stand.position, stand.groups) == (0, ())
+
+
 # --- the way to IBKR ------------------------------------------------------------------------------------
 
 

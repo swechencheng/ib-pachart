@@ -160,7 +160,20 @@ async def test_the_fills_of_one_order_add_up(executions, desk, send):
     assert executions.executed(11, "pachart_g9_entry") == 0
 
 
-@pytest.mark.parametrize("change", [{"clientId": 77}, {"orderRef": "dahei_1"}, {"orderRef": ""}])
+async def test_a_fill_without_a_reference_is_ours_by_its_client_id(executions, desk, desk_ib, send, told):
+    """Nobody else uses that id. The number of the order tells whose fill it is."""
+    await send(ENTRY)
+
+    desk.execute(11, 2, 6912.25, E1, orderRef="")
+    await read(executions, desk_ib)
+
+    assert told == [replace(BOUGHT, ref="")]
+    assert executions.executed(11, "pachart_g1_entry") == 2
+
+
+@pytest.mark.parametrize(
+    "change", [{"clientId": 77}, {"orderRef": "dahei_1"}, {"clientId": 77, "orderRef": ""}]
+)
 async def test_the_fills_of_other_programs_are_ignored(executions, desk, desk_ib, send, told, change):
     await send(ENTRY)
 

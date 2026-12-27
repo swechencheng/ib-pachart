@@ -62,7 +62,8 @@ class Executions:
     def executed(self, order_id: int, ref: str) -> int:
         """The contracts of an order that were traded. A correction replaces the execution before it."""
         fills = sorted(self._fills.values(), key=lambda fill: fill.exec_id)
-        newest = {_name(fill.exec_id): fill for fill in fills if (fill.order_id, fill.ref) == (order_id, ref)}
+        of_order = (fill for fill in fills if fill.order_id == order_id and fill.ref in (ref, ""))
+        newest = {_name(fill.exec_id): fill for fill in of_order}
         return sum(fill.quantity for fill in newest.values())
 
     # --- complete lists ----------------------------------------------------------------------------------
@@ -93,7 +94,7 @@ class Executions:
         exec_id = execution.execId
         if exec_id in self._fills or exec_id in self._senseless:
             return
-        if parse_ref(execution.orderRef) is None or execution.clientId != self._client_id:
+        if execution.clientId != self._client_id or not _may_be_ours(execution.orderRef):
             return
         try:
             instrument = self._instrument(row.contract.symbol)
@@ -147,6 +148,11 @@ class Executions:
         if total != self._positions.get(con_id, 0):
             self._positions[con_id] = total
             self._tell(BrokerPosition(con_id, total))
+
+
+def _may_be_ours(ref: str) -> bool:
+    """Nobody else has our client id, so an execution that lacks its reference is ours too."""
+    return not ref or parse_ref(ref) is not None
 
 
 def _name(exec_id: str) -> str:

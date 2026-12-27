@@ -111,8 +111,8 @@ class OrderTable:
         """IBKR does not promise a status for every fill: a market order that is filled at once often gets
         none, and its exits must not seem to wait for it any longer."""
         execution = fill.execution
-        record = self._orders.get(execution.orderId)
-        if record is not None and record.ref == execution.orderRef:
+        record = self._orders.get(execution.orderId) if execution.clientId == self._client_id else None
+        if record is not None and execution.orderRef in (record.ref, ""):
             self._take(record.with_executions(whole(execution.cumQty) or 0))
 
     def _on_code(self, number: int, code: int, text: str, _contract: Contract | None) -> None:
