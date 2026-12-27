@@ -88,7 +88,7 @@ test("escape turns back to the old words", () => {
 
 test("keys that belong to the input of Chinese characters do not end the text", () => {
   place();
-  type("楔");
+  type("\u6954");
 
   pressKey("Enter", { isComposing: true });
   pressKey("Enter", { keyCode: 229 });
