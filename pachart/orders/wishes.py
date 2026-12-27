@@ -40,6 +40,8 @@ def cancel(group: Group, leg: Leg, *, is_sure: bool) -> Group:
     _check_free(group, leg)
     if leg.role is Role.EXIT:
         raise _impossible("the order that closes the trade cannot be cancelled")
+    if leg.role is Role.TARGET:  # the broker ends the stop with it, so the desk must be free to replace that
+        group = replace(group, repair=Repair.READY)
     if leg.role is not Role.STOP:
         return group.with_leg(leg.unwanted())
     if group.held == 0:

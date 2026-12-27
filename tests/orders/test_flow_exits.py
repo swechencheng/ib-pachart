@@ -94,6 +94,19 @@ def test_a_cancelled_target_that_takes_the_stop_along_gets_the_stop_back(stage):
     assert [(leg.role, leg.price) for leg in stage.groups[0].legs] == [(STOP, 1000)]
 
 
+def test_a_cancelled_target_does_not_take_a_stop_along_that_was_replaced_before(stage):
+    stage.broker.quirks.cancels_spread = True
+    stage.open()
+    stage.broker.end(stage.leg(STOP).order_id)
+    stage.wait(10)
+    assert (stage.prices(STOP), stage.prices(TARGET)) == ([1000], [1060])
+
+    stage.do(Cancel((stage.leg(TARGET).order_id,)))
+    stage.wait(5)
+
+    assert (stage.prices(STOP), stage.prices(TARGET), stage.alerts) == ([1000], [], {})
+
+
 def test_a_cancelled_target_leaves_the_stop_alone(stage):
     stage.open()
 

@@ -260,6 +260,18 @@ async def test_a_target_that_is_taken_away_leaves_a_stop(stand):
     assert (stand.position, stand.prices(STOP), stand.orders(TARGET)) == (2, [1000], [])
 
 
+async def test_a_target_can_be_taken_away_when_the_stop_was_replaced_before(stand):
+    """The first stop is refused, and the desk replaces a stop once."""
+    stand.ibkr.refuse("place", 201, "no", role=STOP)
+    await stand.do(now(quantity=2))
+    await stand.check()
+
+    await stand.do(Cancel((stand.leg(TARGET).order_id,)))
+    await stand.check()
+
+    assert (stand.position, len(stand.prices(STOP)), stand.orders(TARGET)) == (2, 1, [])
+
+
 async def test_exits_that_were_placed_later_are_as_good_as_those_of_a_bracket(stand):
     """The stop vanishes, the desk places both again. When the new target is filled in part, the rest still
     has its stop all the time."""
