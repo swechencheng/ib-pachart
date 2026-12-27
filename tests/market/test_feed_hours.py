@@ -6,9 +6,10 @@ from dataclasses import replace
 
 import pytest
 
+from pachart.market.bars import Bar
 from pachart.market.calendar import SessionCalendar
 from pachart.market.instruments import CATALOGUE
-from pachart.market.ports import MarketStatus
+from pachart.market.ports import MarketStatus, Print, Stream
 from tests.market.fake_source import H7, at, clock_time
 from tests.market.stage import Stage, prices
 
@@ -32,6 +33,36 @@ async def test_in_the_daily_break_history_and_contracts_are_asked_for_once(stage
     assert stage.page.finals["MES"] == [("16:55", 1.0), ("18:00", 0.5)]
     assert shown_bars(stage, 3) == ["16:55", "18:00", "18:05"]
     assert prices(stage.chart().bars) == stage.truth(H7, stage.chart().bars[0].time)
+
+
+@pytest.mark.parametrize("moment", ["2027-01-20 17:00", "2027-01-20 17:20"])
+async def test_a_trade_with_a_time_in_the_break_makes_no_bar(stage_at, moment):
+    """The last one before the close can carry the very second of the close. History would never take its bar
+    away again, and after the break the signal pad would offer entries behind it."""
+    stage = stage_at("2027-01-20 16:58")
+    await stage.start(50)
+    await stage.until(moment, 0.5)
+    ticks, now = stage.chart().bars[-1].close + 9, stage.clock.now()
+
+    stage.feed.on_print(Print(H7.con_id, Stream.EXACT, ticks, at(moment), now))
+    stage.feed.on_print(Print(H7.con_id, Stream.FAST, ticks, at(moment), now))
+    stage.feed.on_piece(H7.con_id, Bar(at(moment), ticks, ticks, ticks, ticks, 1))
+    await stage.until("2027-01-20 18:02")
+
+    assert shown_bars(stage, 2) == ["16:55", "18:00"]
+    assert clock_time(stage.feed.final_bars("MES")[-1].time) == "16:55"
+
+
+async def test_a_trade_from_before_the_close_that_arrives_after_it_still_counts(stage_at):
+    stage = stage_at("2027-01-20 16:58")
+    await stage.start(50)
+    await stage.until("2027-01-20 17:00", 0.3)
+    high = stage.chart().bars[-1].high + 9
+
+    stage.feed.on_print(Print(H7.con_id, Stream.EXACT, high, at("2027-01-20 17:00") - 1, stage.clock.now()))
+
+    assert shown_bars(stage, 1) == ["16:55"]
+    assert stage.chart().bars[-1].high == high
 
 
 async def test_the_status_tells_when_the_market_opens_and_closes(stage_at):

@@ -167,14 +167,19 @@ class Keeper:
     # --- prices -----------------------------------------------------------------------------------------
 
     def on_print(self, trade: Print) -> News:
-        """A price without an exchange time counts only while the market is open: it may be an old one."""
-        phase, live = self._phase_at(trade.arrived), self._chart.live
-        if live is None or (trade.second is None and not phase.is_open):
+        """A trade counts when the market was open at its time. One with a time in a break, even the very second
+        of the close, would make a bar that history does not know and never takes away."""
+        phase = self._phase_at(trade.arrived if trade.second is None else trade.second)
+        live = self._chart.live
+        if live is None or not phase.is_open:
             return NOTHING
-        return self._seen(live.on_print(trade, _opened(phase)))
+        return self._seen(live.on_print(trade, phase.since))
 
     def on_piece(self, piece: Bar, now: float) -> News:
-        return NOTHING if self._chart.live is None else self._seen(self._chart.live.on_piece(piece, now))
+        live = self._chart.live
+        if live is None or not self._phase_at(piece.time).is_open:
+            return NOTHING
+        return self._seen(live.on_piece(piece, now))
 
     def on_quote(self, quote: Quote) -> bool:
         """Whether one of its prices is new."""
