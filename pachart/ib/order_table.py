@@ -12,10 +12,11 @@ import logging
 from collections.abc import Callable, Iterable, Mapping
 from typing import Final
 
-from ib_async import IB, Contract, Trade
+from ib_async import IB, Contract, Fill, Trade
 
 from pachart.ib import order_wire
 from pachart.ib.codes import OrderAnswer, order_answer
+from pachart.ib.convert import whole
 from pachart.ib.order_state import KNOWN_WORDS, Doubt, OrderRecord
 from pachart.ib.order_wire import OWN_WARNING, Echo
 from pachart.market.instruments import Instrument
@@ -60,6 +61,7 @@ class OrderTable:
     def attach(self, ib: IB) -> None:
         ib.openOrderEvent += self._on_echo
         ib.orderStatusEvent += self._on_status
+        ib.execDetailsEvent += self._on_execution
         ib.errorEvent += self._on_code
 
     # --- what the sender needs ---------------------------------------------------------------------------
@@ -104,6 +106,14 @@ class OrderTable:
         if record.is_contradicted_by(status):
             self._wonder(record.order_id)
         self._take(record.heard(status))
+
+    def _on_execution(self, _trade: Trade, fill: Fill) -> None:
+        """IBKR does not promise a status for every fill: a market order that is filled at once often gets
+        none, and its exits must not seem to wait for it any longer."""
+        execution = fill.execution
+        record = self._orders.get(execution.orderId)
+        if record is not None and record.ref == execution.orderRef:
+            self._take(record.with_executions(whole(execution.cumQty) or 0))
 
     def _on_code(self, number: int, code: int, text: str, _contract: Contract | None) -> None:
         """Codes come for orders and for requests, which share their numbers but never the same one."""

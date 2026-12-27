@@ -129,8 +129,8 @@ class Picture:
         self._waiting: asyncio.Future[list[Trade]] | None = None  # for the finished orders
 
     def attach(self, ib: IB) -> None:
+        self.executions.attach(ib)  # first: a fill is told before the report that follows from it
         self.orders.attach(ib)
-        self.executions.attach(ib)
 
     async def collect(self) -> Lists:
         """Ask for all lists. A PachartError when one is missing that nothing can replace.

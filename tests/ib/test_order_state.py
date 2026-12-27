@@ -461,6 +461,13 @@ def test_executions_can_prove_that_an_order_is_filled():
     assert state_of(record.with_executions(2)) is OrderState.FILLED
 
 
+def test_executions_do_not_end_an_order_that_may_have_grown_by_now():
+    growing = working(ENTRY).asked_for(replace(working(ENTRY).terms, quantity=3), now=5.0)
+
+    assert (growing.with_executions(2).end, growing.with_executions(2).filled) == (None, 2)
+    assert state_of(growing.with_executions(3)) is OrderState.FILLED
+
+
 def test_a_finished_order_of_the_list_ends_the_one_we_know():
     row = OrderReport(
         0, 900, "pachart_g1_stop", 730283094, OrderState.CANCELLED, 2, 1, 27609, "by the trader"

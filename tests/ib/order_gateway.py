@@ -204,6 +204,8 @@ class OrderGateway(FakeGateway):
     ) -> None:
         """Contracts of an order are traded. `changes` are for the fields of the execution."""
         copy = self.orders[order_id]
+        others = [row.execution for row in self.executions if row.execution.orderId == order_id]
+        traded = {_name(other.execId): int(other.shares) for other in others} | {_name(exec_id): quantity}
         execution = Execution(
             orderId=order_id,
             execId=exec_id,
@@ -211,6 +213,7 @@ class OrderGateway(FakeGateway):
             acctNumber=DEMO_ACCOUNT,
             side="BOT" if copy.order.action == "BUY" else "SLD",
             shares=str(quantity),
+            cumQty=str(sum(traded.values())),
             permId=copy.order.permId,
             clientId=copy.order.clientId,
             orderRef=copy.order.orderRef,
@@ -291,3 +294,8 @@ class OrderGateway(FakeGateway):
         for row in self.finished:
             line.say(_COMPLETED_ORDER, row)
         line.say(_COMPLETED_ORDERS_END, CompletedOrdersEnd())
+
+
+def _name(exec_id: str) -> str:
+    """What an execution and its corrections have in common."""
+    return exec_id.rpartition(".")[0] or exec_id

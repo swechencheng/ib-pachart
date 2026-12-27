@@ -12,6 +12,7 @@ from pachart.ib.order_state import OrderRecord
 from pachart.ib.order_table import ORPHAN_SECONDS, REASON_SECONDS, OrderTable
 from pachart.market.instruments import CATALOGUE
 from pachart.orders.broker import Notice, OrderReport, OrderSpec, OrderState, Refused, Request
+from pachart.orders.model import OrderType
 from tests.ib.order_gateway import CLIENT_ID, CON_ID
 from tests.ib.order_samples import BRACKET, ENTRY, MES, STOP, TARGET
 
@@ -130,6 +131,32 @@ async def test_the_children_work_as_soon_as_their_parent_is_filled(bracket, desk
     desk.status(11, "Filled", filled=2)
 
     assert bracket.states == [(11, FILLED), (12, WORKING), (13, WORKING)]
+
+
+async def test_a_fill_counts_without_a_status_that_says_so(bracket, desk):
+    desk.execute(11, 1, 6912.25, "e1.01")
+    assert [(event.order_id, event.state, event.filled) for event in bracket.told] == [(11, WORKING, 1)]
+    bracket.told.clear()
+
+    desk.execute(11, 1, 6912.5, "e2.01")
+
+    assert bracket.states == [(11, FILLED), (12, WORKING), (13, WORKING)]
+
+
+async def test_the_exits_of_a_market_entry_work_although_nothing_was_said_about_the_entry(table, desk):
+    """IBKR often sends no status for a market order that is filled at once."""
+    await table.send(replace(ENTRY, type=OrderType.MARKET, price=None), TARGET, STOP)
+
+    desk.execute(11, 2, 6912.25)
+    desk.acknowledge(12, 13, word="PreSubmitted")
+
+    assert table.states == [(11, FILLED), (12, WORKING), (13, WORKING)]
+
+
+async def test_a_fill_of_another_order_with_the_same_number_does_not_count(trade, desk):
+    desk.execute(13, 2, 6902.25, orderRef="pachart_g7_stop")
+
+    assert trade.told == []
 
 
 async def test_a_refused_order_is_told_with_its_reason(table, desk):

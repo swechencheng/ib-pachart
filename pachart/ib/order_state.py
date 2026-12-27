@@ -233,8 +233,10 @@ class OrderRecord:
         return None
 
     def with_executions(self, count: int) -> OrderRecord:
-        """`count` contracts are filled, by IBKR's list of executions."""
-        if count >= self.terms.quantity:
+        """`count` contracts are filled, by IBKR's executions. When that is the whole order it is over, but a
+        change that is on its way may have made it larger by now."""
+        size = self.terms.quantity if self.asked is None else max(self.terms.quantity, self.asked.quantity)
+        if count >= size:
             return self.heard(Status(_FILLED, count, self.perm_id, ""))
         return replace(self, filled=max(self.filled, count))
 
