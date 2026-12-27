@@ -7,7 +7,18 @@ from pachart.orders.book import Closing, Group, LegState, Terms, Way
 from pachart.orders.links import link
 from pachart.orders.model import Role, Side
 from pachart.orders.setups import Exits
-from tests.orders.samples import ENTRY_ID, START, STOP_ID, TARGET_ID, bracket, changed, fill_of, opened
+from tests.orders.samples import (
+    ENTRY_ID,
+    EXIT_ID,
+    START,
+    STOP_ID,
+    TARGET_ID,
+    bracket,
+    changed,
+    fill_of,
+    opened,
+    with_exit,
+)
 
 
 def linked(*groups: Group) -> dict[str, Group]:
@@ -136,6 +147,17 @@ def test_a_reversing_entry_stays_when_the_stop_is_hit_while_both_move_on(stop, p
     after = linked(closed(opened(bracket(stop=stop)), STOP_ID, price=price), reversing(entry))
 
     assert (after["g9"].tied_to, after["g9"].entry.cancel_wanted) == ((), False)
+
+
+@pytest.mark.parametrize(("order_id", "price", "stays"), [(STOP_ID, 980, True), (TARGET_ID, 1040, False)])
+def test_the_order_of_a_partial_close_does_not_say_how_the_position_has_ended(order_id, price, stays):
+    """It can be filled after the exit that has taken what was to stay."""
+    group = with_exit(opened(bracket(quantity=2)))
+    position = closed(group.with_fill(fill_of(group, order_id, price=price)), EXIT_ID, price=979)
+
+    after = linked(position, reversing())["g9"]
+
+    assert (after.tied_to == (), not after.entry.cancel_wanted) == (stays, stays)
 
 
 def test_a_reversal_is_only_withdrawn_when_the_market_jumps_over_the_stop():

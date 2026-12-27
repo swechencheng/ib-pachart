@@ -330,8 +330,8 @@ is held, what the broker calls filled although its execution is still missing, a
 stop, and what an entry still gets that is just being taken back. The last word of the trader counts: a market order that
 waits for its turn (a reversal, "Fill now") is not sent any more after one of them, nor when he cancels the entry whose place
 it was to take. The entry of a reversal that waits at the stop is cancelled, and what it gets faster than that is closed; so it
-is whenever the position ends by anything else than its stop. **Flatten** also takes back every entry of the symbol that waits
-or is armed.
+is whenever the position ends by anything else than its stop. At a partial close that is about the part that was to stay.
+**Flatten** also takes back every entry of the symbol that waits or is armed.
 
 **Closed somewhere else.** The trader can close a trade in TWS or in IBKR's app, because that is faster or because this program
 is down. Others trade in the same account, so its position is never by itself a reason to send, change or cancel an order. But

@@ -151,7 +151,7 @@ def _followed(group: Group, groups: Sequence[Group], now: float) -> tuple[Group,
     joined = (item.group_id for item in groups if _is_against(item, group))
     positions = [known.get(group_id) for group_id in dict.fromkeys((*group.tied_to, *joined))]
     left = [item for item in positions if item is None or not _has_ended_at(item, entry)]
-    staying = [item for item in left if item is not None and not (_is_flat(item) or item.is_closing)]
+    staying = [item for item in left if item is not None and not (_is_flat(item) or _is_leaving(item))]
     if left and not staying:
         # Its fill can be faster than the cancel, and whoever closes his position does not want the next one.
         is_left = any(item is not None and _was_left(item) for item in left)
@@ -237,8 +237,19 @@ def _was_left(position: Group) -> bool:
     return is_out and not position.is_overdue
 
 
+def _is_leaving(position: Group) -> bool:
+    """Whether it is closed as a whole. At a partial close the stop can take what was to stay: then the order
+    for the other part closes the last of it, but the position has ended at its stop."""
+    fill, sent = _last_exit(position), sum(leg.remaining for leg in position.living(Role.EXIT))
+    is_stopped = fill is not None and fill.role is Role.STOP and sent >= position.held
+    return position.is_closing and not is_stopped
+
+
 def _last_exit(position: Group) -> Fill | None:
-    return next((fill for fill in reversed(position.fills) if fill.side is not position.side), None)
+    """What has ended the position. The order of a partial close only takes its part, however late it is
+    filled: what was to stay has gone another way."""
+    exits = [fill for fill in reversed(position.fills) if fill.side is not position.side]
+    return next((fill for fill in exits if fill.role is not Role.EXIT), exits[0] if exits else None)
 
 
 def _is_flat(position: Group) -> bool:

@@ -12,7 +12,7 @@ from pachart.orders.setups import ExitRule
 from tests.orders.stage import at, is_empty, now, refusal, signal
 
 BUY, SELL = Side.BUY, Side.SELL
-ENTRY, TARGET, STOP = Role.ENTRY, Role.TARGET, Role.STOP
+ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
 BARE = ExitRule(StopMode.BAR, 20, 0)  # no target
 
 
@@ -46,6 +46,28 @@ def test_a_close_also_ends_a_reversal_that_is_filled_in_the_same_moment(stage, c
     settle(stage)
 
     assert is_empty(stage)
+
+
+@pytest.mark.parametrize("is_filled", [True, False], ids=["filled at once", "filled a moment later"])
+def test_a_reversal_still_comes_when_the_stop_is_hit_while_half_is_being_closed(stage, is_filled):
+    """The stop takes what was to stay, and the market order for the other half is filled after it."""
+    stage.open(quantity=2)
+    stage.do(at(1012, SELL, position=2, reverse=True, stop=1040, target=960))
+    stage.wait(3)
+    stage.broker.holds_requests = stage.broker.holds_news = True
+    stage.do(Close("MES", 2, 1))
+    stage.broker.arrive()
+    stage.broker.deliver()  # the exits are smaller now, so the market order goes out
+    assert stage.leg(EXIT, 0) is not None
+
+    if is_filled:
+        stage.price(1012)
+    else:
+        stage.broker.fill(stage.leg(STOP, 0).order_id, price=1012)
+    settle(stage)
+    stage.price(1012)
+
+    assert (stage.position, stage.prices(STOP), stage.prices(TARGET)) == (-1, [1040], [960])
 
 
 # --- a reversal that is filled where it was, while it moves on with the stop ------------------------------
