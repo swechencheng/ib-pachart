@@ -57,6 +57,7 @@ def send(desk_ib, clock):
 
 
 async def read(executions: Executions, ib) -> None:
+    executions.begin()
     executions.take(await ib.reqExecutionsAsync(ExecutionFilter(clientId=CLIENT_ID)))
 
 
@@ -98,6 +99,32 @@ async def test_a_fill_of_a_list_is_known_but_not_told(executions, desk, desk_ib,
 
     assert told == []
     assert executions.fills == (BOUGHT,)
+
+
+async def test_a_fill_of_an_order_from_an_earlier_connection_is_told_too(desk, dial, send, told):
+    """The library does not know the order, so it has no event for its fill."""
+    await send(ENTRY)
+    executions = Executions(INSTRUMENTS, CLIENT_ID, told.append)
+    executions.attach(await dial())
+
+    desk.execute(11, 2, 6912.25, E1)
+    desk.charge(E1, 1.24)
+
+    assert told == [BOUGHT, Commission(E1, Decimal("1.24"))]
+
+
+async def test_such_a_fill_waits_for_the_end_of_a_list_that_is_on_its_way(desk, dial, send, told):
+    """The library keeps the fills of a list in the same place, and those belong together."""
+    await send(ENTRY)
+    executions = Executions(INSTRUMENTS, CLIENT_ID, told.append)
+    executions.attach(await dial())
+
+    executions.begin()
+    desk.execute(11, 2, 6912.25, E1)
+    assert told == []
+    executions.take([])
+
+    assert told == [BOUGHT]
 
 
 async def test_a_correction_is_a_new_fill_that_replaces_the_first_one(executions, desk, send, told):

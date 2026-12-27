@@ -7,7 +7,7 @@ names its order itself, so it needs no order that is still known. Average prices
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from decimal import Decimal
 
 from ib_async import IB, Fill, Position, Trade
@@ -36,8 +36,11 @@ class Executions:
         self._named: set[tuple[str, int]] = set()  # the holdings that IBKR spoke of since the last `begin`
         self._positions: dict[int, int] = {}
         self._senseless: set[str] = set()
+        self._library_rows: Callable[[], Iterable[Fill]] = tuple  # all that the library has heard of
+        self._is_listing = False  # a list of them is on its way
 
     def attach(self, ib: IB) -> None:
+        self._library_rows = ib.fills
         ib.execDetailsEvent += self._on_execution
         ib.updateEvent += self._on_update
         ib.positionEvent += self._on_position
@@ -67,10 +70,12 @@ class Executions:
     def begin(self) -> None:
         """The lists are about to be asked for. The rows of the positions come as events too."""
         self._named = set()
+        self._is_listing = True
 
     def take(self, rows: Iterable[Fill]) -> None:
         for row in rows:
             self._add(row, is_live=False)
+        self._is_listing = False
         self._on_update()
 
     def settle(self) -> None:
@@ -86,8 +91,9 @@ class Executions:
     def _add(self, row: Fill, *, is_live: bool) -> None:
         execution = row.execution
         exec_id = execution.execId
-        is_ours = parse_ref(execution.orderRef) is not None and execution.clientId == self._client_id
-        if not is_ours or exec_id in self._fills or exec_id in self._senseless:
+        if exec_id in self._fills or exec_id in self._senseless:
+            return
+        if parse_ref(execution.orderRef) is None or execution.clientId != self._client_id:
             return
         try:
             instrument = self._instrument(row.contract.symbol)
@@ -112,8 +118,11 @@ class Executions:
         return instrument
 
     def _on_update(self) -> None:
-        """The library writes a commission into the execution it belongs to, and has an event for that only
-        when the execution itself was live. So look at all of them whenever something has arrived."""
+        """Something has arrived. The library has no event for the execution of an order that it has not seen
+        on this connection, nor for a commission that follows an execution of a list. So look at all."""
+        if not self._is_listing:
+            for row in self._library_rows():
+                self._add(row, is_live=True)
         for exec_id, row in tuple(self._rows.items()):
             amount = money(row.commissionReport.commissionAndFees)
             if amount is not None and amount != self._commissions.get(exec_id):
