@@ -187,7 +187,7 @@ never touched. `reqGlobalCancel` is never used.
   stop price: 5 points for ES and MES, 15 for NQ and MNQ, CME's own protection points. IBKR accepts a plain `STP` on
   these futures at night but, after three of its own documents and the reports of several users, does not trigger it
   outside regular hours. A stop-limit rests at the exchange and works at any hour, also while the gateway or IBKR is
-  away. Engine and page only know the stop price; the adapter (`ib/orders.py`) adds the limit.
+  away. Engine and page only know the stop price; the adapter (`ib/order_wire.py`) adds the limit.
 - Limit and market orders leave `outsideRth` alone (notice 2109).
 - No `ocaGroup` of our own on children (10326); IBKR links the exits of a bracket itself.
 - The group is written to the ledger before anything is sent.
