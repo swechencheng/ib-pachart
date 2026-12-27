@@ -55,17 +55,19 @@ def _acquire(lock: LockFile) -> int:
     try:
         lock.path.parent.mkdir(mode=_PRIVATE_FOLDER, parents=True, exist_ok=True)
         descriptor = os.open(lock.path, os.O_RDWR | os.O_CREAT, _PRIVATE_FILE)
-    except OSError as error:
-        raise StartError(f"cannot use {lock.path}: {error.strerror}") from error
-    try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            os.truncate(descriptor, 0)
+            os.write(descriptor, f"{os.getpid()}\n".encode())
+        except OSError:
+            os.close(descriptor)
+            raise
     except BlockingIOError:
-        os.close(descriptor)
         raise LockHeld(
             f"another pachart{_owner(lock.path)} already uses {lock.what}; stop it first"
         ) from None
-    os.truncate(descriptor, 0)
-    os.write(descriptor, f"{os.getpid()}\n".encode())
+    except OSError as error:
+        raise StartError(f"cannot use {lock.path}: {error.strerror}") from error
     return descriptor
 
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import stat
 import subprocess
@@ -110,6 +111,28 @@ def test_a_file_that_cannot_be_opened_is_explained(tmp_path):
 
     with pytest.raises(StartError, match=rf"cannot use {lock.path}: Is a directory"), hold_locks([lock]):
         pass
+
+
+@pytest.mark.parametrize(
+    ("call", "number"),
+    [("fcntl.flock", errno.ENOTSUP), ("os.write", errno.ENOSPC)],
+    ids=["a folder on a server", "a full disk"],
+)
+def test_a_lock_that_cannot_be_taken_is_explained_and_leaves_no_file_open(
+    tmp_path, monkeypatch, call, number
+):
+    def fail(*_args: object) -> None:
+        raise OSError(number, os.strerror(number))
+
+    lock = client_lock(tmp_path, 8771)
+    before = len(os.listdir("/dev/fd"))
+    monkeypatch.setattr(f"pachart.lock.{call}", fail)
+
+    with pytest.raises(StartError, match=f"cannot use {lock.path}: {os.strerror(number)}"), hold_locks([lock]):
+        pass
+
+    monkeypatch.undo()
+    assert len(os.listdir("/dev/fd")) == before
 
 
 def test_a_killed_process_leaves_no_lock_behind(tmp_path):
