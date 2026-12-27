@@ -167,8 +167,8 @@ class Keeper:
     # --- prices -----------------------------------------------------------------------------------------
 
     def on_print(self, trade: Print) -> News:
-        """A trade counts when the market was open at its time. One with a time in a break, even the very second
-        of the close, would make a bar that history does not know and never takes away."""
+        """A trade counts when the market was open at its time. One with a time in a break, even in the very
+        second of the close, would make a bar that history does not know and never takes away."""
         phase = self._phase_at(trade.arrived if trade.second is None else trade.second)
         live = self._chart.live
         if live is None or not phase.is_open:
