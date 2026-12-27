@@ -34,7 +34,7 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 | P9 | A bar was taken as finished while it was running, and a stop order used its price. | A bar is final when a trade of a later bar has arrived or 1.5 s have passed; only final bars make orders. | `market/live.py` `FINAL_DELAY` |
 | P10 | `outsideRth` for history, session times and time zones cost hours; the computer's own date is not the trade date. | A session calendar in New York time with holidays, checked against IBKR's hours. | `market/calendar.py` |
 | P11 | An expired contract delivers silence instead of an error. | Leaves it before it expires, and says so when an open market is silent. | `market/keeper.py` `STALE_SECONDS`, `market/handover.py` |
-| P12 | The clock of this computer was two seconds behind for a while. Bars then end at the wrong moment, and some have a wrong high or low when orders use them. | The trades tell the time when the clock is off by more than a few tenths of a second. | `market/exchange_clock.py` `ExchangeClock` |
+| P12 | The clock of this computer was two seconds behind for a quarter or half an hour, twice on 2026-12-27: when one answer of the time server is lost, macOS (`timed`) waits two seconds for it and then sets the clock to the time of the answers before. Bars then end at the wrong moment, and some have a wrong high or low when orders use them. | The trades tell the time when the clock is off by more than a few tenths of a second. | `market/exchange_clock.py` `ExchangeClock` |
 
 ## Contracts and the roll
 
