@@ -420,6 +420,21 @@ async def test_a_stop_reverses_a_position(stand):
     await stand.check()
 
 
+async def test_a_reversal_goes_along_with_the_stop_of_the_position(stand):
+    await stand.open()
+    await stand.do(at(1010, SELL, position=1, quantity=2, reverse=True))
+    stop = next(leg for leg in stand.groups[0].legs if leg.role is STOP)
+
+    await stand.do(Move((stop.order_id,), 1014))
+    await stand.wait(2)
+
+    assert sorted(order.trigger for order in stand.orders(STOP)) == [1014, 1034]
+    assert [order.trigger for order in stand.orders(ENTRY)] == [1014]
+    await stand.price(1014)
+    await stand.check()
+    assert (stand.position, stand.prices(STOP), stand.prices(TARGET)) == (-2, [1034], [974])
+
+
 async def test_everything_is_closed_at_once(stand):
     await stand.open(quantity=2)
     await stand.do(at(990, position=2, type=OrderType.LIMIT, stop=970, target=None))
