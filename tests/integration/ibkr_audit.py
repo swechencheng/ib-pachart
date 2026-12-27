@@ -124,6 +124,6 @@ def doubled(book: Book, order: IbOrder) -> list[str]:
 
 
 def _comes_after_a_fill(book: Book, order: IbOrder) -> bool:
-    """The two orders of a pair arrive one after the other. The first can be filled at once, then the group ends
+    """The two orders of a pair arrive one after the other. When the first is filled at once, its group ends
     the second."""
     return bool(order.group) and any(it.group == order.group and it.filled for it in book.orders.values())
