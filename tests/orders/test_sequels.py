@@ -128,6 +128,26 @@ def test_the_contract_may_change_while_an_entry_is_withdrawn():
     assert refusal(resume, scene(gone, contract=MNQ), sequel)[0] == "wrong_contract"
 
 
+@pytest.mark.parametrize(
+    ("known", "code"),
+    [
+        (scene(blocked="2 losing trades today"), "limit"),
+        (with_facts(scene(), is_open=False), "market_closed"),
+    ],
+)
+def test_the_limits_count_again_when_the_entry_is_withdrawn(known, code):
+    gone = changed(waiting(), ENTRY_ID, state=LegState.CANCELLED)
+    sequel = convert(scene(waiting()), waiting()).sequel
+
+    assert refusal(resume, replace(known, groups=(gone,)), sequel)[0] == code
+
+
+def test_a_target_that_was_taken_away_does_not_come_back_with_the_market_order():
+    group = changed(waiting(), TARGET_ID, cancel_wanted=True)
+
+    assert convert(scene(group), group).sequel.exits == Exits(990, None)
+
+
 def test_an_entry_that_was_filled_meanwhile_needs_no_market_order():
     filled = waiting().with_fill(fill_of(waiting(), ENTRY_ID, quantity=3, price=1020))
     sequel = convert(scene(waiting()), waiting()).sequel

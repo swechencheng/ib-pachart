@@ -265,6 +265,19 @@ def test_a_file_that_is_no_ledger_is_refused(tmp_path):
         Ledger(path)
 
 
+def test_a_damaged_ledger_is_refused_at_the_start(tmp_path):
+    """SQLite itself notices a damaged page only when it needs it, which could be in the middle of a trade."""
+    path = tmp_path / "paper.db"
+    with contextlib.closing(Ledger(path)) as ledger:
+        ledger.save(bracket(group_id=f"g{number}") for number in range(50))
+        (page,) = ledger._db.execute("PRAGMA page_size").fetchone()
+    content = path.read_bytes()
+    path.write_bytes(content[:-page] + b"\xff" * page)
+
+    with pytest.raises(StoreError, match="damaged"):
+        Ledger(path)
+
+
 def test_a_ledger_of_a_newer_program_is_refused(tmp_path):
     path = tmp_path / "paper.db"
     Ledger(path).close()
