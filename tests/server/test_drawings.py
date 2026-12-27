@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import fcntl
 import json
+import os
 import stat
 from dataclasses import replace
 
@@ -102,6 +104,18 @@ async def test_a_write_that_fails_keeps_the_old_document(store, monkeypatch, tmp
 
     assert (await store.read("ES"))["drawings"] == [LINE]
     assert [item.name for item in (tmp_path / "drawings").iterdir()] == ["ES.json"]
+
+
+async def test_a_document_has_reached_the_disk_before_it_replaces_the_old_one(store, monkeypatch):
+    """Otherwise a power cut can leave the new name without its content."""
+    done: list[object] = []
+    control, rename = fcntl.fcntl, os.replace
+    monkeypatch.setattr(module.fcntl, "fcntl", lambda file, what: done.append(what) or control(file, what))
+    monkeypatch.setattr(module.os, "replace", lambda old, new: done.append("replace") or rename(old, new))
+
+    await store.write("ES", document(LINE))
+
+    assert done == [fcntl.F_FULLFSYNC, "replace"]
 
 
 @pytest.mark.parametrize("content", [b"", b"{", b"[]", b'{"version": 9}', b"\xff\xfe", document()[:-1]])

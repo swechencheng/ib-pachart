@@ -8,6 +8,7 @@ The symbols of a family can show two months at the same time: one has rolled, an
 from __future__ import annotations
 
 import asyncio
+import fcntl
 import json
 import logging
 import os
@@ -112,7 +113,7 @@ class DrawingStore:
             return None
 
     def _save(self, family: str, text: bytes) -> None:
-        """A crash leaves the old document or the new one, never a half."""
+        """A crash or a power cut leaves the old document or the new one, never a half."""
         self._folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         path = self._path(family)
         draft = path.with_suffix(".new")
@@ -120,7 +121,7 @@ class DrawingStore:
             with open(draft, "wb", opener=_open_private) as file:
                 file.write(text)
                 file.flush()
-                os.fsync(file.fileno())
+                fcntl.fcntl(file, fcntl.F_FULLFSYNC)  # `fsync` of macOS ends in the cache of the drive
             os.replace(draft, path)
         except OSError:
             draft.unlink(missing_ok=True)
