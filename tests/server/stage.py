@@ -29,6 +29,7 @@ from pachart.config import (
     PathsConfig,
     ServerConfig,
     TradingConfig,
+    trading_config,
 )
 from pachart.market.instruments import Instrument
 from tests.server.fakes import FakeDesk, FakeFeed
@@ -46,7 +47,7 @@ def setup_in(folder: Path, *, is_simulated: bool = False, clock: Clock | None = 
     """The program with everything it writes in `folder`, on a port of its own."""
     paths = PathsConfig(str(folder / "data"), str(folder / "log"), str(folder / "locks"))
     app = AppConfig(server=ServerConfig("127.0.0.1", free_port()), paths=paths)
-    trading = {kind: TradingConfig(kind=kind) for kind in AccountKind}
+    trading = {kind: trading_config({}, kind) for kind in AccountKind}
     return Setup(Config(app, trading), clock or SystemClock(), is_simulated=is_simulated)
 
 

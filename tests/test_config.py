@@ -11,9 +11,10 @@ import pytest
 from pachart.config import (
     AccountKind,
     AppConfig,
+    GatewayConfig,
     OrdersConfig,
+    RiskConfig,
     StopMode,
-    TradingConfig,
     app_config,
     load_config,
     trading_config,
@@ -71,7 +72,18 @@ def test_no_file_holds_an_account_number():
 
 def test_missing_blocks_get_their_defaults():
     assert app_config({}) == AppConfig()
-    assert trading_config({}, PAPER) == TradingConfig(kind=PAPER)
+    paper = trading_config({}, PAPER)
+    assert (paper.gateway, paper.risk) == (GatewayConfig(port=4002, client_id=8772), RiskConfig())
+
+
+@pytest.mark.parametrize("raw", [{}, {"risk": {}}, {"risk": {"max_losing_trades": 2}}])
+def test_what_the_file_of_the_real_account_leaves_out_gets_the_strict_limits(raw):
+    real = trading_config(raw, REAL)
+
+    assert real.risk == RiskConfig(
+        max_contracts=2, max_losing_trades=2, max_daily_loss_usd=Decimal(300), allow_override=False
+    )
+    assert real.gateway == GatewayConfig(port=4001, client_id=8773)
 
 
 def test_values_are_converted_to_their_types():
@@ -208,10 +220,10 @@ def test_a_file_of_the_other_account_is_refused():
         trading_config({"account": {"kind": "real"}}, PAPER)
 
 
-def test_two_connections_with_one_client_id_are_refused(tmp_path):
-    write(tmp_path, "app.json", {"gateway": {"client_id": 8772}})
-    write(tmp_path, "paper.json", {"account": {"kind": "paper"}, "gateway": {"client_id": 8772}})
-    write(tmp_path, "real.json", {"account": {"kind": "real"}})
+@pytest.mark.parametrize(("name", "client_id"), [("app", 8772), ("real", 8771), ("real", 8772)])
+def test_two_connections_with_one_client_id_are_refused(tmp_path, name, client_id):
+    for each in ("app", "paper", "real"):
+        write(tmp_path, f"{each}.json", {"gateway": {"client_id": client_id}} if each == name else {})
 
     with pytest.raises(ConfigError, match="client ids must all be different"):
         load_config(tmp_path)

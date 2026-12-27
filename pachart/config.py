@@ -5,7 +5,8 @@ the web server. `config/paper.json` and `config/real.json` each hold one trading
 risk limits and its order defaults. Both are read and checked at every start, although pachart always starts
 on paper, so a mistake in the real file shows up long before it matters.
 
-Every key is optional and has the default below. Unknown keys and wrong types are errors, never ignored.
+Every key is optional and has the default below; the risk limits of the real account are the strict ones.
+Unknown keys and wrong types are errors, never ignored.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import json
 import math
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from pathlib import Path
@@ -45,9 +46,6 @@ class StopMode(StrEnum):
 
 GATEWAY_PORTS: Final[Mapping[AccountKind, int]] = MappingProxyType(
     {AccountKind.PAPER: 4002, AccountKind.REAL: 4001}
-)
-_CLIENT_IDS: Final[Mapping[AccountKind, int]] = MappingProxyType(
-    {AccountKind.PAPER: 8772, AccountKind.REAL: 8773}
 )
 _USUAL_FAMILY: Final = "ES"
 
@@ -173,10 +171,6 @@ class TradingConfig:
     orders: OrdersConfig = field(default_factory=OrdersConfig)
     flatten: FlattenConfig = field(default_factory=FlattenConfig)
 
-    def __post_init__(self) -> None:
-        if self.gateway == GatewayConfig():
-            object.__setattr__(self, "gateway", _default_gateway(self.kind))
-
 
 @dataclass(frozen=True, slots=True)
 class Config:
@@ -184,8 +178,20 @@ class Config:
     trading: Mapping[AccountKind, TradingConfig]
 
 
-def _default_gateway(kind: AccountKind) -> GatewayConfig:
-    return GatewayConfig(port=GATEWAY_PORTS[kind], client_id=_CLIENT_IDS[kind])
+# What counts where the file of an account says nothing. Nobody should find out about the limits of the real
+# account by the loss that they did not stop.
+_DEFAULTS: Final[Mapping[AccountKind, TradingConfig]] = MappingProxyType(
+    {
+        AccountKind.PAPER: TradingConfig(
+            AccountKind.PAPER, GatewayConfig(port=GATEWAY_PORTS[AccountKind.PAPER], client_id=8772)
+        ),
+        AccountKind.REAL: TradingConfig(
+            AccountKind.REAL,
+            GatewayConfig(port=GATEWAY_PORTS[AccountKind.REAL], client_id=8773),
+            RiskConfig(max_contracts=2, max_daily_loss_usd=Decimal(300), allow_override=False),
+        ),
+    }
+)
 
 
 # --- values ---------------------------------------------------------------------------------------------
@@ -388,7 +394,8 @@ def trading_config(raw: object, kind: AccountKind) -> TradingConfig:
     if isinstance(raw, Mapping):
         _check_kind(raw.get("account", {}), kind)
         rest = {name: value for name, value in raw.items() if name != "account"}
-    return _check_trading(TradingConfig(kind=kind, **_blocks(rest, TradingConfig(kind=kind), skip=("kind",))))
+    default = _DEFAULTS[kind]
+    return _check_trading(replace(default, **_blocks(rest, default, skip=("kind",))))
 
 
 def _check_kind(account: object, kind: AccountKind) -> None:
