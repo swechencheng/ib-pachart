@@ -5,7 +5,8 @@
 `run` serves the page at port 8777 and stays in the foreground; Ctrl-C ends it. Stopping or restarting never touches orders at the broker: entries, stops and targets
 live there and keep working. After the next start pachart finds its own orders and fills again and goes on.
 
-What a restart does drop, with a note on the page: armed entries ("At close"), a reversal that was waiting for the close, and nothing else.
+A restart drops two things. Armed entries ("At close") are gone; a page that was open says so. A reversal that was still closing the old position
+ends with that: the position is closed and nothing new is opened, and no note tells it.
 
 A start always begins on paper. The real desk connects by itself only when a trade of ours is still open there; the page still shows paper until you
 switch.
