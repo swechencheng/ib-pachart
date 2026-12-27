@@ -2,7 +2,7 @@
 import { beforeEach, expect, test } from "vitest";
 import { type Face, faceOf, reason } from "../../src/panel/faces.ts";
 import { quantityProblem } from "../../src/panel/inputs.ts";
-import type { Armed, Trade } from "../../src/protocol.ts";
+import type { Armed, Side, Trade } from "../../src/protocol.ts";
 import { chosenQuantity, exitRule, isReversing } from "../../src/settings.ts";
 import { ask, connection, draftPrice, lastPrice, market, pad, status, trade } from "../../src/state.ts";
 import { EMPTY_TRADE, positionOf, SIGNAL_BAR } from "../fake_page.ts";
@@ -147,6 +147,42 @@ test("while the bar has ended and the next one has no trade yet, the armed entry
 
   expect(texts(faceOf("close", 1))).toEqual(["Armed to buy", "6912.00", "Cancel"]);
   expect(faceOf("close", 1).obstacle.value).toBe("");
+});
+
+/** What the chart shows while the pointer is on the key: side, entry, stop, target. */
+const lines = (side: Side): readonly unknown[] => Object.values(faceOf("close", side).preview.value ?? {});
+
+test("an armed entry keeps the rule it was armed with, whatever the ticket says now", () => {
+  desk({ armed: [armed()] });
+  expect(lines(1)).toEqual([1, 27648, 27631, 27682]);
+
+  // The prices of the pad follow the ticket.
+  stage.frame(() => {
+    exitRule.value = { ...EMPTY_TRADE.limits.rule, r: 0 };
+    pad.value = { now: SIGNAL_BAR, close: { ...SIGNAL_BAR, time: 3300, buy: [27648, 27631, null] } };
+  });
+  expect(lines(1)).toEqual([1, 27648, 27631, 27682]);
+
+  // Where the stop of another rule is, only the desk knows.
+  stage.frame(() => (exitRule.value = { ...EMPTY_TRADE.limits.rule, mode: "bar" }));
+  expect(lines(1)).toEqual([1, 27648, null, null]);
+});
+
+test("an armed entry against the position ends it, unless it was armed to turn it around", () => {
+  const short = { positions: [positionOf(-2)] };
+  desk({ ...short, armed: [armed()] });
+  stage.frame(() => (isReversing.value = true));
+  expect(lines(1)).toEqual([1, 27648, null, null]);
+
+  desk({ ...short, armed: [armed({ reverse: true })] });
+  stage.frame(() => (isReversing.value = false));
+  expect(lines(1)).toEqual([1, 27648, 27631, 27682]);
+});
+
+test("an armed entry in the direction of the position gets the exits that are there", () => {
+  desk({ ...longTrade(), armed: [armed()] });
+
+  expect(lines(1)).toEqual([1, 27648, 27614, 27671]);
 });
 
 test("an armed entry can be taken back as long as the page is connected, whatever keeps new ones away", () => {

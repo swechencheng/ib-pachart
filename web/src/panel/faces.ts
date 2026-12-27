@@ -10,7 +10,7 @@ import { shortMoney } from "./amounts.ts";
 import { armedName, entryName, type Way } from "./names.ts";
 import { dayObstacle, marketObstacle, serverObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
-import { riskOfSetup, type Setup, setupOf } from "./setups.ts";
+import { riskOfSetup, type Setup, type SetupFacts, setupOf, setupOfArmed } from "./setups.ts";
 import { isClosing, shownGroups, shownInstrument } from "./shown_contract.ts";
 
 /** Behind the last bar, behind the running one, at the market, or at the price in the ticket. */
@@ -58,11 +58,12 @@ export const reason = computed<string>(() => {
 
 function createFace(kind: KeyKind, side: Side): Face {
   const armed = computed(() => (kind === "close" ? armedOn(side) : NONE));
-  const intent = computed(() => intentOf(side, painted.position.value?.quantity ?? 0, painted.isReversing.value));
+  const intentWith = (isReversing: boolean): Intent => intentOf(side, painted.position.value?.quantity ?? 0, isReversing);
+  const intent = computed(() => intentWith(painted.isReversing.value));
   const way = computed<Way>(() => (kind === "price" ? wayToPrice(side) : kind));
   const setup = computed(() => {
     const newest = armed.value.at(-1);
-    return newest === undefined ? setupNow(way.value, side, intent.value) : armedSetup(newest);
+    return newest === undefined ? setupOf(way.value, side, factsFor(intent.value)) : setupOfArmed(newest, factsFor(intentWith(newest.reverse)));
   });
   const objection = computed(() => objectionTo(kind, way.value, intent.value, setup.value));
   const obstacle = computed(() => {
@@ -90,8 +91,8 @@ function createFace(kind: KeyKind, side: Side): Face {
 
 // --- prices ---------------------------------------------------------------------------------------------
 
-function setupNow(way: Way, side: Side, intent: Intent): Setup | null {
-  return setupOf(way, side, {
+function factsFor(intent: Intent): SetupFacts {
+  return {
     pad: painted.pad.value,
     bid: painted.bid.value,
     ask: painted.ask.value,
@@ -99,7 +100,7 @@ function setupNow(way: Way, side: Side, intent: Intent): Setup | null {
     rule: painted.rule.value,
     intent,
     open: shownGroups.value,
-  });
+  };
 }
 
 function wayToPrice(side: Side): Way {
@@ -112,15 +113,6 @@ function armedOn(side: Side): readonly Armed[] {
   const symbol = painted.market.value?.symbol;
   const all = painted.trade.value?.armed.filter((entry) => entry.symbol === symbol && entry.side === side) ?? NONE;
   return all.length === 0 ? NONE : all;
-}
-
-/** When its bar has just ended, an armed entry still belongs to that bar and not to the next one. */
-function armedSetup({ side, bar }: Armed): Setup | null {
-  const pad = painted.pad.value;
-  const entry = pad?.now?.time === bar ? pad.now : (pad?.close ?? null);
-  if (entry === null) return null;
-  const [price, stop, target] = side === 1 ? entry.buy : entry.sell;
-  return { entry: price, stop, target };
 }
 
 function riskText(setup: Setup | null, side: Side): string {

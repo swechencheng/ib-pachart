@@ -3,7 +3,7 @@
  * (pachart/orders/setups.py) and has the last word.
  */
 
-import type { ExitRule, Group, Side, Signal } from "../protocol.ts";
+import type { Armed, ExitRule, Group, Side, Signal } from "../protocol.ts";
 import { type Intent, riskOf } from "../trade/intent.ts";
 import { workingExits } from "./exits.ts";
 import type { Way } from "./names.ts";
@@ -29,9 +29,19 @@ export interface SetupFacts {
 /** Null while something is missing: the bar, the quote or the price. */
 export function setupOf(way: Way, side: Side, facts: SetupFacts): Setup | null {
   const setup = way === "now" || way === "close" ? fromPad(way, side, facts) : byRule(entryOf(way, side, facts), side, facts);
+  return setup === null ? null : withExits(setup, side, facts);
+}
+
+/** Where an armed entry would get in and out if its bar closed now. It keeps the rule it was armed with. */
+export function setupOfArmed({ side, bar, rule }: Armed, facts: SetupFacts): Setup | null {
+  // When its bar has just ended, it still belongs to that bar and not to the next one.
+  const setup = fromPad(facts.pad?.now?.time === bar ? "now" : "close", side, facts);
   if (setup === null) return null;
-  if (facts.intent === "exit") return { entry: setup.entry, stop: null, target: null };
-  return facts.intent === "add" ? withExitsOfPosition(setup, side, facts.open) : setup;
+  const { entry, stop } = setup;
+  // The pad follows the rule of the ticket. Where the stop of another rule is, only the desk knows.
+  const isKnown = stop !== null && rule.mode === facts.rule.mode && rule.ticks === facts.rule.ticks;
+  const own = isKnown ? { entry, stop, target: targetOf(entry, stop, side, rule.r) } : { entry, stop: null, target: null };
+  return withExits(own, side, facts);
 }
 
 /** Dollars that are lost at the stop; null when nothing limits the loss. */
@@ -67,6 +77,11 @@ function fromPadStop(pad: Signal | null, side: Side): number | undefined {
 
 function targetOf(entry: number, stop: number, side: Side, r: number): number | null {
   return r > 0 ? entry + side * Math.max(1, Math.floor(Math.abs(entry - stop) * r)) : null;
+}
+
+function withExits(setup: Setup, side: Side, { intent, open }: SetupFacts): Setup {
+  if (intent === "exit") return { entry: setup.entry, stop: null, target: null };
+  return intent === "add" ? withExitsOfPosition(setup, side, open) : setup;
 }
 
 /** New contracts leave together with those that are there: at the tightest stop and the nearest target. */
