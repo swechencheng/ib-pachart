@@ -5,18 +5,8 @@
 
 import { effect, untracked } from "@preact/signals";
 import { question } from "../state.ts";
+import type { Gestures } from "./gestures.ts";
 import { isMac } from "./tools.ts";
-
-export interface Gestures {
-  /** The pointer that moves or places a drawing, null when there is none. */
-  heldBy(): number | null;
-  /** Everything goes back to where it was before the gesture. False when nothing was going on. */
-  cancel(): boolean;
-  /** As if the trader had let go now. */
-  finish(): void;
-  /** False when no tool was active. */
-  putToolAway(): boolean;
-}
 
 const MAIN_BUTTON = 0;
 
