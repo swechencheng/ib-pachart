@@ -4,7 +4,7 @@ import type { Trade } from "../src/protocol.ts";
 import { expect } from "./simulator.ts";
 
 /** Longer than a key of the panel needs to settle. */
-const AIM_MS = 400;
+export const AIM_MS = 400;
 
 /** What the page tells about itself while the market is simulated. */
 interface Inside {

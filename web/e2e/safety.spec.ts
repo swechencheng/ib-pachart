@@ -1,0 +1,104 @@
+import type { Locator } from "@playwright/test";
+import { AIM_MS, Desk } from "./desk.ts";
+import { expect, test } from "./simulator.ts";
+
+test("two losing trades stop new entries until the trader says to go on", async ({ page, simulator }) => {
+  const desk = await Desk.open(page, simulator.url);
+  for (const losers of [1, 2]) {
+    await desk.buyOne();
+    const toStop = ((await desk.stopPrice()) ?? 0) - (await desk.lastPrice());
+    await simulator.simulate("jump", { symbol: "MES", ticks: toStop - 2 });
+    await desk.flatAndQuiet();
+    await expect(desk.panel.getByText(new RegExp(`${losers} lost`))).toBeVisible();
+  }
+
+  await expect(desk.key(/^Buy, /)).toBeDisabled();
+  await expect(desk.key(/^Sell, /)).toBeDisabled();
+  await expect(desk.panel.getByRole("alert")).toContainText("2 losing trades today");
+
+  await desk.press("Trade on today");
+  await desk.buyOne();
+  await desk.press(/^Close$/);
+  await desk.flatAndQuiet();
+});
+
+test("a stop moves further away only after a question", async ({ page, simulator }) => {
+  const desk = await Desk.open(page, simulator.url);
+  await desk.buyOne();
+  await simulator.simulate("hold", { seconds: 60 });
+  const before = (await desk.stopPrice()) ?? 0;
+  const field = desk.panel.getByRole("textbox", { name: "Price of Stop 1" });
+  const further = String((before - 8) / 4);
+  const question = page.getByRole("dialog", { name: /Move the stop further away/ });
+
+  await field.fill(further);
+  await field.press("Enter");
+  await answer(question, "Cancel");
+  await expect(question).toBeHidden();
+  expect(await desk.stopPrice()).toBe(before);
+
+  await field.fill(further);
+  await field.press("Enter");
+  await answer(question, "Move the stop");
+  await expect.poll(() => desk.stopPrice()).toBe(before - 8);
+});
+
+test("a position and its stop outlive a crash of the program", async ({ page, simulator }) => {
+  const desk = await Desk.open(page, simulator.url);
+  await desk.buyOne();
+  const stop = await desk.stopPrice();
+
+  await simulator.stop("SIGKILL");
+  await expect.poll(() => page.evaluate(() => window.__pachart?.state.connection.value)).not.toBe("live");
+  await expect(desk.key(/^Close$/)).toBeDisabled();
+  await simulator.run();
+  await desk.isLive();
+
+  await expect.poll(() => desk.position()).toBe(1);
+  await expect.poll(() => desk.stopPrice()).toBe(stop);
+  await desk.press(/^Close$/);
+  await desk.flatAndQuiet();
+});
+
+test("two pages show the same trade, and each of them can close it", async ({ context, page, simulator }) => {
+  const first = await Desk.open(page, simulator.url);
+  const second = await Desk.open(await context.newPage(), simulator.url);
+  await first.buyOne();
+  await expect(second.panel.getByText(/^Long 1 at /)).toBeVisible();
+  await expect.poll(() => second.stopPrice()).toBe(await first.stopPrice());
+
+  await second.press(/^Close$/);
+  await first.flatAndQuiet();
+  await second.flatAndQuiet();
+});
+
+test.describe("at the end of a bar", () => {
+  test.use({ simulatorOptions: { nextBarIn: 25 } });
+
+  test("a trailing stop goes behind the bar that has just ended", async ({ page, simulator }) => {
+    const desk = await Desk.open(page, simulator.url);
+    await desk.press("20 ticks");
+    const before = await desk.lastPrice();
+    await simulator.simulate("jump", { symbol: "MES", ticks: -80 });
+    await expect.poll(() => desk.lastPrice()).toBeLessThan(before - 60);
+    await desk.buyOne();
+    const first = (await desk.stopPrice()) ?? 0;
+    await desk.press("Trail bars");
+    const running = (await desk.bars()).at(-1)?.time;
+
+    await expect.poll(async () => (await desk.bars()).at(-1)?.time, { timeout: 40_000 }).not.toBe(running);
+    const ended = (await desk.bars()).find((bar) => bar.time === running);
+    expect(ended).toBeDefined();
+    const behind = (ended?.low ?? 0) - 1;
+    expect(behind).toBeGreaterThan(first);
+    await expect.poll(() => desk.stopPrice()).toBe(behind);
+  });
+});
+
+/** The keys of a question ignore a press until a person can have read it. */
+async function answer(question: Locator, name: string): Promise<void> {
+  const key = question.getByRole("button", { name });
+  await key.hover();
+  await question.page().waitForTimeout(AIM_MS);
+  await key.click();
+}
