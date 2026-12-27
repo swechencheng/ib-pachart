@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import sqlite3
+from functools import partial
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -23,6 +26,19 @@ from tests.orders.samples import MES, START
 RULE = ExitRule(StopMode.BAR, 20, 2.0)
 TICK = 0.5  # the desk hears of the time twice a second
 _HAND = 0.5  # what a trader needs from one button to the next
+
+
+class _Hasty(sqlite3.Connection):
+    """It does not wait until anything is on the disk."""
+
+    def execute(self, statement: str, *values: object) -> sqlite3.Cursor:
+        return super().execute(statement.replace("synchronous = FULL", "synchronous = OFF"), *values)
+
+
+def hasty_ledger(path: Path) -> Ledger:
+    """Most tests kill the program, not the computer. A new file alone would wait for the disk for 0.1 s."""
+    with patch("sqlite3.connect", partial(sqlite3.connect, factory=_Hasty)):
+        return Ledger(path)
 
 
 class HandClock(FakeClock):
@@ -50,8 +66,7 @@ class Stage:
             self.broker.connect()
 
     def _open(self) -> None:
-        self.ledger = Ledger(self._path)
-        self.ledger._db.execute("PRAGMA synchronous = OFF")  # these tests kill the desk, not the computer
+        self.ledger = hasty_ledger(self._path)
         parts = (self.config, self.instruments, self.market, self.broker, self.ledger, self.clock)
         self.desk = TradingDesk(*parts)
         self.desk.add_listener(self)

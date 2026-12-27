@@ -14,7 +14,6 @@ from pachart.market.instruments import CATALOGUE
 from pachart.market.ports import LinkState
 from pachart.orders.commands import Close, Command
 from pachart.orders.engine import TradingDesk
-from pachart.orders.ledger import Ledger
 from pachart.orders.model import Role
 from pachart.orders.view import DeskView, GroupView, LegView, Note
 from tests.fakes import FakeClock
@@ -24,7 +23,7 @@ from tests.integration.ibkr_book import IbOrder
 from tests.integration.ibkr_gateway import IbkrGateway
 from tests.orders.fake_market import LAST, FakeMarket
 from tests.orders.samples import MES, START
-from tests.orders.stage import at
+from tests.orders.stage import at, hasty_ledger
 
 TICK: Final = 0.5  # the desk hears of the time twice a second
 _HAND: Final = 0.5  # what a trader needs from one button to the next
@@ -53,8 +52,7 @@ class Stand:
     async def start(self) -> None:
         instruments = {symbol: CATALOGUE[symbol] for symbol in ("MES", "MNQ")}
         gateway = GatewayConfig(port=4002, client_id=CLIENT_ID)
-        self.ledger = Ledger(self._path)
-        self.ledger._db.execute("PRAGMA synchronous = OFF")  # these tests kill the program, not the computer
+        self.ledger = hasty_ledger(self._path)
         self.broker = IbBroker(
             gateway, instruments, self.clock, guard=demo_account_only, make_ib=self.ibkr.make_ib
         )
