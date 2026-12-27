@@ -146,6 +146,16 @@ test("while a position is being closed its orders cannot be moved or cancelled, 
   expect(obstacleOf(entry)).toBe("");
 });
 
+test("the target that closes the position promises no loss: it goes through the market and is filled there", () => {
+  const [target, stop] = openGroup().legs;
+  if (target === undefined || stop === undefined) throw new Error("no such orders");
+  const legs = [{ ...target, asked: 27600, status: "changing" as const }, stop];
+
+  const rows = rowsOf([{ ...openGroup(), isClosing: true, legs }]);
+
+  expect(rows.map(({ name, amount }) => [name, amount])).toEqual([["Target 2", "closing"], ["Stop 2", "−$47.50"]]);
+});
+
 test("an order without a price has no line", () => {
   expect(rowsOf([group("a", [leg(1, "exit", null, { type: "MKT" })])])).toEqual([]);
 });

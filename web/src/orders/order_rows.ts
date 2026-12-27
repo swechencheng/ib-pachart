@@ -117,6 +117,8 @@ function frameOf(line: OrderLine, price: number, facts: OrderRowFacts): Omit<Row
   const name = `${lineName(line)} ${line.quantity}`;
   const isClosing = facts.groups.some((group) => group.isClosing && line.groupIds.includes(group.id));
   const obstacle = facts.obstacle || (isClosing ? CLOSING : "");
+  // The target goes through the market then, to be filled there: what it would bring at its price says nothing.
+  const isWayOut = isClosing && line.role === "target";
   return {
     key: line.key,
     kind: "order",
@@ -126,7 +128,7 @@ function frameOf(line: OrderLine, price: number, facts: OrderRowFacts): Omit<Row
     side: (line.side === 1) === (line.type === "STP") ? -1 : 1,
     name,
     priceText: priceText(price, facts.grid),
-    amount: OPEN_STATES[line.status] ?? amountAt(line, price, facts),
+    amount: OPEN_STATES[line.status] ?? (isWayOut ? "closing" : amountAt(line, price, facts)),
     keys: [
       {
         text: "×",
