@@ -106,11 +106,14 @@ class Errands:
             await self._carry_out(wish)
 
     def _next(self) -> Wish | None:
+        """What to ask now. What has failed is forgotten when it is not wanted any more: after a roll, say."""
         if not self._is_ready():
             return None
         now = self._clock.now()
+        wishes = [wish for wish in self._keeper.wishes(now) if wish.topic in self._topics]
+        wanted = {wish.topic for wish in wishes}
+        self._troubles = {topic: item for topic, item in self._troubles.items() if topic in wanted}
         waiting = {topic for topic, item in self._troubles.items() if now < item.until}
-        wishes = (wish for wish in self._keeper.wishes(now) if wish.topic in self._topics)
         return next((wish for wish in wishes if wish.topic not in waiting), None)
 
     async def _carry_out(self, wish: Wish) -> None:

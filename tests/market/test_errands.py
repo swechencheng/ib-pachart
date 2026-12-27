@@ -251,6 +251,20 @@ async def test_what_has_failed_twice_is_told_and_forgotten_when_it_works_again(o
     assert errands.trouble == ""
 
 
+async def test_what_has_failed_is_forgotten_when_nobody_wants_to_know_it_any_more(office):
+    """After a roll the bars of the old contract do not matter, and on a new day the oldest ones do not."""
+    keeper = ScriptedKeeper(bars(Topic.NEWEST))
+    office.source.trouble = FeedError("no permission")
+    errands = office.errands(keeper)
+    await office.clock.advance(8)
+    assert errands.trouble == "MES: no newest bars (no permission)"
+
+    keeper.open = []
+    await office.clock.advance(1)
+
+    assert errands.trouble == ""
+
+
 async def test_the_log_hears_of_the_first_two_failures_in_a_row(office, caplog):
     office.source.trouble = FeedError("no answer")
     office.errands(ScriptedKeeper(bars(Topic.NEWEST)))
