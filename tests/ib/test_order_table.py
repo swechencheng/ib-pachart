@@ -296,6 +296,31 @@ async def test_an_order_that_is_over_and_seems_to_live_calls_for_a_look(trade, d
     assert trade.is_unclear
 
 
+async def test_after_a_refused_change_the_real_end_of_the_order_is_heard(trade, desk):
+    """The library calls the order cancelled after 10327. When IBKR cancels it, that is no news for it."""
+    await trade.send(MOVED)
+    desk.refuse(13, 10327, "OCA group type revision is not allowed.")
+    assert trade.looks == [REASON_SECONDS]
+    assert trade.is_unclear
+
+    await trade.read()
+    trade.told.clear()
+    desk.status(13, "Cancelled")
+
+    assert trade.states == [(13, CANCELLED)]
+
+
+async def test_the_end_of_an_order_right_after_a_refused_change_shows_in_the_lists(trade, desk):
+    await trade.send(MOVED)
+    desk.refuse(13, 10327, "OCA group type revision is not allowed.")
+    desk.status(13, "Cancelled")
+    desk.finish(13, "Cancelled by Trader")
+
+    _, finished = await trade.read()
+
+    assert states_in(finished) == [(11, FILLED), (13, CANCELLED)]
+
+
 async def test_an_unknown_order_that_may_be_over_calls_for_a_look(trade, desk, restart):
     desk.status(13, "Inactive", is_told=False)
     table = await restart()

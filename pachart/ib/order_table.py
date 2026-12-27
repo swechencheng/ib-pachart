@@ -112,10 +112,13 @@ class OrderTable:
                 self._on_late_code(number, code, text)
             return
         after, news = record.answered(code, text)
+        is_refused_change = isinstance(news, Refused) and news.request is Request.MODIFY
         self._remember(after)  # first, because the listener may answer the news with a new request
+        if is_refused_change:
+            # The library can call the order cancelled now, and is quiet then when IBKR really cancels it.
+            self._wonder(number)
         if news is not None:
             self._tell(news)
-        is_refused_change = isinstance(news, Refused) and news.request is Request.MODIFY
         self._announce(after, always=is_refused_change)
 
     def _on_late_code(self, number: int, code: int, text: str) -> None:
