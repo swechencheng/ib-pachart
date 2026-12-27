@@ -172,7 +172,8 @@ class OrderRecord:
 
     def echoed(self, echo: Echo) -> OrderRecord:
         """IBKR sent its copy of the order. A change is confirmed when all of it shows: a stop that has the
-        new trigger and still the old limit price is not where it was meant to be."""
+        new trigger and still the old limit price is not where it was meant to be. A third price comes from
+        somebody else, while the change is still on its way or got lost."""
         if self.end is not None:
             return self
         known = replace(self, perm_id=echo.perm_id or self.perm_id, oca=echo.oca or self.oca)
@@ -181,7 +182,10 @@ class OrderRecord:
         new, old, asked = _prices(echo.terms), _prices(self.terms), _prices(self.asked)
         if new == old:
             return replace(known, terms=echo.terms)
-        return replace(known, terms=echo.terms, asked=None) if new == asked else known
+        if new == asked:
+            return replace(known, terms=echo.terms, asked=None)
+        is_half = echo.terms.price in (self.terms.price, self.asked.price)
+        return known if is_half else replace(known, terms=echo.terms)
 
     def asked_for(self, terms: Terms, now: float) -> OrderRecord:
         return replace(self, asked=terms, sent_at=now)

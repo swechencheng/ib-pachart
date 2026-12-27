@@ -351,6 +351,14 @@ def test_a_moved_stop_is_confirmed_by_trigger_and_limit_together():
     assert record == replace(moving(), perm_id=900)
 
 
+def test_a_price_that_somebody_else_gave_shows_while_a_change_is_on_its_way():
+    by_hand = Terms(2, 27615, 27595)
+
+    record = moving().echoed(echo_of(moving(), by_hand))
+
+    assert (record.terms, record.asked) == (by_hand, MOVED)
+
+
 def test_an_echo_of_the_old_terms_keeps_the_change_on_its_way():
     record = moving().echoed(echo_of(moving()))
 

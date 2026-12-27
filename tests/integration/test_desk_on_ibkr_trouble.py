@@ -249,6 +249,22 @@ async def test_a_stop_that_is_moved_by_hand_is_shown_there(stand):
     assert stand.prices(STOP) == [1005]
 
 
+async def test_a_stop_that_is_moved_by_hand_while_a_change_gets_lost_is_shown_there(stand):
+    await stand.open(quantity=2)
+    for _ in range(2):  # a change without an answer is sent twice
+        stand.ibkr.ignore("change")
+    await stand.do(Move((stand.leg(STOP).order_id,), 1010))
+
+    stop = stand.order(STOP)
+    stand.ibkr.book.change(stop, 2, 983, 1003)
+    await stand.check()
+
+    assert (stand.prices(STOP), stand.said[-1]) == (
+        [1003],
+        "MES stop 250.75 stays, 252.50 was refused: the broker did not confirm the change",
+    )
+
+
 async def test_a_stop_that_is_made_a_limit_by_hand_does_not_close_the_trade(stand):
     """The desk goes on to watch the old price: it closes the trade when the market gets there."""
     await stand.open()
