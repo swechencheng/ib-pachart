@@ -120,12 +120,11 @@ def exit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:
     """Leave the position with a stop at `price`: looser stops move there, missing ones are placed there."""
     groups = tuple(groups)
     check_exit(Role.STOP, groups[0].exit_side, price, facts)
-    protected = tuple(_protected_at(group, price) for group in groups)
-    return (
-        _tightened(protected, price, facts)
-        if protected == groups
-        else tuple(tighten(group, price) for group in protected)
-    )
+    after = tuple(tighten(_protected_at(group, price), price) for group in groups)
+    if after == groups and not ends_at(groups, price):
+        text = "it is not settled whether the stop still stands, try again in a moment"
+        raise CommandRejected("not_possible", text)
+    return _tightened(groups, price, facts) if after == groups else after
 
 
 def take_profit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:

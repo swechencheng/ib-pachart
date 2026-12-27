@@ -161,6 +161,21 @@ def test_an_exit_that_protects_nothing_is_refused(price, text):
     assert refusal(position.exit_at, trades(1), price, facts()) == ("not_possible", text)
 
 
+@pytest.mark.parametrize(
+    "change",
+    [{"cancel_wanted": True}, {"state": LegState.CANCELLING}, {"state": LegState.UNSURE}],
+    ids=["taken away", "being cancelled", "in doubt"],
+)
+def test_an_exit_does_not_count_on_a_stop_that_may_be_gone(change):
+    """A moment later the position may be without one, and the trader was told that it is there."""
+    (group,) = trades(1)
+
+    code, text = refusal(position.exit_at, (changed(group, 13, **change),), 985, facts())
+
+    assert code == "not_possible"
+    assert text == "it is not settled whether the stop still stands, try again in a moment"
+
+
 def test_the_exits_of_an_added_trade_start_where_the_others_are():
     first, second = trades(1, 1)
     second = changed(changed(second, 23, wanted=990), 22, wanted=1030)
