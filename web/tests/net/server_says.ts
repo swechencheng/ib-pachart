@@ -1,6 +1,6 @@
 /** Messages as the server writes them, for one symbol that opens at `OPEN`. */
 
-import type { Hello, Live, Snap, Status, Trade } from "../../src/protocol.ts";
+import { type Hello, type Live, PROTOCOL_VERSION, type Snap, type Status, type Trade } from "../../src/protocol.ts";
 import { HOUR, OPEN, session } from "../data/build.ts";
 import { CONTRACT, EMPTY_TRADE, MES } from "../fake_page.ts";
 
@@ -9,7 +9,7 @@ const NQ = { ...MES, symbol: "NQ", name: "E-mini Nasdaq-100", tickValue: 5, fami
 
 export const hello = (change: Partial<Hello> = {}): Hello => ({
   t: "hello",
-  version: 1,
+  version: PROTOCOL_VERSION,
   build: "test",
   nowMs: NOW_MS,
   canTrade: true,

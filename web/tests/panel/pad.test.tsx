@@ -6,7 +6,7 @@ import { SignalPad } from "../../src/panel/pad.tsx";
 import type { ExitRule } from "../../src/protocol.ts";
 import { exitRule } from "../../src/settings.ts";
 import { lastPrice, market, pad, trade } from "../../src/state.ts";
-import { EMPTY_TRADE, SIGNAL_BAR } from "../fake_page.ts";
+import { EMPTY_TRADE, PAD, SIGNAL_BAR } from "../fake_page.ts";
 import { openStage, type Stage } from "./stage.ts";
 
 const candle = (stage: Stage, state: "final" | "running"): HTMLElement => stage.get(`[data-state="${state}"]`);
@@ -75,12 +75,12 @@ test("the running candle follows the price without being built anew", () => {
 test("before the first trade of the next bar its place is empty, and it fills again", () => {
   const stage = openStage(<SignalPad />);
 
-  stage.frame(() => (pad.value = { now: SIGNAL_BAR, close: null }));
+  stage.frame(() => (pad.value = { ...PAD, close: null }));
   expect(candle(stage, "running").getAttribute("display")).toBe("none");
   expect(candle(stage, "final").getAttribute("display")).toBe("inline");
   expect(stage.all(".pad-name").at(-1)?.textContent).toBe("This bar");
 
-  stage.frame(() => (pad.value = { now: SIGNAL_BAR, close: { ...SIGNAL_BAR, time: 3300 } }));
+  stage.frame(() => (pad.value = PAD));
   expect(candle(stage, "running").getAttribute("display")).toBe("inline");
 });
 
@@ -105,7 +105,7 @@ test("another stop: the old prices are dimmed until the server has sent the new 
   stage.frame(() => choose({ mode: "bar" }));
   expect(isOld(stage)).toBe(true);
 
-  stage.frame(() => (pad.value = { now: { ...SIGNAL_BAR, buy: [27648, 27640, 27664] }, close: null }));
+  stage.frame(() => (pad.value = { ...PAD, now: { ...SIGNAL_BAR, buy: [27648, 27640, 27664] } }));
   expect(isOld(stage)).toBe(false);
   await stage.pass(1000);
   expect(isOld(stage)).toBe(false);
@@ -138,7 +138,7 @@ test("the answer was faster than the next frame", () => {
 
   stage.frame(() => {
     choose({ mode: "bar" });
-    pad.value = { now: { ...SIGNAL_BAR, buy: [27648, 27640, 27664] }, close: null };
+    pad.value = { ...PAD, now: { ...SIGNAL_BAR, buy: [27648, 27640, 27664] } };
   });
 
   expect(isOld(stage)).toBe(false);

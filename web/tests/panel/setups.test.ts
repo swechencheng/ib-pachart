@@ -1,11 +1,13 @@
-import { expect, test } from "vitest";
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
 import { riskOfSetup, type SetupFacts, setupOf } from "../../src/panel/setups.ts";
-import { SIGNAL_BAR } from "../fake_page.ts";
+import type { ExitRule, Side, Signal } from "../../src/protocol.ts";
+import { PAD } from "../fake_page.ts";
 import { group, leg, openGroup, waitingGroup } from "../orders/build.ts";
 
 /** Flat; the last bar goes from 27632 to 27647, the running one is a little higher. The last trade was at the bid. */
 const facts = (values: Partial<SetupFacts> = {}): SetupFacts => ({
-  pad: { now: SIGNAL_BAR, close: { time: 3300, buy: [27651, 27635, 27683], sell: [27635, 27651, 27603] } },
+  pad: { ...PAD, close: { time: 3300, buy: [27651, 27635, 27683], sell: [27635, 27651, 27603] } },
   last: 27640,
   bid: 27640,
   ask: 27641,
@@ -24,7 +26,7 @@ test("the signal pad has its prices from the server", () => {
 
 test("without the bar behind it, without a quote or a price there is no setup", () => {
   expect(setupOf("now", 1, facts({ pad: null }))).toBeNull();
-  expect(setupOf("close", 1, facts({ pad: { now: SIGNAL_BAR, close: null } }))).toBeNull();
+  expect(setupOf("close", 1, facts({ pad: { ...PAD, close: null } }))).toBeNull();
   expect(setupOf("market", 1, facts({ ask: null }))).toBeNull();
   expect(setupOf("market", -1, facts({ bid: null }))).toBeNull();
   expect(setupOf("limit", 1, facts())).toBeNull();
@@ -32,7 +34,7 @@ test("without the bar behind it, without a quote or a price there is no setup", 
 
 test("at market: in at the other side of the quote; the desk reckons the exits from the last price", () => {
   expect(setupOf("market", 1, facts())).toEqual({ entry: 27641, stop: 27631, target: 27640 + 2 * 9 });
-  expect(setupOf("market", -1, facts())).toEqual({ entry: 27640, stop: 27648, target: 27640 - 2 * 8 });
+  expect(setupOf("market", -1, facts())).toEqual({ entry: 27640, stop: 27651, target: 27640 - 2 * 11 });
 });
 
 test("at market before the first trade: the quote has to do", () => {
@@ -40,7 +42,7 @@ test("at market before the first trade: the quote has to do", () => {
 });
 
 test("at a price of the trader the exits follow the same rule", () => {
-  expect(setupOf("limit", 1, facts({ price: 27636 }))).toEqual({ entry: 27636, stop: 27631, target: 27646 });
+  expect(setupOf("limit", 1, facts({ price: 27639 }))).toEqual({ entry: 27639, stop: 27631, target: 27655 });
   expect(setupOf("stop", 1, facts({ price: 27655 }))).toEqual({ entry: 27655, stop: 27631, target: 27703 });
 });
 
@@ -48,6 +50,28 @@ test("a structure on the wrong side of the price cannot be a stop: the fixed dis
   expect(setupOf("limit", 1, facts({ price: 27620 }))).toEqual({ entry: 27620, stop: 27600, target: 27660 });
   expect(setupOf("limit", 1, facts({ price: 27631 }))?.stop).toBe(27611);
   expect(setupOf("limit", -1, facts({ price: 27660 }))?.stop).toBe(27680);
+});
+
+interface Scene {
+  readonly market: string;
+  readonly rule: ExitRule;
+  readonly signal: Signal | null;
+  readonly entries: readonly { what: string; side: Side; price: number; stop: number; target: number | null }[];
+}
+
+/** The server is tested with the same table: what the page shows before the click is what is sent. */
+const CASES = new URL("../../../tests/exit_cases.json", import.meta.url);
+const table: { readonly scenes: readonly Scene[] } = JSON.parse(readFileSync(CASES, "utf8"));
+
+describe.each(table.scenes)("$market, $rule.mode $rule.ticks", ({ rule, signal, entries }) => {
+  test.each(entries)("$what", ({ side, price, stop, target }) => {
+    const atPrice = facts({ pad: signal, rule, price });
+    const atMarket = facts({ pad: signal, rule, last: price, bid: price, ask: price });
+
+    expect(setupOf("limit", side, atPrice)).toEqual({ entry: price, stop, target });
+    expect(setupOf("stop", side, atPrice)).toEqual({ entry: price, stop, target });
+    expect(setupOf("market", side, atMarket)).toEqual({ entry: price, stop, target });
+  });
 });
 
 test("with a fixed distance the bars do not matter", () => {

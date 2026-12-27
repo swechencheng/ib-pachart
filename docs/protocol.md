@@ -39,7 +39,8 @@ exactly where the snapshot ended.
   change of bar and when history corrected something.
 - A roll, a long outage or many corrected bars are not described as a difference: the server sends a new `snap`. When the first day of
   the chart moves on nothing is said: a page that is open shows the older bars until its next `snap`.
-- `signal` is present when the prices of the signal pad changed, `null` when there are no bars.
+- `signal` is present when the prices of the signal pad changed, `null` when there are no bars. From its stops and from `nearest` the page
+  also works out the stop of an order at market or at a price (design, 4.2).
 - The first change after a pause is sent at once, further ones are gathered for 25 ms. Only the newest state is sent.
 - A client that does not read fast enough loses the messages in between and gets a new `snap`.
 

@@ -1,18 +1,30 @@
 """The prices on the signal pad: a stop entry behind the last final bar and behind the running one.
 
-They come from the same function the order engine uses, so a button never promises another price than the one
-that is sent.
+They come from the same functions the order engine uses, so a button never promises another price than the one
+that is sent. For an entry at another price the page works out the stop itself: the structure is the farther
+stop of the two bars, and `nearest` says when that is too near.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Final
 
 from pachart.market.bars import Bar
 from pachart.market.ports import MarketView
 from pachart.orders.model import Side
-from pachart.orders.setups import SWING_MAX_BARS, ExitRule, Setup, stop_entry
+from pachart.orders.setups import (
+    NEAREST_TICKS,
+    NOISE_BARS,
+    SWING_MAX_BARS,
+    ExitRule,
+    Setup,
+    nearest,
+    stop_entry,
+)
+
+_BARS: Final = max(SWING_MAX_BARS, NOISE_BARS)  # no price depends on more
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +40,7 @@ class SignalBar:
 class Signal:
     now: SignalBar | None = None
     close: SignalBar | None = None
+    nearest: int = NEAREST_TICKS
 
     @property
     def is_empty(self) -> bool:
@@ -52,10 +65,10 @@ class SignalPad:
         return known[rule]
 
     def _compute(self, symbol: str, rule: ExitRule) -> Signal:
-        final = self._market.final_bars(symbol)[-SWING_MAX_BARS:]  # no stop looks further back
+        final = self._market.final_bars(symbol)[-_BARS:]
         running = self._market.running_bar(symbol)
         with_running = () if running is None else (*final, running)
-        return Signal(now=_behind(final, rule), close=_behind(with_running, rule))
+        return Signal(now=_behind(final, rule), close=_behind(with_running, rule), nearest=nearest(final))
 
 
 def _behind(bars: Sequence[Bar], rule: ExitRule) -> SignalBar | None:

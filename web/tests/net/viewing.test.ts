@@ -40,7 +40,7 @@ const wait = (ms: number): void => {
 // --- live messages ---
 
 test("a live message changes only what it names", () => {
-  const signal = { now: null, close: null };
+  const signal = { now: null, close: null, nearest: 4 };
   page.say(says.live(2, { quote: [27_600, null], signal }));
   expect([state.bid.value, state.ask.value, state.pad.value, state.lastPrice.value]).toEqual([27_600, null, signal, 27_610]);
 

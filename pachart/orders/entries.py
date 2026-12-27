@@ -29,7 +29,7 @@ from pachart.orders.model import OrderType, Role, Side, Tif, Trail
 from pachart.orders.position import close_all, exit_at, opened, shared_exits
 from pachart.orders.scene import Scene, Sequel
 from pachart.orders.sense import check_bracket, check_entry
-from pachart.orders.setups import ExitRule, Exits, Setup, exits_for, stop_entry, target_price
+from pachart.orders.setups import Exits, Setup, exits_for, stop_entry, target_price
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,8 +194,7 @@ def _draft(scene: Scene, command: SidedEntry, *, is_exact: bool) -> Draft:
         price = entry = _entry_price(scene, command)
         check_entry(type, side, price, scene.facts, max_chase=scene.max_chase)
         _check_button(scene, command, is_exact=is_exact)
-    own = (command.stop, command.target) if isinstance(command, EnterAt) else (None, None)
-    exits = _exits(scene, side, entry, command.rule, own, trades)
+    exits = _exits(scene, command, entry, trades)
     check_bracket(scene.facts.instrument, side, entry, exits)
     trail = max(trades, key=lambda group: group.created).trail if trades else Trail.OFF
     return Draft(active(scene), side, type, price, command.quantity, exits, _origin(command), trail=trail)
@@ -208,24 +207,25 @@ def _origin(command: SidedEntry) -> str:
     return "signal" if isinstance(command, EnterSignal) else "market"
 
 
-def _exits(
-    scene: Scene,
-    side: Side,
-    entry: int,
-    rule: ExitRule,
-    own: tuple[int | None, int | None],
-    trades: Iterable[Group],
-) -> Exits:
+def _exits(scene: Scene, command: SidedEntry, entry: int, trades: Iterable[Group]) -> Exits:
     """What the trader names comes first, then what the open trades have, then the rule. A position with a
     stop and without a target stays without one."""
-    shared_stop, shared_target = shared_exits(trades, side)
+    own = (command.stop, command.target) if isinstance(command, EnterAt) else (None, None)
+    shared_stop, shared_target = shared_exits(trades, command.side)
     stop = own[0] if own[0] is not None else shared_stop
     if stop is None:
-        stop = exits_for(scene.bars, side, entry, rule).stop
+        stop = _stop_by_rule(scene, command, entry)
     target = own[1] if own[1] is not None else shared_target
     if target is None and shared_stop is None:
-        target = target_price(side, entry=entry, stop=stop, target_r=rule.target_r)
+        target = target_price(command.side, entry=entry, stop=stop, target_r=command.rule.target_r)
     return Exits(stop, target)
+
+
+def _stop_by_rule(scene: Scene, command: SidedEntry, entry: int) -> int:
+    """A signal has the stop its bar gives; the stop of every other entry keeps away from the noise."""
+    if isinstance(command, EnterSignal):
+        return _setup(scene, command).stop
+    return exits_for(scene.bars, scene.running, command.side, entry, command.rule).stop
 
 
 def _entry_price(scene: Scene, command: EnterSignal | EnterAt) -> int:

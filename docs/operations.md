@@ -75,7 +75,7 @@ stop may trigger late.
 
 ## When something is wrong
 
-**"... open without a stop".** The stop has vanished or was refused. Press "Protect now": a stop and a target go in as chosen in the ticket. If that is refused too, press Close.
+**"... open without a stop".** The stop has vanished or was refused. Press "Protect now": a stop and a target go in as chosen in the ticket; when the bars would put the stop right at the price, it goes in at the fixed distance. If that is refused too, press Close.
 
 **"The account holds ..., this desk ..."** Another program or you yourself traded the same contract on this account, or a fill happened that pachart did not
 hear of. Nothing is corrected by itself. Look at the account in TWS or the IBKR app. If the difference is an order of pachart, settle it as below, else ignore the message.

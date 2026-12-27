@@ -27,6 +27,9 @@ export interface SetupFacts {
   readonly open: readonly Group[];
 }
 
+/** So near a stop behind the bars may be while the server has not said anything about them. */
+const NEAREST_TICKS = 4;
+
 /** Null while something is missing: the bar, the quote or the price. */
 export function setupOf(way: Way, side: Side, facts: SetupFacts): Setup | null {
   const setup = way === "now" || way === "close" ? fromPad(way, side, facts) : byRule(way, side, facts);
@@ -64,15 +67,26 @@ function byRule(way: "market" | "stop" | "limit", side: Side, { pad, last, bid, 
   if (entry === null) return null;
   // Nobody knows before what an order at the market is going to pay: the desk reckons its exits from the last price.
   const base = way === "market" ? (last ?? entry) : entry;
-  const structure = rule.mode === "ticks" ? null : (fromPadStop(pad, side) ?? null);
-  const isUsable = structure !== null && (base - structure) * side > 0;
-  const stop = isUsable ? structure : base - side * rule.ticks;
+  const stop = base - side * distanceOf(base, side, pad, rule);
   return { entry, stop, target: targetOf(base, stop, side, rule.r) };
 }
 
-/** The stop behind the final bars is the same for every entry. */
-function fromPadStop(pad: Signal | null, side: Side): number | undefined {
-  return pad?.now?.[side === 1 ? "buy" : "sell"][1];
+/**
+ * How far the stop is away from an entry that does not stand behind a signal bar. It belongs beyond the bars; where that is the
+ * wrong side of the entry or so near that the noise reaches it, the fixed distance is taken, but none within the noise either.
+ * `exits_for` on the server is the same rule, and tests/exit_cases.json holds the two together.
+ */
+function distanceOf(base: number, side: Side, pad: Signal | null, { mode, ticks }: ExitRule): number {
+  if (mode === "ticks") return ticks;
+  const nearest = pad?.nearest ?? NEAREST_TICKS;
+  const structure = beyondBars(base, side, pad);
+  return structure >= nearest ? structure : Math.max(ticks, nearest);
+}
+
+/** The farther one of the stops behind the last bar and behind the running one lies beyond both. 0: there is none. */
+function beyondBars(base: number, side: Side, pad: Signal | null): number {
+  const bars = [pad?.now, pad?.close].filter((bar) => bar != null);
+  return Math.max(0, ...bars.map((bar) => (base - bar[side === 1 ? "buy" : "sell"][1]) * side));
 }
 
 function targetOf(entry: number, stop: number, side: Side, r: number): number | null {

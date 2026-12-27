@@ -21,6 +21,7 @@ from pachart.server import protocol
 from pachart.server.packing import BarPacker
 from pachart.server.protocol import Changes
 from pachart.server.signals import Signal, SignalPad
+from tests.exit_cases import SCENES
 from tests.server import samples
 from tests.server.typescript import Name
 from tests.server.typescript import protocol as typescript
@@ -114,7 +115,7 @@ def test_hello_describes_the_instruments():
         )
     )
 
-    assert message["version"] == 1
+    assert message["version"] == 2
     assert message["build"] == "mjk3x"
     assert message["nowMs"] == 1_798_000_000_123
     assert message["defaultSymbol"] == "MES"
@@ -211,8 +212,25 @@ def test_the_signal_is_a_row_of_entry_stop_and_target():
             "sell": [last.low - 1, last.high + 1, None],
         },
         "close": None,
+        "nearest": 5,
     }
     assert snap(signal=signal)["signal"] == message["signal"]
+
+
+@pytest.mark.parametrize("scene", SCENES, ids=lambda scene: scene.name)
+def test_the_page_is_tested_with_what_the_server_tells(scene):
+    """The page shows the stop of an entry at any price from this message alone."""
+
+    class Market:
+        def final_bars(self, _symbol):
+            return scene.final
+
+        def running_bar(self, _symbol):
+            return scene.running
+
+    signal = SignalPad(Market()).signal("MES", scene.rule)
+
+    assert live(Changes(signal=signal))["signal"] == scene.signal
 
 
 def test_a_signal_without_bars_is_null():

@@ -1,7 +1,9 @@
 """Prices derived from bars: stop entries, protective stops, targets and trailing stops.
 
-Everything here is a pure function of finished five-minute bars, in whole ticks. The browser shows what these
-functions return and the engine sends what they return, so the two can never disagree about a price.
+Everything here is a pure function of five-minute bars, in whole ticks. The browser shows what these functions
+return and the engine sends what they return, so the two can never disagree about a price. Only what
+`exits_for` does is done on the page too (web/src/panel/setups.ts), because it changes with every price;
+tests/exit_cases.json holds the two together.
 """
 
 from __future__ import annotations
@@ -17,6 +19,8 @@ from pachart.orders.model import Side
 
 SWING_MAX_BARS: Final = 20
 PIVOT_BARS: Final = 2  # bars on both sides that confirm a pivot
+NOISE_BARS: Final = 20
+NEAREST_TICKS: Final = 4  # a market order often pays a tick or two more than the last price
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,25 +54,42 @@ class Setup:
 
 
 def stop_entry(bars: Sequence[Bar], side: Side, rule: ExitRule) -> Setup | None:
-    """The stop entry one tick beyond the last of `bars`; None without bars."""
+    """The stop entry one tick beyond the last of `bars`; None without bars. The trader has chosen this bar,
+    so its stop may be as near as the bar is small."""
     if not bars:
         return None
     signal = bars[-1]
     entry = signal.high + 1 if side is Side.BUY else signal.low - 1
-    exits = exits_for(bars, side, entry, rule)
-    return Setup(side, signal.time, entry, exits.stop, exits.target)
-
-
-def exits_for(bars: Sequence[Bar], side: Side, entry: int, rule: ExitRule) -> Exits:
-    """Stop and target for an entry at `entry`.
-
-    A structure that lies on the wrong side of the entry (a limit order far away from the market) cannot be
-    a stop; then the fixed distance is used.
-    """
-    stop = _structure_stop(bars, side, rule.stop_mode)
-    if stop is None or (entry - stop) * side <= 0:
+    if rule.stop_mode is StopMode.TICKS:
         stop = entry - side * rule.stop_ticks
+    else:
+        stop = _structure_end(bars, side, rule.stop_mode) - side
+    target = target_price(side, entry=entry, stop=stop, target_r=rule.target_r)
+    return Setup(side, signal.time, entry, stop, target)
+
+
+def exits_for(final: Sequence[Bar], running: Bar | None, side: Side, entry: int, rule: ExitRule) -> Exits:
+    """Stop and target for an entry at `entry` that does not stand behind a signal bar.
+
+    The stop belongs beyond the structure. When that lies on the wrong side of the entry or so near that the
+    noise reaches it, the fixed distance is used, but none within the noise either. Only a distance the trader
+    asks for in ticks is exactly that.
+    """
+    distance = rule.stop_ticks
+    if rule.stop_mode is not StopMode.TICKS:
+        structure, noise = _to_structure(final, running, side, entry, rule.stop_mode), nearest(final)
+        distance = structure if structure >= noise else max(distance, noise)
+    stop = entry - side * distance
     return Exits(stop, target_price(side, entry=entry, stop=stop, target_r=rule.target_r))
+
+
+def nearest(final: Sequence[Bar]) -> int:
+    """How near a stop may be to a price without being hit by the noise: half of an average bar, in ticks."""
+    bars = final[-NOISE_BARS:]
+    if not bars:
+        return NEAREST_TICKS
+    half = math.ceil(sum(bar.high - bar.low for bar in bars) / (2 * len(bars)))
+    return max(NEAREST_TICKS, half)
 
 
 def target_price(side: Side, *, entry: int, stop: int, target_r: float) -> int | None:
@@ -123,11 +144,20 @@ def swing_trail(bars: Sequence[Bar], side: Side, *, offset: int) -> int | None:
 # --- helpers --------------------------------------------------------------------------------------------
 
 
-def _structure_stop(bars: Sequence[Bar], side: Side, mode: StopMode) -> int | None:
-    if not bars or mode is StopMode.TICKS:
-        return None
-    extreme = swing_extreme(bars, side) if mode is StopMode.SWING else _far_end(bars[-1:], side)
-    return extreme - side
+def _structure_end(bars: Sequence[Bar], side: Side, mode: StopMode) -> int:
+    """The far end of the swing leg, or of the last bar alone."""
+    return swing_extreme(bars, side) if mode is StopMode.SWING else _far(bars[-1], side)
+
+
+def _to_structure(final: Sequence[Bar], running: Bar | None, side: Side, entry: int, mode: StopMode) -> int:
+    """How far the stop beyond the structure is away from the entry; not above 0 when it cannot be one.
+
+    The running bar belongs to the structure: within the range it has already traded a stop protects nothing.
+    """
+    ends = [_structure_end(final, side, mode)] if final else []
+    if running is not None:
+        ends.append(_far(running, side))
+    return max(((entry - end) * side + 1 for end in ends), default=0)
 
 
 def _closes_with(bar: Bar, side: Side) -> bool:

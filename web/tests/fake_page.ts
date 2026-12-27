@@ -1,7 +1,15 @@
 /** A page with one symbol and a server that only writes down what it is told. For tests in happy-dom. */
 
 import { type ServerApi, connectServer } from "../src/net/api.ts";
-import type { Ack, Command, Position, SignalBar, Trade } from "../src/protocol.ts";
+import {
+  type Ack,
+  type Command,
+  type Position,
+  PROTOCOL_VERSION,
+  type Signal,
+  type SignalBar,
+  type Trade,
+} from "../src/protocol.ts";
 import { chosenQuantity, exitRule, isReversing } from "../src/settings.ts";
 import * as state from "../src/state.ts";
 
@@ -18,6 +26,8 @@ export const CONTRACT = { id: 11, name: "MESH7", month: "202703", lastTradeDate:
 
 /** Entry one tick beyond the bar 6908.00 to 6911.75, stops at its other end. */
 export const SIGNAL_BAR: SignalBar = { time: 3000, buy: [27648, 27631, 27682], sell: [27631, 27648, 27597] };
+/** Both bars are alike; half of one is 8 ticks. */
+export const PAD: Signal = { now: SIGNAL_BAR, close: { ...SIGNAL_BAR, time: 3300 }, nearest: 8 };
 
 export const EMPTY_TRADE: Trade = {
   t: "trade",
@@ -74,7 +84,7 @@ export function openPage(): FakeServer {
   state.connection.value = "live";
   state.hello.value = {
     t: "hello",
-    version: 1,
+    version: PROTOCOL_VERSION,
     build: "test",
     nowMs: 0,
     canTrade: true,
@@ -85,7 +95,7 @@ export function openPage(): FakeServer {
   };
   state.market.value = { symbol: "MES", instrument: MES, contract: CONTRACT, roll: null };
   state.trade.value = EMPTY_TRADE;
-  state.pad.value = { now: SIGNAL_BAR, close: { ...SIGNAL_BAR, time: 3300 } };
+  state.pad.value = PAD;
   state.lastPrice.value = 27640;
   state.bid.value = 27640;
   state.ask.value = 27641;

@@ -3,11 +3,11 @@
 import { batch } from "@preact/signals";
 import { live } from "../src/data/live.ts";
 import { server } from "../src/net/api.ts";
-import type { Alert, Fill, Group, Leg, MarketStatus, Position, SetupRow, Side, SignalBar, Trade } from "../src/protocol.ts";
+import type { Alert, Fill, Group, Leg, MarketStatus, Position, Side, Trade } from "../src/protocol.ts";
 import { isPriceTicketOpen, isReversing } from "../src/settings.ts";
 import * as state from "../src/state.ts";
 import { groupOf, legOf } from "./orders_desk.ts";
-import { EMPTY_TRADE, MES } from "./world.ts";
+import { EMPTY_TRADE, MES, showPrices } from "./world.ts";
 
 const ELSEWHERE = { symbol: "MNQ", contractId: 41, contract: "MNQH7" } as const;
 const OLD_CONTRACT = { contractId: 10, contract: "MESZ6" } as const;
@@ -103,15 +103,9 @@ function showNasdaq(): void {
   }));
   const instrument = { ...MES, symbol: "NQ", name: "E-mini Nasdaq-100", tickValue: 5, family: "NQ" };
   const contract = { id: 21, name: "NQH7", month: "202703", lastTradeDate: "2027-03-19" };
-  const shifted = (bar: SignalBar | null | undefined): SignalBar | null => {
-    const row = ([entry, stop, target]: SetupRow): SetupRow => [entry + shift, stop + shift, target === null ? null : target + shift];
-    return bar === null || bar === undefined ? null : { ...bar, buy: row(bar.buy), sell: row(bar.sell) };
-  };
-  const { pad } = state;
   batch(() => {
     live.store.reset(bars, false);
-    pad.value = { now: shifted(pad.value?.now), close: shifted(pad.value?.close) };
-    [state.lastPrice.value, state.bid.value, state.ask.value] = [100_000, 100_000, 100_001];
+    showPrices();
     if (state.status.value !== null) state.status.value = { ...state.status.value, markets: { NQ: { isOpen: true, isStale: false, until: 0 } } };
     state.market.value = { symbol: "NQ", instrument, contract, roll: null };
   });

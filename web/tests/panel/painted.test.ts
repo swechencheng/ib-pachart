@@ -5,7 +5,7 @@ import { live } from "../../src/data/live.ts";
 import { painted, paintWithFrames, shownOnPanel } from "../../src/panel/painted.ts";
 import { chosenQuantity } from "../../src/settings.ts";
 import { ask, bid, lastPrice, market, pad, trade } from "../../src/state.ts";
-import { CONTRACT, EMPTY_TRADE, MES, openPage, positionOf, SIGNAL_BAR } from "../fake_page.ts";
+import { CONTRACT, EMPTY_TRADE, MES, openPage, PAD, positionOf, SIGNAL_BAR } from "../fake_page.ts";
 import { BARS } from "./stage.ts";
 
 let stop = (): void => {};
@@ -87,7 +87,7 @@ test("an entry is made of what is painted, whatever has arrived since", () => {
   const before = shownOnPanel();
 
   chosenQuantity.value = 3;
-  pad.value = { now: { ...SIGNAL_BAR, time: 3300 }, close: null };
+  pad.value = { ...PAD, now: { ...SIGNAL_BAR, time: 3300 }, close: null };
   trade.value = { ...EMPTY_TRADE, positions: [positionOf(1)] };
   market.value = null;
 
@@ -95,7 +95,7 @@ test("an entry is made of what is painted, whatever has arrived since", () => {
   expect(before).toEqual({
     market: { symbol: "MES", instrument: MES, contract: CONTRACT, roll: null },
     position: null,
-    pad: { now: SIGNAL_BAR, close: { ...SIGNAL_BAR, time: 3300 } },
+    pad: PAD,
     quantity: 1,
     rule: EMPTY_TRADE.limits.rule,
     isReversing: false,
@@ -116,7 +116,7 @@ test("the two bars behind the keys, the running one with every price", () => {
 });
 
 test("before the first trade of a bar there is no running one, and without prices there is none at all", () => {
-  pad.value = { now: SIGNAL_BAR, close: null };
+  pad.value = { ...PAD, close: null };
   vi.advanceTimersToNextFrame();
   expect(painted.bars.value).toEqual({ final: BARS[0], running: null });
 
@@ -126,7 +126,7 @@ test("before the first trade of a bar there is no running one, and without price
 });
 
 test("a bar the page does not have yet is left out", () => {
-  pad.value = { now: { ...SIGNAL_BAR, time: 3600 }, close: { ...SIGNAL_BAR, time: 2990 } };
+  pad.value = { ...PAD, now: { ...SIGNAL_BAR, time: 3600 }, close: { ...SIGNAL_BAR, time: 2990 } };
 
   vi.advanceTimersToNextFrame();
 

@@ -365,6 +365,16 @@ def test_a_naked_trade_gets_the_stop_of_the_rule_and_keeps_its_target(outlook):
     assert state.groups["g1"].mend == Exits(989, 1040)
 
 
+@pytest.mark.parametrize(("last", "low", "stop"), [(990, 990, 970), (1006, 984, 983)])
+def test_the_new_stop_keeps_away_from_the_noise_and_beyond_the_running_bar(outlook, market, last, low, stop):
+    market.running["MES"] = replace(market.running["MES"], low=low, close=last)
+    market.trade(last)
+
+    state = act(state_of(naked()), Protect("g1", RULE), outlook).state
+
+    assert state.groups["g1"].mend.stop == stop
+
+
 def test_a_naked_trade_gets_a_new_target_when_it_has_none(outlook):
     group = changed(naked(), TARGET_ID, state=LegState.CANCELLED)
 

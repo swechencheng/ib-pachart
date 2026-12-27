@@ -4,7 +4,7 @@ import { chosenQuantity, exitRule, isReversing } from "../../src/settings.ts";
 import { hello, market, pad, question, toasts, trade } from "../../src/state.ts";
 import * as actions from "../../src/trade/actions.ts";
 import type { OrderLine } from "../../src/trade/lines.ts";
-import { answerQuestion, EMPTY_TRADE, type FakeServer, openPage, positionOf, SIGNAL_BAR } from "../fake_page.ts";
+import { answerQuestion, EMPTY_TRADE, type FakeServer, openPage, PAD, positionOf, SIGNAL_BAR } from "../fake_page.ts";
 import { group, leg, longTrade } from "../orders/build.ts";
 
 let server: FakeServer;
@@ -32,7 +32,7 @@ test("a key that took a picture when it was pressed sends the picture, whatever 
   trade.value = { ...EMPTY_TRADE, positions: [positionOf(2)] };
   const pressed = actions.shownNow();
   trade.value = { ...EMPTY_TRADE, positions: [positionOf(1)] };
-  pad.value = { now: { ...SIGNAL_BAR, time: 3300, buy: [27700, 27690, null] }, close: null };
+  pad.value = { ...PAD, now: { ...SIGNAL_BAR, time: 3300, buy: [27700, 27690, null] }, close: null };
   chosenQuantity.value = 4;
   isReversing.value = true;
   exitRule.value = { mode: "bar", ticks: 5, r: 3 };

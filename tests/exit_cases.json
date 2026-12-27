@@ -1,0 +1,189 @@
+{
+  "about": [
+    "Where the stop and the target of an entry go that does not stand behind a signal bar: at market, at a price, or for a trade that",
+    "has lost its stop. The tests of the server and those of the page both read this table, so what the page shows before the click is",
+    "what the server sends. Bars are [open, high, low, close] in ticks, five minutes apart; the first one starts at 300. `signal` is what",
+    "the server tells the page about a market under a rule."
+  ],
+  "markets": {
+    "morning": {
+      "final": [[1010, 1014, 998, 1000], [1000, 1012, 996, 1010], [1010, 1024, 1006, 1020], [1020, 1032, 1014, 1030]],
+      "running": [1030, 1036, 1026, 1028]
+    },
+    "running bar through the leg": {
+      "final": [[1010, 1014, 998, 1000], [1000, 1012, 996, 1010], [1010, 1024, 1006, 1020], [1020, 1032, 1014, 1030]],
+      "running": [1030, 1031, 990, 992]
+    },
+    "no bar in progress": {
+      "final": [[1010, 1014, 998, 1000], [1000, 1012, 996, 1010], [1010, 1024, 1006, 1020], [1020, 1032, 1014, 1030]],
+      "running": null
+    },
+    "quiet night": {
+      "final": [[1000, 1001, 999, 1000], [1000, 1002, 1000, 1001], [1001, 1002, 999, 1000]],
+      "running": [1000, 1001, 1000, 1001]
+    },
+    "wild opening": {
+      "final": [[1000, 1060, 940, 1050], [1050, 1110, 1010, 1020], [1020, 1080, 940, 1070]],
+      "running": [1070, 1090, 1060, 1085]
+    },
+    "first bar of all": {"final": [], "running": [1000, 1010, 995, 1005]},
+    "no bars": {"final": [], "running": null}
+  },
+  "scenes": [
+    {
+      "market": "morning",
+      "rule": {"mode": "swing", "ticks": 20, "r": 2},
+      "signal": {
+        "now": {"time": 1200, "buy": [1033, 995, 1109], "sell": [1013, 1033, 973]},
+        "close": {"time": 1500, "buy": [1037, 1025, 1061], "sell": [1025, 1037, 1001]},
+        "nearest": 9
+      },
+      "entries": [
+        {"what": "the stop of a buy stands below the leg", "side": 1, "price": 1028, "stop": 995, "target": 1094},
+        {"what": "above the running bar when that is higher than the last one", "side": -1, "price": 1027, "stop": 1037, "target": 1007},
+        {"what": "a limit half an average bar above the stop of the leg", "side": 1, "price": 1004, "stop": 995, "target": 1022},
+        {"what": "a limit slightly nearer has the fixed distance", "side": 1, "price": 1003, "stop": 983, "target": 1043},
+        {"what": "a limit below the leg has the fixed distance", "side": 1, "price": 990, "stop": 970, "target": 1030},
+        {"what": "a limit above every bar has the fixed distance", "side": -1, "price": 1040, "stop": 1060, "target": 1000}
+      ]
+    },
+    {
+      "market": "morning",
+      "rule": {"mode": "bar", "ticks": 20, "r": 2},
+      "signal": {
+        "now": {"time": 1200, "buy": [1033, 1013, 1073], "sell": [1013, 1033, 973]},
+        "close": {"time": 1500, "buy": [1037, 1025, 1061], "sell": [1025, 1037, 1001]},
+        "nearest": 9
+      },
+      "entries": [
+        {"what": "the stop of a buy stands below the last bar", "side": 1, "price": 1028, "stop": 1013, "target": 1058},
+        {"what": "a stop entry above every bar", "side": 1, "price": 1037, "stop": 1013, "target": 1085},
+        {"what": "a sell half an average bar below the stop", "side": -1, "price": 1028, "stop": 1037, "target": 1010},
+        {"what": "a sell one tick nearer has the fixed distance", "side": -1, "price": 1029, "stop": 1049, "target": 989}
+      ]
+    },
+    {
+      "market": "morning",
+      "rule": {"mode": "bar", "ticks": 80, "r": 2},
+      "signal": {
+        "now": {"time": 1200, "buy": [1033, 1013, 1073], "sell": [1013, 1033, 973]},
+        "close": {"time": 1500, "buy": [1037, 1025, 1061], "sell": [1025, 1037, 1001]},
+        "nearest": 9
+      },
+      "entries": [{"what": "the fixed distance of the Nasdaq", "side": -1, "price": 1029, "stop": 1109, "target": 869}]
+    },
+    {
+      "market": "morning",
+      "rule": {"mode": "swing", "ticks": 5, "r": 1.5},
+      "signal": {
+        "now": {"time": 1200, "buy": [1033, 995, 1090], "sell": [1013, 1033, 983]},
+        "close": {"time": 1500, "buy": [1037, 1025, 1055], "sell": [1025, 1037, 1007]},
+        "nearest": 9
+      },
+      "entries": [{"what": "a fixed distance within the noise is widened", "side": -1, "price": 1029, "stop": 1038, "target": 1016}]
+    },
+    {
+      "market": "morning",
+      "rule": {"mode": "ticks", "ticks": 2, "r": 0},
+      "signal": {
+        "now": {"time": 1200, "buy": [1033, 1031, null], "sell": [1013, 1015, null]},
+        "close": {"time": 1500, "buy": [1037, 1035, null], "sell": [1025, 1027, null]},
+        "nearest": 9
+      },
+      "entries": [
+        {"what": "a distance in ticks is exactly what the trader asked for", "side": 1, "price": 1028, "stop": 1026, "target": null},
+        {"what": "a distance in ticks for a sell", "side": -1, "price": 1028, "stop": 1030, "target": null}
+      ]
+    },
+    {
+      "market": "running bar through the leg",
+      "rule": {"mode": "swing", "ticks": 20, "r": 2},
+      "signal": {
+        "now": {"time": 1200, "buy": [1033, 995, 1109], "sell": [1013, 1033, 973]},
+        "close": {"time": 1500, "buy": [1032, 989, 1118], "sell": [989, 1032, 903]},
+        "nearest": 9
+      },
+      "entries": [
+        {"what": "the stop stands below the running bar, not below the leg", "side": 1, "price": 1005, "stop": 989, "target": 1037},
+        {"what": "a buy at the low, where the stop would be one tick away", "side": 1, "price": 990, "stop": 970, "target": 1030}
+      ]
+    },
+    {
+      "market": "running bar through the leg",
+      "rule": {"mode": "bar", "ticks": 20, "r": 2},
+      "signal": {
+        "now": {"time": 1200, "buy": [1033, 1013, 1073], "sell": [1013, 1033, 973]},
+        "close": {"time": 1500, "buy": [1032, 989, 1118], "sell": [989, 1032, 903]},
+        "nearest": 9
+      },
+      "entries": [{"what": "the stop stands below the running bar, not below the last one", "side": 1, "price": 1023, "stop": 989, "target": 1091}]
+    },
+    {
+      "market": "no bar in progress",
+      "rule": {"mode": "bar", "ticks": 20, "r": 2},
+      "signal": {"now": {"time": 1200, "buy": [1033, 1013, 1073], "sell": [1013, 1033, 973]}, "close": null, "nearest": 9},
+      "entries": [{"what": "the final bars alone", "side": -1, "price": 1020, "stop": 1033, "target": 994}]
+    },
+    {
+      "market": "quiet night",
+      "rule": {"mode": "swing", "ticks": 20, "r": 2},
+      "signal": {
+        "now": {"time": 900, "buy": [1003, 998, 1013], "sell": [998, 1003, 988]},
+        "close": {"time": 1200, "buy": [1002, 999, 1008], "sell": [999, 1002, 993]},
+        "nearest": 4
+      },
+      "entries": [
+        {"what": "three ticks are too near", "side": 1, "price": 1001, "stop": 981, "target": 1041},
+        {"what": "four ticks are not", "side": 1, "price": 1002, "stop": 998, "target": 1010},
+        {"what": "three ticks for a sell", "side": -1, "price": 1000, "stop": 1020, "target": 960}
+      ]
+    },
+    {
+      "market": "wild opening",
+      "rule": {"mode": "swing", "ticks": 20, "r": 2},
+      "signal": {
+        "now": {"time": 900, "buy": [1081, 939, 1365], "sell": [939, 1081, 655]},
+        "close": {"time": 1200, "buy": [1091, 939, 1395], "sell": [1059, 1091, 995]},
+        "nearest": 60
+      },
+      "entries": [
+        {"what": "a structure that is far enough away", "side": 1, "price": 1085, "stop": 939, "target": 1377},
+        {"what": "half an average bar is more than the fixed distance", "side": -1, "price": 1085, "stop": 1145, "target": 965}
+      ]
+    },
+    {
+      "market": "wild opening",
+      "rule": {"mode": "swing", "ticks": 80, "r": 2},
+      "signal": {
+        "now": {"time": 900, "buy": [1081, 939, 1365], "sell": [939, 1081, 655]},
+        "close": {"time": 1200, "buy": [1091, 939, 1395], "sell": [1059, 1091, 995]},
+        "nearest": 60
+      },
+      "entries": [{"what": "half an average bar is less than the fixed distance", "side": -1, "price": 1085, "stop": 1165, "target": 925}]
+    },
+    {
+      "market": "first bar of all",
+      "rule": {"mode": "swing", "ticks": 20, "r": 2},
+      "signal": {"now": null, "close": {"time": 300, "buy": [1011, 994, 1045], "sell": [994, 1011, 960]}, "nearest": 4},
+      "entries": [{"what": "the running bar alone", "side": 1, "price": 1005, "stop": 994, "target": 1027}]
+    },
+    {
+      "market": "no bars",
+      "rule": {"mode": "swing", "ticks": 20, "r": 2},
+      "signal": null,
+      "entries": [{"what": "the fixed distance", "side": 1, "price": 1000, "stop": 980, "target": 1040}]
+    },
+    {
+      "market": "no bars",
+      "rule": {"mode": "bar", "ticks": 3, "r": 2},
+      "signal": null,
+      "entries": [{"what": "four ticks at least", "side": -1, "price": 1000, "stop": 1004, "target": 992}]
+    },
+    {
+      "market": "no bars",
+      "rule": {"mode": "ticks", "ticks": 3, "r": 2},
+      "signal": null,
+      "entries": [{"what": "a distance in ticks stays as it is", "side": 1, "price": 1000, "stop": 997, "target": 1006}]
+    }
+  ]
+}

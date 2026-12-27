@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { live } from "../../src/data/live.ts";
 import { connectServer } from "../../src/net/api.ts";
 import * as line from "../../src/net/line.ts";
+import { PROTOCOL_VERSION } from "../../src/protocol.ts";
 import * as state from "../../src/state.ts";
 import { cancelLine } from "../../src/trade/actions.ts";
 import { CONTRACT, positionOf } from "../fake_page.ts";
@@ -469,7 +470,7 @@ test("a new build of the server: the page loads itself again, once", () => {
 });
 
 test("when that has not helped the page works on and says so", () => {
-  sessionStorage.setItem("pachart.reloadedFor", "1/newer");
+  sessionStorage.setItem("pachart.reloadedFor", `${PROTOCOL_VERSION}/newer`);
   page.sockets.last.accept();
 
   page.say(says.hello({ build: "newer" }), says.status(), says.snap(1));
@@ -480,9 +481,9 @@ test("when that has not helped the page works on and says so", () => {
 });
 
 test("with another version of the protocol the page does nothing, says so and waits for a server that fits", () => {
-  sessionStorage.setItem("pachart.reloadedFor", "2/test");
+  sessionStorage.setItem("pachart.reloadedFor", `${PROTOCOL_VERSION + 1}/test`);
   page.sockets.last.accept();
-  page.say(says.hello({ version: 2 }));
+  page.say(says.hello({ version: PROTOCOL_VERSION + 1 }));
 
   expect(line.isMisfit.value).toBe(true);
   expect(page.heard("watch")).toEqual([]);

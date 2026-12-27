@@ -5,7 +5,7 @@
  * Prices are whole ticks, times are epoch seconds (UTC), unless a name ends in `Ms`.
  */
 
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export type AccountKind = "paper" | "real";
 export type LinkState = "ready" | "degraded" | "connecting" | "down";
@@ -17,7 +17,10 @@ export type Role = "entry" | "stop" | "target" | "exit";
 export type OrderType = "STP" | "LMT" | "MKT";
 export type NoteLevel = "info" | "good" | "warn" | "bad";
 
-/** How the panel wants exits: the kind of stop, its distance for `ticks`, the target as a multiple of the risk (0 = none). */
+/**
+ * How the panel wants exits: the kind of stop, the fixed distance (for `ticks`, and where the bars give no sensible stop), and
+ * the target as a multiple of the risk (0 = none).
+ */
 export interface ExitRule {
   readonly mode: StopMode;
   readonly ticks: number;
@@ -125,6 +128,8 @@ export interface Live {
 export interface Signal {
   readonly now: SignalBar | null;
   readonly close: SignalBar | null;
+  /** So many ticks at least are between any other entry and a stop behind the bars: half of an average bar. */
+  readonly nearest: number;
 }
 
 export interface SignalBar {

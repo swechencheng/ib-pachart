@@ -34,7 +34,7 @@ from pachart.orders.view import (
 )
 from pachart.server.signals import Signal, SignalBar
 
-PROTOCOL_VERSION: Final = 1
+PROTOCOL_VERSION: Final = 2
 
 Json = dict[str, Any]
 
@@ -200,7 +200,8 @@ def _session(session: Session) -> tuple[str, int, int, int, int]:
 def _signal(signal: Signal | None) -> Json | None:
     if signal is None or signal.is_empty:
         return None
-    return {"now": _signal_bar(signal.now), "close": _signal_bar(signal.close)}
+    bars = {"now": _signal_bar(signal.now), "close": _signal_bar(signal.close)}
+    return {**bars, "nearest": signal.nearest}
 
 
 def _signal_bar(bar: SignalBar | None) -> Json | None:

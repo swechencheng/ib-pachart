@@ -6,7 +6,7 @@ import type { Armed, Side, Trade } from "../../src/protocol.ts";
 import { server } from "../../src/net/api.ts";
 import { chosenQuantity, exitRule, isReversing } from "../../src/settings.ts";
 import { ask, connection, draftPrice, lastPrice, market, pad, status, trade } from "../../src/state.ts";
-import { EMPTY_TRADE, positionOf, SIGNAL_BAR } from "../fake_page.ts";
+import { EMPTY_TRADE, PAD, positionOf, SIGNAL_BAR } from "../fake_page.ts";
 import { leg, longTrade, openGroup, reversal, tradeOf, waitingGroup } from "../orders/build.ts";
 import { openStage, type Stage } from "./stage.ts";
 
@@ -127,7 +127,7 @@ test("of several armed entries of a side the newest is shown and all of them are
 test("the price is that of the newest one: the older one still belongs to the bar that has just ended", () => {
   stage.frame(() => {
     trade.value = { ...EMPTY_TRADE, armed: [armed({ bar: 3000 }), armed({ id: "a2", bar: 3300 })] };
-    pad.value = { now: SIGNAL_BAR, close: { ...SIGNAL_BAR, time: 3300, buy: [27652, 27640, 27676] } };
+    pad.value = { ...PAD, close: { ...SIGNAL_BAR, time: 3300, buy: [27652, 27640, 27676] } };
   });
 
   expect(faceOf("close", 1).price.value).toBe("6913.00");
@@ -136,7 +136,7 @@ test("the price is that of the newest one: the older one still belongs to the ba
 test("an armed entry whose bar has no trade yet has no price, and can be taken back", () => {
   stage.frame(() => {
     trade.value = { ...EMPTY_TRADE, armed: [armed()] };
-    pad.value = { now: SIGNAL_BAR, close: null };
+    pad.value = { ...PAD, close: null };
   });
 
   expect(texts(faceOf("close", 1))).toEqual(["Armed to buy", "–", "Cancel"]);
@@ -146,7 +146,7 @@ test("an armed entry whose bar has no trade yet has no price, and can be taken b
 test("while the bar has ended and the next one has no trade yet, the armed entry shows the price of the bar it waits for", () => {
   stage.frame(() => {
     trade.value = { ...EMPTY_TRADE, armed: [armed({ bar: 3000 })] };
-    pad.value = { now: SIGNAL_BAR, close: null };
+    pad.value = { ...PAD, close: null };
   });
 
   expect(texts(faceOf("close", 1))).toEqual(["Armed to buy", "6912.00", "Cancel"]);
@@ -163,7 +163,7 @@ test("an armed entry keeps the rule it was armed with, whatever the ticket says 
   // The prices of the pad follow the ticket.
   stage.frame(() => {
     exitRule.value = { ...EMPTY_TRADE.limits.rule, r: 0 };
-    pad.value = { now: SIGNAL_BAR, close: { ...SIGNAL_BAR, time: 3300, buy: [27648, 27631, null] } };
+    pad.value = { ...PAD, close: { ...SIGNAL_BAR, time: 3300, buy: [27648, 27631, null] } };
   });
   expect(lines(1)).toEqual([1, 27648, 27631, 27682]);
 
@@ -278,7 +278,7 @@ test("while the position is being closed nothing is added to it and nothing ends
 });
 
 test("before the first trade of a bar only the keys of that bar wait", () => {
-  stage.frame(() => (pad.value = { now: SIGNAL_BAR, close: null }));
+  stage.frame(() => (pad.value = { ...PAD, close: null }));
 
   expect(faceOf("close", 1).obstacle.value).toBe("The next bar has no trade yet.");
   expect(faceOf("now", 1).obstacle.value).toBe("");
@@ -328,7 +328,7 @@ test("a stop that ends the position is too late as soon as the market is there, 
 
 /** The last bar moves its two prices there. The long trade of the samples has its stop at 27614 and its target at 27671. */
 const lastBar = (buyAt: number, sellAt: number): void =>
-  stage.frame(() => (pad.value = { now: { ...SIGNAL_BAR, buy: [buyAt, sellAt, null], sell: [sellAt, buyAt, null] }, close: null }));
+  stage.frame(() => (pad.value = { ...PAD, now: { ...SIGNAL_BAR, buy: [buyAt, sellAt, null], sell: [sellAt, buyAt, null] }, close: null }));
 
 test("nothing is added where an exit of the position comes first, the desk refuses it", () => {
   desk(longTrade());

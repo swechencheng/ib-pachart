@@ -196,12 +196,26 @@ never touched. `reqGlobalCancel` is never used.
 |---|---|---|---|
 | Signal stop, buy | high of the signal bar + 1 tick | swing low - 1 tick, or the bar's low - 1, or a fixed distance | R x risk |
 | Signal stop, sell | low of the signal bar - 1 tick | mirrored | R x risk |
-| Market | market | as above, from the final bars | R x risk from the last price |
-| Limit or stop at a price | that price | as above; a fixed distance when the structure lies on the wrong side | R x risk |
+| Market | market | beyond the same leg or bar and beyond the running bar, but not within the noise | R x risk from the last price |
+| Limit or stop at a price | that price | the same | R x risk |
 | Breakout pair | stop above and stop below | the other entry's price | 1 x range |
 
 The swing leg is the run of bars that close in the direction of the trade and end with the signal bar; a doji does
 not end it.
+
+Behind a signal bar the trader has chosen that bar, so the stop may be as near as the bar is small. The stop of every other
+entry (at market, at a price, the new trade of a reversal at market) and the one of "Protect now" keep out of the noise:
+
+- The running bar belongs to the structure. Within the range it has already traded a stop protects nothing.
+- Half of the average range of the last 20 final bars, and 4 ticks at least, is as near as a stop may be. Nearer than that a
+  normal bar hits it, and a market order that pays a tick or two more than the last price has its target where it got in.
+- When the structure is nearer or on the wrong side of the entry, the fixed distance takes its place (`stop_ticks`: 20 for ES
+  and MES, 80 for NQ and MNQ, or the trader's own), and that is not nearer either.
+- "Ticks" is exactly the distance the trader asks for, a stop he moves stays where he puts it, and an added trade shares the
+  stop of the position.
+
+`exits_for` in `orders/setups.py` decides. The page shows the same before the click: with the prices of the signal pad it is
+told how near a stop may be, and the farther stop of the two bars is the structure. `tests/exit_cases.json` holds both together.
 
 **At close** arms the signal stop: when the bar is final the server computes the prices and sends the order.
 Armed orders live on the server, survive a page refresh and are visible on every page. They are dropped at a server

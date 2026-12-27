@@ -8,7 +8,15 @@ import { live } from "../src/data/live.ts";
 import { SessionIndex } from "../src/data/sessions.ts";
 import { BAR_SECONDS, type Bar } from "../src/data/types.ts";
 import { connectServer, type ServerApi } from "../src/net/api.ts";
-import type { Ack, InstrumentInfo, SessionRow, SetupRow, Signal, Trade } from "../src/protocol.ts";
+import {
+  type Ack,
+  type InstrumentInfo,
+  PROTOCOL_VERSION,
+  type SessionRow,
+  type SetupRow,
+  type Signal,
+  type Trade,
+} from "../src/protocol.ts";
 import * as state from "../src/state.ts";
 
 const HOUR = 3600;
@@ -74,7 +82,7 @@ export function startWorld({ start = 20.4 * HOUR, ticksPerSecond = 12, canTrade 
     state.connection.value = "live";
     state.hello.value = {
       t: "hello",
-      version: 1,
+      version: PROTOCOL_VERSION,
       build: "dev",
       nowMs: nowMs(),
       canTrade,
@@ -111,23 +119,26 @@ export function startWorld({ start = 20.4 * HOUR, ticksPerSecond = 12, canTrade 
   return () => clearInterval(timer);
 }
 
-function showPrices(): void {
+/** What the server says about the newest bars. */
+export function showPrices(): void {
   const last = live.store.bars.at(-1);
   if (last === undefined) return;
   state.lastPrice.value = last.close;
   state.bid.value = last.close;
   state.ask.value = last.close + 1;
-  state.pad.value = signalOf(live.store.bars.at(-2), last);
+  state.pad.value = signalOf(live.store.bars.slice(-21, -1), last);
 }
 
-function signalOf(final: Bar | undefined, running: Bar): Signal {
+function signalOf(final: readonly Bar[], running: Bar): Signal {
   const row = (entry: number, stop: number): SetupRow => [entry, stop, entry + 2 * (entry - stop)];
   const of = (bar: Bar): Signal["now"] => ({
     time: bar.time,
     buy: row(bar.high + 1, bar.low - 1),
     sell: row(bar.low - 1, bar.high + 1),
   });
-  return { now: final === undefined ? null : of(final), close: of(running) };
+  const last = final.at(-1);
+  const halfBar = final.reduce((sum, { high, low }) => sum + high - low, 0) / (2 * Math.max(1, final.length));
+  return { now: last === undefined ? null : of(last), close: of(running), nearest: Math.max(4, Math.ceil(halfBar)) };
 }
 
 function fakeServer(nowMs: () => number): ServerApi {

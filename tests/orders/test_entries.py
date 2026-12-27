@@ -68,6 +68,23 @@ def test_a_structure_on_the_wrong_side_gives_way_to_the_fixed_distance():
     assert drafted(scene(), at(price=985)).exits == Exits(965, 1025)
 
 
+def test_a_market_entry_at_the_low_of_the_bar_does_not_have_its_stop_one_tick_away():
+    at_the_low = scene(last=990, running=replace(RUNNING, low=990, close=990))
+
+    assert drafted(at_the_low, market()).exits == Exits(970, 1030)
+
+
+def test_the_stop_lies_beyond_what_the_running_bar_has_traded():
+    deeper = scene(running=replace(RUNNING, low=984))
+
+    assert drafted(deeper, market()).exits == Exits(983, 1052)
+    assert drafted(deeper, at()).exits == Exits(983, 1034)
+
+
+def test_a_signal_has_the_stop_of_its_own_bar_whatever_the_running_one_does():
+    assert drafted(scene(running=replace(RUNNING, low=984)), signal()).exits == Exits(989, 1055)
+
+
 @pytest.mark.parametrize(
     ("own", "exits"),
     [

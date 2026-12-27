@@ -294,7 +294,8 @@ def _exits_for(group: Group, command: Protect, facts: Facts, outlook: Outlook) -
     elif last is None:
         raise CommandRejected("not_ready", "without a price only you can say where the stop belongs")
     else:
-        stop = exits_for(outlook.market.final_bars(group.symbol), side, last, command.rule).stop
+        bars, running = outlook.market.final_bars(group.symbol), outlook.market.running_bar(group.symbol)
+        stop = exits_for(bars, running, side, last, command.rule).stop
     target = next((leg.aim for leg in group.living(Role.TARGET) if not is_ending(leg)), None)
     if target is None and last is not None:
         target = target_price(side, entry=last, stop=stop, target_r=command.rule.target_r)

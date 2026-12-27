@@ -62,19 +62,19 @@ def test_a_market_entry_measures_its_target_from_the_last_price(stage):
 
 
 def test_an_entry_without_a_target_has_a_stop_all_the_same(stage):
-    stage.do(now(SELL, rule=ExitRule(StopMode.BAR, 20, 0)))
+    stage.do(now(rule=ExitRule(StopMode.BAR, 20, 0)))
 
-    assert stage.position == -1
-    assert [(leg.role, leg.side, leg.price) for leg in stage.groups[0].legs] == [(STOP, BUY, 1011)]
+    assert stage.position == 1
+    assert [(leg.role, leg.side, leg.price) for leg in stage.groups[0].legs] == [(STOP, SELL, 989)]
 
 
 def test_a_limit_entry_waits_below_the_market(stage):
-    stage.do(at(995, type=OrderType.LIMIT, stop=None, target=None))
-    assert stage.prices(ENTRY, TARGET, STOP) == [995, 1007, 989]
+    stage.do(at(1000, type=OrderType.LIMIT, stop=None, target=None))
+    assert stage.prices(ENTRY, TARGET, STOP) == [1000, 1022, 989]
 
-    stage.price(995)
+    stage.price(1000)
 
-    assert (stage.position, stage.view.positions[0].average) == (1, 995)
+    assert (stage.position, stage.view.positions[0].average) == (1, 1000)
 
 
 def test_the_fee_and_the_position_of_the_account_reach_the_view(stage):

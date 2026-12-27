@@ -47,7 +47,7 @@ def test_a_reversal_enters_when_nothing_is_left():
     decision = resume(scene(last_entry=NOW), reversal())
 
     (draft,) = decision.drafts
-    assert (draft.side, draft.type, draft.quantity, draft.exits.stop) == (SELL, OrderType.MARKET, 2, 1011)
+    assert (draft.side, draft.type, draft.quantity, draft.exits.stop) == (SELL, OrderType.MARKET, 2, 1026)
 
 
 @pytest.mark.parametrize(

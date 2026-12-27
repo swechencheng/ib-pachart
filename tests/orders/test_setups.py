@@ -11,11 +11,13 @@ from pachart.orders.setups import (
     ExitRule,
     bar_trail,
     exits_for,
+    nearest,
     stop_entry,
     swing_extreme,
     swing_trail,
     target_price,
 )
+from tests.exit_cases import SCENES
 
 # (3300,3304,3299,3303) (3303,3306,3302,3305) (3305,3305.5,3301,3302) in ticks of 0.25
 POINTS = [(3300, 3304, 3299, 3303), (3303, 3306, 3302, 3305), (3305, 3305.5, 3301, 3302)]
@@ -105,26 +107,47 @@ def test_no_target_is_possible():
     assert stop_entry(BARS, Side.BUY, ExitRule(StopMode.BAR, stop_ticks=20, target_r=0)).target is None
 
 
+def test_the_stop_of_a_signal_may_be_as_near_as_its_bar_is_small():
+    """The trader has chosen this bar: neither the bars before it nor the fixed distance matter."""
+    small = bars((3300, 3320, 3280, 3310), (3310, 3310.25, 3310, 3310.25))
+
+    setup = stop_entry(small, Side.BUY, ExitRule(StopMode.BAR, stop_ticks=20, target_r=1))
+
+    assert nearest(small) > setup.risk == 3
+
+
 def test_without_bars_there_is_no_setup():
     assert stop_entry((), Side.BUY, ExitRule(StopMode.BAR, stop_ticks=20, target_r=2)) is None
+
+
+# --- how near a stop may be -----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("ranges", "expected"), [([10, 14], 6), ([10, 15], 7), ([9], 5), ([8], 4), ([3, 2, 4], 4), ([], 4)]
+)
+def test_the_noise_is_half_of_an_average_bar_rounded_up_and_never_below_four_ticks(ranges, expected):
+    path = [Bar(300 * number, 1000, 1000 + size, 1000, 1000) for number, size in enumerate(ranges)]
+
+    assert nearest(path) == expected
+
+
+def test_the_noise_is_that_of_the_last_twenty_bars():
+    quiet = [Bar(300 * number, 1000, 1010, 1000, 1000) for number in range(20)]
+    wild = Bar(0, 1000, 1500, 500, 1000)
+
+    assert nearest([wild, *quiet]) == 5
+    assert nearest([wild, *quiet[1:]]) == 30
 
 
 # --- exits for entries at any price ---------------------------------------------------------------------
 
 
-def test_a_market_entry_gets_its_stop_from_the_structure():
-    exits = exits_for(BARS, Side.BUY, ticks(3304), ExitRule(StopMode.SWING, stop_ticks=20, target_r=2))
-
-    assert exits.stop == ticks(3300.75)
-    assert exits.target == ticks(3304) + 2 * (ticks(3304) - ticks(3300.75))
-
-
-def test_a_stop_on_the_wrong_side_of_the_entry_becomes_a_fixed_distance():
-    """A limit buy far below the swing low cannot use that low as its stop."""
-    exits = exits_for(BARS, Side.BUY, ticks(3290), ExitRule(StopMode.SWING, stop_ticks=20, target_r=1))
-
-    assert exits.stop == ticks(3290) - 20
-    assert exits.target == ticks(3290) + 20
+@pytest.mark.parametrize("scene", SCENES, ids=lambda scene: scene.name)
+def test_an_entry_away_from_a_signal_bar_has_its_stop_beyond_structure_and_noise(scene):
+    """The cases are in tests/exit_cases.json; the page has to show the same (panel/setups.test.ts)."""
+    for side, entry, expected in scene.entries:
+        assert exits_for(scene.final, scene.running, side, entry, scene.rule) == expected
 
 
 def test_a_fractional_target_is_rounded_to_a_whole_tick():

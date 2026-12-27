@@ -9,7 +9,7 @@ import pytest
 from pachart.config import StopMode
 from pachart.market.bars import BAR_SECONDS, Bar
 from pachart.orders.model import Side
-from pachart.orders.setups import ExitRule, stop_entry
+from pachart.orders.setups import ExitRule, exits_for, nearest, stop_entry
 from pachart.server.signals import Signal, SignalPad
 
 RULE = ExitRule(StopMode.SWING, 20, 2.0)
@@ -52,6 +52,12 @@ def test_now_stands_behind_the_last_final_bar_and_close_behind_the_running_one()
     assert (signal.close.buy.entry, signal.close.buy.stop) == (116, 98)
 
 
+def test_the_pad_tells_how_near_a_stop_may_be():
+    """Half of the average range of the final bars: 12, 7 and 7 ticks."""
+    assert SignalPad(Market(UP, RUNNING)).signal("MES", RULE).nearest == 5
+    assert SignalPad(Market((), RUNNING)).signal("MES", RULE).nearest == 4
+
+
 def test_a_missing_bar_leaves_its_half_empty():
     assert SignalPad(Market(UP, None)).signal("MES", RULE).close is None
     assert SignalPad(Market((), RUNNING)).signal("MES", RULE).now is None
@@ -88,6 +94,34 @@ def test_the_prices_are_those_of_the_whole_series(mode):
         ):
             assert now == stop_entry(final, side, rule)
             assert close == stop_entry(bars, side, rule)
+        assert signal.nearest == nearest(final)
+
+
+@pytest.mark.parametrize("mode", [StopMode.SWING, StopMode.BAR])
+def test_the_farther_of_the_two_stops_is_the_structure_of_every_other_entry(mode):
+    """The page has nothing but the pad to show where the stop of an order at market or at a price will be."""
+    chance = random.Random(7)
+    rule = ExitRule(mode, 12, 0)
+    for _ in range(200):
+        *final, running = [
+            bar(index, *_shape(chance.randint(990, 1010), chance.randint(-9, 9), chance.randint(0, 6)))
+            for index in range(chance.randint(2, 40))
+        ]
+
+        signal = SignalPad(Market(tuple(final), running)).signal("MES", rule)
+
+        assert signal.now is not None
+        assert signal.close is not None
+        for side, stops in (
+            (Side.BUY, (signal.now.buy.stop, signal.close.buy.stop)),
+            (Side.SELL, (signal.now.sell.stop, signal.close.sell.stop)),
+        ):
+            farther = min(stop * side for stop in stops) * side
+            assert exits_for(final, running, side, 1000 + side * 500, rule).stop == farther
+
+
+def _shape(opened: int, body: int, wick: int) -> tuple[int, int, int, int]:
+    return opened, max(opened, opened + body) + wick, min(opened, opened + body) - wick, opened + body
 
 
 def test_pages_with_the_same_rule_share_one_calculation():
