@@ -97,7 +97,8 @@ def _fill(before: Group, after: Group, leg: Leg, instrument: Instrument) -> Note
     text = f"{name}: {count} {done} at {price}" if count else f"{name} {done} at {price}"
     if after.is_overdue and leg.role is not Role.ENTRY:
         return Note(Level.BAD, f"{text}: the market had jumped over {_passed_stop(after, leg, instrument)}")
-    return Note(Level.GOOD if leg.role in (Role.ENTRY, Role.TARGET) else Level.INFO, text)
+    is_good = leg.role in (Role.ENTRY, Role.TARGET) and not is_close
+    return Note(Level.GOOD if is_good else Level.INFO, text)
 
 
 def _passed_stop(group: Group, leg: Leg, instrument: Instrument) -> str:

@@ -82,13 +82,13 @@ def test_an_order_is_not_told_before_its_execution_is_known():
     ]
 
 
-def test_a_closed_trade_is_told_without_the_price_that_closed_it():
+def test_a_closed_trade_is_told_the_same_way_whatever_order_has_closed_it():
     closing = replace(changed(LONG, TARGET_ID, terms=Terms(1, 986)), closing=Closing(chased=1.0))
     by_target = closing.with_fill(fill_of(closing, TARGET_ID, price=1005))
     leaving = with_exit(LONG)
     by_market = leaving.with_fill(fill_of(leaving, EXIT_ID, price=1004))
 
-    assert told(closing, by_target) == [(Level.GOOD, "MES closed at 251.25")]
+    assert told(closing, by_target) == [(Level.INFO, "MES closed at 251.25")]
     assert told(leaving, by_market) == [(Level.INFO, "MES closed at 251.00")]
 
 
