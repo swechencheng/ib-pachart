@@ -3,7 +3,8 @@
 The shapes of all messages are in [`web/src/protocol.ts`](../web/src/protocol.ts). `pachart/server/protocol.py` is the
 other end of that file; a test compares the two. This document says when a message is sent and what the
 receiver has to do. All messages are JSON objects with a field `t`. Prices are whole ticks. A moment inside a text for people is
-written as epoch seconds in braces, for example `{1798135800}`; the page puts the time of day there as it is where the trader sits.
+written as epoch seconds in braces, for example `{1798135800}`; the page puts the time of day there as it is where the trader sits,
+with the day of the week when it is more than 24 hours ahead.
 
 ## 1. Transport
 

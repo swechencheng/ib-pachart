@@ -53,6 +53,16 @@ export function timeText(epochSeconds: number): string {
   return timeOfDay.format(epochSeconds * 1000);
 }
 
+const DAY_MS = 86_400_000;
+const dayOfWeek = new Intl.DateTimeFormat("en", { weekday: "long" });
+
+/** For the middle of a sentence: "23:00", or "00:00 on Monday" when the clock shows that time once more before the moment. */
+export function momentText(epochSeconds: number, nowMs: number): string {
+  const time = timeText(epochSeconds);
+  const isFar = epochSeconds * 1000 - nowMs > DAY_MS;
+  return isFar ? `${time} on ${dayOfWeek.format(epochSeconds * 1000)}` : time;
+}
+
 /** The server writes its texts for the middle of a line: "the market is closed" becomes "The market is closed". */
 export function sentence(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);

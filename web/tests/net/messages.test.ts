@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { readMessage } from "../../src/net/messages.ts";
 import * as says from "./server_says.ts";
+
+afterEach(() => vi.useRealTimers());
 
 test.each([
   says.hello(),
@@ -25,6 +27,7 @@ test("a field nobody knows yet does no harm", () => {
 });
 
 test("a moment inside a text is read as the time of day where the trader is", () => {
+  vi.setSystemTime(new Date(2027, 0, 5, 9, 50));
   const [at, end] = [new Date(2027, 0, 5, 9, 55), new Date(2027, 0, 5, 23, 0)].map((day) => day.getTime() / 1000);
   const alert = { kind: "flatten", subject: "MES", level: "warn", text: `MES is closed at {${at}}, before the break at {${end}}`, orderIds: [] } as const;
   const note = { t: "note", level: "info", text: `MES is closed before the break at {${end}}`, nowMs: 1 };
@@ -32,6 +35,18 @@ test("a moment inside a text is read as the time of day where the trader is", ()
   const trade = readMessage(JSON.stringify(says.trade({ alerts: [alert] })));
   expect(trade).toEqual(says.trade({ alerts: [{ ...alert, text: "MES is closed at 09:55, before the break at 23:00" }] }));
   expect(readMessage(JSON.stringify(note))).toEqual({ ...note, text: "MES is closed before the break at 23:00" });
+});
+
+test("the market that opens after the weekend does not open at midnight today", () => {
+  const monday = new Date(2027, 0, 11, 0, 0).getTime() / 1000;
+  const note = { t: "note", level: "bad", text: `close it when the market opens at {${monday}}`, nowMs: 1 };
+  const readAt = (now: Date): unknown => {
+    vi.setSystemTime(now);
+    return readMessage(JSON.stringify(note));
+  };
+
+  expect(readAt(new Date(2027, 0, 8, 23, 5))).toMatchObject({ text: "close it when the market opens at 00:00 on Monday" });
+  expect(readAt(new Date(2027, 0, 10, 23, 5))).toMatchObject({ text: "close it when the market opens at 00:00" });
 });
 
 test("other braces in a text stay as they are", () => {
