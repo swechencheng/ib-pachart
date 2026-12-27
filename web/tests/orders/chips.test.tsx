@@ -64,6 +64,12 @@ describe("a chip", () => {
     expect(chipOf("calm").hasAttribute("title")).toBe(false);
   });
 
+  test("begins the texts of the server with a capital, those on its keys as well", () => {
+    show([row({ hint: "the broker did not confirm the change", keys: [chipKey("Buy", { obstacle: "the loss of today is $510.00" })] })]);
+
+    expect([chipOf("stop-12").title, button().title]).toEqual(["The broker did not confirm the change", "The loss of today is $510.00"]);
+  });
+
   test("looks like its line: the stop of an entry that waits can lie at the same price as that of the position", () => {
     show([row(), row({ key: "stop-3", strokes: [stroke(27614, { dash: "dashed", isThin: true }), stroke(27620, { dash: "dotted" })] })]);
 

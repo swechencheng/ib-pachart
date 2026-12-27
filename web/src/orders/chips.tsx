@@ -6,6 +6,7 @@
 import type { ReadonlySignal } from "@preact/signals";
 import type { JSX } from "preact";
 import { useRef } from "preact/hooks";
+import { sentence } from "../format.ts";
 import { isRecent } from "../ui/aim.ts";
 import type { Places } from "./layout.ts";
 import type { ChipKey, Row } from "./rows.ts";
@@ -33,7 +34,7 @@ function Chip({ row }: { readonly row: Row }): JSX.Element {
       data-state={state}
       data-dash={strokes[0]?.dash}
       data-movable={grip !== null}
-      title={hint === "" ? undefined : hint}
+      title={hint === "" ? undefined : sentence(hint)}
     >
       <b>{name}</b>
       <span class="order-chip-price" data-shown={isPriceShown}>
@@ -76,7 +77,7 @@ function Key({ shown }: { readonly shown: ChipKey }): JSX.Element {
       type="button"
       class="order-chip-key"
       data-look={shown.look}
-      title={shown.obstacle || shown.title}
+      title={sentence(shown.obstacle || shown.title)}
       aria-label={shown.look === "close" ? shown.title : undefined}
       disabled={shown.obstacle !== ""}
       // The browser reports it even while the key is off, and the click if it is on by then.
