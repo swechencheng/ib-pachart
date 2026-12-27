@@ -191,6 +191,15 @@ test("a chip under the resting pointer does not run away from the last price", (
   expect(yOf(after, "a")).toBeCloseTo(yOf(before, "a"), 1);
 });
 
+test("a chip under the resting pointer does not creep away either, however often the chart is painted", () => {
+  const before = placeChips([row("a", 195, 1)], pane({ lastY: 200 }), NOTHING);
+  let places = before;
+
+  for (let paint = 0; paint < 1000; paint += 1) places = placeChips([row("a", 195, 1)], pane({ lastY: 210, steady: "a" }), places);
+
+  expect(yOf(places, "a")).toBe(yOf(before, "a"));
+});
+
 test("a draft lies on the side away from the market and does not turn around at every tick", () => {
   let places = placeChips([row("d", 180, null)], pane({ lastY: 200 }), NOTHING);
   expect(yOf(places, "d")).toBeCloseTo(169, 1);

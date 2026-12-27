@@ -45,7 +45,8 @@ const SLACK = 10;
 /** A chip that hides its own line is worse than one that is far away from it. */
 const OWN_LINE_COST = 100;
 const LAST_PRICE_COST = 1e6;
-const STEADY_COST = 1e9;
+/** Its place is the wish of the next frame: whatever it gives way now adds up with every paint. */
+const STEADY_COST = 1e15;
 const LAST_PRICE = "last price";
 
 /** A chip before the others are considered. */
