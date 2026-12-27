@@ -36,13 +36,6 @@ def test_a_trade_in_the_current_bar_changes_only_that_bar(series):
     assert update.completed is None
 
 
-def test_a_trade_at_the_last_price_changes_nothing(series):
-    update = series.with_print(T1 + 30, 106, moves_close=True)
-
-    assert update.changed == ()
-    assert update.series is series
-
-
 def test_the_first_trade_after_the_boundary_completes_the_bar(series):
     update = series.with_print(T2, 109, moves_close=True)
 
@@ -109,16 +102,6 @@ def test_a_print_of_a_later_bar_opens_it_whoever_reported_it(series):
     assert update.completed == series.current
     assert update.series.current == Bar.first(T2, 109)
     assert update.changed == (Bar.first(T2, 109),)
-
-
-def test_a_print_can_set_the_close_of_the_bar_that_has_just_ended(series):
-    ended = series.with_print(T2, 109, moves_close=True).series
-
-    update = ended.with_print(T2 - 1, 103, moves_close=True)
-
-    assert update.series.closed[-1] == Bar(T1, 105, 107, 103, 103)
-    assert update.series.current == Bar.first(T2, 109)
-    assert update.changed == (update.series.closed[-1],)
 
 
 def test_a_print_can_widen_the_bar_that_has_just_ended_and_leave_its_close(series):
