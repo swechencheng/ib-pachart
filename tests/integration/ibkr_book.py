@@ -155,6 +155,9 @@ class Book:
         deals = (deal for deal in self.deals if deal.order.con_id == con_id)
         return sum(deal.order.side * deal.quantity for deal in deals)
 
+    def deals_of(self, number: int) -> list[Deal]:
+        return [deal for deal in self.deals if deal.order.number == number]
+
     # --- requests that have arrived ----------------------------------------------------------------------
 
     def place(self, family: Iterable[IbOrder]) -> None:

@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Coroutine, Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from pachart.config import AccountKind, AppConfig, InstrumentsConfig, RiskConfig, TradingConfig
 from pachart.market.feed import LiveFeed
@@ -122,6 +122,8 @@ class Ear:
 class Floor:
     """The parts of the program that trade, without server and page. The folder keeps the data."""
 
+    patience = 60  # seconds until everything has to be ready after a start
+
     def __init__(self, folder: Path, clock: FakeClock, *, seed: int) -> None:
         self.clock = clock
         self.notes: list[Note] = []
@@ -141,13 +143,16 @@ class Floor:
         self.feed.hold_rolls(self.desk.holds)
         self.feed.add_listener(self)
 
+    def _runs(self) -> tuple[Callable[[], Coroutine[Any, Any, None]], ...]:
+        return self.feed.run, self.desk.run, self._ring
+
     async def start(self) -> None:
-        self._tasks = [asyncio.create_task(run()) for run in (self.feed.run, self.desk.run, self._ring)]
-        for _ in range(60):
+        self._tasks = [asyncio.create_task(run()) for run in self._runs()]
+        for _ in range(self.patience):
             await self.clock.advance(1)
             if self.is_ready():
                 return
-        raise AssertionError("not ready after a minute")
+        raise AssertionError(f"not ready after {self.patience} seconds")
 
     async def crash(self) -> None:
         """End without any clean-up, and come back with what is on the disk."""
