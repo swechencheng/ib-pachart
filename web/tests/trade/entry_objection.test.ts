@@ -69,6 +69,7 @@ test("a limit against the position is the target of the trades that have none", 
   expect([why([bare]), why([bare, whole]), why([bare], 120, null)]).toEqual(["", "", ""]);
   expect(why([whole])).toBe("To take profit there, move the target.");
   expect([why([bare], 101), why([bare], 100), why([bare], 99)]).toEqual(["", ...Array(2).fill("To get out now, use Close.")]);
+  expect(why([bare, waiting(1, 110)])).toBe(""); // an add that waits is no part of the position yet
   expect(why([bare, trade([])])).toBe("There is no stop. Use Protect now first.");
   expect(why([trade([leg("stop", 90), leg("entry", 110, { quantity: 2, filled: 1 })])])).toBe("Its entry still waits for the rest.");
   expect(why([bare, trade([leg("stop", 90, { status: "unknown" })])])).toBe("It is not known what became of an order.");

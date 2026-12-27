@@ -30,7 +30,7 @@ const group = (id: string, legs: readonly Leg[], contractId = 7): Group => ({
 });
 
 test("stops of two groups at one price are one line", () => {
-  const lines = orderLines([group("a", [leg(1, {})]), group("b", [leg(2, { quantity: 3, filled: 1 })])], 7);
+  const lines = orderLines([group("a", [leg(1, { quantity: 2, filled: 1 })]), group("b", [leg(2, { quantity: 3, filled: 1 })])], 7);
 
   expect(lines).toHaveLength(1);
   expect(lines[0]).toMatchObject({ key: "stop-1", orderIds: [1, 2], groupIds: ["a", "b"], quantity: 3, price: 100 });
