@@ -217,7 +217,7 @@ def _with_withdrawal(group: Group, order_id: int, now: float) -> Group:
     leg = _known(group, order_id)
     if leg.state is not LegState.ABSENT:
         return group.with_leg(replace(leg, cancel_sent=True, since=now))
-    lost = replace(leg, state=LegState.LOST, cancel_wanted=True, since=now)
+    lost = replace(leg, state=LegState.LOST, since=now)
     return replace(group.with_leg(lost), quiet_since=now)
 
 

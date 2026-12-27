@@ -87,6 +87,8 @@ def read(group: Group, reading: Reading, now: float) -> Group:
         elif not leg.is_over:
             group = group.with_leg(_unlisted(leg, reading, now))
     group = group.with_legs(replace(leg, is_unexplained=leg.missing > 0) for leg in group.legs)
+    if reading.is_new_link and any(leg.state is LegState.ABSENT for leg in group.living(Role.STOP)):
+        group = replace(group, repair=Repair.READY)  # lost with the connection, so it may be placed again
     if group.repair in (Repair.READY, Repair.ASKING) and not group.living(Role.STOP):
         group = replace(group, repair=Repair.DUE)  # its loss is confirmed by now
     return without_dead_exits(group)
@@ -128,6 +130,8 @@ def _living(leg: Leg, report: OrderReport, now: float) -> Leg:
         leg = replace(leg, asked=None, refused=None, tries=0)
     if state is LegState.CANCELLING and leg.state is not state and not leg.cancel_sent:
         leg = replace(leg, since=now)
+    if leg.state is LegState.LOST:
+        leg = replace(leg, cancel_wanted=True)  # given up already, something else may stand in its place
     is_fulfilled = leg.asked is None and leg.wanted == terms.price
     return replace(leg, state=state, terms=terms, wanted=None if is_fulfilled else leg.wanted)
 

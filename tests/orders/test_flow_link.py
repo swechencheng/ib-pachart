@@ -188,6 +188,24 @@ def test_an_entry_that_was_filled_without_its_exits_gets_a_stop(stage, known):
     assert stage.alerts == {}
 
 
+@pytest.mark.parametrize("arrives", [True, False])
+def test_a_new_stop_that_was_saved_but_perhaps_never_sent_is_there_after_a_restart(stage, arrives):
+    stage.open()
+    stage.wait(3)
+    stage.broker.holds_requests = True
+    stage.broker.end(stage.leg(STOP).order_id)
+    stage.broker.arrive(1)  # the question whether it is really gone
+    stage.broker.arrive(1)  # the cancel of the target
+    assert stage.broker.sent[-2:] == ["place stop: sell 1 at 1000", "place target: sell 1 at 1060"]
+
+    stage.broker.holds_requests = False
+    stage.restart(arrives=arrives)
+    stage.wait(15)
+
+    assert (stage.position, stage.prices(STOP), stage.prices(TARGET)) == (1, [1000], [1060])
+    assert (stage.leg(STOP).status, stage.alerts) == ("working", {})
+
+
 def test_a_reversal_that_waits_is_lost_at_a_restart(stage):
     stage.open()
     stage.broker.holds_requests = True

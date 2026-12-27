@@ -158,13 +158,13 @@ def test_the_first_end_of_an_order_stays_unless_it_was_filled():
     assert filled.entry.missing == 1
 
 
-def test_an_order_we_had_given_up_lives_when_the_broker_says_so():
-    group = changed(bracket(), ENTRY_ID, state=LegState.LOST, cancel_wanted=True)
+def test_an_order_we_had_given_up_lives_when_the_broker_says_so_but_has_to_go():
+    """Something else may stand in its place by now."""
+    group = changed(bracket(), ENTRY_ID, state=LegState.LOST)
+    report = report_of(group, ENTRY_ID, OrderState.WORKING)
 
-    after = news.reported(group, report_of(group, ENTRY_ID, OrderState.WORKING), NOW)
-
-    assert after.entry.state is LegState.WORKING
-    assert after.entry.cancel_wanted
+    for after in (news.reported(group, report, NOW), news.read(group, reading([report]), NOW)):
+        assert (after.entry.state, after.entry.cancel_wanted) == (LegState.WORKING, True)
 
 
 def test_the_end_of_an_order_is_remembered_with_its_time_and_reason():
@@ -525,6 +525,16 @@ def test_an_order_that_never_was_acknowledged_and_is_nowhere_has_to_be_withdrawn
     after = news.read(group, reading(is_new_link=is_new_link), now)
 
     assert {leg.state for leg in after.legs} == {LegState.ABSENT}
+
+
+@pytest.mark.parametrize(("is_new_link", "repair"), [(True, Repair.READY), (False, Repair.SPENT)])
+def test_a_stop_may_be_placed_again_when_it_was_lost_with_the_connection(is_new_link, repair):
+    """Any other loss counts as the one try the desk has."""
+    group = changed(replace(opened(bracket()), repair=Repair.SPENT), STOP_ID, state=LegState.SENDING)
+
+    after = news.read(group, reading(is_new_link=is_new_link), LATE)
+
+    assert (after.leg(STOP_ID).state, after.repair) == (LegState.ABSENT, repair)
 
 
 def test_the_children_of_an_entry_that_ended_unfilled_are_over_with_it():

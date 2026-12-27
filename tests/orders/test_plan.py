@@ -201,7 +201,7 @@ def test_an_order_that_never_arrived_is_withdrawn_and_then_over():
         group = sent(group, action, NOW)
 
     assert actions == (Withdraw(ENTRY_ID), Withdraw(TARGET_ID), Withdraw(STOP_ID))
-    assert {leg.state for leg in group.legs} == {LegState.LOST}
+    assert {(leg.state, leg.cancel_wanted) for leg in group.legs} == {(LegState.LOST, False)}
     assert group.is_over
 
 
