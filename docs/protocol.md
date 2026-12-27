@@ -37,7 +37,8 @@ exactly where the snapshot ended.
   show, it ignores the message; on a gap it also sends `watch` with `fresh: true`.
 - `bars` holds complete bars. The page replaces the bar with the same start time or inserts it. More than one bar comes at a
   change of bar and when history corrected something.
-- Older bars disappearing, a roll or a long outage are not described as a difference: the server sends a new `snap`.
+- A roll, a long outage or many corrected bars are not described as a difference: the server sends a new `snap`. When the first day of
+  the chart moves on nothing is said: a page that is open shows the older bars until its next `snap`.
 - `signal` is present when the prices of the signal pad changed, `null` when there are no bars.
 - The first change after a pause is sent at once, further ones are gathered for 25 ms. Only the newest state is sent.
 - A client that does not read fast enough loses the messages in between and gets a new `snap`.
