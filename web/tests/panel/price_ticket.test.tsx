@@ -296,6 +296,16 @@ test("with a position or a waiting entry there is no breakout, and no lines of o
   expect(hints(stage)[1]).toBe("Only possible while no other entry waits.");
 });
 
+test("an entry that waits for the close of its bar stands in the way of a breakout, in another symbol it does not", () => {
+  const entry = { id: "a", side: 1, quantity: 1, bar: 3300, rule: EMPTY_TRADE.limits.rule, reverse: false } as const;
+  const stage = open(() => (trade.value = { ...EMPTY_TRADE, armed: [{ ...entry, symbol: "ES" }] }));
+  expect(stage.key("Set both").disabled).toBe(false);
+
+  stage.frame(() => (trade.value = { ...EMPTY_TRADE, armed: [{ ...entry, symbol: "MES" }] }));
+
+  expect([stage.key("Set both").disabled, hints(stage)[1]]).toEqual([true, "Only possible while no other entry waits."]);
+});
+
 test("a trade takes the lines of the breakout away; afterwards a click into a field proposes new ones", () => {
   const stage = open();
   expect(draftPair.value).toEqual(HOUR);

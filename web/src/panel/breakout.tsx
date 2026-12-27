@@ -28,7 +28,8 @@ const ends = {
 const barrier = computed<string>(() => {
   if (painted.position.value !== null) return "Only possible without a position.";
   const isWaiting = shownGroups.value.some(({ legs }) => legs.some(({ role }) => role === "entry"));
-  return isWaiting ? "Only possible while no other entry waits." : "";
+  const isArmed = painted.trade.value?.armed.some(({ symbol }) => symbol === painted.market.value?.symbol) === true;
+  return isWaiting || isArmed ? "Only possible while no other entry waits." : "";
 });
 const isBarred = computed(() => barrier.value !== "");
 
