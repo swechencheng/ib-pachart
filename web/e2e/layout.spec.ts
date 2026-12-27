@@ -58,12 +58,16 @@ test("a trade without a stop in the other account is told in the header, however
   await page.waitForTimeout(AIM_MS);
   await page.getByRole("button", { name: /Hold to use/ }).click({ delay: 1300 });
   await expect.poll(async () => (await desk.trade())?.account).toBe("real");
+  await simulator.simulate("outage", { seconds: 60, what: "orders" });
+  await expect(page.locator(".link")).toContainText("Orders off"); // the lamp needs more room for that than for "Live"
 
   const header = page.locator(".header");
-  for (const width of [1512, 1280, 1024]) {
-    await page.setViewportSize({ width, height: 800 });
+  const isTold = async (): Promise<boolean> => {
     const [line, note] = [await header.boundingBox(), await header.getByRole("alert").boundingBox()];
-    if (line === null || note === null) throw new Error(`nothing is told at ${width} px`);
-    expect([width, note.y >= line.y, note.y + note.height <= line.y + line.height]).toEqual([width, true, true]);
+    return line !== null && note !== null && note.y >= line.y && note.y + note.height <= line.y + line.height;
+  };
+  for (const width of [1512, 1440, 1280, 1250, 1024, 834]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect.poll(isTold, { message: `at ${width} px` }).toBe(true);
   }
 });

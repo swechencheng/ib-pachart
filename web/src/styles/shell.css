@@ -188,12 +188,12 @@
 }
 
 /*
- * A trade in the other account may have lost its stop. This one is never left out: it takes all the room that the
- * accounts and the connection leave, in two lines.
+ * A trade in the other account may have lost its stop. This one takes all the room that the accounts and the connection
+ * leave, in two lines. With a few letters it is still red, and the lamp needs its longest words just when it matters most.
  */
 .note[data-level="bad"] {
   display: -webkit-box;
-  flex: 1 1 60px;
+  flex: 1 1 44px;
   max-width: max-content;
   padding: 2px 8px;
   border-radius: 6px;
@@ -757,6 +757,15 @@
 
   .shell[data-layout="wide"] .simulation > .short {
     display: none;
+  }
+
+  /* The warning about the other account needs the room more than the long word does. */
+  .shell[data-layout="wide"] .simulation:has(~ .note[data-level="bad"]) > .long {
+    display: none;
+  }
+
+  .shell[data-layout="wide"] .simulation:has(~ .note[data-level="bad"]) > .short {
+    display: inline;
   }
 }
 
