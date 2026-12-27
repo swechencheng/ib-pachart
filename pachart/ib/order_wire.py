@@ -56,12 +56,13 @@ class Terms:
 
 @dataclass(frozen=True, slots=True)
 class Echo:
-    """IBKR's own copy of an order. `is_asleep` marks a stop that would not work outside of the regular
-    hours."""
+    """IBKR's own copy of an order. `oca` is the group that it is in, `is_asleep` marks a stop that would not
+    work outside of the regular hours."""
 
     order_id: int
     perm_id: int
     parent_id: int
+    oca: str
     ref: str
     con_id: int
     type: OrderType
@@ -150,6 +151,7 @@ def read_echo(trade: Trade, instrument: Instrument) -> Echo:
         order_id=order.orderId,
         perm_id=order.permId,
         parent_id=order.parentId,
+        oca=order.ocaGroup,
         ref=order.orderRef,
         con_id=trade.contract.conId,
         type=kind,

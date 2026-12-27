@@ -91,13 +91,22 @@ def wrong_terms(order: IbOrder, known: IbOrder | None) -> list[str]:
         wrong.append("is a child with a group of its own")
     if known is not None and _identity(known) != _identity(order):
         wrong.append(f"was {_identity(known)} and is {_identity(order)}")
+    if known is not None and not _is_linked_like(known, order):
+        wrong.append(f"leaves its parent {known.parent} and its group {known.group}")
     return [f"order {order.number} ({order.ref}) {words}" for words in wrong]
 
 
 def _identity(order: IbOrder) -> tuple[object, ...]:
-    """What a change must leave as it is. IBKR groups the children of a bracket itself."""
-    group = ("", 0) if order.parent else (order.group, order.group_type)
-    return order.ref, order.con_id, order.side, order.kind, order.tif, order.parent, *group
+    """What a change must leave as it is."""
+    return order.ref, order.con_id, order.side, order.kind, order.tif
+
+
+def _is_linked_like(known: IbOrder, order: IbOrder) -> bool:
+    """IBKR groups the children of a bracket itself. An exit that does not name its parent any more, which it
+    may do only when that one is over, has to name this group."""
+    if order.parent or known.is_held:
+        return order.parent == known.parent
+    return (order.group, order.group_type) == (known.group, known.group_type)
 
 
 def doubled(book: Book, order: IbOrder) -> list[str]:

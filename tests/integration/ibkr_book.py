@@ -57,6 +57,8 @@ class Habits:
     lists_numbers: bool = False  # the finished orders come with their order ids
     news_after_outage: bool = True  # what has happened during an outage is told at its end
     admits_limbo: bool = True  # the gateway says `ApiPending` of an order that it could not pass on (seen)
+    old_entries: str = "known"  # finished entries after a restart of the gateway: "known", "nameless" (their
+    # exits are shown without a parent) or "named"; it refuses a change that names one it does not know
 
 
 @dataclass(slots=True)

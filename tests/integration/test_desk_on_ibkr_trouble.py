@@ -72,6 +72,22 @@ async def test_a_stop_whose_change_is_refused_stays_where_it_is(stand, code, how
     assert (stand.position, stand.order(STOP).lives) == (1, True)
 
 
+@pytest.mark.parametrize(("old_entries", "tries"), [("known", 1), ("nameless", 1), ("named", 2)])
+async def test_a_stop_can_be_moved_when_the_gateway_has_forgotten_the_entry(stand, old_entries, tries):
+    stand.ibkr.habits.old_entries = old_entries
+    await stand.open(quantity=2)
+    stand.ibkr.restart(20)
+    await stand.wait(40)
+
+    for _ in range(tries):  # the first try can tell that the entry is not known any more
+        await stand.do(Move((stand.leg(STOP).order_id,), 1010))
+    assert stand.prices(STOP) == [1010]
+
+    await stand.shut()
+    await stand.check()
+    assert stand.position == 0
+
+
 async def test_a_change_that_nobody_answers(stand):
     await stand.open()
     stand.ibkr.ignore("change")

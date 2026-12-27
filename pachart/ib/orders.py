@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from typing import Final
 
 from ib_async import IB, OrderCancel
@@ -138,7 +139,7 @@ class IbBroker:
         terms = order_wire.terms_of(spec, self._instruments[spec.contract.symbol])
         self._picture.orders.put(record.asked_for(terms, self._clock.monotonic()))
         try:
-            self._send(ib, spec, terms, perm_id=record.perm_id, transmit=True)
+            self._send(ib, self._linked(spec, record), terms, perm_id=record.perm_id, transmit=True)
         except Exception:
             self._picture.orders.put(record)
             raise
@@ -182,6 +183,16 @@ class IbBroker:
             ib.placeOrder(ibkr_contract(spec.contract, instrument), order)
         except ConnectionError as error:
             raise _broken() from error
+
+    def _linked(self, spec: OrderSpec, record: OrderRecord) -> OrderSpec:
+        """A gateway can forget an entry that is over, at its restart at the latest, and refuses a change that
+        still names it. The group in which IBKR holds the exits together says enough then. As long as the
+        entry lives it has to be named: without it an exit would work before anything is open."""
+        parent = self._picture.orders.get(spec.parent_id)
+        lives = parent is not None and parent.end is None
+        if not spec.parent_id or not record.is_parted or lives:
+            return spec
+        return replace(spec, parent_id=0, oca=record.oca)
 
     def _changeable(self, spec: OrderSpec) -> OrderRecord:
         record = self._picture.orders.get(spec.order_id)

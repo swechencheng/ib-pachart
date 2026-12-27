@@ -76,6 +76,8 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 | O23 | Cancelling one order of a group ends the others too, whatever its type is. So a target that is taken away takes the stop along. | Places a new stop as soon as the old one is gone; the trade is without one for a moment. | `orders/plan.py` `_new_orders` |
 | O24 | An order that IBKR declines or holds back can stay among the open ones as `Inactive`. | Counts as pending: it can be cancelled, and it protects nothing. | `ib/order_state.py` `listed` |
 | O25 | In IBKR's own programs an order can be made one of another type, and its prices mean something else then. | Says so and goes on with the old terms. | `ib/order_table.py` `_warn_of_type` |
+| O26 | A gateway that was restarted can have forgotten an entry that is over. A change of an exit that still names it is refused ("missing parent order"), and no stop can be moved any more. | Names the group in which IBKR holds the exits instead, when IBKR shows an exit without its parent or has refused a change because of it. As long as the entry lives it is always named. | `ib/orders.py` `_linked`, `ib/order_state.py` `_refused` |
+| O27 | A refusal can come without the number of the order, or a change gets no answer at all. A close that waits for it keeps the trade open. | After three seconds the exits make way for a market order. | `orders/watch.py` `ANSWER_SECONDS` |
 
 ## Fills and positions
 

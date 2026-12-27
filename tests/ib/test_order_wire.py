@@ -138,6 +138,7 @@ def test_an_order_that_comes_back_has_the_terms_with_which_it_went_out(spec):
         order_id=spec.order_id,
         perm_id=900,
         parent_id=spec.parent_id,
+        oca="",
         ref=spec.ref,
         con_id=730283094,
         type=spec.type,

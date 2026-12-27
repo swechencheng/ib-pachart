@@ -128,9 +128,10 @@ _TERMS_REFUSED: Final = frozenset(
     {109, 110, 160, 163, 201, 321, 355, 382, 383, 388, 403, 434, 439, 441, 442, 443, 10240}
 )
 _NEW_REFUSED: Final = frozenset({164, 200, 203, 387, 392, 435, 10006, 10318})
-# 2102: the order is still being processed, so the same change can succeed a bit later.
+# 2102: the order is still being processed, so the same change can succeed a bit later. 10006: the gateway has
+# forgotten the parent, because that is over.
 _CHANGE_REFUSED: Final = frozenset(
-    {104, 105, 134, 329, 422, 440, 444, 2102, 10067, 10241, 10242, 10326, 10327, 10341}
+    {104, 105, 134, 329, 422, 440, 444, 2102, 10006, 10067, 10241, 10242, 10326, 10327, 10341}
 )
 _CANCEL_REFUSED: Final = frozenset({136, 137, 161, 10148})
 

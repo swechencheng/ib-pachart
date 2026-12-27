@@ -326,6 +326,10 @@ class IbkrGateway(FakeGateway):
             self.say_code(104, "Cannot modify a filled order.", new.number)
         elif order.word == PENDING:
             self.say_code(2102, "Unable to modify this order as it is still being processed.", new.number)
+        elif self.habits.old_entries != "known" and new.parent in self._forgotten:
+            self.say_code(10006, "Missing parent order.", new.number)
+        elif not new.parent and (new.group, new.group_type) != (order.group, order.group_type):
+            self.say_code(10326, "OCA group revision is not allowed.", new.number)
         elif new.total <= order.filled:
             self._refuse_change(201, "Order rejected - reason: Invalid order quantity", "echo", order)
         else:
@@ -430,9 +434,13 @@ class IbkrGateway(FakeGateway):
         self._told.add(order.number)
         if order.number in self._mute:
             return
-        word = word or order.word
-        self._say(OPEN_ORDER, messages.open_order(order, self._contracts[order.con_id], word))
-        self._say(ORDER_STATUS, messages.order_status(order, word, names_reason=self.habits.names_reasons))
+        word, copy = word or order.word, self._shown(order)
+        self._say(OPEN_ORDER, messages.open_order(copy, self._contracts[order.con_id], word))
+        self._say(ORDER_STATUS, messages.order_status(copy, word, names_reason=self.habits.names_reasons))
+
+    def _shown(self, order: IbOrder) -> IbOrder:
+        is_nameless = self.habits.old_entries == "nameless" and order.parent in self._forgotten
+        return replace(order, parent=0) if is_nameless else order
 
     def _position(self, con_id: int) -> int:
         return self.book.position(con_id) + self.others.get(con_id, 0)
@@ -465,8 +473,9 @@ class IbkrGateway(FakeGateway):
         for order in self._orders():
             if not order.is_over:
                 contract, reason = self._contracts[order.con_id], self.habits.names_reasons
-                line.say(OPEN_ORDER, messages.open_order(order, contract, order.word))
-                line.say(ORDER_STATUS, messages.order_status(order, order.word, names_reason=reason))
+                copy = self._shown(order)
+                line.say(OPEN_ORDER, messages.open_order(copy, contract, order.word))
+                line.say(ORDER_STATUS, messages.order_status(copy, order.word, names_reason=reason))
         for order in (order for family in self._limbo for order in family):
             self._admit(line, order)
         self._note("lists the open orders")

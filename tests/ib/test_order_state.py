@@ -30,6 +30,7 @@ def echo_of(record: OrderRecord, terms: Terms | None = None, **changes) -> Echo:
         order_id=record.order_id,
         perm_id=900,
         parent_id=record.parent_id,
+        oca=record.oca,
         ref=record.ref,
         con_id=record.con_id,
         type=record.type,
@@ -394,7 +395,37 @@ def test_a_child_keeps_its_parent_when_ibkr_stops_naming_it():
     assert working(STOP).echoed(echo_of(working(STOP), parent_id=0)).parent_id == 11
 
 
-REFUSED_CHANGES = [104, 105, 134, 201, 321, 329, 388, 2102, 10067, 10326, 10327, 10341]
+def test_an_exit_is_parted_from_its_entry_when_ibkr_shows_it_without_one():
+    shown = echo_of(working(STOP), oca="911")
+
+    parted = OrderRecord.found(replace(shown, parent_id=0))
+
+    assert (OrderRecord.found(shown).is_parted, parted.is_parted, parted.oca) == (False, True, "911")
+
+
+@pytest.mark.parametrize(
+    ("code", "text"),
+    [
+        (10006, "Missing parent order."),
+        (201, "Order rejected - reason:Parent order not found"),
+        (10341, "Parent order id cannot be modified."),
+        (10326, "OCA group revision is not allowed."),
+    ],
+)
+def test_a_change_that_is_refused_for_its_links_is_linked_in_the_other_way_next_time(code, text):
+    once, _ = moving().answered(code, text)
+    twice, _ = once.asked_for(MOVED, LATER).answered(code, text)
+
+    assert (moving().is_parted, once.is_parted, twice.is_parted) == (False, True, False)
+
+
+def test_a_change_that_is_refused_for_its_price_leaves_the_links_alone():
+    record, _ = moving().answered(201, "The price is too close")
+
+    assert not record.is_parted
+
+
+REFUSED_CHANGES = [104, 105, 134, 201, 321, 329, 388, 2102, 10006, 10067, 10326, 10327, 10341]
 
 
 @pytest.mark.parametrize("code", REFUSED_CHANGES)

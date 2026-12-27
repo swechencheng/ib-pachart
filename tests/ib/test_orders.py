@@ -231,6 +231,45 @@ async def test_an_order_can_be_changed_after_a_restart(trade, desk, make_broker,
     assert (sent.trigger, sent.limit, sent.outside_rth, sent.transmit) == (6907.25, 6902.25, True, True)
 
 
+async def test_an_exit_without_its_entry_is_changed_by_the_group_that_ibkr_shows(
+    trade, desk, make_broker, connect, clock
+):
+    """A gateway that was restarted can have forgotten the entry, because that is over."""
+    desk.orders.pop(11)
+    desk.orders[13].order.parentId = 0
+    broker = make_broker()
+    await connect(broker)
+
+    broker.modify(MOVED)
+    await clock.settle()
+
+    (sent,) = desk.sent
+    assert (sent.parent, sent.group, sent.group_type, sent.trigger) == (0, "911", 3, 6907.25)
+
+
+async def test_an_exit_whose_entry_ibkr_does_not_find_is_changed_without_it(trade, desk, clock):
+    trade.modify(MOVED)
+    await clock.settle()
+    desk.refuse(13, 10006, "Missing parent order.")
+
+    trade.modify(MOVED)
+    await clock.settle()
+
+    assert [(sent.parent, sent.group) for sent in desk.sent] == [(11, ""), (0, "911")]
+
+
+async def test_an_exit_names_its_entry_as_long_as_that_lives(bracket, desk, clock):
+    """Without its parent it would work at once, and nothing is open yet."""
+    bracket.modify(MOVED)
+    await clock.settle()
+    desk.refuse(13, 201, "Order rejected - reason:Parent order is being cancelled")
+
+    bracket.modify(MOVED)
+    await clock.settle()
+
+    assert [sent.parent for sent in desk.sent] == [11, 11]
+
+
 async def test_only_one_change_at_a_time(trade, desk, clock):
     trade.modify(MOVED)
 

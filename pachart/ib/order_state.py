@@ -9,6 +9,7 @@ ended the order. How to look at the rest of the orders to resolve such a doubt i
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from enum import Enum, auto
@@ -29,6 +30,7 @@ KNOWN_WORDS: Final = _LIVING | _PENDING | _CANCELLED | {_FILLED, _INACTIVE}
 
 _WAITS_FOR_PARENT: Final = "child"  # in the reason why an order is held
 _NOT_FOUND: Final = 10147  # the answer to a cancel: there is no order with this number
+_ABOUT_LINKS: Final = re.compile(r"parent order|oca (?:group|type)", re.IGNORECASE)
 
 
 class Doubt(Enum):
@@ -45,7 +47,8 @@ class Doubt(Enum):
 class OrderRecord:
     """`terms` are the confirmed ones, `asked` those of a change on its way. `perm_id` is 0 until IBKR has the
     order. `word` is IBKR's last one about the living order, empty as long as it is only on its way to the
-    exchange. `sent_at` is when the last request about it was sent."""
+    exchange. `sent_at` is when the last request about it was sent. `oca` is the group that IBKR has put it
+    in. `is_parted`: IBKR does not know its parent any more, so a change should not name it."""
 
     order_id: int
     ref: str
@@ -53,6 +56,8 @@ class OrderRecord:
     type: OrderType
     terms: Terms
     parent_id: int
+    oca: str = ""
+    is_parted: bool = False
     perm_id: int = 0
     word: str = ""
     why_held: str = ""
@@ -86,6 +91,8 @@ class OrderRecord:
             type=echo.type,
             terms=echo.terms,
             parent_id=echo.parent_id,
+            oca=echo.oca,
+            is_parted=not echo.parent_id,
             perm_id=echo.perm_id,
         )
 
@@ -168,7 +175,7 @@ class OrderRecord:
         new trigger and still the old limit price is not where it was meant to be."""
         if self.end is not None:
             return self
-        known = replace(self, perm_id=echo.perm_id or self.perm_id)
+        known = replace(self, perm_id=echo.perm_id or self.perm_id, oca=echo.oca or self.oca)
         if self.asked is None or echo.terms == self.asked:
             return replace(known, terms=echo.terms, asked=None)
         new, old, asked = _prices(echo.terms), _prices(self.terms), _prices(self.asked)
@@ -206,7 +213,10 @@ class OrderRecord:
     def _refused(self, request: Request, said: str) -> OrderRecord:
         if request is Request.PLACE:
             return self._over(OrderState.REJECTED, said)
-        return replace(self, asked=None) if request is Request.MODIFY else self
+        if request is Request.CANCEL:
+            return self
+        is_about_links = _ABOUT_LINKS.search(said) is not None  # the other way may please IBKR next time
+        return replace(self, asked=None, is_parted=self.is_parted != is_about_links)
 
     def _explained(self, code: int, text: str) -> OrderRecord:
         """The reason for an end can come after it."""
