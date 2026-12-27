@@ -5,7 +5,7 @@ import type { Drawing } from "../../src/draw/drawing.ts";
 import { createLayer, type DrawingLayer } from "../../src/draw/layer.ts";
 import { activeTool, question } from "../../src/state.ts";
 import { paintOf, wordsOn } from "./canvas.ts";
-import { barsFrom, createFakeChart, type FakeChart, SPACING, TICK } from "./fake_chart.ts";
+import { barsFrom, createFakeChart, type FakeChart, PANE, SPACING, TICK } from "./fake_chart.ts";
 import { click, drag, hover, lift, press, touch } from "./pointer.ts";
 import { at, drawingOf, line, TEN } from "./samples.ts";
 
@@ -230,6 +230,16 @@ test("a hand that trembles still clicks", () => {
   lift(chart, x(16) + 2, y(27_660) - 1);
 
   expect(layer.selection.value).toEqual(["plan"]);
+});
+
+test("a click on an axis selects nothing, although a level ends right there", () => {
+  book.open([drawingOf("horizontal-line", [at(3, 27_650)], { id: "level" })]);
+
+  click(chart, PANE.width + 20, y(27_650));
+  expect(layer.selection.value).toEqual([]);
+
+  click(chart, PANE.width - 20, y(27_650));
+  expect(layer.selection.value).toEqual(["level"]);
 });
 
 test("the right button selects no area", () => {

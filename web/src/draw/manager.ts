@@ -165,6 +165,7 @@ export function createSurface(chart: PriceChart, { hours, grid, report }: Surfac
     },
     drawingAt(place) {
       const { width, height } = chart.chart.paneSize();
+      if (place.x > width || place.y > height) return null; // on an axis
       const top = pickTopmostHit(manager.drawings(), (drawing) => {
         const points = project(drawing, inner.coords);
         return points === null ? null : hitTestKind(drawing, points, place, width, height, inner.coords);
