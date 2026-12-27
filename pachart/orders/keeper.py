@@ -14,7 +14,7 @@ from pachart.orders.stats import trimmed
 from pachart.orders.surroundings import Surroundings
 
 HISTORY_SECONDS: Final = 8 * 86_400.0  # the broker repeats the executions of a week
-PAUSE_SECONDS: Final = 5.0  # a file that is locked blocks the whole program while we wait for it
+PAUSE_SECONDS: Final = 1.0  # a file that is locked blocks the whole program for a tenth of that
 
 
 class Keeper:

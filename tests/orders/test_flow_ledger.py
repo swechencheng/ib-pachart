@@ -4,7 +4,7 @@ import pytest
 
 from pachart.errors import CommandRejected, NotConnected, StoreError
 from pachart.market.ports import LinkState
-from pachart.orders.commands import KeepPosition, When
+from pachart.orders.commands import Close, KeepPosition, When
 from pachart.orders.model import Role, Side
 from tests.orders.stage import now, refusal, signal
 
@@ -48,6 +48,20 @@ def test_every_command_is_refused_while_nothing_can_be_saved(stage, broken):
         stage.do(now())
 
     assert refusal(stage, KeepPosition(True))[0] == "not_ready"
+
+
+def test_the_desk_is_there_again_soon_after_a_short_trouble(stage, broken):
+    """Somebody has held a lock for a moment. The trader may be waiting to close."""
+    stage.open()
+    broken(True)
+    with pytest.raises(CommandRejected):
+        stage.do(Close("MES", 1))
+    broken(False)
+
+    stage.wait(1.5)
+    stage.do(Close("MES", 1))
+
+    assert stage.position == 0
 
 
 def test_news_are_kept_until_they_can_be_saved(stage, broken):
