@@ -9,8 +9,9 @@ from typing import Final
 
 from pachart.market.instruments import Instrument
 from pachart.orders import words
-from pachart.orders.book import Fill, Group, Leg
+from pachart.orders.book import Fill, Group, Leg, LegState
 from pachart.orders.model import Role
+from pachart.orders.plan import SETTLE_SECONDS
 from pachart.orders.view import Level, Note
 from pachart.orders.wishes import close, is_ending
 
@@ -44,7 +45,7 @@ def _linked(group: Group, groups: Sequence[Group], now: float) -> tuple[Group, s
         return _followed(group, groups, now)
     if group.entry.cancel_wanted:
         return group, ""
-    after = _paired(group, groups) if group.pair else group
+    after = _paired(group, groups, now) if group.pair else group
     if after == group and any(_is_against(item, group) for item in groups):
         return group.with_leg(group.entry.unwanted()), "a trade on the other side is open now"
     return after, ""
@@ -53,19 +54,29 @@ def _linked(group: Group, groups: Sequence[Group], now: float) -> tuple[Group, s
 # --- pairs ----------------------------------------------------------------------------------------------
 
 
-def _paired(group: Group, groups: Sequence[Group]) -> Group:
-    """The first fill of one entry ends the other, and so does its end."""
+def _paired(group: Group, groups: Sequence[Group], now: float) -> Group:
+    """The first fill of one entry ends the other, and so does its end. But the broker tells the end that a
+    fill brings before that fill: when the other one is suddenly gone, this one may be filled right now."""
     other = next((item for item in groups if item.pair == group.pair and item is not group), None)
     if other is not None and _has_begun(other):
         is_wanted = False
     elif _has_begun(group):
         is_wanted = True  # it has ended the other one itself, and its rest may still be filled
+    elif other is None:
+        is_wanted = now - group.quiet_since < SETTLE_SECONDS
+    elif _was_ended(other.entry):
+        return replace(group, quiet_since=other.quiet_since)
     else:
-        is_wanted = other is not None and not (other.entry.is_over or other.entry.cancel_wanted)
+        is_wanted = not (other.entry.is_over or other.entry.cancel_wanted)
     if not is_wanted:
         return group.with_leg(group.entry.unwanted())
     waiting = partner(group, groups)
     return group if waiting is None else _in_place(group, waiting)
+
+
+def _was_ended(entry: Leg) -> bool:
+    """By the broker, or by somebody in his programs."""
+    return entry.state is LegState.CANCELLED and not entry.cancel_wanted
 
 
 def partner(group: Group, groups: Iterable[Group]) -> Group | None:

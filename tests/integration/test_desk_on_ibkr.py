@@ -124,6 +124,20 @@ async def test_the_first_fill_of_a_pair_ends_the_other_entry(stand):
     assert [group.side for group in stand.groups] == [BUY]
 
 
+@pytest.mark.parametrize("shrinks", ["before", "after"])
+async def test_an_entry_of_a_pair_that_is_filled_in_part_gets_the_rest_as_well(stand, shrinks):
+    """IBKR tells the end of the other entry before the fill that has brought it."""
+    stand.ibkr.habits.shrinks = shrinks
+    await stand.do(pair(quantity=3))
+
+    await stand.price(1020, size=1)
+    assert (stand.position, len(stand.groups)) == (1, 1)
+    await stand.price(1020)
+
+    assert stand.position == 3
+    await stand.check()
+
+
 async def test_a_pair_whose_entry_is_moved_is_still_one_at_ibkr(stand):
     await stand.do(pair())
     (group,) = {order.group for order in stand.orders(ENTRY)}

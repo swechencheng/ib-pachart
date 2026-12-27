@@ -6,6 +6,7 @@ from pachart.market.instruments import CATALOGUE
 from pachart.orders.book import Closing, Group, LegState, Terms, Way
 from pachart.orders.links import link
 from pachart.orders.model import Role, Side
+from pachart.orders.plan import SETTLE_SECONDS
 from pachart.orders.setups import Exits
 from tests.orders.samples import (
     ENTRY_ID,
@@ -46,8 +47,8 @@ def test_a_pair_waits_undisturbed():
 
 @pytest.mark.parametrize(
     "news",
-    [{"filled": 1}, {"reported": 1}, {"cancel_wanted": True}, {"state": LegState.CANCELLED}],
-    ids=["filled", "reported as filled", "unwanted", "ended"],
+    [{"filled": 1}, {"reported": 1}, {"cancel_wanted": True}, {"state": LegState.REJECTED}],
+    ids=["filled", "reported as filled", "unwanted", "refused"],
 )
 def test_what_happens_to_one_entry_of_a_pair_ends_the_other(news):
     upper, lower = pair()
@@ -55,6 +56,26 @@ def test_what_happens_to_one_entry_of_a_pair_ends_the_other(news):
     after = linked(changed(upper, ENTRY_ID, **news), lower)
 
     assert after["g2"].entry.cancel_wanted
+
+
+def test_an_entry_whose_partner_ends_by_itself_waits_a_moment_for_the_news_of_its_fill():
+    """IBKR tells the end that a fill brings before that fill."""
+    upper, lower = pair()
+    gone = replace(changed(upper, ENTRY_ID, state=LegState.CANCELLED), quiet_since=START)
+
+    waiting = linked(gone, lower)["g2"]
+
+    assert not waiting.entry.cancel_wanted
+    assert link([waiting], CATALOGUE, START + SETTLE_SECONDS - 0.1) == ((), ())
+    (after,), _ = link([waiting], CATALOGUE, START + SETTLE_SECONDS)
+    assert after.entry.cancel_wanted
+
+
+def test_an_entry_goes_at_once_when_the_trader_has_cancelled_its_partner():
+    upper, lower = pair()
+    gone = changed(upper, ENTRY_ID, state=LegState.CANCELLED, cancel_wanted=True)
+
+    assert linked(replace(gone, quiet_since=START), lower)["g2"].entry.cancel_wanted
 
 
 def test_an_entry_whose_partner_is_not_known_any_more_ends():
