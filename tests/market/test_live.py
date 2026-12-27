@@ -11,7 +11,7 @@ from pachart.market.history import Answer, Span
 from pachart.market.live import LiveBars, News
 from pachart.market.ports import Print, Stream
 from pachart.market.tape import Tape
-from tests.market.play import MESH7, T0, T1, T3, answer, closes, exact, fast, play, told
+from tests.market.play import MESH7, T0, T1, T3, answer, closes, cut, exact, fast, play, told
 
 # --- the end of a bar -----------------------------------------------------------------------------------
 
@@ -260,6 +260,16 @@ def test_the_exact_stream_knows_the_first_and_the_last_trade_better_than_the_pie
     live.on_piece(Bar(T0 + 295, 104, 106, 104, 106, 30), T1 + 1.1)
 
     assert live.final_bars[-1] == Bar(T0, 101, 106, 100, 105)
+
+
+def test_a_piece_that_began_before_the_streams_were_open_may_lack_the_first_trades(live):
+    """History has told the open already."""
+    cut(live, back=T0 + 3)
+    live.absorb(answer(told(T0, 100, 102, 100, 101), asked=T0 + 4.5), T0 + 5.5)
+
+    live.on_piece(Bar(T0, 102, 103, 101, 103, 30), T0 + 6)
+
+    assert live.running_bar == Bar(T0, 100, 103, 100, 101)
 
 
 def test_a_burst_of_pieces_after_a_cut_repairs_the_past_and_not_the_newest_price(live):
