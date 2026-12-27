@@ -10,7 +10,13 @@ from pachart.orders.acts import Outcome
 from pachart.orders.book import Closing, LegState, Repair
 from pachart.orders.commands import EnterSignal, When
 from pachart.orders.model import Side, Trail
-from pachart.orders.moments import ODD_SECONDS, at_final_bar, at_tick, without_vain_signals
+from pachart.orders.moments import (
+    ODD_SECONDS,
+    at_final_bar,
+    at_tick,
+    without_expired,
+    without_vain_signals,
+)
 from pachart.orders.outlook import KEEP, Books, Outlook
 from pachart.orders.setups import ExitRule
 from pachart.orders.state import Armed, State
@@ -80,9 +86,9 @@ def test_what_has_expired_ends_on_its_last_day_and_is_no_loss(expired, side):
     group = opened(bracket(side=side, quantity=3), quantity=2, price=1000)
     group = group.with_fill(fill_of(group, ENTRY_ID, quantity=1, price=1001))  # 1000.33 on average
     before = replace(expired, now=expired.now - 1)
-    assert at_tick(state_of(group), before).state.living == (group,)
+    assert without_expired(state_of(group), before) == (state_of(group), ())
 
-    state = at_tick(state_of(group), expired).state
+    state, _ = without_expired(state_of(group), expired)
 
     assert state.living == ()
     (trip,) = expired.books.review(state).trips
@@ -90,33 +96,39 @@ def test_what_has_expired_ends_on_its_last_day_and_is_no_loss(expired, side):
     assert SessionCalendar().trade_date(trip.ended) == MES.last_trade_date
 
 
+def test_nothing_has_expired_before_the_broker_has_told_what_became_of_it(expired):
+    state = state_of(opened(bracket()))
+
+    assert without_expired(state, replace(expired, is_ready=False)) == (state, ())
+
+
 def test_the_account_may_hold_what_has_expired_a_little_longer(expired):
     long_ago = replace(fill_of(bracket(), ENTRY_ID), moment=START)
-    state = state_of(bracket().with_fill(long_ago), account={MES.con_id: 1})
+    state, _ = without_expired(state_of(bracket().with_fill(long_ago), account={MES.con_id: 1}), expired)
 
-    assert at_tick(at_tick(state, expired).state, expired).state.odd_since == {}
+    assert at_tick(state, expired).state.odd_since == {}
 
 
 def test_an_order_that_is_in_doubt_has_ended_with_its_contract(expired):
     unknown = changed(opened(bracket()), STOP_ID, state=LegState.UNKNOWN)
     waiting = bracket(group_id="g2", first_id=31)
 
-    outcome = at_tick(state_of(unknown, waiting), expired)
+    state, notes = without_expired(state_of(unknown, waiting), expired)
 
-    assert outcome.state.living == ()
-    assert len(outcome.notes) == 1  # nothing was open in the other one
+    assert state.living == ()
+    assert len(notes) == 1  # nothing was open in the other one
 
 
 def test_a_late_execution_does_not_open_what_has_expired_again(expired):
-    state = at_tick(state_of(opened(bracket())), expired).state
+    state, _ = without_expired(state_of(opened(bracket())), expired)
     (group,) = state.groups.values()
     stopped = group.with_fill(fill_of(group, STOP_ID, price=980))
     assert stopped.held == 1
 
-    state = at_tick(state.with_groups([stopped]), expired).state
+    state, _ = without_expired(state.with_groups([stopped]), expired)
 
     assert state.living == ()
-    assert at_tick(state, expired).notes == ()
+    assert without_expired(state, expired) == (state, ())
 
 
 # --- a final bar ----------------------------------------------------------------------------------------

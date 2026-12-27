@@ -94,8 +94,8 @@ def _dropped(armed: Armed, reason: str) -> Note:
 
 
 def at_tick(state: State, outlook: Outlook) -> Outcome:
-    """Contracts that have expired, the end of the session, and a look at the position of the account."""
-    state, notes = _without_expired(state, outlook)
+    """The end of the session, and a look at the position of the account."""
+    notes: tuple[Note, ...] = ()
     for symbol in outlook.instruments:
         ending = outlook.ending(state, symbol)
         if ending is None or not ending.is_due:
@@ -111,9 +111,12 @@ def at_tick(state: State, outlook: Outlook) -> Outcome:
     )
 
 
-def _without_expired(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
-    """After the last trade date of its contract a trade ends here too. Nobody can close it any more: IBKR
-    settles in cash what was open, and what it tells of that later on carries no name of ours."""
+def without_expired(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
+    """After the last trade date of its contract a trade ends here too, once IBKR has told what became of it
+    before. Nobody can close it any more: IBKR settles in cash what was open, and what it tells of that later
+    on carries no name of ours."""
+    if not outlook.is_ready:
+        return state, ()
     dates, notes = outlook.dates, []
     for group in state.living:
         contract = group.contract

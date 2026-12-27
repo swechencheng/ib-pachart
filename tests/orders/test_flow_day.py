@@ -386,6 +386,39 @@ def test_a_trade_ends_with_its_contract(stage):
     assert stage.notes == []
 
 
+def test_a_trade_that_ended_while_the_program_was_off_has_not_expired(stage):
+    """What IBKR knows of it comes a moment after the start."""
+    stage.open(quantity=5)
+    stage.restart(is_connected=False)
+    stage.price(1000)
+    roll(stage)
+    go_to(stage, LAST_EVENING + 48 * 3600)
+
+    stage.broker.connect()
+    stage.wait(3)
+
+    assert (stage.position, stage.groups, stage.alerts) == (0, (), {})
+    assert not [text for text in stage.said if "expired" in text]
+    assert [(fill.role, fill.price) for fill in stage.desk._state.fills] == [(ENTRY, 1020), (STOP, 1000)]
+
+
+def test_a_trade_that_expired_while_the_program_was_off_gets_no_new_stop(stage):
+    stage.open(quantity=5)
+    stage.restart(is_connected=False)
+    for order_id in (stage.leg(STOP).order_id, stage.leg(TARGET).order_id):
+        stage.broker.end(order_id)
+    roll(stage)
+    go_to(stage, LAST_EVENING + 48 * 3600)
+    stage.notes.clear()
+    sent = list(stage.broker.sent)
+
+    stage.broker.connect()
+    stage.wait(3)
+
+    assert (stage.position, stage.groups, stage.broker.sent) == (0, (), sent)
+    assert [text.split(":")[0] for text in stage.said] == ["MESH7 has expired with 5 open"]
+
+
 # --- the limit of contracts -----------------------------------------------------------------------------
 
 
