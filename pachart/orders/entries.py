@@ -202,7 +202,7 @@ def _reverse(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     check_known(scene.here, scene.facts.instrument)
     if any(group.is_in_doubt for group in scene.trades):
         raise _impossible("first it has to be settled what became of the orders of the position")
-    is_turning = any(item.exits is None for item in scene.sequels)  # the others are entries of the trader
+    is_turning = any(item.exits is None for item in scene.sequels)  # one with exits stands for an entry
     if is_turning or any(group.tied_to and not group.entry.is_over for group in scene.here):
         raise CommandRejected("duplicate", "a reversal is already waiting")
     if isinstance(command, EnterMarket):
