@@ -65,7 +65,11 @@ def test_a_visitor_is_known_by_the_address_of_the_socket():
 
 # --- host names -----------------------------------------------------------------------------------------
 
+TRADER = Visitor("127.0.0.1", may_trade=True)
+GUEST = Visitor("192.168.1.9", may_trade=False)
 
+
+@pytest.mark.parametrize("visitor", [TRADER, GUEST])
 @pytest.mark.parametrize(
     "host",
     [
@@ -76,13 +80,19 @@ def test_a_visitor_is_known_by_the_address_of_the_socket():
         "[fd00::7]",
         "localhost:8777",
         "LOCALHOST",
-        "my-mac:8777",
-        "My-Mac.local:8777",
-        "mac.lan",
     ],
 )
-def test_addresses_and_local_names_are_known_hosts(host):
-    assert Access(ServerConfig()).is_known_host(host)
+def test_addresses_and_localhost_are_known_hosts(host, visitor):
+    assert Access(ServerConfig()).is_known_host(host, visitor)
+
+
+@pytest.mark.parametrize("host", ["my-mac:8777", "My-Mac.local:8777", "mac.lan", "2130706433"])
+def test_a_local_name_is_enough_to_look_but_not_to_trade(host):
+    """Any device in the network can take such a name and point it at the computer of the trader."""
+    access = Access(ServerConfig())
+
+    assert access.is_known_host(host, GUEST)
+    assert not access.is_known_host(host, TRADER)
 
 
 @pytest.mark.parametrize(
@@ -112,14 +122,18 @@ def test_addresses_and_local_names_are_known_hosts(host):
 )
 def test_other_names_are_refused(host):
     """A foreign name that points here is how another web site gets the browser to talk to us."""
-    assert not Access(ServerConfig()).is_known_host(host)
+    access = Access(ServerConfig())
+
+    assert not access.is_known_host(host, TRADER)
+    assert not access.is_known_host(host, GUEST)
 
 
 def test_further_names_come_from_the_configuration():
-    access = Access(ServerConfig(allowed_hosts=("Chart.Example.org",)))
+    access = Access(ServerConfig(allowed_hosts=("Chart.Example.org", "my-mac.local")))
 
-    assert access.is_known_host("chart.example.org:8777")
-    assert not access.is_known_host("other.example.org:8777")
+    assert access.is_known_host("chart.example.org:8777", TRADER)
+    assert access.is_known_host("My-Mac.local:8777", TRADER)
+    assert not access.is_known_host("other.example.org:8777", TRADER)
 
 
 # --- origins --------------------------------------------------------------------------------------------

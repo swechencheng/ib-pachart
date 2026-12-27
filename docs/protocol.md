@@ -17,8 +17,9 @@ written as epoch seconds in braces, for example `{1798135800}`; the page puts th
 | `/api/drawings/{family}` | GET, PUT | drawings of ES (with MES) or NQ (with MNQ), only for clients that may trade |
 | `/health` | GET | state of the parts as JSON, without account data |
 
-A request is refused with 403 when its `Host` is not an address, a local name or listed in `server.allowed_hosts`, and a WebSocket
-or PUT also when its `Origin` does not match the `Host`.
+A request is refused with 403 when its `Host` is not an address, `localhost` or listed in `server.allowed_hosts`, and a WebSocket
+or PUT also when its `Origin` does not match the `Host`. A client that may only look can use any local name (`.local`, `.lan`, or
+without a dot) as well.
 
 ## 2. Opening
 

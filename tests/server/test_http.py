@@ -215,12 +215,27 @@ async def test_a_request_without_a_host_or_with_two_is_refused(world, hosts):
     assert answer.split()[1] in (b"400", b"403")
 
 
-@pytest.mark.parametrize("name", ["localhost", "my-mac.local"])
-async def test_local_names_are_served(world, name):
+@pytest.mark.parametrize(
+    ("name", "config"), [("localhost", ServerConfig()), ("my-mac.local", VIEW_ONLY)], ids=["trader", "guest"]
+)
+async def test_the_name_of_this_computer_is_served(world, name, config):
+    await world.start(config)
+
     answer = await world.ask("GET", "/", headers={"Host": f"{name}:8777"})
 
     assert answer.status == 200
     assert f"connect-src 'self' ws://{name}:8777;" in answer.headers["Content-Security-Policy"]
+
+
+async def test_a_local_name_that_somebody_points_here_cannot_trade(world):
+    """A device in the network serves a page under such a name and then points the name at this computer. For
+    the browser of the trader both are one web site, so the origin matches."""
+    with pytest.raises(WSServerHandshakeError) as caught:
+        await world.client.ws_connect(
+            "/ws", origin="http://printer.local:8777", headers={"Host": "printer.local:8777"}
+        )
+
+    assert caught.value.status == 403
 
 
 def _changing_routes(world: World) -> list[tuple[str, str]]:

@@ -19,6 +19,7 @@ from pachart.config import ServerConfig
 Address = ipaddress.IPv4Address | ipaddress.IPv6Address
 
 _HOST: Final = re.compile(r"(?:\[([0-9A-Fa-f:.]+)\]|([A-Za-z0-9_-][A-Za-z0-9._-]*))(?::\d{1,5})?")
+_THIS_COMPUTER: Final = "localhost"  # the one name that no other device can take
 _LOCAL_SUFFIXES: Final = (".local", ".lan")
 _FIXED_HEADERS: Final[Mapping[str, str]] = {
     "X-Content-Type-Options": "nosniff",
@@ -54,17 +55,19 @@ class Access:
     def may_trade(self, address: Address | None) -> bool:
         return address is not None and any(address in network for network in self._trading)
 
-    def is_known_host(self, host: str | None) -> bool:
-        """Whether a `Host` header names an address, a local name or a name from the configuration."""
+    def is_known_host(self, host: str | None, visitor: Visitor) -> bool:
+        """Whether a `Host` header names an address, this computer or a name from the configuration. A local
+        name is enough to look, but not to trade: any device in the network can take one and then point it
+        here, and so talk to us with the browser of the trader."""
         match = _HOST.fullmatch(host or "")
         if match is None:
             return False
         if match[1] is not None:
             return parse_address(match[1]) is not None
         name = match[2].lower()
-        if parse_address(name) is not None or name in self._hosts:
+        if parse_address(name) is not None or name == _THIS_COMPUTER or name in self._hosts:
             return True
-        return "." not in name or name.endswith(_LOCAL_SUFFIXES)
+        return not visitor.may_trade and ("." not in name or name.endswith(_LOCAL_SUFFIXES))
 
 
 def parse_address(text: str) -> Address | None:

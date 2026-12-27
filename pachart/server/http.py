@@ -95,8 +95,9 @@ class Site:
     @web.middleware
     async def _check_host(self, request: web.Request, handler: Handler) -> web.StreamResponse:
         host = request.headers.get("Host")
-        if host is None or not self._access.is_known_host(host):
-            raise web.HTTPForbidden(text="unknown host name; add it to server.allowed_hosts")
+        if host is None or not self._access.is_known_host(host, self._visitor(request)):
+            text = "unknown host name; open the page by address or add the name to server.allowed_hosts"
+            raise web.HTTPForbidden(text=text)
         request[_CHECKED_HOST] = host
         return await handler(request)
 

@@ -374,8 +374,9 @@ that has just appeared, moved or changed its meaning ignores the pointer for 300
 
 The page is served to the local network for viewing. Trading is offered only to addresses in `server.trading_clients`,
 by default this computer. Others get no account data and no panel; the page tells which line to add to the configuration.
-Every request must have a `Host` that is an address, a local name or on the list, and every WebSocket an `Origin` that matches it, so
-no other web site can use the browser to send orders. No CORS headers. A strict content security policy.
+Every request must have a `Host` that is an address, `localhost` or on the list, and every WebSocket an `Origin` that matches it, so
+no other web site can use the browser to send orders. A local name such as `my-mac.local` is only enough to look: any device in the
+network can take one and point it at the trader's computer. No CORS headers. A strict content security policy.
 
 ## 7. Operation
 

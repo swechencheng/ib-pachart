@@ -41,7 +41,8 @@ and the state of the connection.
 Only this computer may trade. To trade from another one, add its address to `server.trading_clients` in `config/app.json`; a page that may only look
 names the address to add. Everyone who can use that computer can then trade, there is no login.
 
-If the page is opened with a host name that is neither an address nor a local name, add the name to `server.allowed_hosts`.
+The page opens by address, and on this computer as `localhost`. A computer that may only look can also use a local name such as `my-mac.local`.
+Any other name, and a local one on a computer that may trade, has to be in `server.allowed_hosts`.
 
 **Keep the phone's screen on.** Browsers allow it only for secure addresses. In Chrome or Brave on Android open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`,
 enter `http://<address of this computer>:8777`, choose Enabled and restart the browser. The screen then stays on after the first tap on the chart.
