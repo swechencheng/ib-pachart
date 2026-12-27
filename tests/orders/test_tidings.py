@@ -61,6 +61,14 @@ def test_several_contracts_are_told_once_with_their_average():
     assert told(full, full) == []
 
 
+def test_an_average_between_two_cents_is_told_as_the_page_writes_it():
+    group = bracket(quantity=2)
+    part = group.with_fill(fill_of(group, ENTRY_ID, quantity=1, price=1000))
+    full = part.with_fill(fill_of(part, ENTRY_ID, quantity=1, price=1001))
+
+    assert told(part, full) == [(Level.GOOD, "MES buy stop 250.00: 2 filled at 250.13")]  # 250.125
+
+
 def test_an_order_that_ends_partly_filled_tells_how_much():
     group = bracket(quantity=3)
     part = group.with_fill(fill_of(group, ENTRY_ID, quantity=1, price=1000))

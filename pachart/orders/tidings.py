@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from pachart.market.instruments import Instrument
 from pachart.orders import words
@@ -101,7 +101,7 @@ def _fill(step: _Step, leg: Leg) -> Note:
     group, instrument = step.after, step.instrument
     fills = [fill for fill in group.fills if fill.order_id == leg.order_id]
     ticks = Decimal(sum(fill.price * fill.quantity for fill in fills)) / leg.filled
-    price = f"{instrument.tick_size * ticks:.{instrument.decimals}f}"
+    price = _average(instrument, ticks)
     is_close = leg.role is Role.EXIT or (leg.role is Role.TARGET and step.before.closing is not None)
     name, done = (instrument.symbol, "closed") if is_close else (words.name(instrument, leg), "filled")
     count = _count(leg, is_part=is_close and not step.is_flat)
@@ -110,6 +110,12 @@ def _fill(step: _Step, leg: Leg) -> Note:
         return Note(Level.BAD, f"{text}: the market had jumped over {_passed_stop(group, leg, instrument)}")
     is_good = leg.role in (Role.ENTRY, Role.TARGET) and not is_close
     return Note(Level.GOOD if is_good else Level.INFO, text)
+
+
+def _average(instrument: Instrument, ticks: Decimal) -> str:
+    """Rounded as the page does it beside the position, not to the even cent as Python would."""
+    cent = Decimal(1).scaleb(-instrument.decimals)
+    return str((instrument.tick_size * ticks).quantize(cent, ROUND_HALF_UP))
 
 
 def _count(leg: Leg, *, is_part: bool) -> str:
