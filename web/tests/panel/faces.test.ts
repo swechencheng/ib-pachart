@@ -75,7 +75,10 @@ test("an order at a price: above the market a buy waits as a stop, below it as a
   expect([buy.name.value, sell.name.value]).toEqual(["Buy stop", "Sell limit"]);
   expect([buy.way.value, sell.way.value]).toEqual(["stop", "limit"]);
 
-  stage.frame(() => (lastPrice.value = 27655));
+  stage.frame(() => {
+    lastPrice.value = 27655;
+    ask.value = 27655;
+  });
   expect([buy.name.value, sell.name.value]).toEqual(["Buy limit", "Sell stop"]);
   expect(buy.preview.value).toEqual({ side: 1, entry: 27650, stop: 27631, target: 27688 });
 });
@@ -269,6 +272,66 @@ test("before the first trade of a bar only the keys of that bar wait", () => {
   expect(faceOf("close", 1).obstacle.value).toBe("The next bar has no trade yet.");
   expect(faceOf("now", 1).obstacle.value).toBe("");
   expect(reason.value).toBe("The next bar has no trade yet.");
+});
+
+// The sample bar: a buy stop at 27648, a sell stop at 27631, and the desk follows the market for 4 ticks.
+test("the desk does not run after a market that has left the stop behind, and the key says so until the price comes back", () => {
+  const goes = (price: number): void => stage.frame(() => (lastPrice.value = price));
+  goes(27652);
+  expect([faceOf("now", 1).obstacle.value, reason.value]).toEqual(["", ""]);
+
+  goes(27653);
+  expect(faceOf("now", 1).obstacle.value).toBe("The market is 1.25 beyond the buy stop.");
+  expect(faceOf("now", 1).preview.value).toBeNull();
+  expect(reason.value).toBe("The market is 1.25 beyond the buy stop.");
+  expect(faceOf("now", -1).obstacle.value).toBe("");
+
+  goes(27626);
+  expect(faceOf("now", 1).obstacle.value).toBe("");
+  expect(reason.value).toBe("The market is 1.25 beyond the sell stop.");
+  expect(faceOf("close", -1).obstacle.value).toBe("");
+});
+
+test("how far the desk follows the market comes from the server", () => {
+  desk({ limits: { ...EMPTY_TRADE.limits, maxChaseTicks: 0 } });
+  stage.frame(() => (lastPrice.value = 27649));
+
+  expect(faceOf("now", 1).obstacle.value).toBe("The market is 0.25 beyond the buy stop.");
+});
+
+test("a stop that ends the position is too late as soon as the market is there: then only the market is left", () => {
+  desk(longTrade());
+  stage.frame(() => (lastPrice.value = 27632));
+  expect(faceOf("now", -1).obstacle.value).toBe("");
+
+  stage.frame(() => (lastPrice.value = 27631));
+  expect(faceOf("now", -1).obstacle.value).toBe("The market reached the sell stop. Use Close.");
+  expect(reason.value).toBe("The market reached the sell stop. Use Close.");
+
+  stage.frame(() => (isReversing.value = true));
+  expect(faceOf("now", -1).obstacle.value).toBe("The market reached the sell stop. Use Reverse.");
+});
+
+test("why the way out is off comes before the limit of the day, which only keeps the way in off", () => {
+  desk(longTrade({ day: { ...EMPTY_TRADE.day, blocked: "2 losing trades today, no more entries" } }));
+  expect(reason.value).toBe("No more entries today.");
+
+  stage.frame(() => (lastPrice.value = 27630));
+
+  expect(reason.value).toBe("The market reached the sell stop. Use Close.");
+});
+
+test("a limit far on the other side of the quote is a mistake too", () => {
+  stage.frame(() => {
+    draftPrice.value = 27650;
+    lastPrice.value = 27651;
+    ask.value = 27646;
+  });
+  expect(faceOf("price", 1).name.value).toBe("Buy limit");
+  expect(faceOf("price", 1).obstacle.value).toBe("");
+
+  stage.frame(() => (ask.value = 27645));
+  expect(faceOf("price", 1).obstacle.value).toBe("The limit lies 1.25 beyond the market.");
 });
 
 test("without a quote there is no order at market, without a price none at a price", () => {

@@ -201,7 +201,7 @@ restart, at the end of the session and when the link is down at that moment. **N
 last final bar and is refused when the prices on the button are no longer the server's prices.
 
 If the market is already beyond a stop entry, it is sent as long as the distance is at most `max_chase_ticks`;
-otherwise it is refused with a notice.
+otherwise it is refused with a notice. The key on the page is off as long as that is so, and says why.
 
 A breakout pair is allowed only when flat. The first fill cancels the other entry, and cancelling one side cancels both.
 

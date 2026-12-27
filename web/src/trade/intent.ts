@@ -24,6 +24,14 @@ export function orderTypeAt(side: Side, price: number, market: number): "STP" | 
   return (price - market) * side > 0 ? "STP" : "LMT";
 }
 
+/**
+ * How many ticks the market has gone through a stop, or a limit lies beyond the market: such an order is filled at once.
+ * Below zero while it would wait.
+ */
+export function excessOf(type: "STP" | "LMT", side: Side, price: number, market: number): number {
+  return (market - price) * side * (type === "STP" ? 1 : -1);
+}
+
 /** Whether a stop at `to` protects less than one at `from`; `side` is that of the stop order. */
 export function isLooser(side: Side, from: number, to: number): boolean {
   return (to - from) * side > 0;

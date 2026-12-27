@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { intentOf, isLooser, orderTypeAt, riskOf } from "../../src/trade/intent.ts";
+import { excessOf, intentOf, isLooser, orderTypeAt, riskOf } from "../../src/trade/intent.ts";
 
 test.each([
   [1, 0, false, "open"],
@@ -21,6 +21,12 @@ test("above the market a buy is a stop and a sell a limit, below it is the other
   expect([orderTypeAt(1, 101, 100), orderTypeAt(-1, 101, 100)]).toEqual(["STP", "LMT"]);
   expect([orderTypeAt(1, 99, 100), orderTypeAt(-1, 99, 100)]).toEqual(["LMT", "STP"]);
   expect(orderTypeAt(1, 100, 100)).toBe("LMT");
+});
+
+test("a stop is behind the market when the price has gone through it, a limit when it lies on the other side of the quote", () => {
+  expect([excessOf("STP", 1, 100, 104), excessOf("STP", -1, 100, 96)]).toEqual([4, 4]);
+  expect([excessOf("LMT", 1, 104, 100), excessOf("LMT", -1, 96, 100)]).toEqual([4, 4]);
+  expect([excessOf("STP", 1, 104, 100), excessOf("LMT", 1, 96, 100)]).toEqual([-4, -4]);
 });
 
 test("a sell stop is looser when it is lower, a buy stop when it is higher", () => {
