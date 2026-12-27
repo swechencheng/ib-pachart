@@ -166,6 +166,10 @@ def _checked(state: State, command: ClosedElsewhere, outlook: Outlook) -> Facts:
     if holding is None or count != command.quantity:
         text = f"the account lacks {count} of our contracts now, the page showed {command.quantity}"
         raise CommandRejected("stale_position", text)
+    lack = state.lacks.get(command.con_id)
+    if lack is not None and outlook.now - lack.since < ODD_SECONDS:
+        text = "what the account holds has just changed: try again in a moment"
+        raise CommandRejected("stale_position", text)
     facts = outlook.facts(holding.symbol, holding.con_id)
     here = [group for group in state.living if group.contract.con_id == command.con_id]
     check_known(here, facts.instrument)

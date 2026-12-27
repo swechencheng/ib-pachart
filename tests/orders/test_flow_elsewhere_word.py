@@ -323,6 +323,31 @@ def test_an_order_that_nobody_knows_has_to_be_settled_first(stage):
     assert text == "first say what became of MES stop 250.00: it may have closed the trade already"
 
 
+def test_a_number_that_has_just_changed_is_not_taken_because_a_fill_of_ours_may_be_the_reason(stage):
+    """One of two trades was closed over there. Then the stop of the other one is filled, and for a while only
+    the position of the account tells of it."""
+    enter(stage)
+    stage.do(at(1025, position=1, stop=1010, target=1070))
+    stage.price(1025)
+    close_by_hand(stage)
+    stage.broker.quirks.fill_news = "p"
+    stage.price(1010)
+    stage.wait(2)
+    assert "the account holds 0 MESH7, this desk 2" in stage.alerts["mismatch"]
+
+    code, text = refusal(stage, said(2))
+
+    assert (code, text) == (
+        "stale_position",
+        "what the account holds has just changed: try again in a moment",
+    )
+    stage.broker._tell(stage.broker.reading())
+    stage.wait(6)
+    stage.do(said())
+    assert (account(stage), stage.position) == (0, 0)
+    assert [fill.price for fill in stage.view.fills] == [1020, 1025, 1010, 1015]
+
+
 def test_a_fill_whose_execution_is_on_its_way_is_waited_for(stage):
     enter(stage)
     stage.broker.quirks.fill_news = "rp"
