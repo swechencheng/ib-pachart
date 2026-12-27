@@ -2,6 +2,7 @@
 import { CandlestickSeries, type UTCTimestamp } from "lightweight-charts";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createLocalChart } from "../../src/chart/create.ts";
+import type { ChartRole } from "../../src/chart/look.ts";
 import { closeStage, openStage, type Stage, type Stroke } from "./stage.ts";
 
 let stage: Stage;
@@ -13,10 +14,10 @@ afterEach(closeStage);
 const texts = (strokes: readonly Stroke[]): unknown[] => strokes.filter(({ name }) => name === "fillText").map(({ args }) => args[0]);
 const role = { isMain: true, isPhone: false };
 
-/** Bars from noon to midnight UTC, five minutes each. */
+/** Twelve hours of five-minute bars, until two o'clock in the viewer's night. */
 function draw(isMain = true): { chart: ReturnType<typeof createLocalChart>; drawn: readonly Stroke[] } {
   const chart = createLocalChart(stage.root, { ...role, isMain });
-  const start = Date.UTC(2027, 0, 14, 12) / 1000;
+  const start = new Date(2027, 0, 14, 14).getTime() / 1000;
   const rows = Array.from({ length: 144 }, (_, index) => ({
     time: (start + index * 300) as UTCTimestamp,
     open: 10,
@@ -28,21 +29,24 @@ function draw(isMain = true): { chart: ReturnType<typeof createLocalChart>; draw
   return { chart, drawn: stage.frame() };
 }
 
-test("the hours on the axis are those of the viewer", () => {
+test("hours and days on the axis are those of the viewer", () => {
   const { drawn } = draw();
-  const local = (hour: number): string =>
-    new Date(Date.UTC(2027, 0, 14, hour)).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
-  expect(texts(drawn)).toContain(local(18));
-  expect(texts(drawn)).toContain(local(20));
+  expect(texts(drawn)).toEqual(expect.arrayContaining(["22:00", "23:00", "Fri 15", "01:00"]));
 });
 
-test("a day begins at the viewer's midnight", () => {
-  const { drawn } = draw();
-  const midnight = new Date(2027, 0, 15).getTime();
-  const isShown = midnight < Date.UTC(2027, 0, 15);
+test("beside the newest candle there is room for the chips of the orders, but only where they are", () => {
+  const roomOf = (own: ChartRole): number => {
+    const { chart, dispose } = createLocalChart(stage.root, own);
+    const { barSpacing, rightOffset } = chart.timeScale().options();
+    dispose();
+    return barSpacing * rightOffset;
+  };
 
-  expect(texts(drawn).includes("Fri 15")).toBe(isShown);
+  // The target is the widest chip of a position. It begins 151 px before the axis.
+  expect(roomOf(role)).toBeGreaterThan(151);
+  expect(roomOf({ ...role, isPhone: true })).toBeLessThan(30);
+  expect(roomOf({ ...role, isMain: false })).toBeLessThan(30);
 });
 
 test("only the main chart carries the logo, and its link does not name this page", () => {

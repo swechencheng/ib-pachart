@@ -30,6 +30,8 @@ export interface Scene extends ChartCore {
   point(x: number, y: number): void;
   /** Takes the mouse out of the pane. */
   leave(): void;
+  /** Pixels between the newest candle and the right edge of the pane. */
+  room(): number;
 }
 
 export interface SceneOptions {
@@ -74,6 +76,7 @@ export function openScene(options: SceneOptions = {}): Scene {
       mouse("mousemove", x, y);
     },
     leave: () => mouse("mouseleave"),
+    room: () => core.chart.timeScale().scrollPosition() * core.chart.timeScale().options().barSpacing,
     last() {
       const bar = store.bars.at(-1);
       if (bar === undefined) throw new Error("no bar");

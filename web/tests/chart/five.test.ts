@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createFiveMinuteChart, type FiveMinuteChart } from "../../src/chart/five.ts";
+import { measuresOf } from "../../src/chart/look.ts";
 import { live } from "../../src/data/live.ts";
 import { connectServer } from "../../src/net/api.ts";
 import { hours, shownLevels } from "../../src/settings.ts";
@@ -120,7 +121,8 @@ test("with the regular hours only, the bars, the averages and the levels are tho
 
   expect(chart.bars.bars.every(({ time }) => ((time - at(0)) / 300) % 288 >= REGULAR)).toBe(true);
   expect(lighter(strokes)).toBe(0);
-  expect(chart.chart.timeScale().scrollPosition()).toBeCloseTo(8, 5);
+  const { barSpacing } = chart.chart.timeScale().options();
+  expect(chart.chart.timeScale().scrollPosition() * barSpacing).toBeCloseTo(measuresOf({ isMain: true, isPhone: false }).room, 5);
 });
 
 test("a level that is switched off disappears", () => {

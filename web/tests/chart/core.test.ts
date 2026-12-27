@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { CandlestickData, Time } from "lightweight-charts";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { measuresOf } from "../../src/chart/look.ts";
 import { Average } from "../../src/data/averages.ts";
 import type { Bar } from "../../src/data/types.ts";
 import { bar, closes, OPEN } from "../data/build.ts";
@@ -16,6 +17,9 @@ afterEach(() => {
   if (scene.stage.root.children.length > 0) scene.dispose();
   closeStage();
 });
+
+/** What there is beside the newest candle when the trader follows the market. */
+const ROOM = measuresOf({ isMain: true, isPhone: false }).room;
 
 const drawn = (): readonly CandlestickData<Time>[] => scene.candles.data() as readonly CandlestickData<Time>[];
 const newest = (): Pick<Bar, "time" | "open" | "high" | "low" | "close"> => {
@@ -225,7 +229,7 @@ test("another contract that comes while the page is hidden is shown from its end
   scene.settle();
 
   expect(newest()).toEqual(flat(201));
-  expect(scene.chart.timeScale().scrollPosition()).toBe(8);
+  expect(scene.room()).toBeCloseTo(ROOM, 5);
 });
 
 test("a reconnect while the page is hidden leaves the picture where it was", () => {
@@ -269,7 +273,7 @@ test("near the left end older bars come by themselves, one portion after the oth
 
   scene.showLatest();
   scene.settle();
-  expect(scene.chart.timeScale().scrollPosition()).toBe(8);
+  expect(scene.room()).toBeCloseTo(ROOM, 5);
 });
 
 test("the old bars leave when the trader is back at the market and the chart has become long", () => {
@@ -285,7 +289,7 @@ test("the old bars leave when the trader is back at the market and the chart has
 
   expect(drawn()).toHaveLength(300);
   expect(newest().time).toBe(at(900));
-  expect(scene.chart.timeScale().scrollPosition()).toBe(8);
+  expect(scene.room()).toBeCloseTo(ROOM, 5);
 });
 
 test("another series is shown from its end with automatic scale", () => {
@@ -296,7 +300,7 @@ test("another series is shown from its end with automatic scale", () => {
   scene.stage.frame();
 
   expect(newest()).toEqual(scene.store.bars.at(-1));
-  expect(scene.chart.timeScale().scrollPosition()).toBe(8);
+  expect(scene.room()).toBeCloseTo(ROOM, 5);
   expect(scene.candles.priceScale().options().autoScale).toBe(true);
 });
 

@@ -8,12 +8,13 @@ import { createLocalChart } from "./create.ts";
 import { createFeed } from "./feed.ts";
 import { createGlide } from "./glide.ts";
 import { loadOlderBars } from "./history.ts";
-import { averageOptions, candleOptions, type ChartRole, type Grid, priceFormat } from "./look.ts";
+import { averageOptions, candleOptions, type ChartRole, type Grid, measuresOf, priceFormat } from "./look.ts";
 import { atMostEvery, everyFrame } from "./pace.ts";
 import { createPaintHooks } from "./paint_hooks.ts";
 import { isInPane } from "./primitives.ts";
 import { WindowBars } from "./window.ts";
 import { createSeriesWriter, isFollowing } from "./writer.ts";
+import { zoomAboutNewest } from "./zoom.ts";
 
 /** The longer charts need not move with every tick. */
 const CALM_MS = 250;
@@ -59,7 +60,7 @@ export function createCore(canvas: HTMLElement, { role, source, size, averages, 
   const showLatest = (): void => {
     // A scale that was set by hand stays, unless it does not show the price.
     if (!isPriceShown()) candles.priceScale().setAutoScale(true);
-    chart.timeScale().scrollToPosition(chart.timeScale().options().rightOffset, false);
+    chart.timeScale().scrollToPosition(measuresOf(role).room / chart.timeScale().options().barSpacing, false);
   };
   const repaint = repainterOf(candles);
   const stillness = matchMedia("(prefers-reduced-motion: reduce)");
@@ -78,6 +79,7 @@ export function createCore(canvas: HTMLElement, { role, source, size, averages, 
   });
   hooks.add(feed.painted);
   const stopLoading = loadOlderBars(chart, bars);
+  const stopZooming = zoomAboutNewest(chart, hooks.add);
 
   return {
     chart,
@@ -89,6 +91,7 @@ export function createCore(canvas: HTMLElement, { role, source, size, averages, 
     showLatest,
     dispose() {
       stopLoading();
+      stopZooming();
       feed.dispose();
       bars.dispose();
       dispose();

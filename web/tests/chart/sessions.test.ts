@@ -128,11 +128,13 @@ const holiday = (first: number): SessionRow => ["holiday", at(first), at(first +
 
 test("a day without regular hours is lighter from its open to its close", () => {
   const scene = open(barsOf(3, 60), new SessionIndex([row(0), row(1), holiday(144)]));
+  scene.chart.timeScale().setVisibleLogicalRange({ from: 95, to: 185 });
   scene.settle();
 
   const { areas } = drawnIn(draw(scene), scene);
 
-  expect(areas.at(-1)).toEqual({ from: edgeOf(scene, at(72 + 50)), to: edgeOf(scene, at(203)) + scene.chart.timeScale().options().barSpacing });
+  const { barSpacing } = scene.chart.timeScale().options();
+  expect(areas.at(-1)).toEqual({ from: edgeOf(scene, at(72 + 50)), to: Math.round(edgeOf(scene, at(203)) + barSpacing) });
 });
 
 test("a day without regular hours changes nothing on the days around it", () => {

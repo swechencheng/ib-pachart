@@ -24,16 +24,25 @@ export interface ChartRole {
 
 export type Grid = Pick<InstrumentInfo, "tickSize" | "decimals">;
 
-/** The newest bar has this many empty places to its right. */
-export const MAIN_OFFSET = 8;
-const SIDE_OFFSET = 4;
+export interface Measures {
+  /** How wide a candle and the gap beside it are at first, in pixels. */
+  readonly spacing: number;
+  /** Between the newest candle and the price axis, in pixels. The chips of position and stop lie there on wide screens. */
+  readonly room: number;
+}
+const WIDE: Measures = { spacing: 9, room: 160 };
+const SMALL: Measures = { spacing: 6, room: 24 };
 /** Wide enough for a price like 28000.00 in every font we may get, so that the chart stays where it is with each symbol. */
 const MAIN_AXIS_WIDTH = 68;
 const SIDE_AXIS_WIDTH = 64;
 /** A quiet night must not look like a storm: the chart shows at least this part of the price, 7 points of 7000. */
 const LEAST_SPAN = 0.001;
 
-export function chartOptions({ isMain, isPhone }: ChartRole): DeepPartial<ChartOptions> {
+export const measuresOf = ({ isMain, isPhone }: ChartRole): Measures => (isMain && !isPhone ? WIDE : SMALL);
+
+export function chartOptions(role: ChartRole): DeepPartial<ChartOptions> {
+  const { isMain, isPhone } = role;
+  const { spacing, room } = measuresOf(role);
   const line = { color: theme.inkFaint, style: LineStyle.Dashed, width: 1, labelVisible: isMain, labelBackgroundColor: theme.edge } as const;
   return {
     autoSize: true,
@@ -61,10 +70,9 @@ export function chartOptions({ isMain, isPhone }: ChartRole): DeepPartial<ChartO
       borderColor: theme.edge,
       timeVisible: true,
       secondsVisible: false,
-      rightOffset: isMain ? MAIN_OFFSET : SIDE_OFFSET,
-      barSpacing: isMain && !isPhone ? 9 : 6,
+      rightOffset: room / spacing,
+      barSpacing: spacing,
       minBarSpacing: 1,
-      lockVisibleTimeRangeOnResize: true,
       // The wheel zooms, it must not push the newest bar out of the chart.
       rightBarStaysOnScroll: true,
       tickMarkMaxCharacterLength: 6,

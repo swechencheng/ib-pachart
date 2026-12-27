@@ -64,7 +64,9 @@ export function openStage(width = 800, height = 500): Stage {
     calm(isCalm) {
       vi.spyOn(window, "matchMedia").mockImplementation((query) => {
         const matches = isCalm && query.includes("reduced-motion");
-        return Object.assign(new EventTarget(), { matches, media: query }) as unknown as MediaQueryList;
+        // The library still uses the old names. Without them a test that fails would hide its reason behind other errors.
+        const old = { addListener() {}, removeListener() {} };
+        return Object.assign(new EventTarget(), { matches, media: query, ...old }) as unknown as MediaQueryList;
       });
     },
   };

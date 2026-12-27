@@ -31,6 +31,7 @@ test("the key is there only while the newest bar is not in the picture", () => {
 });
 
 test("a press brings back the newest bar, also after new ones have come", () => {
+  const room = scene.room();
   lookAt(40);
   scene.store.put([{ ...scene.last(), time: at(200) }]);
   scene.settle();
@@ -40,7 +41,7 @@ test("a press brings back the newest bar, also after new ones have come", () => 
   scene.settle();
 
   expect(key()?.hidden).toBe(true);
-  expect(scene.chart.timeScale().scrollPosition()).toBeCloseTo(8, 5);
+  expect(scene.room()).toBeCloseTo(room, 5);
 });
 
 /** Prices are around 7000. */
