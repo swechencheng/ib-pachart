@@ -3,6 +3,7 @@ target lies one range away."""
 
 import pytest
 
+from pachart.orders.broker import Request
 from pachart.orders.commands import Move
 from pachart.orders.model import Role, Side
 from tests.orders.stage import Stage, pair, refusal
@@ -70,6 +71,38 @@ def test_what_the_trader_has_moved_himself_stays(stage):
     drag(stage, BUY, ENTRY, 1010)
 
     assert (prices(stage, BUY), prices(stage, SELL)) == ((1010, 990, 1060), (990, 1015, 970))
+
+
+@pytest.mark.parametrize(("side", "price"), [(BUY, 1010), (BUY, 1040), (SELL, 1000), (SELL, 970)])
+def test_everything_comes_back_when_the_broker_refuses_the_new_price_of_an_entry(stage, side, price):
+    """The other side would risk more than the trader has seen."""
+    stage.broker.refuse(Request.MODIFY, "price is not possible", role=ENTRY, count=1)
+
+    drag(stage, side, ENTRY, price)
+    stage.wait(5)
+
+    assert (prices(stage, BUY), prices(stage, SELL)) == ((1020, 990, 1050), (990, 1020, 960))
+
+
+def test_what_the_trader_has_moved_himself_stays_after_such_a_refusal_too(stage):
+    stage.broker.refuse(Request.MODIFY, "price is not possible", role=ENTRY, count=1)
+    drag(stage, BUY, TARGET, 1060)
+    drag(stage, BUY, ENTRY, 1010)
+
+    drag(stage, SELL, STOP, 1010)
+    stage.wait(5)
+
+    assert (prices(stage, BUY), prices(stage, SELL)) == ((1020, 990, 1060), (990, 1010, 960))
+
+
+def test_an_exit_that_the_broker_does_not_move_is_not_asked_for_again_and_again(stage):
+    stage.broker.refuse(Request.MODIFY, "price is not possible", role=STOP)
+
+    drag(stage, BUY, ENTRY, 1010)
+    stage.wait(30)
+
+    assert (prices(stage, BUY), prices(stage, SELL)) == ((1010, 990, 1030), (990, 1020, 970))
+    assert sum("change stop" in text for text in stage.broker.sent) == 1
 
 
 def test_the_entries_do_not_cross(stage):

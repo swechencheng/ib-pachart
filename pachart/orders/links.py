@@ -61,7 +61,10 @@ def _paired(group: Group, groups: Sequence[Group]) -> Group:
         is_wanted = True  # it has ended the other one itself, and its rest may still be filled
     else:
         is_wanted = other is not None and not (other.entry.is_over or other.entry.cancel_wanted)
-    return group if is_wanted else group.with_leg(group.entry.unwanted())
+    if not is_wanted:
+        return group.with_leg(group.entry.unwanted())
+    waiting = partner(group, groups)
+    return group if waiting is None else _in_place(group, waiting)
 
 
 def partner(group: Group, groups: Iterable[Group]) -> Group | None:
@@ -86,7 +89,18 @@ def stretched(group: Group, other: Group, price: int) -> tuple[Group, Group]:
 
 def _shifted(group: Group, role: Role, old: int, new: int) -> Group:
     legs = (leg for leg in group.living(role) if leg.aim == old and not is_ending(leg))
-    return group.with_legs(leg.meant_for(new) for leg in legs)
+    return group.with_legs(leg.meant_for(new, is_led=True) for leg in legs)
+
+
+def _in_place(group: Group, other: Group) -> Group:
+    """What went along with an entry comes back with it when the broker has declined the new price."""
+    here, there = group.entry.aim, other.entry.aim
+    if here is None or there is None:
+        return group
+    places = {Role.STOP: there, Role.TARGET: here + group.side * abs(here - there)}
+    led = [leg for leg in group.living(*places) if leg.is_led and leg.refused is None and not is_ending(leg)]
+    moved = [leg for leg in led if leg.aim != places[leg.role]]
+    return group.with_legs(leg.meant_for(places[leg.role], is_led=True) for leg in moved)
 
 
 def _still_waits(group: Group) -> bool:

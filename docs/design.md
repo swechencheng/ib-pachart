@@ -251,7 +251,7 @@ it would risk more than it can win. The key on the page is off as long as that i
 
 A breakout pair is allowed only when flat. The first fill cancels the other entry, and cancelling one side cancels both. When one
 entry is moved, the stop of the other goes along, and so do targets that lie one range behind their entry; what the trader has
-moved himself stays.
+moved himself stays. When the broker declines the new price of the entry, they come back with it.
 
 ### 4.3 With a position open
 
