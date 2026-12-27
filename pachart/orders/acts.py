@@ -208,7 +208,7 @@ def _cancel(state: State, command: Cancel, outlook: Outlook) -> Outcome:
     dropped = [item for order_id in living for item in _instead_of(state, order_id)]
     for order_id in living:
         group, leg = _find(state, order_id)
-        state = state.with_groups([cancel(group, leg, is_sure=command.force)])
+        state = state.with_groups([cancel(group, leg, outlook.facts_of(group), is_sure=command.force)])
     state, notes = _without(state, dropped)
     return Outcome(state, notes=notes, strays=strays)
 

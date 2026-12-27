@@ -48,7 +48,7 @@ def convert(scene: Scene, group: Group) -> Decision:
         after=(group.group_id, *(item.group_id for item in partners)),
         since=scene.facts.now,
     )
-    return Decision(groups=(cancel(group, entry, is_sure=False),), sequel=sequel)
+    return Decision(groups=(cancel(group, entry, scene.facts, is_sure=False),), sequel=sequel)
 
 
 def resume(scene: Scene, sequel: Sequel) -> Decision | None:

@@ -262,7 +262,7 @@ moved himself stays. When the broker declines the new price of the entry, they c
 | opposite stop, "reverse" | the stops move there and a new bracket waits at the same price; when the stop moves later, the whole bracket moves by the same distance, so that its risk stays; it is cancelled when the position ends in any other way, or when the broker does not move one of its orders along |
 | opposite market, "exit" | the same as Close |
 | opposite market, "reverse" | close, wait until flat, then a new market bracket |
-| opposite limit | it is the target of the trades that have none, also with "reverse"; the stop is sent anew with it, because the broker links the two only when they come together. Refused when all have one (drag it instead) or when a trade has no stop |
+| opposite limit | it is the target of the trades that have none, also with "reverse"; the stop is sent anew with it, because the broker links the two only when they come together. Refused when all have one (drag it instead), when a trade has no stop, or while the market is closed |
 
 The page knows these rules too, to say at once why a key is off; the desk has the last word. `tests/order_cases.json` holds
 both together: it tells which orders the desk takes in some situations. `python -m tests.order_cases` writes it anew after a
@@ -303,6 +303,10 @@ with the fill, so a close can never open a new position. Without a target, or wh
 price of the target within 3 s, the exits are cancelled first, and when IBKR has confirmed that, a market order for
 exactly the open quantity goes out. **Close part** first reduces the exits, waits for the confirmation, then sells the
 difference.
+
+**A stop never makes way while the market is closed.** The exchange takes neither the cancel nor the new order then. The stop
+would end at the open, and only a program that runs in that moment could bring it back. So the target of an open trade is
+neither given nor taken away before the market opens: IBKR ends the stop with it.
 
 **Out means out.** Close, the opposite market order and Flatten end everything that is the position now or in a moment: what
 is held, what the broker calls filled although its execution is still missing, and a market entry on its way, which nobody

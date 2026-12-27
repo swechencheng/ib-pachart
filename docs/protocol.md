@@ -87,7 +87,7 @@ Codes of a refused command (`ack.code`):
 | `wrong_account` | another account is active now |
 | `too_old` | the command was on its way for more than 5 s, or the clock of the page is ahead by as much |
 | `not_ready` | no connection to the gateway, old prices, or bars that lack prices after an interruption |
-| `market_closed` | |
+| `market_closed` | also for a target of an open trade that is given or taken away: its stop would go with it |
 | `stale_price` | the bar behind the button has changed |
 | `stale_position` | the position is not the one the page showed |
 | `wrong_contract` | the contract has rolled |

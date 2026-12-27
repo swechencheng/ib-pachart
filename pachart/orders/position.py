@@ -129,7 +129,7 @@ def take_profit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:
         text = "a limit against the position is its target: move the target instead"
         raise CommandRejected("not_possible", text)
     check_exit(Role.TARGET, bare[0].exit_side, price, facts)
-    return tuple(take_profit(group, price) if group in bare else group for group in groups)
+    return tuple(take_profit(group, price, facts) if group in bare else group for group in groups)
 
 
 def ends_at(groups: Iterable[Group], price: int) -> bool:

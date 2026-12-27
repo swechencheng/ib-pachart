@@ -142,7 +142,7 @@ def test_an_order_that_is_about_to_change_or_end_is_not_moved(group, order_id, c
     [(bracket(), ENTRY_ID), (bracket(), TARGET_ID), (opened(bracket()), TARGET_ID)],
 )
 def test_entries_and_targets_can_be_cancelled(group, order_id):
-    after = wishes.cancel(changed(group, order_id, wanted=1045), group.leg(order_id), is_sure=False)
+    after = wishes.cancel(changed(group, order_id, wanted=1045), group.leg(order_id), facts(), is_sure=False)
 
     assert (after.leg(order_id).cancel_wanted, after.leg(order_id).wanted) == (True, None)
     assert not after.is_waived
@@ -151,14 +151,14 @@ def test_entries_and_targets_can_be_cancelled(group, order_id):
 def test_the_stop_of_an_open_trade_goes_only_when_the_trader_is_sure():
     group = opened(bracket())
 
-    after = wishes.cancel(group, group.leg(STOP_ID), is_sure=True)
+    after = wishes.cancel(group, group.leg(STOP_ID), facts(), is_sure=True)
 
     assert (after.leg(STOP_ID).cancel_wanted, after.is_waived) == (True, True)
-    assert refusal(wishes.cancel, group, group.leg(STOP_ID), is_sure=False)[0] == "not_possible"
+    assert refusal(wishes.cancel, group, group.leg(STOP_ID), facts(), is_sure=False)[0] == "not_possible"
 
 
 def test_a_waiting_entry_keeps_its_stop():
-    code, text = refusal(wishes.cancel, bracket(), bracket().leg(STOP_ID), is_sure=True)
+    code, text = refusal(wishes.cancel, bracket(), bracket().leg(STOP_ID), facts(), is_sure=True)
 
     assert (code, "cancel the entry" in text) == ("not_possible", True)
 
@@ -173,13 +173,13 @@ def test_a_waiting_entry_keeps_its_stop():
     ],
 )
 def test_some_orders_cannot_be_cancelled(group, order_id, code):
-    assert refusal(wishes.cancel, group, group.leg(order_id), is_sure=True)[0] == code
+    assert refusal(wishes.cancel, group, group.leg(order_id), facts(), is_sure=True)[0] == code
 
 
 def test_a_cancel_that_is_asked_for_twice_is_the_same_as_once():
     group = changed(opened(bracket()), TARGET_ID, state=LegState.CANCELLING, cancel_wanted=True)
 
-    assert wishes.cancel(group, group.leg(TARGET_ID), is_sure=False) == group
+    assert wishes.cancel(group, group.leg(TARGET_ID), facts(), is_sure=False) == group
 
 
 # --- closing --------------------------------------------------------------------------------------------

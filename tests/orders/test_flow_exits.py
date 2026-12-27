@@ -107,6 +107,22 @@ def test_a_cancelled_target_does_not_take_a_stop_along_that_was_replaced_before(
     assert (stage.prices(STOP), stage.prices(TARGET), stage.alerts) == ([1000], [], {})
 
 
+@pytest.mark.parametrize("has_stop", [True, False])
+def test_a_target_stays_while_the_market_is_closed_when_a_stop_would_go_with_it(stage, has_stop):
+    stage.open()
+    if not has_stop:
+        stage.do(Cancel((stage.leg(STOP).order_id,), force=True))
+    stage.clock.pass_by(17.6 * 3600)
+    take_away = Cancel((stage.leg(TARGET).order_id,))
+
+    if has_stop:
+        assert refusal(stage, take_away)[0] == "market_closed"
+        assert [leg.status for leg in stage.groups[0].legs] == ["working", "working"]
+    else:
+        stage.do(take_away)
+        assert stage.groups[0].legs == ()
+
+
 def test_a_cancelled_target_leaves_the_stop_alone(stage):
     stage.open()
 

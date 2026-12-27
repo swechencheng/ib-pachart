@@ -43,7 +43,7 @@ def check_order(group: Group, facts: Facts) -> None:
         check_bracket(facts.instrument, group.side, entry, Exits(stop, prices.get(Role.TARGET)))
 
 
-def cancel(group: Group, leg: Leg, *, is_sure: bool) -> Group:
+def cancel(group: Group, leg: Leg, facts: Facts, *, is_sure: bool) -> Group:
     """Withdraw an order. The stop of an open trade goes only when the trader `is_sure`."""
     if leg.cancel_wanted and not leg.is_over:
         return group
@@ -51,6 +51,7 @@ def cancel(group: Group, leg: Leg, *, is_sure: bool) -> Group:
     if leg.role is Role.EXIT:
         raise _impossible("the order that closes the trade cannot be cancelled")
     if leg.role is Role.TARGET:  # the broker ends the stop with it, so the desk must be free to replace that
+        _check_replaceable(group, facts)
         group = replace(group, repair=Repair.READY)
     if leg.role is not Role.STOP:
         return group.with_leg(leg.unwanted())
@@ -83,7 +84,7 @@ def tighten(group: Group, price: int) -> Group:
     return group.with_legs(leg.meant_for(price) for leg in looser)
 
 
-def take_profit(group: Group, price: int) -> Group:
+def take_profit(group: Group, price: int, facts: Facts) -> Group:
     """Give an open trade a target next to its stop. The broker links the two only when they come together,
     so the stop is sent anew as well; should they be refused, the desk brings the stop back."""
     if group.closing is not None:
@@ -97,6 +98,7 @@ def take_profit(group: Group, price: int) -> Group:
     stop = next((leg.aim for leg in group.living(Role.STOP) if not is_ending(leg)), None)
     if stop is None:
         raise _impossible('a trade is without a stop: "Protect now" brings a target too')
+    _check_replaceable(group, facts)
     return replace(group, mend=Exits(stop, price), repair=Repair.READY)
 
 
@@ -139,6 +141,15 @@ def _check_free(group: Group, leg: Leg) -> None:
         raise _impossible("this order is being cancelled")
     if group.closing is not None:
         raise _impossible("the trade is being closed")
+
+
+def _check_replaceable(group: Group, facts: Facts) -> None:
+    """Whether the stop of an open trade can make way for a new one. While the market is closed the exchange
+    takes neither the cancel nor the new order. So the stop would end at the open, and when this program does
+    not run then, nobody would bring it back."""
+    if group.held and group.living(Role.STOP) and not facts.is_open:
+        text = "the market is closed: the stop would end with this, and a new one has to wait for the open"
+        raise CommandRejected("market_closed", text)
 
 
 def is_ending(leg: Leg) -> bool:

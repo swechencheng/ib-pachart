@@ -89,6 +89,17 @@ def test_it_is_the_target_also_when_other_orders_shall_reverse(stage):
     assert is_empty(stage)
 
 
+def test_it_waits_for_the_market_because_the_stop_has_to_make_way_for_it(stage):
+    """While the market is closed the old stop would end at the open, and the new one had to wait for that."""
+    stage.clock.pass_by(17.6 * 3600)
+    before = list(stage.broker.sent)
+
+    code, text = refusal(stage, limit(1050))
+
+    assert (code, "a new one has to wait for the open" in text) == ("market_closed", True)
+    assert (stage.leg(STOP).status, stage.broker.sent) == ("working", before)
+
+
 def test_the_limits_of_the_day_do_not_bar_it(stage):
     for _ in range(2):
         stage.do(now(symbol="MNQ", con_id=MNQ.con_id, rule=TIGHT))
