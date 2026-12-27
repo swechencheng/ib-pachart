@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
-import { breakEvenPrice, exitText, workingExits } from "../../src/panel/exits.ts";
+import { breakEvenPrice, exitText } from "../../src/panel/exits.ts";
 import type { Leg } from "../../src/protocol.ts";
+import { workingExits } from "../../src/trade/exits.ts";
 import { MES, positionOf } from "../fake_page.ts";
 import { group, leg, openGroup, waitingGroup } from "../orders/build.ts";
 

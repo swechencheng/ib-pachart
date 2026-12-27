@@ -3,8 +3,9 @@
 import { computed } from "@preact/signals";
 import { priceText, resultText } from "../format.ts";
 import type { Group, InstrumentInfo, Position, Trail } from "../protocol.ts";
+import { type ExitRole, workingExits } from "../trade/exits.ts";
 import { resultAt } from "../trade/lines.ts";
-import { breakEvenPrice, type ExitRole, exitText, isProtected, workingExits } from "./exits.ts";
+import { breakEvenPrice, exitText, isProtected } from "./exits.ts";
 import { positionName } from "./names.ts";
 import { positionObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";

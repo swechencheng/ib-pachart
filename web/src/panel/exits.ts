@@ -1,28 +1,10 @@
-/** The stops and targets of the open position, and what they would bring. */
+/** What the stops and targets of the open position would bring. */
 
 import { priceText } from "../format.ts";
 import type { Group, InstrumentInfo, Leg, Position } from "../protocol.ts";
+import { type ExitRole, workingExits } from "../trade/exits.ts";
 import { resultAt } from "../trade/lines.ts";
 import { shortResult } from "./amounts.ts";
-
-export type ExitRole = "stop" | "target";
-
-/** An order that waits for its entry, is not at the exchange yet, is about to go or is lost ends no position. */
-const IDLE: readonly Leg["status"][] = ["held", "pending", "cancelling", "unknown"];
-
-/** The orders that end the position when nobody does anything. */
-export function workingExits(groups: readonly Group[], role: ExitRole): readonly Leg[] {
-  const works = (leg: Leg): boolean => leg.role === role && !IDLE.includes(leg.status) && leg.quantity > leg.filled;
-  return groups.filter((group) => group.open > 0).flatMap((group) => group.legs.filter(works));
-}
-
-/** Where these orders are going to be: the price somebody has asked for counts before the one that still works. */
-export function aimsOf(groups: readonly Group[], role: ExitRole): readonly number[] {
-  return workingExits(groups, role).flatMap(({ asked, price }) => {
-    const aim = asked ?? price;
-    return aim === null ? [] : [aim];
-  });
-}
 
 /** Whether every contract of the position has a stop. */
 export function isProtected({ quantity }: Position, groups: readonly Group[]): boolean {

@@ -3,8 +3,8 @@
 import { computed } from "@preact/signals";
 import { CLOSING } from "../orders/objection.ts";
 import type { Leg, Side } from "../protocol.ts";
+import { aimsOf } from "../trade/exits.ts";
 import { excessOf, type Intent } from "../trade/intent.ts";
-import { aimsOf } from "./exits.ts";
 import type { KeyKind, Way } from "./names.ts";
 import { newTradeObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";

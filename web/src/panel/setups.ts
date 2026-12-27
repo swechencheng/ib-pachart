@@ -4,8 +4,8 @@
  */
 
 import type { Armed, ExitRule, Group, Side, Signal } from "../protocol.ts";
+import { aimsOf, type ExitRole } from "../trade/exits.ts";
 import { type Intent, riskOf } from "../trade/intent.ts";
-import { aimsOf, type ExitRole } from "./exits.ts";
 import type { Way } from "./names.ts";
 
 export interface Setup {

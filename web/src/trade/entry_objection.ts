@@ -4,6 +4,7 @@
  */
 
 import type { Group, Leg, Side } from "../protocol.ts";
+import { aimsOf, type ExitRole } from "./exits.ts";
 import { excessOf, type Intent } from "./intent.ts";
 
 /** An entry that has not been sent. */
@@ -17,11 +18,8 @@ export interface Plan {
 /** Ticks as the trader reads them. */
 type TextOf = (ticks: number) => string;
 
-/** An order that waits for its entry, is not at the exchange yet, is about to go or is lost ends no position. */
-const IDLE: readonly Leg["status"][] = ["held", "pending", "cancelling", "unknown"];
-
 /** What is open and what is ordered count together. `groups` are all trades of the symbol, those of an older contract as well. */
-export function sizeObjection({ side, intent, quantity }: Plan, groups: readonly Group[], most: number): string {
+export function sizeObjection({ side, intent, quantity }: Omit<Plan, "price">, groups: readonly Group[], most: number): string {
   if (intent === "exit") return "";
   const own = groups.filter((group) => group.side === side);
   const total = own.reduce((sum, group) => sum + group.open + orderedIn(group), quantity);
@@ -29,10 +27,10 @@ export function sizeObjection({ side, intent, quantity }: Plan, groups: readonly
 }
 
 /** One entry turns a position around. The server keeps it where the last stop of the position is. */
-export function reversalObjection({ side, intent }: Plan, groups: readonly Group[]): string {
+export function reversalObjection({ side, intent }: Omit<Plan, "price">, groups: readonly Group[]): string {
   if (intent !== "reverse") return "";
-  const lastStop = Math.max(...goalsOf(groups, "stop").map((goal) => goal * side)) * side;
-  const isReversal = (leg: Leg): boolean => leg.role === "entry" && leg.side === side && goalOf(leg) === lastStop;
+  const lastStop = Math.max(...aimsOf(groups, "stop").map((aim) => aim * side)) * side;
+  const isReversal = (leg: Leg): boolean => leg.role === "entry" && leg.side === side && (leg.asked ?? leg.price) === lastStop;
   return groups.some(({ legs }) => legs.some(isReversal)) ? "A reversal is already waiting." : "";
 }
 
@@ -47,12 +45,12 @@ export function exitsObjection(plan: Plan, groups: readonly Group[], textOf: Tex
   const { side, intent, price } = plan;
   const direction = intent === "add" ? side : -side;
   /** How far the exits lie beyond the price, in the direction in which the position earns. */
-  const leadsOf = (role: "stop" | "target"): readonly number[] => goalsOf(groups, role).map((goal) => (goal - price) * direction);
+  const leadsOf = (role: ExitRole): readonly number[] => aimsOf(groups, role).map((aim) => (aim - price) * direction);
   const at = (lead: number): string => textOf(price + lead * direction);
   const stops = leadsOf("stop");
   if (intent === "exit") {
     const last = Math.min(...stops);
-    const isBare = groups.some((group) => group.open > 0 && goalsOf([group], "stop").length === 0);
+    const isBare = groups.some((group) => group.open > 0 && aimsOf([group], "stop").length === 0);
     return stops.length === 0 || isBare || last < 0 ? "" : `The stop is already at ${at(last)}.`;
   }
   const first = Math.max(...stops);
@@ -60,16 +58,6 @@ export function exitsObjection(plan: Plan, groups: readonly Group[], textOf: Tex
   const target = Math.min(...leadsOf("target"));
   return target <= 0 ? `The target at ${at(target)} comes first.` : "";
 }
-
-/** Where the stops or the targets of the open trades are going to be. */
-function goalsOf(groups: readonly Group[], role: "stop" | "target"): readonly number[] {
-  const open = groups.filter((group) => group.open > 0);
-  const works = (leg: Leg): boolean => leg.role === role && !IDLE.includes(leg.status);
-  return open.flatMap(({ legs }) => legs.filter(works)).flatMap((leg) => goalOf(leg) ?? []);
-}
-
-/** The price somebody has asked for counts before the one that still works. */
-const goalOf = ({ asked, price }: Leg): number | null => asked ?? price;
 
 function orderedIn({ legs }: Group): number {
   return legs.filter(({ role }) => role === "entry").reduce((sum, { quantity, filled }) => sum + quantity - filled, 0);
