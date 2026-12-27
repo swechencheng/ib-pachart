@@ -118,6 +118,10 @@ class Leg:
     def can_change(self, now: float) -> bool:
         return self.can_cancel(now) and self.asked is None
 
+    def unwanted(self) -> Leg:
+        """With the wish that it shall go, instead of any wish for another price."""
+        return replace(self, cancel_wanted=True, wanted=None)
+
 
 @dataclass(frozen=True, slots=True)
 class Fill:

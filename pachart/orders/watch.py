@@ -97,7 +97,7 @@ def _give_up_rest(group: Group, facts: Facts) -> tuple[Group, Note | None]:
         f"{group.symbol}: only {entry.filled} of {entry.terms.quantity} {done}, "
         "the rest is cancelled so that the stop can work"
     )
-    return _without_entry(group), Note(Level.WARN, text)
+    return group.with_leg(entry.unwanted()), Note(Level.WARN, text)
 
 
 def _drop_bare_entry(group: Group, facts: Facts) -> tuple[Group, Note | None]:
@@ -107,15 +107,11 @@ def _drop_bare_entry(group: Group, facts: Facts) -> tuple[Group, Note | None]:
         return group, None
     said = next((leg.note for leg in reversed(group.legs) if leg.role is Role.STOP and leg.note), "")
     text = f"{words.name(facts.instrument, group.entry)} is cancelled, its stop is gone"
-    return _without_entry(group), Note(Level.BAD, f"{text}: {said}" if said else text)
+    return group.with_leg(group.entry.unwanted()), Note(Level.BAD, f"{text}: {said}" if said else text)
 
 
 def _is_waiting(entry: Leg) -> bool:
     return not entry.is_over and not entry.cancel_wanted
-
-
-def _without_entry(group: Group) -> Group:
-    return group.with_leg(replace(group.entry, cancel_wanted=True, wanted=None))
 
 
 # --- stops ----------------------------------------------------------------------------------------------
@@ -128,7 +124,7 @@ def _end_overdue(group: Group, facts: Facts) -> tuple[Group, Note | None]:
         return group, None
     if _is_waiting(group.entry):
         text = f"{words.name(facts.instrument, group.entry)} is cancelled: the market jumped over it"
-        return _without_entry(group), Note(Level.WARN, text)
+        return group.with_leg(group.entry.unwanted()), Note(Level.WARN, text)
     if group.held == 0 or group.is_overdue or group.closing is not None:
         return group, None
     return replace(group, is_overdue=True, closing=Closing(since=facts.now)), None

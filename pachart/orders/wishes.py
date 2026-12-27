@@ -42,12 +42,12 @@ def cancel(group: Group, leg: Leg, *, is_sure: bool) -> Group:
     if leg.role is Role.EXIT:
         raise _impossible("the order that closes the trade cannot be cancelled")
     if leg.role is not Role.STOP:
-        return group.with_leg(_unwanted(leg))
+        return group.with_leg(leg.unwanted())
     if group.held == 0:
         raise _impossible("an entry never waits without a stop: cancel the entry")
     if not is_sure:
         raise _impossible("without this stop nothing limits the loss: confirm that it shall go")
-    return replace(group.with_leg(_unwanted(leg)), is_waived=True)
+    return replace(group.with_leg(leg.unwanted()), is_waived=True)
 
 
 def close(group: Group, now: float, *, keep: int = 0) -> Group:
@@ -118,14 +118,10 @@ def is_ending(leg: Leg) -> bool:
     return is_doubtful or leg.cancel_wanted or leg.cancel_sent or leg.state is LegState.CANCELLING
 
 
-def _unwanted(leg: Leg) -> Leg:
-    return replace(leg, cancel_wanted=True, wanted=None)
-
-
 def _released(leg: Leg) -> Leg:
     """Without the wishes that a close replaces."""
     leg = replace(leg, refused=None, wanted=None if leg.role is Role.TARGET else leg.wanted)
-    return _unwanted(leg) if leg.role is Role.ENTRY else leg
+    return leg.unwanted() if leg.role is Role.ENTRY else leg
 
 
 def _check_order(group: Group, leg: Leg, price: int, facts: Facts) -> None:

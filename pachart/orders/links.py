@@ -42,7 +42,7 @@ def _paired(group: Group, groups: Sequence[Group]) -> Group:
     is_waiting = other is not None and not (
         other.entry.is_over or other.entry.cancel_wanted or other.entry.filled or other.entry.missing
     )
-    return group if is_waiting else _cancelled(group)
+    return group if is_waiting else group.with_leg(group.entry.unwanted())
 
 
 # --- reversing entries ----------------------------------------------------------------------------------
@@ -56,14 +56,14 @@ def _followed(group: Group, groups: Sequence[Group]) -> tuple[Group, str]:
     positions = [known.get(group_id) for group_id in group.tied_to]
     waiting = [item for item in positions if item is None or not _has_ended_at(item, price)]
     if any(item is None or _ends_otherwise(item) for item in waiting):
-        return _cancelled(group), "the position it was to reverse ends in another way"
+        return group.with_leg(group.entry.unwanted()), "the position it was to reverse ends in another way"
     group = replace(group, tied_to=tuple(item.group_id for item in waiting if item is not None))
     stops = [leg.aim for item in waiting if item for leg in item.living(Role.STOP) if leg.aim is not None]
     last = max(stops, key=lambda stop: stop * group.side, default=price)
     if last is None or last == price:
         return group, ""
     if not _fits(group, last):
-        return _cancelled(group), "it cannot follow the stop beyond its own exits"
+        return group.with_leg(group.entry.unwanted()), "it cannot follow the stop beyond its own exits"
     return group.with_leg(replace(group.entry, wanted=last, refused=None)), ""
 
 
@@ -94,7 +94,3 @@ def _fits(group: Group, price: int) -> bool:
         for leg in exits
         if leg.aim is not None
     )
-
-
-def _cancelled(group: Group) -> Group:
-    return group.with_leg(replace(group.entry, cancel_wanted=True, wanted=None))
