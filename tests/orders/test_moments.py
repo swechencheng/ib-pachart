@@ -38,6 +38,7 @@ from tests.orders.samples import (
     fill_of,
     opened,
     state_of,
+    with_exit,
 )
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
@@ -322,7 +323,7 @@ def test_the_desk_closes_before_the_break(outlook, bar):
 @pytest.mark.parametrize("repair", [Repair.BACK, Repair.SPENT])
 def test_a_close_that_was_given_up_is_tried_again_after_a_minute(outlook, repair, ago, is_closing):
     now = CLOSE_AT - 200
-    failed = replace(LONG, repair=repair, quiet_since=now - ago)
+    failed = replace(with_exit(LONG, state=LegState.REJECTED), repair=repair, quiet_since=now - ago)
 
     outcome = at_tick(state_of(failed), replace(outlook, now=now))
 

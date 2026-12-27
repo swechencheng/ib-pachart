@@ -10,7 +10,7 @@ from types import MappingProxyType
 
 from pachart.errors import CommandRejected
 from pachart.orders import words
-from pachart.orders.book import Group, Leg, Repair
+from pachart.orders.book import Group, Leg, LegState, Repair
 from pachart.orders.commands import (
     BreakEven,
     Cancel,
@@ -317,7 +317,10 @@ def flattened(
 
 
 def _was_given_up(group: Group) -> bool:
-    return group.closing is None and group.repair in (Repair.BACK, Repair.SPENT)
+    """The broker has refused to close it. A stop that was only replaced leaves the same mark."""
+    last = group.newest(Role.EXIT)
+    is_refused = last is not None and last.state is not LegState.FILLED
+    return is_refused and group.closing is None and group.repair in (Repair.BACK, Repair.SPENT)
 
 
 def _without(state: State, dropped: Collection[Sequel]) -> tuple[State, tuple[Note, ...]]:

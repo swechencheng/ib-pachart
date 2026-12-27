@@ -99,6 +99,19 @@ def test_an_armed_signal_does_not_live_beyond_the_session(stage):
     assert stage.view.armed == ()
 
 
+def test_a_trade_whose_stop_was_just_replaced_is_closed_in_time(stage):
+    """The desk waits a minute after a close that the broker did not let happen, and only then."""
+    stage.open()
+    go_to(stage, BREAK - 5 * 60 - 4)
+    stage.broker.end(stage.leg(STOP).order_id)
+    stage.wait(3)
+    assert "MES stop 250.00 was gone, a new one is on its way" in stage.said
+
+    stage.wait(5)
+
+    assert (stage.position, stage.groups) == (0, ())
+
+
 def test_a_position_that_is_kept_stays_open_also_after_a_restart(stage):
     stage.open()
     stage.do(KeepPosition(True))
