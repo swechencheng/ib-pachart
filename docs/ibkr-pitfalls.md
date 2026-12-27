@@ -70,6 +70,8 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 | O17 | A child of a bracket whose id was lower than one sent before it was dropped without a word. | Ids rise in the order of sending: entry, target, stop. | `ib/orders.py` `_check_family`, `orders/numbering.py` |
 | O18 | The exits of an entry that is cancelled before it fills may never report their own end, and stay "being cancelled" for ever. | The trade is over with its entry; one look at the open orders settles the rest. | `ib/order_table.py` `_is_orphan` |
 | O19 | An order in the weekend stays at `PendingSubmit` until the market opens. A program that waits for "Submitted" takes it for lost, sends it again or can no longer cancel it. | A state of its own (`pending`): known, can be cancelled, protects nothing, is never sent twice. | `ib/order_state.py`, `orders/news.py` |
+| O20 | A new connection counts its order ids from the highest one that has arrived at IBKR. Ids that were written down before a crash and never sent come again, and two orders share one. | Uses only ids above all those in its own ledger. | `orders/engine.py` `_next_ids` |
+| O21 | Orders outlive the program that has placed them. With an empty or an older ledger nobody looks after them, and they can still be filled. | Finds them by their reference, says so and offers to cancel them; it does nothing else with them. | `orders/intake.py` `_with_stranger`, `orders/alerts.py` `_strangers` |
 
 ## Fills and positions
 
