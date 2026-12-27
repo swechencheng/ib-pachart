@@ -68,15 +68,19 @@
   stroke-linejoin: round;
 }
 
+/*
+ * At the lower left, past the tools: a message about a fill must not lie over the stop that has just come, and the
+ * chips of the orders stand on the right, beside the newest bar.
+ */
 .toasts {
   position: absolute;
   z-index: 5;
-  right: 84px;
   bottom: 40px;
+  left: 52px;
   display: grid;
-  justify-items: end;
+  justify-items: start;
   gap: 6px;
-  max-width: min(420px, calc(100% - 100px));
+  max-width: clamp(200px, 100% - 340px, 420px);
   pointer-events: none;
 }
 

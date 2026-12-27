@@ -271,7 +271,8 @@ the position ends in whatever way, the desk takes the add back with a note; cont
 closed. A reversal turns round what has joined the position by then as well. Two entries that were given while flat are
 independent of each other.
 
-Moving a stop further away than it was asks for confirmation on the page.
+Moving a stop further away than it was asks for confirmation on the page. Messages appear at the lower left of the
+chart, where they cover neither the newest bar nor the orders beside it.
 
 Legs with the same role and price are one line on the chart and one row in the panel; they are dragged and edited
 together.

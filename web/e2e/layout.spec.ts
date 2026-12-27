@@ -34,3 +34,15 @@ for (const [width, height] of [[1024, 768], [1280, 720], [1512, 860], [1920, 108
     expect(page_).toEqual({ wide: true, high: true });
   });
 }
+
+test("the message of a fill covers neither the newest bar nor the stop and the target beside it", async ({ page, simulator }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const desk = await Desk.open(page, simulator.url);
+  await desk.buyOne();
+
+  const message = await page.locator(".toast", { hasText: "filled" }).boundingBox();
+  const chips = await page.locator(".order-chip[data-kind='order']:visible").evaluateAll((found) => found.map((chip) => chip.getBoundingClientRect().left));
+  if (message === null) throw new Error("the fill is not told");
+  expect(chips.length).toBeGreaterThanOrEqual(2);
+  expect(message.x + message.width).toBeLessThan(Math.min(...chips));
+});
