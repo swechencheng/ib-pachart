@@ -126,6 +126,28 @@ def test_a_reversing_entry_is_cancelled_when_nobody_knows_its_position():
     assert linked(reversing())["g9"].entry.cancel_wanted
 
 
+def test_a_reversal_is_only_withdrawn_when_the_market_jumps_over_the_stop():
+    """The desk closes the position then. A reversal that is filled all the same is what was wanted."""
+    position = replace(opened(bracket()), closing=Closing(), is_overdue=True)
+
+    after = linked(position, reversing())["g9"]
+
+    assert (after.entry.cancel_wanted, after.closing) == (True, None)
+
+
+@pytest.mark.parametrize(
+    "position",
+    [closed(opened(bracket()), TARGET_ID, price=1040), replace(opened(bracket()), closing=Closing())],
+    ids=["target", "closing"],
+)
+@pytest.mark.parametrize("is_cancelled", [False, True])
+def test_nothing_of_a_reversal_stays_when_the_position_is_left_in_another_way(position, is_cancelled):
+    """The cancel of its entry can come too late, and then the trader would be short instead of out."""
+    after = linked(position, changed(reversing(), 91, cancel_wanted=is_cancelled))["g9"]
+
+    assert (after.is_closing, after.entry.cancel_wanted) == (True, True)
+
+
 def test_a_partial_close_leaves_the_reversing_entry_alone():
     position = replace(opened(bracket(quantity=3)), closing=Closing(keep=1, way=Way.MARKET))
 
