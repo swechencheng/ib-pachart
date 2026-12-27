@@ -359,8 +359,8 @@ no other web site can use the browser to send orders. No CORS headers. A strict 
 
 ## 7. Operation
 
-`python -m pachart run` starts the server, `run --sim` the same with a simulated market and broker (separate database, port 8778, a banner
-on the page), `check-config` reads the configuration. One process per data directory and client id, guarded by lock files. Logs rotate under
+`python -m pachart run` starts the server, `run --sim` the same with a simulated market and broker (separate database, port 8778, "Simulation"
+in the header of the page), `check-config` reads the configuration. One process per data directory and client id, guarded by lock files. Logs rotate under
 `~/Library/Logs/pachart` without account numbers. `launchd/` holds a sample job; the user installs it.
 
 ## 8. Decisions and what was rejected
