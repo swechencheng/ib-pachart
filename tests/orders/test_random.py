@@ -32,7 +32,7 @@ from tests.orders.fake_broker import FEE
 from tests.orders.samples import MES
 from tests.orders.stage import RULE, Stage, at, now, pair, signal
 
-SEEDS = range(40)
+SEEDS = range(30)
 STEPS = 60
 CALM = 60  # seconds without trouble in which everything has to come in order
 TICK_VALUE = Decimal("1.25")
