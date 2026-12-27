@@ -150,6 +150,18 @@ def test_an_order_that_never_was_acknowledged_and_is_nowhere_has_to_be_withdrawn
     assert {leg.state for leg in after.legs} == {LegState.ABSENT}
 
 
+def test_an_order_that_only_the_gateway_had_never_reached_the_broker():
+    """It was sent into an outage. The gateway listed it, without the number that the broker gives."""
+    group = changed(with_exit(opened(bracket())), EXIT_ID, state=LegState.SENDING, since=NOW)
+    listed = [report_of(group, EXIT_ID, OrderState.UNSURE, perm_id=0)]
+    in_the_gateway = news.read(group, reading(listed), LATE)
+
+    after = news.read(in_the_gateway, reading(), LATE + 1)
+
+    assert in_the_gateway.leg(EXIT_ID).state is LegState.UNSURE
+    assert after.leg(EXIT_ID).state is LegState.ABSENT
+
+
 def test_an_order_that_has_to_be_withdrawn_stays_so_in_the_next_reading():
     group = changed(opened(bracket()), STOP_ID, state=LegState.ABSENT)
 

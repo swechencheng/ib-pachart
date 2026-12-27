@@ -143,8 +143,10 @@ def _confirms(old: Terms, asked: Terms, new: Terms) -> bool:
 
 
 def _unlisted(leg: Leg, reading: Reading, now: float) -> Leg:
-    """The broker lists the order neither as open nor as finished."""
-    if leg.state is LegState.SENDING:
+    """The broker lists the order neither as open nor as finished. When it has never given it a number of its
+    own, it never had it: an order that was sent into an outage can be in doubt without ever leaving the
+    gateway."""
+    if leg.state is LegState.SENDING or (leg.state is LegState.UNSURE and not leg.perm_id):
         return replace(leg, state=LegState.ABSENT) if _is_late(leg, reading, now) else leg
     if leg.state is LegState.ABSENT:
         return leg

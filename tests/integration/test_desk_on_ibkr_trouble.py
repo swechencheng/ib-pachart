@@ -8,9 +8,10 @@ from __future__ import annotations
 import pytest
 
 from pachart.config import StopMode
-from pachart.orders.commands import Cancel, Move, Protect, Settle
+from pachart.orders.commands import Cancel, Close, Move, Protect, Settle
 from pachart.orders.model import Role, Side
 from pachart.orders.setups import ExitRule
+from pachart.orders.view import LegStatus
 from tests.integration.ibkr_book import INACTIVE, PENDING
 from tests.orders.stage import RULE, at, now
 
@@ -262,7 +263,8 @@ async def test_a_stop_that_is_filled_during_an_outage(stand, code):
 
 
 @pytest.mark.parametrize("arrives", [False, True])
-async def test_an_entry_that_is_sent_into_an_outage(stand, arrives):
+async def test_an_entry_that_is_sent_into_an_outage_without_a_word_from_the_gateway(stand, arrives):
+    stand.ibkr.habits.admits_limbo = False
     stand.ibkr.limbo_arrives = arrives
     stand.ibkr.lose_ibkr(told_after=17)
     await stand.buy()
@@ -271,6 +273,60 @@ async def test_an_entry_that_is_sent_into_an_outage(stand, arrives):
     await stand.check()
 
     assert (stand.position, stand.groups, stand.orders()) == (0, (), [])
+
+
+async def test_an_entry_that_never_left_the_gateway(stand):
+    """What others have seen five times in five: it stays `ApiPending` and is never created."""
+    stand.ibkr.lose_ibkr(told_after=17)
+    await stand.buy()
+    await stand.wait(60)
+    stand.ibkr.find_ibkr()
+    await stand.check()
+
+    assert (stand.groups, stand.orders()) == ((), [])
+    assert "MES buy stop 255.00 never reached the broker" in stand.said
+
+
+async def test_an_entry_that_arrives_after_a_short_outage_works(stand):
+    stand.ibkr.limbo_arrives = True
+    stand.ibkr.lose_ibkr(told_after=None)
+    await stand.buy()
+    await stand.wait(25)
+    stand.ibkr.find_ibkr()
+    await stand.check()
+
+    assert [leg.status for leg in stand.groups[0].legs] == [LegStatus.WORKING, LegStatus.HELD, LegStatus.HELD]
+
+
+async def test_a_close_that_never_left_the_gateway_is_sent_again(stand):
+    """The stop has made way for it, so the trade must not wait for the trader."""
+    await stand.open(quantity=2, target=None, rule=NO_TARGET)
+    await _close_into_an_outage(stand, seconds=60, told_after=17)
+    await stand.check()
+
+    assert (stand.position, stand.order(EXIT).filled) == (0, 2)
+
+
+@pytest.mark.parametrize(("admits", "closes"), [(True, 1), (False, 3)])
+async def test_a_close_that_arrives_after_a_short_outage(stand, admits, closes):
+    """When the gateway says nothing about it, it is sent again, and both arrive. Then the desk closes what is
+    too much: a trade that is closed twice costs less than one that stays open without a stop."""
+    await stand.open(quantity=2, target=None, rule=NO_TARGET)
+    stand.ibkr.habits.admits_limbo = admits
+    stand.ibkr.limbo_arrives = True
+    await _close_into_an_outage(stand, seconds=25, told_after=None)
+    await stand.check()
+
+    assert (stand.position, stand.groups, stand.sent(EXIT)) == (0, (), closes)
+
+
+async def _close_into_an_outage(stand, *, seconds, told_after):
+    stand.press(Close("MES", 2))
+    while not stand.sent(EXIT):
+        await stand.wait(0.01)
+    stand.ibkr.lose_ibkr(told_after=told_after)
+    await stand.wait(seconds)
+    stand.ibkr.find_ibkr()
 
 
 @pytest.mark.parametrize("seconds", [15, 30])

@@ -36,6 +36,7 @@ from tests.integration.ibkr_book import (
     CANCELLING,
     FILLED,
     FIRST_PERM_ID,
+    IN_LIMBO,
     INACTIVE,
     PENDING,
     STOP_LIMIT,
@@ -55,6 +56,7 @@ _FINISHED_ORDER, _OPEN_END, _EXECUTIONS_END, _POSITIONS_END, _FINISHED_END = 101
 _LOST: Final = 1100, "Connectivity between IBKR and Trader Workstation has been lost."
 _BROKEN: Final = 2110, "Connectivity between Trader Workstation and server is broken. It will be restored."
 _BACK: Final = "Connectivity between IBKR and Trader Workstation has been restored."
+_IN_LIMBO: Final = 1104
 _NO_PARENT: Final = "Order rejected - reason: Parent order is being cancelled"
 
 
@@ -90,7 +92,8 @@ class IbkrGateway(FakeGateway):
         self._reasons: dict[int, str] = {}  # why orders have ended
         self._told: set[int] = set()  # orders that IBKR has spoken of
         self._mute: set[int] = set()  # orders of which it says nothing more
-        self._highest = 0
+        self._highest = 0  # the last order id that was sent on this connection
+        self._arrived = 0  # and the highest that IBKR has ever seen
         self._due = 0.0  # when the last request arrives at IBKR
         self._is_up = True
         self._memory: tuple[dict[int, IbOrder], int] | None = None  # orders and deals as before an outage
@@ -125,6 +128,10 @@ class IbkrGateway(FakeGateway):
     def ignore(self, request: str, role: Role | None = None) -> None:
         """The request vanishes, and nobody ever says so."""
         self.next(request, lambda order: None, role)
+
+    def forgive(self) -> None:
+        """Nothing goes wrong any more."""
+        self._mishaps.clear()
 
     def silence(self, number: int) -> None:
         """No message about this order comes any more, only the lists show what happens to it."""
@@ -167,7 +174,7 @@ class IbkrGateway(FakeGateway):
         for kind, message in missed if self.habits.news_after_outage else ():
             self._say(kind, message)
         for family in limbo if self.limbo_arrives else ():
-            self._create(family)
+            self._create(family, is_late=True)
         for answer in withheld:
             answer()
 
@@ -200,14 +207,19 @@ class IbkrGateway(FakeGateway):
 
     def greet(self, line: FakeLine) -> None:
         super().greet(line)
-        line.say(_NEXT_VALID_ID, NextValidId(orderId=max(self.book.orders, default=0) + 1))
+        self._highest = self._arrived
+        line.say(_NEXT_VALID_ID, NextValidId(orderId=self._arrived + 1))
         if self._memory is not None:
             line.error(*_BROKEN)
 
     def _tell_lost(self) -> None:
-        if self._memory is not None:
-            self._is_told_lost = True
-            self._error(*_LOST)
+        if self._memory is None:
+            return
+        self._is_told_lost = True
+        self._error(*_LOST)
+        if self._limbo:
+            numbers = [order.number for family in self._limbo for order in family]
+            self._error(_IN_LIMBO, f"Pending to create orders {numbers}")
 
     def _say(self, kind: int, message: object) -> None:
         if self._memory is not None:
@@ -266,13 +278,16 @@ class IbkrGateway(FakeGateway):
             family, self._family = self._family, []
             self._arrives(partial(self._create, family))
 
-    def _create(self, family: list[IbOrder]) -> None:
+    def _create(self, family: list[IbOrder], *, is_late: bool = False) -> None:
         if self._memory is not None:
             self._limbo.append(family)
+            for order in family:
+                self._admit(self.line, order)
             return
         accepted: list[IbOrder] = []
         refused: set[int] = set()
         for order in family:
+            self._arrived = max(self._arrived, order.number)
             order.perm_id = FIRST_PERM_ID + order.number
             mishap = self._mishap("place", order)
             if mishap is not None:
@@ -281,9 +296,18 @@ class IbkrGateway(FakeGateway):
             elif order.parent in refused:
                 self._refuse_new(201, _NO_PARENT, "alone", order)
             else:
-                self._check_new(order)
+                if not is_late:  # an exit is sent again when nobody has said a word about it for a while
+                    self._check_new(order)
                 accepted.append(order)
         self.book.place(accepted)
+
+    def _admit(self, line: FakeLine, order: IbOrder) -> None:
+        """The gateway tells of an order that it could not pass on: it has no permanent id."""
+        if self.habits.admits_limbo and not line.closed_by:
+            self._note(f"says {IN_LIMBO} of {order.number}")
+            contract = self._contracts[order.con_id]
+            line.say(_OPEN_ORDER, messages.open_order(order, contract, IN_LIMBO))
+            line.say(_ORDER_STATUS, messages.order_status(order, IN_LIMBO))
 
     def _change(self, new: IbOrder, *, is_transmitted: bool) -> None:
         order = self.book.orders[new.number]
@@ -438,6 +462,8 @@ class IbkrGateway(FakeGateway):
                 contract, reason = self._contracts[order.con_id], self.habits.names_reasons
                 line.say(_OPEN_ORDER, messages.open_order(order, contract, order.word))
                 line.say(_ORDER_STATUS, messages.order_status(order, order.word, names_reason=reason))
+        for order in (order for family in self._limbo for order in family):
+            self._admit(line, order)
         self._note("lists the open orders")
         line.say(_OPEN_END, OpenOrdersEnd())
 

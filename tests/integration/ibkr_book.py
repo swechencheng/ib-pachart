@@ -14,6 +14,7 @@ from typing import Final, Protocol
 from pachart.clock import Clock
 from pachart.orders.model import Side
 
+IN_LIMBO: Final = "ApiPending"  # only the gateway has it
 PENDING: Final = "PendingSubmit"  # the exchange has not taken it, for hours while the market is closed
 WAITING: Final = "PreSubmitted"  # a stop before its trigger, a child before its parent
 RESTING: Final = "Submitted"
@@ -53,6 +54,7 @@ class Habits:
     keeps_refs: bool = True  # executions carry the reference of their order
     lists_numbers: bool = False  # the finished orders come with their order ids
     news_after_outage: bool = True  # what has happened during an outage is told at its end
+    admits_limbo: bool = True  # the gateway says `ApiPending` of an order that it could not pass on (seen)
 
 
 @dataclass(slots=True)

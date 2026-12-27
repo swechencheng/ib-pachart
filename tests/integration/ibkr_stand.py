@@ -197,6 +197,10 @@ class Stand:
         """The newest order of this role, dead or alive."""
         return [it for it in self.ibkr.book.orders.values() if audit.role_of(it) is role][-1]
 
+    def sent(self, role: Role) -> int:
+        """How many orders of this role have gone out."""
+        return sum(name == "place" and audit.role_of(order) is role for name, order in self.ibkr.requests)
+
     # --- the check ---------------------------------------------------------------------------------------
 
     async def check(self) -> None:

@@ -79,7 +79,9 @@ class Request(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class OrderReport:
-    """The broker's view of one of our orders. `quantity` is the whole order, `filled` the part done."""
+    """The broker's view of one of our orders. `quantity` is the whole order, `filled` the part done.
+    `perm_id` is 0 while the broker has not taken the order, as in an outage; one that is in neither list
+    after that never arrived."""
 
     order_id: int
     perm_id: int
