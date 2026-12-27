@@ -85,6 +85,7 @@
   border-left: 3px solid var(--ink-soft);
   border-radius: 0 6px 6px 0;
   background: #1c2128;
+  overflow-wrap: anywhere; /* the words of the broker, web addresses among them */
   pointer-events: auto;
 }
 
