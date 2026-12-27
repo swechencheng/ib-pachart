@@ -98,6 +98,17 @@ test("a price that would be filled at once is not sent; the page says what to us
   expect(toasts.value.map(({ text }) => text)).toEqual(["The stop must stay below the market. To get out now, use Close."]);
 });
 
+test.each(["6905.10", "605", "abc"])("%s is no price: the order stays where it is, and the page says why", (text) => {
+  const stage = open(longTrade());
+
+  typeInto(field(stage, "Price of Stop 2"), text);
+  strike(field(stage, "Price of Stop 2"), "Enter");
+
+  expect(stage.server.commands).toEqual([]);
+  expect(field(stage, "Price of Stop 2").value).toBe("6903.50");
+  expect(toasts.value.map(({ text }) => text)).toEqual(["Price: a multiple of 0.25 near the market."]);
+});
+
 test("the market of this moment counts, not the one that was painted", () => {
   const stage = open(longTrade());
   typeInto(field(stage, "Price of Stop 2"), "6909");

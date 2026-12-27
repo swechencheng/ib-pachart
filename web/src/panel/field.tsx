@@ -66,6 +66,7 @@ function useEdit(props: FieldProps): Edit {
         read: (text) => newest.current.read(text),
         step: (from, by) => newest.current.step(from, by),
         apply: (value) => newest.current.apply(value),
+        refuse: () => newest.current.refuse?.(),
       }),
     [],
   );

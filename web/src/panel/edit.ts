@@ -16,6 +16,8 @@ export interface EditOptions {
   /** Where the arrow keys lead to, null when it goes no further. */
   readonly step: (from: number, by: number) => number | null;
   readonly apply: (value: number) => void;
+  /** The typing has ended with a text that means nothing here. */
+  readonly refuse?: () => void;
 }
 
 export interface Edit {
@@ -84,6 +86,7 @@ export function createEdit(options: EditOptions): Edit {
       const number = meant();
       if (number === null) {
         giveUp();
+        options.refuse?.();
         return;
       }
       typed.value = null;

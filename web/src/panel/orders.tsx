@@ -18,7 +18,7 @@ import { Field } from "./field.tsx";
 import { linkObstacle, newTradeObstacle } from "./obstacles.ts";
 import { listed, stateWords } from "./order_list.ts";
 import { painted } from "./painted.ts";
-import { readPrice, stepPrice, writePrice } from "./prices.ts";
+import { priceComplaint, readPrice, stepPrice, writePrice } from "./prices.ts";
 import { shownGroups, shownInstrument } from "./shown_contract.ts";
 
 const lines = computed(() => listed(orderLines(shownGroups.value, painted.market.value?.contract.id ?? 0)));
@@ -111,6 +111,7 @@ function OrderPrice({ name, line, wish, wishes, isOff }: PriceProps): JSX.Elemen
       read={readPrice}
       step={stepPrice}
       apply={(wished) => move(line, wished, wishes)}
+      refuse={() => notify("warn", priceComplaint())}
     />
   );
 }
