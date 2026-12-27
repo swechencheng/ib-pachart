@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from decimal import Decimal
 from random import Random
 
@@ -71,12 +72,14 @@ class Chaos:
             self.hold: 8,
             self.break_line: 3,
             self.restart: 2,
+            self.meddle: 3,
+            self.correct: 1,
         }
         (action,) = self.dice.choices(list(actions), list(actions.values()))
         action()
 
     def calm_down(self) -> None:
-        """All trouble ends."""
+        """All trouble ends, and the market trades on where it is."""
         broker = self.stage.broker
         self.diary.append("calm")
         broker._refusals.clear()
@@ -84,6 +87,7 @@ class Chaos:
         self._let_go()
         if broker.state is not LinkState.READY:
             broker.connect()
+        self.stage.price(self.last)
         self.stage.wait(CALM)
 
     # --- the market -------------------------------------------------------------------------------------
@@ -209,6 +213,35 @@ class Chaos:
             self.dice.choice((self.trade, self.wait))()
         self.diary.append("the line is back")
         broker.connect()
+
+    def meddle(self) -> None:
+        """Somebody cancels or moves one of our orders in TWS."""
+        broker, dice = self.stage.broker, self.dice
+        orders = [order for order in broker.orders.values() if order.is_alive and order.price is not None]
+        if not orders:
+            return
+        order = dice.choice(orders)
+        if dice.random() < 0.5:
+            self.diary.append(f"TWS cancels {order.order_id}")
+            broker.end(order.order_id)
+            return
+        order.price = self.last + dice.randint(-25, 25)
+        self.diary.append(f"TWS moves {order.order_id} to {order.price}")
+        broker._tell(order.report())
+        broker._look(order)
+
+    def correct(self) -> None:
+        """The exchange corrects the price of an execution."""
+        fills = self.stage.broker.fills
+        if not fills:
+            return
+        place = self.dice.randrange(len(fills))
+        old = fills[place]
+        execution, _, version = old.exec_id.rpartition(".")
+        exec_id, price = f"{execution}.{int(version) + 1:02}", old.price + self.dice.randint(-2, 2)
+        self.diary.append(f"correction of {old.exec_id}: {price}")
+        fills[place] = replace(old, exec_id=exec_id, price=price)
+        self.stage.broker._tell(fills[place])
 
     def restart(self) -> None:
         arrives = self.dice.random() < 0.5
