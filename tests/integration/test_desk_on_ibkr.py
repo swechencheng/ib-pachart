@@ -124,10 +124,8 @@ async def test_the_first_fill_of_a_pair_ends_the_other_entry(stand):
     assert [group.side for group in stand.groups] == [BUY]
 
 
-@pytest.mark.parametrize("shrinks", ["before", "after"])
-async def test_an_entry_of_a_pair_that_is_filled_in_part_gets_the_rest_as_well(stand, shrinks):
+async def test_an_entry_of_a_pair_that_is_filled_in_part_gets_the_rest_as_well(stand):
     """IBKR tells the end of the other entry before the fill that has brought it."""
-    stand.ibkr.habits.shrinks = shrinks
     await stand.do(pair(quantity=3))
 
     await stand.price(1020, size=1)
@@ -155,7 +153,7 @@ async def test_a_pair_whose_entry_is_moved_is_still_one_at_ibkr(stand):
 
 
 async def test_both_entries_of_a_pair_are_real_when_both_fill(stand):
-    stand.ibkr.habits.links_after, stand.ibkr.habits.shrinks = 0.5, "after"
+    stand.ibkr.habits.links_after, stand.ibkr.habits.sign_before = 0.5, 0
     await stand.do(pair())
 
     for price in (1020, 990, 1005):
@@ -220,11 +218,11 @@ async def test_a_target_that_is_filled_in_part_leaves_a_stop_for_the_rest(stand)
     assert stand.naked < 1
 
 
-@pytest.mark.parametrize("shrinks", ["before", "after"])
+@pytest.mark.parametrize("sign_before", [0.03, 0])
 @pytest.mark.parametrize(("role", "price"), [(STOP, 1000), (TARGET, 1060)])
-async def test_an_exit_that_is_filled_piece_by_piece_closes_everything(stand, role, price, shrinks):
+async def test_an_exit_that_is_filled_piece_by_piece_closes_everything(stand, role, price, sign_before):
     """IBKR keeps the other exit as large as the rest, so the desk changes nothing."""
-    stand.ibkr.habits.shrinks = shrinks
+    stand.ibkr.habits.sign_before = sign_before
     await stand.open(quantity=3)
     stand.ibkr.requests.clear()
 
@@ -511,7 +509,7 @@ async def test_the_desk_closes_before_the_break(tmp_path):
 
 async def test_two_exits_that_fill_at_the_same_moment_are_made_good(stand):
     """Type 3 has no protection against that: both orders are at the exchange."""
-    stand.ibkr.habits.links_after, stand.ibkr.habits.shrinks = 1.0, "after"
+    stand.ibkr.habits.links_after, stand.ibkr.habits.sign_before = 1.0, 0
     await stand.open()
 
     stand.trade(1060)

@@ -26,9 +26,9 @@ def role_of(order: IbOrder) -> Role | None:
 
 
 def held(book: Book, trade: str) -> int:
-    """What the executions of a trade add up to, signed."""
-    deals = (deal for deal in book.deals if trade_of(deal.order) == trade)
-    return sum(deal.order.side * deal.quantity for deal in deals)
+    """What the executions of a trade add up to, signed, with those that IBKR has not told yet."""
+    told = sum(deal.order.side * deal.quantity for deal in book.deals if trade_of(deal.order) == trade)
+    return told + sum(order.side * order.coming for order in book.living() if trade_of(order) == trade)
 
 
 def exits(book: Book, trade: str) -> list[IbOrder]:
@@ -126,4 +126,5 @@ def doubled(book: Book, order: IbOrder) -> list[str]:
 def _comes_after_a_fill(book: Book, order: IbOrder) -> bool:
     """The two orders of a pair arrive one after the other. When the first is filled at once, its group ends
     the second."""
-    return bool(order.group) and any(it.group == order.group and it.filled for it in book.orders.values())
+    others = (it for it in book.orders.values() if order.group and it.group == order.group)
+    return any(it.filled or it.coming for it in others)

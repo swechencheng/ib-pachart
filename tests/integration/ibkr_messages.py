@@ -105,7 +105,7 @@ def order_status(order: IbOrder, word: str, *, names_reason: bool = True) -> Ord
         orderId=order.number,
         status=word,
         filled=str(order.filled),
-        remaining=str(0 if word == CANCELLED else order.total - order.filled),
+        remaining=str(order.total - order.filled),
         permId=order.perm_id,
         parentId=order.parent,
         clientId=order.client,

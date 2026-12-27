@@ -214,6 +214,7 @@ class IbkrGateway(FakeGateway):
         super().greet(line)
         self._highest = self._arrived
         line.say(_NEXT_VALID_ID, NextValidId(orderId=self._arrived + 1))
+        self._say_open(line)
         if self._memory is not None:
             line.error(*_BROKEN)
 
@@ -322,7 +323,7 @@ class IbkrGateway(FakeGateway):
             self.complaints.append(f"change of {new.number} is not transmitted")
         if (mishap := self._mishap("change", order)) is not None:
             mishap.happen(order)
-        elif order.is_over:
+        elif not order.left:
             self.say_code(104, "Cannot modify a filled order.", new.number)
         elif order.word == PENDING:
             self.say_code(2102, "Unable to modify this order as it is still being processed.", new.number)
@@ -330,7 +331,7 @@ class IbkrGateway(FakeGateway):
             self.say_code(10006, "Missing parent order.", new.number)
         elif not new.parent and (new.group, new.group_type) != (order.group, order.group_type):
             self.say_code(10326, "OCA group revision is not allowed.", new.number)
-        elif new.total <= order.filled:
+        elif new.total <= order.filled + order.coming:
             self._refuse_change(201, "Order rejected - reason: Invalid order quantity", "echo", order)
         else:
             self.book.change(order, new.total, new.limit, new.trigger)
@@ -353,15 +354,17 @@ class IbkrGateway(FakeGateway):
         elif order.is_over:
             self._answer_late_cancel(order)
         else:
-            order.word = CANCELLING
-            if self.habits.says_pending:
+            self.book.withdraw(order)
+            if self.habits.says_pending or not self.book.is_open:
                 self.tell(order)
             if self.book.is_open:
                 self.later(self.habits.cancel_takes, partial(self._end, order))
 
     def _end(self, order: IbOrder) -> None:
         """Unless a fill was faster: then often nothing is said any more."""
-        if order.lives:
+        if order.coming:
+            self.later(self.habits.sign_before, partial(self._end, order))
+        elif order.lives:
             self.book.cancel(order)
         elif order.is_ghost:
             order.is_ghost, order.is_over, order.word = False, True, CANCELLED
@@ -371,7 +374,7 @@ class IbkrGateway(FakeGateway):
 
     def _answer_late_cancel(self, order: IbOrder) -> None:
         if code := self.habits.late_cancel:
-            text = f"OrderId {order.number} that needs to be cancelled can not be cancelled"
+            text = f"OrderId {order.number} that needs to be cancelled cannot be cancelled"
             self.say_code(code, f"{text}, state: {order.word}.", order.number)
 
     # --- refusals ----------------------------------------------------------------------------------------
@@ -405,7 +408,7 @@ class IbkrGateway(FakeGateway):
         self._reasons[order.number] = reason
         for news in self.habits.end_news:
             if news == "s":
-                self.tell(order)
+                self.tell(order, is_echoed=False)
             elif order.number not in self._mute:
                 self.say_code(202, f"Order Canceled - reason:{reason}", order.number)
 
@@ -429,13 +432,14 @@ class IbkrGateway(FakeGateway):
             else:
                 self._say(*news[letter])
 
-    def tell(self, order: IbOrder, word: str = "") -> None:
-        """Echo and status of an order."""
+    def tell(self, order: IbOrder, word: str = "", *, is_echoed: bool = True) -> None:
+        """Echo and status of an order, of its end only the status."""
         self._told.add(order.number)
         if order.number in self._mute:
             return
         word, copy = word or order.word, self._shown(order)
-        self._say(OPEN_ORDER, messages.open_order(copy, self._contracts[order.con_id], word))
+        if is_echoed:
+            self._say(OPEN_ORDER, messages.open_order(copy, self._contracts[order.con_id], word))
         self._say(ORDER_STATUS, messages.order_status(copy, word, names_reason=self.habits.names_reasons))
 
     def _shown(self, order: IbOrder) -> IbOrder:
@@ -470,7 +474,13 @@ class IbkrGateway(FakeGateway):
         return [deal for deal in deals if deal.known_at <= self._clock.now()]
 
     def _list_open(self, line: FakeLine, _body: bytes) -> None:
-        for order in self._orders():
+        self._say_open(line)
+        self._note("lists the open orders")
+        line.say(_OPEN_END, OpenOrdersEnd())
+
+    def _say_open(self, line: FakeLine) -> None:
+        """The newest first, so exits before their entry. A new connection hears them without having asked."""
+        for order in reversed(self._orders()):
             if not order.is_over:
                 contract, reason = self._contracts[order.con_id], self.habits.names_reasons
                 copy = self._shown(order)
@@ -478,8 +488,6 @@ class IbkrGateway(FakeGateway):
                 line.say(ORDER_STATUS, messages.order_status(copy, order.word, names_reason=reason))
         for order in (order for family in self._limbo for order in family):
             self._admit(line, order)
-        self._note("lists the open orders")
-        line.say(_OPEN_END, OpenOrdersEnd())
 
     def _list_executions(self, line: FakeLine, body: bytes) -> None:
         request = ExecutionRequest.FromString(body).reqId

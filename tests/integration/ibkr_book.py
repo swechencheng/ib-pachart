@@ -37,10 +37,10 @@ class Habits:
     """The first ones are about what IBKR does, the others about what the gateway says of it."""
 
     links_after: float = 0.1  # seconds until the other orders of a bracket or group follow a fill or an end
+    sign_before: float = 0.03  # what a fill does to its partners is told so much earlier than the fill, and
+    # the lists do not know the fill either until then (seen: 8 to 80 ms). 0: the partners follow the fill
     partners: str = "told"  # the end of an exit that goes with its cancelled partner: "told" or "silent"
-    shrinks: str = (
-        "before"  # an exit loses what its partner fills "before" that fill is told (seen), or "after"
-    )
+    ends_first: str = "partner"  # which end comes first then: that of the "partner" (seen) or its "own"
     exits_start: str = "complete"  # when the entry is "complete", or "gradual" in step with its fills
     rest_of_entry: str = "cut"  # after an entry is cancelled that was filled in part, its exits are "cut" to
     # that part, "cancelled", or they work at their "full" size. Nobody has seen it yet.
@@ -56,7 +56,8 @@ class Habits:
     execution_after: float = 0.0  # the execution comes so much later than the status (seen: 36 s)
     end_news: str = "sc"  # the status and code 202 of an order that ends; one or both can be missing
     late_cancel: int = 10148  # the answer to a cancel after the end; 0: none (seen: 36 of 108 times)
-    says_pending: bool = True  # a new order is `PendingSubmit` first, and a cancelled one `PendingCancel`
+    says_pending: bool = False  # a new order is `PendingSubmit` first, and a cancelled one `PendingCancel`,
+    # also while the market is open; when it is closed they always are
     names_reasons: bool = True  # why an order is held; IBKR leaves it out now and then
     keeps_refs: bool = True  # executions carry the reference of their order
     lists_numbers: bool = False  # the finished orders come with their order ids
@@ -68,8 +69,9 @@ class Habits:
 
 @dataclass(slots=True)
 class IbOrder:
-    """An order as IBKR has it. `total` includes what is filled. `may_fill` limits a child whose parent is
-    still being filled. A `ghost` is dead and listed as open all the same."""
+    """An order as IBKR has it. `total` includes what is filled; what is `coming` is filled at the exchange
+    already, but nobody has heard of it. `may_fill` limits a child whose parent is still being filled. A
+    `ghost` is dead and listed as open all the same."""
 
     number: int
     client: int
@@ -88,6 +90,7 @@ class IbOrder:
     perm_id: int = 0
     word: str = ""
     filled: int = 0
+    coming: int = 0
     may_fill: int | None = None
     is_held: bool = False
     is_triggered: bool = False
@@ -96,7 +99,7 @@ class IbOrder:
 
     @property
     def left(self) -> int:
-        return 0 if self.is_over else self.total - self.filled
+        return 0 if self.is_over else self.total - self.filled - self.coming
 
     @property
     def lives(self) -> bool:
@@ -170,7 +173,7 @@ class Book:
     # --- requests that have arrived ----------------------------------------------------------------------
 
     def place(self, family: Iterable[IbOrder]) -> None:
-        """New orders, a parent before its children."""
+        """New orders, a parent before its children. IBKR speaks of the parent last."""
         family = list(family)
         for order in family:
             order.perm_id = FIRST_PERM_ID + order.number
@@ -181,6 +184,7 @@ class Book:
                 order.total = min(order.total, parent.total)  # IBKR cuts it without a word
             order.word = self._first_word(order)
             self.orders[order.number] = order
+        for order in (*family[1:], *family[:1]):
             self._ears.on_order(order)
         for order in family:
             self._match(order)
@@ -191,11 +195,22 @@ class Book:
         self._match(order)
 
     def cancel(self, order: IbOrder, reason: str = "", *, spreads: bool = True) -> None:
-        """The order ends now, whoever wanted it. IBKR cancels a group together, whatever its type is, unless
-        it was the fill of one that ended the other."""
+        """The order ends now, whoever wanted it, but not before a fill of it is told that is on its way. IBKR
+        cancels a group together, whatever its type is, unless it was the fill of one that ended the other."""
+        if order.coming:
+            self._later(self._habits.sign_before, partial(self.cancel, order, reason, spreads=spreads))
+            return
+        if order.is_over:
+            return
         order.word, order.is_over = CANCELLED, True
         self._ears.on_end(order, reason)
         self._later(self._habits.links_after, lambda: self._after_end(order, spreads))
+
+    def withdraw(self, order: IbOrder) -> None:
+        """Somebody wants it to end. Its partners do not wait for that: IBKR ends them first."""
+        order.word = CANCELLING
+        if self.is_open and self._habits.ends_first == "partner":
+            self._end_partners(order)
 
     def _first_word(self, order: IbOrder) -> str:
         if not self.is_open and not order.is_held:
@@ -233,7 +248,7 @@ class Book:
 
     def _match(self, order: IbOrder, size: int | None = None) -> None:
         price = self.last.get(order.con_id)
-        if price is None or not self.is_open or not order.lives or order.is_held:
+        if price is None or not self.is_open or not order.lives or order.is_held or order.coming:
             return
         if order.kind == STOP_LIMIT and not order.is_triggered:
             if (price - (order.trigger or 0)) * order.side < 0:
@@ -250,10 +265,17 @@ class Book:
             self._fill(order, quantity, price)
 
     def _fill(self, order: IbOrder, quantity: int, price: int) -> None:
+        lead, moment = self._habits.sign_before, self._clock.now()
+        if not lead or not self.linked(order):
+            self._tell_fill(order, quantity, price, moment)
+            return
+        order.coming = quantity
+        self._reduce_partners(order, quantity)
+        self._later(lead, partial(self._tell_fill, order, quantity, price, moment))
+
+    def _tell_fill(self, order: IbOrder, quantity: int, price: int, moment: float) -> None:
         """IBKR's words about the order already tell of all executions while it still sends them."""
-        so_far, now = order.filled, self._clock.now()
-        if self._habits.shrinks == "before":
-            self._reduce_partners(order, quantity)
+        so_far, is_announced, order.coming = order.filled, order.coming > 0, 0
         order.filled += quantity
         if order.filled >= order.total:
             order.word, order.is_over = FILLED, True
@@ -264,17 +286,19 @@ class Book:
                 order=order,
                 quantity=part,
                 price=price,
-                moment=now,
+                moment=moment,
                 so_far=so_far,
-                known_at=now + self._habits.execution_after,
+                known_at=self._clock.now() + self._habits.execution_after,
             )
             self.deals.append(deal)
             self._ears.on_deal(deal)
-        self._later(self._habits.links_after, lambda: self._after_fill(order, quantity))
+        rest = 0 if is_announced else quantity
+        self._later(self._habits.links_after, partial(self._after_fill, order, rest))
 
     # --- what follows for the others ---------------------------------------------------------------------
 
     def _after_fill(self, order: IbOrder, quantity: int) -> None:
+        """`quantity` is what the partners have not heard of yet."""
         if order.is_over:
             for child in self.children(order):
                 child.may_fill = None
@@ -283,13 +307,14 @@ class Book:
             for child in self.children(order):
                 child.may_fill = order.filled
                 self._release(child)
-        if self._habits.shrinks == "after":
+        if quantity:
             self._reduce_partners(order, quantity)
 
     def _reduce_partners(self, order: IbOrder, quantity: int) -> None:
-        """What nothing is left of is told with a size of 0, and ends a little later."""
+        """What still waits at IBKR ends at once, with its whole size. When nothing is left of one that rests
+        at the exchange, it is told with a size of 0 and ends a little later."""
         for other in self.linked(order):
-            if order.group_type == CANCEL_REST:
+            if order.group_type == CANCEL_REST or (other.word == WAITING and other.left <= quantity):
                 self.cancel(other, spreads=False)
                 continue
             other.total -= min(quantity, other.left)
@@ -301,12 +326,16 @@ class Book:
     def _after_end(self, order: IbOrder, spreads: bool) -> None:
         for child in self.children(order):
             self._end_child(child, order)
-        for other in self.linked(order) if spreads else ():
-            if self._habits.partners == "silent":
+        if spreads:
+            self._end_partners(order)
+
+    def _end_partners(self, order: IbOrder) -> None:
+        for other in self.linked(order):
+            if self._habits.partners == "silent" and not other.coming:
                 other.is_over, other.word = True, CANCELLED
                 self._after_end(other, spreads=False)
             else:
-                self.cancel(other)
+                self.cancel(other, spreads=False)
 
     def _end_child(self, child: IbOrder, parent: IbOrder) -> None:
         if parent.filled and self._habits.rest_of_entry != "cancelled":
