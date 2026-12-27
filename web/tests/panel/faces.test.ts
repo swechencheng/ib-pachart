@@ -394,6 +394,16 @@ test("why the key that leaves is off is told before why the one that adds is", (
   expect(reason.value).toBe("The target at 6917.75 comes first.");
 });
 
+test("what keeps every entry of a side off is told before what keeps one key off", () => {
+  desk(longTrade());
+  stage.frame(() => (lastPrice.value = 27630));
+  expect(reason.value).toBe("The market is already below 6907.75.");
+
+  stage.frame(() => (chosenQuantity.value = 4));
+
+  expect(reason.value).toBe("That would be 6 contracts, the limit is 5.");
+});
+
 test("what keeps all new trades away is told before what keeps one key off", () => {
   desk(longTrade());
   lastBar(27671, 27614);
@@ -446,7 +456,7 @@ test("more than the account may hold is not offered: open and ordered contracts 
 
 test("without a quote there is no order at market, without a price none at a price", () => {
   stage.frame(() => (ask.value = null));
-  expect(faceOf("market", 1).obstacle.value).toBe("There is no quote right now.");
+  expect([faceOf("market", 1).obstacle.value, reason.value]).toEqual(["There is no quote right now.", "There is no quote right now."]);
   expect(faceOf("market", -1).obstacle.value).toBe("");
   expect(faceOf("price", 1).obstacle.value).toBe("Choose a price first.");
 

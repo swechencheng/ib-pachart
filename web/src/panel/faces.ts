@@ -44,12 +44,12 @@ export function faceOf(kind: KeyKind, side: Side): Face {
 /** What keeps every new trade away; empty when nothing does. */
 export const entryObstacle = computed<string>(() => commonObstacle("open"));
 
-/** Why one key of the signal pad is off while others are on. */
+/** Why some keys are off while others are on. What keeps a key at the market off concerns all entries of its side, so that is told first. */
 const singleReason = computed<string>(() => {
   const wayOut: Side = (painted.position.value?.quantity ?? 0) > 0 ? -1 : 1;
   const wayIn: Side = wayOut === 1 ? -1 : 1;
-  const pad = [FACES.now[wayOut], FACES.now[wayIn], FACES.close[wayOut], FACES.close[wayIn]];
-  const single = pad.find(({ obstacle, objection }) => objection.value !== "" && obstacle.value === objection.value);
+  const faces = [FACES.market, FACES.now, FACES.close].flatMap((face) => [face[wayOut], face[wayIn]]);
+  const single = faces.find(({ obstacle, objection }) => objection.value !== "" && obstacle.value === objection.value);
   return single?.objection.value ?? "";
 });
 
