@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pachart.market.contracts import FuturesContract
 from pachart.orders import words
 from pachart.orders.book import Group, Leg
-from pachart.orders.elsewhere import by_trade, lacking, lasting, missing
+from pachart.orders.elsewhere import by_trade, lacking, lasting, missing, shares
 from pachart.orders.model import Role, Side
 from pachart.orders.outlook import Ending, Outlook
 from pachart.orders.position import opened
@@ -148,7 +148,8 @@ def _mismatches(state: State, outlook: Outlook) -> Iterator[Alert]:
         groups = opened(group for group in state.living if group.contract.con_id == con_id)
         if con_id in lacks and not any(group.is_in_doubt for group in groups):
             lost = Missing(con_id, lacks[con_id])
-            yield Alert("mismatch", symbol, Level.BAD, f"{text}: {_still_there(groups)}", missing=lost)
+            gone = [state.groups[name] for name in shares(state, con_id, lost.quantity)]
+            yield Alert("mismatch", symbol, Level.BAD, f"{text}: {_still_there(gone)}", missing=lost)
         elif con_id in state.forgotten:
             text += ": the rest may be from trades that its ledger does not know"
             yield Alert("mismatch", symbol, Level.WARN, text)

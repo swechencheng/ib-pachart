@@ -17,10 +17,11 @@ from pachart.orders.elsewhere import (
 )
 from pachart.orders.model import Role, Side
 from pachart.orders.outlook import Books, Outlook
+from pachart.orders.setups import Exits
 from pachart.orders.state import Lack, State
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import MES, MES_OLD, START, bracket, failures, opened, state_of
+from tests.orders.samples import MES, MES_OLD, START, bracket, changed, failures, opened, state_of
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
 BUY, SELL = Side.BUY, Side.SELL
@@ -96,6 +97,32 @@ def test_what_the_trader_says_about_an_order_explains_what_was_missing(outlook):
     state = replace(state_of(group.with_fill(word), account={MES.con_id: 2}), lacks=lacks)
 
     assert lacking(state, replace(outlook, now=START + 61)) == {}
+
+
+def test_a_trade_without_a_stop_is_gone_before_an_older_one_that_has_one():
+    group = trade("g2", age=10)
+    called_off = changed(group, group.newest(Role.STOP).order_id, state=LegState.CANCELLED)
+    state = state_of(trade("g1", age=30), called_off)
+
+    assert shares(state, MES.con_id, 1) == {"g2": 1}
+    assert shares(state, MES.con_id, 2) == {"g2": 1, "g1": 1}
+
+
+@pytest.mark.parametrize(
+    ("stop", "trade_is"),
+    [
+        ({"state": LegState.FILLED, "reported": 1}, {}),
+        ({"state": LegState.CANCELLED}, {"mend": Exits(1000, 1060)}),
+        ({"state": LegState.CANCELLED}, {"closing": Closing()}),
+    ],
+    ids=["its execution is not here yet", "new exits are on their way", "it is being closed"],
+)
+def test_a_trade_of_ours_that_has_no_stop_for_a_moment_was_not_called_off(stop, trade_is):
+    older, newer = trade("g1", age=30), trade("g2", age=10)
+    older = replace(changed(older, older.newest(Role.STOP).order_id, **stop), **trade_is)
+    newer = changed(newer, newer.newest(Role.STOP).order_id, state=LegState.CANCELLED)
+
+    assert shares(state_of(older, newer), MES.con_id, 1) == {"g2": 1}
 
 
 def test_every_contract_is_looked_at_by_itself(outlook):

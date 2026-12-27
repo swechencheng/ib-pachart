@@ -18,6 +18,7 @@ from pachart.orders import words
 from pachart.orders.book import Closing, Fill, Group, Repair, Way, by_word
 from pachart.orders.commands import ClosedElsewhere
 from pachart.orders.facts import Facts
+from pachart.orders.model import Role
 from pachart.orders.outlook import Outlook
 from pachart.orders.position import check_known
 from pachart.orders.sense import check_near
@@ -141,16 +142,25 @@ def by_trade(state: State, lacks: Mapping[int, int]) -> dict[str, int]:
 
 
 def shares(state: State, con_id: int, count: int) -> dict[str, int]:
-    """How so many contracts of our position spread over its trades, the oldest one first."""
+    """How so many contracts of our position spread over its trades. One whose orders were called off comes
+    first, because whoever closes a trade somewhere else does that there; then the oldest one."""
     here = [group for group in state.living if group.contract.con_id == con_id]
     position = sum(group.balance for group in here)
     found = {}
-    for group in sorted(here, key=lambda item: item.created):
+    for group in sorted(here, key=lambda item: (not _is_called_off(item), item.created)):
         part = min(count, group.held) if group.balance * position > 0 else 0
         if part:
             found[group.group_id] = part
         count -= part
     return found
+
+
+def _is_called_off(group: Group) -> bool:
+    """Whether nothing of ours protects or closes it, and nothing is on its way that will. A stop that was
+    just filled has closed it, although its execution may not be here yet."""
+    exits = (leg for leg in group.legs if leg.role in (Role.STOP, Role.EXIT))
+    is_ours = group.closing is not None or group.mend is not None
+    return not is_ours and all(leg.is_over and not leg.missing for leg in exits)
 
 
 def reconsidered(state: State, outlook: Outlook, *, is_new_link: bool = False) -> State:

@@ -504,6 +504,80 @@ def test_what_was_closed_elsewhere_is_left_alone_when_the_desk_closes_the_rest_r
     assert (account(stage), stage.position) == (0, 1)
 
 
+@pytest.mark.parametrize("which", [0, 1], ids=["the older one", "the newer one"])
+def test_of_two_trades_the_one_that_was_called_off_over_there_is_left_alone(stage, which):
+    """It has no stop any more, so it is the one that was closed: as many stops work as the account holds."""
+    enter(stage)
+    stage.wait(10)
+    stage.do(at(1025, position=1, stop=1010, target=1070))
+    stage.price(1025)
+    stage.wait(10)
+    before = len(stage.broker.sent)
+
+    stage.broker.by_hand(-1)
+    stage.wait(1)
+    for leg in stage.groups[which].legs:
+        stage.broker.end(leg.order_id)
+    stage.wait(10)
+
+    assert stage.broker.sent[before:] == []
+    assert stage.alerts["mismatch"].startswith(
+        "the account holds 1 MESH7, this desk 2: the rest was closed by hand"
+    )
+    stage.price(1009)
+    stage.price(999)
+    stage.wait(6)
+    assert (account(stage), stage.position) == (0, 1)
+    stage.do(said(price=1000))
+    assert (stage.position, stage.groups, stage.alerts) == (0, (), {})
+
+
+def two_of_which_the_newer_was_called_off(stage: Stage) -> None:
+    enter(stage)
+    stage.wait(10)
+    stage.do(at(1025, position=1, stop=1010, target=1070))
+    stage.price(1025)
+    stage.wait(10)
+    stage.broker.by_hand(-1)
+    stage.wait(1)
+    for leg in stage.groups[1].legs:
+        stage.broker.end(leg.order_id)
+    stage.wait(10)
+
+
+@pytest.mark.parametrize("news", ["rfcp", "frc"])
+def test_what_was_called_off_over_there_is_left_alone_while_the_stop_of_the_other_trade_is_filled(
+    stage, news
+):
+    """For a moment neither of them has a stop that works."""
+    two_of_which_the_newer_was_called_off(stage)
+    stage.broker.quirks.fill_news = news
+    stage.broker.holds_news = True
+
+    stage.price(999)
+    for _ in range(8):
+        stage.broker.deliver(1)
+        stage.wait(0.5)
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    tell_account(stage)
+    stage.wait(6)
+
+    assert (account(stage), stage.position, alive(stage)) == (0, 1, [])
+
+
+def test_what_was_called_off_over_there_is_left_alone_while_the_other_trade_gets_new_exits(stage):
+    """IBKR may end the stop together with the target that the trader takes away."""
+    two_of_which_the_newer_was_called_off(stage)
+    stage.broker.quirks.cancels_spread = True
+
+    target = next(leg for leg in stage.groups[0].legs if leg.role is TARGET)
+    stage.do(Cancel((target.order_id,)))
+    stage.wait(70)
+
+    assert (account(stage), stage.position, alive(stage)) == (1, 2, [STOP])
+
+
 def test_nothing_is_asked_while_an_entry_is_filled_in_parts_and_the_account_tells_each_of_them_late(stage):
     """The two differ all the time, but nobody has closed anything."""
     stage.do(at(1020, stop=1000, target=1060, quantity=5))
