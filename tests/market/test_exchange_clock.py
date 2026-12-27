@@ -37,9 +37,9 @@ class Market:
         self.clock = ExchangeClock(self.computer)
         self.rng = random.Random(7)
 
-    async def trade(self, seconds: int, *, late: float = 0.0, per_second: int = 4) -> None:
+    def trade(self, seconds: int, *, late: float = 0.0, per_second: int = 4) -> None:
         for _ in range(seconds * per_second):
-            await self.exchange.advance(self.rng.uniform(0, 2 / per_second))
+            self.exchange.skip(self.rng.uniform(0, 2 / per_second))
             traded = self.exchange.now() - self.rng.uniform(0.06, 0.4) - late
             self.clock.hear(int(traded))
 
@@ -56,127 +56,128 @@ def test_without_trades_the_time_is_the_one_of_this_computer():
 
 
 @pytest.mark.parametrize("ahead", [-0.05, 0.0, 0.05])
-async def test_a_right_clock_is_left_alone(ahead):
+def test_a_right_clock_is_left_alone(ahead):
     market = Market(ahead)
 
     for _ in range(300):
-        await market.trade(1)
+        market.trade(1)
         assert market.clock.now() == market.computer.now()
 
 
 @pytest.mark.parametrize("pause", [2, 5, 12])
-async def test_a_right_clock_is_left_alone_in_a_quiet_market(pause):
+def test_a_right_clock_is_left_alone_in_a_quiet_market(pause):
     """Then a trade that comes right after its second has begun is rare."""
     market = Market()
 
     for _ in range(2000):
-        await market.exchange.advance(pause)
-        await market.trade(1, per_second=1)
+        market.exchange.skip(pause)
+        market.trade(1, per_second=1)
         assert market.clock.now() == market.computer.now()
 
 
 @pytest.mark.parametrize("ahead", [-9.0, -2.0, -0.5, 1.0, 2.0, 9.0])
-async def test_twenty_seconds_with_trades_set_a_wrong_clock_right(ahead):
+def test_twenty_seconds_with_trades_set_a_wrong_clock_right(ahead):
     market = Market(ahead)
 
-    await market.trade(30)
+    market.trade(30)
 
     for _ in range(300):
-        await market.trade(1)
+        market.trade(1)
         assert abs(market.error) < 0.2
 
 
-async def test_a_quiet_market_is_enough():
+def test_a_quiet_market_is_enough():
     market = Market(ahead=-2)
 
     for _ in range(40):
-        await market.exchange.advance(4)
-        await market.trade(1, per_second=1)
+        market.exchange.skip(4)
+        market.trade(1, per_second=1)
 
     assert abs(market.error) < 0.3
 
 
-async def test_two_trades_with_a_wrong_time_do_not_move_it():
+def test_two_trades_with_a_wrong_time_do_not_move_it():
     market = Market()
-    await market.trade(30)
+    market.trade(30)
 
     for wrong in (3, 5):
         market.clock.hear(int(market.exchange.now()) + wrong)
-        await market.trade(2)
+        market.trade(2)
 
     assert market.clock.now() == market.computer.now()
 
 
-async def test_trades_that_were_held_up_do_not_move_it():
+def test_trades_that_were_held_up_do_not_move_it():
     market = Market()
-    await market.trade(30)
+    market.trade(30)
 
-    await market.trade(20, late=5)
+    market.trade(20, late=5)
 
     assert market.clock.now() == market.computer.now()
 
 
-async def test_when_the_system_sets_the_clock_the_time_does_not_jump():
+def test_when_the_system_sets_the_clock_the_time_does_not_jump():
     market = Market(ahead=-2)
-    await market.trade(30)
+    market.trade(30)
     before = market.clock.now()
 
     market.computer.ahead = 0.0
 
     assert market.clock.now() == pytest.approx(before)
-    await market.trade(1)
+    market.trade(1)
     assert market.clock.now() == market.computer.now()
 
 
-async def test_a_clock_that_is_set_wrong_is_noticed_in_seconds_or_a_minute():
+def test_a_clock_that_is_set_wrong_is_noticed_in_seconds_or_a_minute():
     market = Market()
-    await market.trade(90)
+    market.trade(90)
 
     market.computer.ahead = 2.0
-    await market.trade(1)
+    market.trade(1)
 
     assert abs(market.error) < 0.2
 
 
-async def test_after_minutes_without_trades_nobody_knows_better_than_this_computer():
+def test_after_minutes_without_trades_nobody_knows_better_than_this_computer():
     market = Market(ahead=-2)
-    await market.trade(30)
+    market.trade(30)
 
-    await market.exchange.advance(400)
+    market.exchange.skip(400)
 
     assert market.clock.now() == market.computer.now()
-    await market.trade(1)
+    market.trade(1)
     assert market.clock.now() == market.computer.now()
-    await market.trade(30)
+    market.trade(30)
     assert abs(market.error) < 0.2
 
 
-async def test_a_computer_that_has_slept_goes_by_its_own_clock_until_trades_come_again():
+def test_a_computer_that_has_slept_goes_by_its_own_clock_until_trades_come_again():
     market = Market(ahead=-2)
-    await market.trade(30)
+    market.trade(30)
 
     market.exchange.doze(3600)
 
     assert market.clock.now() == market.computer.now()
-    await market.trade(5)
+    market.trade(5)
     assert abs(market.error) < 0.3
 
 
-async def test_prices_that_are_minutes_old_are_no_clock():
+def test_prices_that_are_minutes_old_are_no_clock(caplog):
     market = Market()
 
-    await market.trade(60, late=900)
+    market.trade(60, late=900)
 
     assert market.clock.now() == market.computer.now()
+    assert caplog.messages == []
 
 
-async def test_the_log_tells_once_that_the_clock_is_wrong(caplog):
+def test_the_log_tells_once_that_the_clock_is_wrong(caplog):
     caplog.set_level(logging.INFO, logger="pachart.market")
     market = Market(ahead=-2)
 
-    await market.trade(120)
+    market.trade(120)
     market.computer.ahead = 0.0
-    await market.trade(120)
+    market.trade(120)
 
     assert [record.levelname for record in caplog.records] == ["WARNING", "INFO"]
     assert "2.0 s behind" in caplog.messages[0]

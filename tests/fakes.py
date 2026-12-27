@@ -53,6 +53,11 @@ class FakeClock:
         self._now = end
         await self.settle()
 
+    def skip(self, seconds: float) -> None:
+        """Let `seconds` pass where no task waits for the time, a thousand times as fast as `advance`."""
+        assert not self._sleepers
+        self._now += seconds
+
     def doze(self, seconds: float) -> None:
         """The computer sleeps: the time of day goes on, but `monotonic` and every timer stand still."""
         self._now += seconds
