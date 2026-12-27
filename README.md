@@ -59,16 +59,21 @@ Everything has a default; unknown keys and impossible values stop the start with
 
 | `config/app.json` | Default | |
 |---|---|---|
+| `gateway.host`, `gateway.port`, `gateway.client_id` | 127.0.0.1, 4001, 8771 | where the prices come from |
 | `instruments.symbols`, `instruments.default` | MES, ES, MNQ, NQ; MES | which symbols are streamed all the time |
 | `history.sessions` | 40 | trade dates of five-minute bars on the chart |
-| `session.rth_open`, `session.rth_close` | 09:30, 16:15 | regular hours in New York time, for the RTH view and the bar numbers |
+| `session.rth_open`, `session.rth_close` | 09:30, 16:15 | regular hours in New York time, for the choice "Regular hours" and the bar numbers |
 | `roll.deadline_business_days` | 2 | so many business days before the last trade date the old contract accepts only orders that reduce |
 | `server.host`, `server.port` | 0.0.0.0, 8777 | with 127.0.0.1 no other device reaches the page |
 | `server.trading_clients` | this computer | addresses whose pages may trade; all others can only look |
 | `server.allowed_hosts` | none | extra host names the page may be opened with |
+| `paths.data_dir`, `paths.log_dir` | `data/live`, `~/Library/Logs/pachart` | the folders of the data and of the log |
+| `paths.lock_dir` | `~/Library/Application Support/pachart/locks` | where a running pachart keeps its client ids for itself |
 
 | `config/paper.json`, `config/real.json` | Paper | Real | |
 |---|---|---|---|
+| `account.kind` | paper | real | what the login has to be |
+| `gateway.host`, `gateway.port`, `gateway.client_id` | 127.0.0.1, 4002, 8772 | 127.0.0.1, 4001, 8773 | where the orders go |
 | `risk.max_contracts` | 5 | 2 | position and waiting entries together |
 | `risk.max_losing_trades` | 2 | 2 | so many lost trades in a day stop new entries; 0 is off |
 | `risk.max_daily_loss_usd` | 0 | 300 | the same in dollars; 0 is off |
@@ -79,7 +84,7 @@ Everything has a default; unknown keys and impossible values stop the start with
 | `orders.target_r` | 2 | 2 | target in multiples of the risk, 0 for none |
 | `orders.max_chase_ticks` | ES 4, NQ 16 | ES 4, NQ 16 | a stop entry is still sent when the market is at most this far beyond it |
 | `orders.trail_swing_ticks` | ES 3, NQ 10 | ES 3, NQ 10 | room behind the swing for the trailing stop |
-| `flatten.enabled`, `minutes_before_close`, `warn_minutes` | yes, 5, 5 | yes, 5, 5 | close positions before the daily break |
+| `flatten.enabled`, `flatten.minutes_before_close`, `flatten.warn_minutes` | yes, 5, 5 | yes, 5, 5 | close positions before the daily break |
 
 NQ moves four to five times as many ticks as ES, so the three distances are written by family: `{"ES": 20, "NQ": 80}`. MES goes with ES
 and MNQ with NQ; a family that is not named has the number of ES. A number alone counts for all of them.

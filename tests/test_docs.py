@@ -1,11 +1,15 @@
-"""The documents name files and functions. These tests notice when one of them is moved or renamed."""
+"""The documents name files, functions and settings. These tests notice when one of them is not there."""
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from dataclasses import fields, is_dataclass
 from pathlib import Path
 
 import pytest
+
+from pachart.config import AccountKind, AppConfig, TradingConfig, trading_config
 
 ROOT = Path(__file__).parent.parent
 DOCUMENTS = sorted([ROOT / "README.md", *(ROOT / "docs").glob("*.md")])
@@ -39,3 +43,18 @@ def test_every_place_in_the_list_of_pitfalls_exists() -> None:
 
     assert len(places) > 20
     assert gone == set()
+
+
+def _settings(config: AppConfig | TradingConfig) -> Iterator[str]:
+    """Every key of a file in `config/` but the kind of the account, which has no block of its own here."""
+    for block in fields(config):
+        if is_dataclass(values := getattr(config, block.name)):
+            yield from (f"{block.name}.{key.name}" for key in fields(values))
+
+
+def test_the_readme_names_every_setting() -> None:
+    readme = (ROOT / "README.md").read_text()
+    settings = {"account.kind", *_settings(AppConfig()), *_settings(trading_config({}, AccountKind.PAPER))}
+
+    assert len(settings) > 25
+    assert {key for key in settings if f"`{key}`" not in readme} == set()

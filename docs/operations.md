@@ -62,13 +62,14 @@ enter `http://<address of this computer>:8777`, choose Enabled and restart the b
 
 | It says | What it means | What to do |
 |---|---|---|
-| Live | prices arrive and orders can be sent | |
+| Live | prices arrive and orders can be sent. In yellow: they do, but something is missing, such as a data farm of IBKR or the newest bars of the history | point at it, it says what |
 | Market closed | nothing is wrong, the clock counts to the opening | |
 | Not connected | the page has lost the server | nothing; check that the program runs when it lasts |
 | Gateway not connected | the port of the market data does not answer | start the gateway, check the tunnel to it |
 | IBKR not connected | the gateway runs but has lost IBKR | usually over in one or two minutes, see below |
 | Orders not connected | prices arrive, but the gateway of the active account does not answer | as for the other gateway; orders at the broker go on working |
 | No new prices | the market is open, but no price has come for a while | wait; check whether the market data login is used elsewhere |
+| Wrong version | the page is of another build than the program and does not understand it | build the page, restart the program, load the page again |
 
 Outages that happen by themselves (Stockholm time): 00:45 for a minute or two, 06:25 to 06:32, and Sunday around 01:00. Missing bars are filled in afterwards.
 Stops and targets go on working when this program has lost its connection. On the real account they rest at the exchange. On paper IBKR simulates them, so during its own reset at night a
