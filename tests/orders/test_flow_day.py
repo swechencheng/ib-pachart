@@ -196,6 +196,7 @@ def test_a_reversal_at_market_does_not_come_when_the_trade_before_it_was_the_las
 
 def test_at_the_limit_an_armed_reversal_still_ends_its_position(stage):
     stage.do(now())
+    stage.do(at(1040, symbol="MNQ", con_id=MNQ.con_id, target=1100))
     bar = stage.market.running["MES"]
     stage.do(signal(bar.time, SELL, When.CLOSE, position=1, reverse=True))
     for _ in range(2):
