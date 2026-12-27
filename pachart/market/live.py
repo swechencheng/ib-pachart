@@ -154,10 +154,12 @@ class LiveBars:
         return news.then(self._with_true_close(left)).then(self.settle(trade.arrived))
 
     def on_piece(self, piece: Bar, now: float) -> News:
-        """Five seconds of trades. After a cut they come in a burst and repair what the prints missed."""
+        """Five seconds of trades. After a cut they come in a burst and repair what the prints missed. Samples
+        miss the first or the last trade of many bars; without the exact stream only the pieces know them."""
         if piece.time > now + FUTURE_LIMIT:
             return NOTHING
-        return self._keep(self.tape.series.with_piece(piece))
+        has_exact = self._proven_until >= bar_start(piece.time)
+        return self._keep(self.tape.series.with_piece(piece, sets_ends=not has_exact))
 
     def absorb(self, answer: Answer, now: float) -> News:
         """History replaces what it knows better. About bars that are not shown there is no news."""

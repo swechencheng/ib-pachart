@@ -3,7 +3,7 @@
 Three sources meet here:
 
 * trades, which move the bar in progress (and the bar before it, when a trade arrives late),
-* five-second bars, which repair highs and lows that a sampled price stream missed,
+* five-second bars, which repair what a sampled price stream missed: highs and lows, the open and the close,
 * IBKR's history, which has the last word on every completed bar and fills gaps after an outage.
 
 A `Series` never changes. Every operation returns an `Update` with the new series and what to tell the
@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 
-from pachart.market.bars import Bar, bar_start, index_from
+from pachart.market.bars import PIECE_SECONDS, Bar, bar_start, index_from
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,16 +73,22 @@ class Series:
             return self._with_current(change(self.current))
         return self._with_last_closed(start, change)
 
-    def with_piece(self, piece: Bar) -> Update:
-        """A five-second bar. It widens the range of its bar; the close is left to the trades."""
+    def with_piece(self, piece: Bar, *, sets_ends: bool = False) -> Update:
+        """A five-second bar. It widens the range of its bar. `sets_ends`: nobody has told every trade of the
+        bar, so the open of its first piece and the close of its last one are better than what we have. In
+        between the trades are ahead, and the close is left to them."""
         if piece.volume <= 0:
             return Update(self)
         start = bar_start(piece.time)
+
+        def change(bar: Bar) -> Bar:
+            return _pieced(bar, piece, sets_ends=sets_ends)
+
         if self.current is not None and start == self.current.time:
-            return self._with_current(self.current.with_extremes(high=piece.high, low=piece.low))
+            return self._with_current(change(self.current))
         if start > self._newest_time():
             return self._with_new_bar(Bar(start, piece.open, piece.high, piece.low, piece.close))
-        return self._with_last_closed(start, lambda bar: bar.with_extremes(high=piece.high, low=piece.low))
+        return self._with_last_closed(start, change)
 
     def with_time(self, now: float) -> Update:
         """Complete the bar in progress once its five minutes are over."""
@@ -170,6 +176,16 @@ def _printed(bar: Bar, ticks: int, *, moves_close: bool, is_first: bool) -> Bar:
     if bar.low <= ticks <= bar.high and opened == bar.open and close == bar.close:
         return bar
     return Bar(bar.time, opened, max(bar.high, ticks), min(bar.low, ticks), close, bar.volume)
+
+
+def _pieced(bar: Bar, piece: Bar, *, sets_ends: bool) -> Bar:
+    """The bar after five seconds of it; the same object when they say nothing new."""
+    wider = bar.with_extremes(high=piece.high, low=piece.low)
+    if not sets_ends:
+        return wider
+    opened = piece.open if piece.time == bar.time else bar.open
+    close = piece.close if piece.time + PIECE_SECONDS == bar.end else bar.close
+    return wider if (opened, close) == (bar.open, bar.close) else replace(wider, open=opened, close=close)
 
 
 def _followed(first: Update, then: Update) -> Update:

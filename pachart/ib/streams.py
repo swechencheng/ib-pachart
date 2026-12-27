@@ -20,9 +20,10 @@ from typing import Final
 from ib_async import IB
 
 from pachart.clock import Clock
-from pachart.ib.convert import PIECE_SECONDS, ibkr_contract
+from pachart.ib.convert import ibkr_contract
 from pachart.ib.ticks import TickReader
 from pachart.logs import Failures
+from pachart.market.bars import PIECE_SECONDS
 from pachart.market.contracts import FuturesContract
 from pachart.market.instruments import Instrument
 

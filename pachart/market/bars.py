@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Final
 
 BAR_SECONDS: Final = 300
+PIECE_SECONDS: Final = 5  # the only length of IBKR's real-time bars
 
 
 def bar_start(moment: float) -> int:

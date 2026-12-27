@@ -153,6 +153,23 @@ def test_a_five_second_bar_repairs_a_missed_extreme(series):
     assert update.changed == (update.series.current,)
 
 
+def test_the_first_five_seconds_know_the_open_and_the_last_ones_the_close(series):
+    first, last = bar(T1, 102, 107, 101, 103), bar(T2 - 5, 106, 108, 104, 104)
+
+    begun = series.with_piece(first, sets_ends=True).series
+    ended = begun.with_print(T2, 109, moves_close=True).series.with_piece(last, sets_ends=True)
+
+    assert begun.current == Bar(T1, 102, 107, 101, 106)
+    assert ended.series.closed[-1] == Bar(T1, 102, 108, 101, 104)
+    assert ended.changed == ended.series.closed[-1:]
+
+
+def test_five_seconds_in_the_middle_of_a_bar_know_neither(series):
+    update = series.with_piece(bar(T1 + 45, 106, 107, 105, 107), sets_ends=True)
+
+    assert update.series is series
+
+
 def test_a_five_second_bar_without_trades_is_ignored(series):
     assert series.with_piece(bar(T1 + 45, 200, 200, 200, 200, volume=0)).series is series
 

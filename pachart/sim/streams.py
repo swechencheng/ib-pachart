@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Final
 
-from pachart.market.bars import BAR_SECONDS, Bar, bar_start
+from pachart.market.bars import BAR_SECONDS, PIECE_SECONDS, Bar, bar_start
 from pachart.market.ports import MarketListener, Print, Quote, Stream
 from pachart.orders.model import Side
 from pachart.sim.contracts import SimContract
@@ -16,7 +16,6 @@ from pachart.sim.tape import Tape
 
 FAST_LAG: Final = 0.06  # on top comes the wait for the next sample, 0.12 s on average
 EXACT_LAG: Final = 0.4
-PIECE_SECONDS: Final = 5
 PIECE_LAG: Final = 1.1
 
 

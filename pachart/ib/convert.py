@@ -15,7 +15,7 @@ from typing import Final
 
 from ib_async import BarData, Contract, ContractDetails, Future, RealTimeBar
 
-from pachart.market.bars import Bar, bar_start
+from pachart.market.bars import PIECE_SECONDS, Bar, bar_start
 from pachart.market.contracts import FuturesContract
 from pachart.market.instruments import Instrument
 from pachart.market.ports import Listing
@@ -24,7 +24,6 @@ logger = logging.getLogger("pachart.ib")
 
 Number = Decimal | float | int
 
-PIECE_SECONDS: Final = 5  # the only length of IBKR's real-time bars
 _BEYOND_MEASURE: Final = 1e9  # IBKR marks numbers that are not set with values far above this
 _GRID_SLACK: Final = 1e-3  # in ticks: far more than the noise of a float, far less than a real step
 

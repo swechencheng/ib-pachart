@@ -242,15 +242,35 @@ def test_a_piece_repairs_the_range_and_leaves_the_close(live):
     assert news.changed == (Bar(T0, 100, 107, 96, 100),)
 
 
-def test_a_burst_of_pieces_after_a_cut_repairs_the_past_only(live):
+def test_without_an_exact_stream_the_pieces_know_the_first_and_the_last_trade_of_a_bar(live):
+    play(live, fast(T0 + 0.2, 101), fast(T0 + 299.7, 105), fast(T1 + 0.2, 107))
+
+    live.on_piece(Bar(T0, 100, 102, 100, 102, 30), T0 + 6)
+    news = live.on_piece(Bar(T0 + 295, 104, 106, 104, 106, 30), T1 + 1.1)
+
+    assert news.changed == (Bar(T0, 100, 106, 100, 106),)
+    assert live.settle(T1 + 1.5).is_final
+    assert live.final_bars[-1] == Bar(T0, 100, 106, 100, 106)
+
+
+def test_the_exact_stream_knows_the_first_and_the_last_trade_better_than_the_pieces(live):
+    play(live, fast(T0 + 0.2, 101), exact(T0 + 0.1, 101), exact(T0 + 299.7, 105), exact(T1 + 0.2, 107))
+
+    live.on_piece(Bar(T0, 100, 102, 100, 102, 30), T0 + 6)
+    live.on_piece(Bar(T0 + 295, 104, 106, 104, 106, 30), T1 + 1.1)
+
+    assert live.final_bars[-1] == Bar(T0, 101, 106, 100, 105)
+
+
+def test_a_burst_of_pieces_after_a_cut_repairs_the_past_and_not_the_newest_price(live):
     play(live, fast(T0 + 290, 100))
     play(live, fast(T1 + 40, 110))
 
     for start in range(T0 + 295, T1 + 40, 5):
         live.on_piece(Bar(start, 120, 121, 119, 120, 30), T1 + 41)
 
-    assert live.running_bar == Bar(T0, 100, 121, 100, 100)
-    assert live.bars[-1] == Bar(T1, 110, 121, 110, 110)
+    assert live.running_bar == Bar(T0, 100, 121, 100, 120)
+    assert live.bars[-1] == Bar(T1, 120, 121, 110, 110)
 
 
 def test_a_piece_from_the_future_is_dropped(live):
