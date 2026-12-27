@@ -83,24 +83,37 @@ async def test_a_chart_that_is_still_loading_follows_later(world):
     assert page.socket.of("snap")[0]["seq"] == 1
 
 
-async def test_nothing_falls_between_the_snapshot_and_the_stream(world):
-    """The page takes the snapshot slowly while the market goes on."""
-    page = await world.page(symbol=None)
-    page.client.watch("MES", RULE, is_fresh=False)
+async def test_what_happens_before_the_snapshot_is_built_is_part_of_it(world):
+    page = await world.page()
     page.socket.is_reading.clear()
+    world.feed.set_status(LinkState.DEGRADED)
+    await world.clock.settle()  # the status is on its way, so the snapshot has to wait
+
+    page.client.watch("MES", RULE, is_fresh=True)
+    world.feed.trade("MES", 27_900)
+    page.socket.is_reading.set()
+    await world.clock.settle()
+
+    newest = world.feed.charts["MES"].bars[-1]
+    assert page.socket.kinds() == ["status", "snap"]
+    assert page.socket.of("snap")[0]["bars"]["c"][-1] == 27_900 - newest.open
+
+
+async def test_what_happens_while_the_page_takes_the_snapshot_follows_it(world):
+    page = await world.page()
+    before = world.feed.charts["MES"].bars[-1]
+    page.socket.is_reading.clear()
+    page.client.watch("MES", RULE, is_fresh=True)
     await world.clock.settle()
 
     world.feed.trade("MES", 27_900)
     page.socket.is_reading.set()
     await world.clock.settle()
 
-    snap, live = page.socket.of("snap")[0], page.socket.of("live")
-    if live:
-        assert live[0]["seq"] == snap["seq"] + 1
-        assert live[0]["bars"][0][4] == 27_900
-    else:
-        newest = world.feed.charts["MES"].bars[-1]
-        assert snap["bars"]["c"][-1] == newest.close - newest.open
+    snap, live = (message for _, message in page.socket.sent)
+    assert snap["bars"]["c"][-1] == before.close - before.open
+    assert (live["t"], live["seq"]) == ("live", snap["seq"] + 1)
+    assert [row[4] for row in live["bars"]] == [27_900]
 
 
 # --- live data ------------------------------------------------------------------------------------------
