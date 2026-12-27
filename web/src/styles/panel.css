@@ -3,6 +3,14 @@
  * goes stands below them, and warnings have their own place at the lower edge, outside of the part that scrolls.
  */
 .panel {
+  /* Shades that only the panel needs, besides the tokens: keys on a card, warnings, names on a red key. */
+  --raised: #2b323b;
+  --raised-over: #38414c;
+  --raised-on: #4a5562;
+  --warn-over: #ffc14d;
+  --warn-ground: #3a2a07;
+  --warn-ink: #ffd58a;
+  --sell-name: #ff8f8a;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -35,10 +43,24 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
+  /* While there is more below, the lower edge fades. Without anything to scroll nothing runs. */
+  animation: more-below linear;
+  animation-timeline: scroll(self);
 }
 
 .panel-body > * {
   flex: none;
+}
+
+@keyframes more-below {
+  0%,
+  98% {
+    mask-image: linear-gradient(to top, transparent, #000000 32px);
+  }
+
+  100% {
+    mask-image: none;
+  }
 }
 
 /* Why nothing can be sent. The line keeps its place when there is nothing to say. */
@@ -51,6 +73,11 @@
   line-height: 16px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Keys that stand close together would cover a part of the ring around the one that has the focus. */
+.panel :is(.choice, .stepper) > button:focus-visible {
+  position: relative;
 }
 
 /* A command is on its way and the answer is late. */
@@ -248,7 +275,7 @@
 }
 
 .order-key[data-side="sell"] {
-  --hue: #ff8f8a;
+  --hue: var(--sell-name);
   --fill: var(--down-key);
   --fill-over: var(--down-key-over);
 }
@@ -276,18 +303,18 @@
 }
 
 .order-key[aria-pressed="true"] {
-  --hue: #000000;
+  --hue: var(--ground);
   background: var(--warn);
-  color: #000000;
+  color: var(--ground);
 }
 
 .order-key[aria-pressed="true"]:hover {
-  background: #ffc14d;
+  background: var(--warn-over);
 }
 
 .order-key[aria-pressed="true"] .order-key-risk,
 .order-key[aria-pressed="true"] .order-key-price {
-  color: #000000;
+  color: var(--ground);
   opacity: 1;
 }
 
@@ -327,7 +354,6 @@
   gap: 6px 8px;
 }
 
-.ticket > label,
 .ticket > span {
   color: var(--ink-soft);
 }
@@ -517,16 +543,16 @@
 }
 
 :is(.position, .older) .plain-key {
-  background: #2b323b;
+  background: var(--raised);
 }
 
 :is(.position, .older) .plain-key:hover:not(:disabled) {
-  background: #38414c;
+  background: var(--raised-over);
 }
 
 .position .plain-key[data-weight="main"]:not(:disabled) {
   background: var(--ink);
-  color: #000000;
+  color: var(--ground);
 }
 
 .position .plain-key[data-weight="main"] {
@@ -538,11 +564,11 @@
 }
 
 .position .choice > button {
-  background: #2b323b;
+  background: var(--raised);
 }
 
 .position .choice > button[aria-pressed="true"] {
-  background: #4a5562;
+  background: var(--raised-on);
 }
 
 .orders {
@@ -718,13 +744,13 @@
 }
 
 .alert[data-level="warn"] {
-  background: #3a2a07;
-  color: #ffd58a;
+  background: var(--warn-ground);
+  color: var(--warn-ink);
 }
 
 .alert[data-level="bad"] {
   background: var(--alarm);
-  color: #000000;
+  color: var(--ground);
   font-weight: 600;
 }
 
@@ -741,7 +767,7 @@
 .alert .plain-key,
 .alert .choice > button {
   height: 26px;
-  background: #000000;
+  background: var(--ground);
   color: var(--ink);
   font-weight: 400;
 }
@@ -757,7 +783,7 @@
 
 .alert .choice > button[aria-pressed="true"] {
   background: var(--ink);
-  color: #000000;
+  color: var(--ground);
 }
 
 /* Which order was filled, and at what price. */
