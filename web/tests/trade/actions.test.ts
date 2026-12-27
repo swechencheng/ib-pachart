@@ -24,6 +24,7 @@ const stop: OrderLine = {
   status: "working",
   note: "",
   entry: 27640,
+  isWaiting: false,
 };
 
 test("a key that took a picture when it was pressed sends the picture, whatever has changed since", async () => {
@@ -152,7 +153,7 @@ test("the stop of an open position is only taken away after a yes", async () => 
   const cancelled = actions.cancelLine(stop);
   expect(answerQuestion(true)).toBe("Remove the stop?");
   await cancelled;
-  await actions.cancelLine({ ...stop, status: "held" });
+  await actions.cancelLine({ ...stop, status: "changing", isWaiting: true });
   await actions.cancelLine({ ...stop, role: "entry" });
 
   expect(server.commands).toEqual([

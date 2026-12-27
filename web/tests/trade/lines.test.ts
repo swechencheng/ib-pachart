@@ -50,6 +50,18 @@ test("exits that wait for their entry are not mixed with working ones", () => {
   expect(lines).toHaveLength(2);
 });
 
+test.each([
+  ["nothing is open yet", { open: 0 }, [false, true, true]],
+  ["a part of it is open", { open: 1 }, [false, false, false]],
+])("exits wait for their entry while %s, also when they are being changed", (_, values, isWaiting) => {
+  const entry = leg(1, { role: "entry", side: 1, price: 110 });
+  const exits = [leg(2, { status: "held", role: "target", price: 120 }), leg(3, { status: "changing", asked: 104 })];
+
+  const lines = orderLines([{ ...group("a", [entry, ...exits]), ...values }], 7);
+
+  expect(lines.map((line) => line.isWaiting)).toEqual(isWaiting);
+});
+
 test("exits know the price of their entry order, other contracts are left out", () => {
   const entry = leg(1, { role: "entry", side: 1, price: 110 });
   const lines = orderLines([group("a", [entry, leg(2, { status: "held" })]), group("b", [leg(3, {})], 8)], 7);

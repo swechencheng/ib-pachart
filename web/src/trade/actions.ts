@@ -106,7 +106,7 @@ export async function moveLine(line: OrderLine, price: number): Promise<boolean>
 
 /** Cancel all orders of a line. Taking away the stop of an open position has to be confirmed. */
 export async function cancelLine(line: OrderLine): Promise<boolean> {
-  const isProtecting = line.role === "stop" && line.status !== "held";
+  const isProtecting = line.role === "stop" && !line.isWaiting;
   const isAgreed =
     !isProtecting ||
     (await askTrader({

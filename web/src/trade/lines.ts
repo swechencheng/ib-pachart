@@ -17,6 +17,8 @@ export interface OrderLine {
   /** The wished price while the broker has not confirmed it. */
   readonly asked: number | null;
   readonly status: Leg["status"];
+  /** An exit of a trade of which nothing is open: it waits for its entry, also while it is being changed. */
+  readonly isWaiting: boolean;
   readonly note: string;
   /** Average entry of the groups behind an exit: open trades use their own price, waiting ones the entry order's. */
   readonly entry: number | null;
@@ -27,17 +29,18 @@ export function orderLines(groups: readonly Group[], contractId: number): readon
   const lines = new Map<string, OrderLine>();
   for (const group of groups) {
     if (group.contractId !== contractId) continue;
-    const entry = group.legs.find((leg) => leg.role === "entry")?.price ?? null;
+    const entry = group.legs.find((leg) => leg.role === "entry");
     for (const leg of group.legs) {
-      const id = [leg.role, leg.side, leg.type, leg.price, leg.asked, leg.status === "held"].join(":");
+      const isWaiting = leg !== entry && entry !== undefined && group.open === 0;
+      const id = [leg.role, leg.side, leg.type, leg.price, leg.asked, leg.status === "held", isWaiting].join(":");
       const known = lines.get(id);
-      lines.set(id, known === undefined ? firstOf(group, leg, entry) : joined(known, group, leg));
+      lines.set(id, known === undefined ? firstOf(group, leg, { entry: entry?.price ?? null, isWaiting }) : joined(known, group, leg));
     }
   }
   return [...lines.values()];
 }
 
-function firstOf(group: Group, leg: Leg, entry: number | null): OrderLine {
+function firstOf(group: Group, leg: Leg, { entry, isWaiting }: Pick<OrderLine, "entry" | "isWaiting">): OrderLine {
   return {
     key: `${leg.role}-${leg.orderId}`,
     orderIds: [leg.orderId],
@@ -49,6 +52,7 @@ function firstOf(group: Group, leg: Leg, entry: number | null): OrderLine {
     price: leg.price,
     asked: leg.asked,
     status: leg.status,
+    isWaiting,
     note: leg.note,
     entry: leg.role === "entry" ? null : entry,
   };
