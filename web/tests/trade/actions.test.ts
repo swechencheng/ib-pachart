@@ -163,6 +163,8 @@ test("the question about a looser stop says what a yes would do now: the stop ca
   expect(text()).toBe("From 6906.00 to 6904.00. That risks $20.00 more.");
   stopsAt(27624, 27620);
   expect(text()).toBe("From 6906.00 and 6905.00 to 6904.00. That risks $15.00 more.");
+  trade.value = { ...EMPTY_TRADE, groups: [group("a", [leg(3, "stop", 27620, { quantity: 4, filled: 3 })])] };
+  expect(text()).toBe("From 6905.00 to 6904.00. That risks $5.00 more.");
   trade.value = EMPTY_TRADE;
   expect(text()).toBe("From 6905.00 to 6904.00. That risks $10.00 more.");
 
