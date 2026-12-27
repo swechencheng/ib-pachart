@@ -90,7 +90,7 @@ def test_christmas_and_the_weekend_after_it_are_closed(calendar):
 
 def test_the_session_after_christmas_eve_is_the_next_monday(calendar):
     assert calendar.trade_date(et("2026-12-27 18:00")) == day("2026-12-28")
-    assert calendar.previous_session(calendar.session_at(et("2026-12-28 10:00"))).date == day("2026-12-24")
+    assert calendar.previous_trade_date(day("2026-12-28")) == day("2026-12-24")
 
 
 def test_an_early_close_ends_at_a_quarter_past_one(calendar):

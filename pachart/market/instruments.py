@@ -53,9 +53,6 @@ class Instrument:
     def to_price(self, ticks: int) -> Decimal:
         return self.tick_size * ticks
 
-    def is_on_grid(self, price: Decimal | float | str) -> bool:
-        return _decimal(price) % self.tick_size == 0
-
     def money(self, *, ticks: int, quantity: int) -> Decimal:
         """The value of a move of `ticks` for `quantity` contracts."""
         return self.tick_value * ticks * quantity

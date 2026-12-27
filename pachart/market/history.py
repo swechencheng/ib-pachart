@@ -36,9 +36,6 @@ class Span:
     start: int
     end: int
 
-    def touches(self, other: Span) -> bool:
-        return self.start <= other.end and other.start <= self.end
-
     def joined(self, other: Span) -> Span:
         return Span(min(self.start, other.start), max(self.end, other.end))
 

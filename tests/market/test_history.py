@@ -100,15 +100,6 @@ def test_an_answer_can_be_cut_where_a_contract_begins():
     assert cut.since(T0) == cut
 
 
-def test_two_stretches_that_touch_are_one():
-    left, right = Span(T0, T0 + 300), Span(T0 + 300, T0 + 900)
-
-    assert left.touches(right)
-    assert right.touches(left)
-    assert left.joined(right) == Span(T0, T0 + 900)
-    assert not left.touches(Span(T0 + 301, T0 + 900))
-
-
 def test_bars_older_than_the_chart_are_no_beginning():
     wanted = Span(T0 - 9 * DAY, T0)
 

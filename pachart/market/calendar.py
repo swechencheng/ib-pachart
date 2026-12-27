@@ -110,10 +110,6 @@ class SessionCalendar:
         starts = (start for session in self._around(moment) for start in _starts(session))
         return min((start for start in starts if start > moment), default=None)
 
-    def previous_session(self, session: Session) -> Session | None:
-        earlier = [item for item in self._around(session.open) if item.open < session.open]
-        return earlier[-1] if earlier else None
-
     def sessions_between(self, start: float, end: float) -> tuple[Session, ...]:
         """Every session that overlaps the time from `start` to `end`, oldest first."""
         first = _new_york_date(start) - ONE_DAY * _LOOK_AROUND_DAYS

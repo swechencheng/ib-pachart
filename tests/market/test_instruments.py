@@ -58,13 +58,6 @@ def test_ticks_become_an_exact_decimal_price():
     assert instrument("MES").to_price(24049) == Decimal("6012.25")
 
 
-def test_on_grid_tells_a_valid_price_from_a_price_between_ticks():
-    item = instrument("NQ")
-
-    assert item.is_on_grid(Decimal("21500.75"))
-    assert not item.is_on_grid(Decimal("21500.80"))
-
-
 def test_decimals_follow_the_tick_size():
     assert instrument("MES").decimals == 2
     assert CATALOGUE["MBT"].decimals == 0
