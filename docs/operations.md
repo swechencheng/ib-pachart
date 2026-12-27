@@ -87,7 +87,8 @@ When it says that the ledger does not know all trades, the difference may be a p
 
 **You have closed a trade of pachart in TWS or the app**, because that was faster or because this program was down. A few seconds later the page says in red "the account holds 0 MESH7, this desk 1: the stop and
 the target still work and would open a new position". Press "It was closed elsewhere", give the price at which you have closed, and press "Book it and cancel its orders". The trade ends at that price and
-counts for the day, without its commission, which pachart does not hear. Of several trades the oldest one ends first; when you have closed a part, the orders of the rest get smaller.
+counts for the day, without its commission, which pachart does not hear. Of several trades the one ends whose orders you have cancelled over there, else the oldest; when you have closed a part, the orders of
+the rest get smaller. When it says "what the account holds has just changed", press again after 5 seconds.
 
 - Do it soon. Until then the stop and the target go on working, and each of them opens a position the other way when the market gets there.
 - Do not press "Close" for it: that sells or buys the same contracts once more. pachart itself neither closes nor protects what the account does not hold, not before the break either.

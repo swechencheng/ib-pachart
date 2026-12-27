@@ -71,13 +71,13 @@ accepted; the answer to all others is an `ack` with `not_allowed`. For them `sig
   together. The desk never touches them by itself. `cancel` with the `orderIds` of the alert ends all of them: an entry that waits takes its
   exits with it. The list is empty while they are being cancelled already.
 - An alert of the kind `mismatch` says that the account holds something else than our trades make. Its `missing` is there when the account has
-  held fewer contracts in the direction of our position for 5 s: which contract, and how many. The orders that still work would then open a
-  new position. It is `null` when the account holds more, and while an order of these trades is in doubt.
+  held fewer contracts in the direction of our position for 5 s, also after the last fill of ours: which contract, and how many. The orders
+  that still work would then open a new position. It is `null` when the account holds more, and while an order of these trades is in doubt.
 - `closedElsewhere` is the answer to that, the word of the trader that these contracts were closed in TWS or in IBKR's app: contract and number
-  as in `missing`, and the price. The desk books them as an exit, the oldest trade first, and then does what it does after every exit: the
-  orders of a flat trade are cancelled, those of a smaller one get smaller. No limit and no closed market stands against it. It is refused when
-  the account lacks another number by now, while the end of an order of this trade is not known or the trade is being closed, and for a price
-  that is more than a fifth away from the last one.
+  as in `missing`, and the price. The desk books them as an exit, first of a trade whose orders were called off, then of the oldest one, and
+  then does what it does after every exit: the orders of a flat trade are cancelled, those of a smaller one get smaller. No limit and no closed
+  market stands against it. It is refused when the account lacks another number by now or lacks this one for less than 5 s, while the end of an
+  order of this trade is not known or the trade is being closed, and for a price that is more than a fifth away from the last one.
 - Every `cmd` is answered with one `ack`. `ok: true` means that the engine accepted it and has sent the orders, not that the broker did; what
   comes later shows up in `trade` and as a `note`. The `trade` that shows what the command itself has changed comes before the `ack`.
 - The page never sends a command twice by itself. When the connection breaks before the `ack`, the page says that the outcome is unknown and the
