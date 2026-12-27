@@ -26,10 +26,11 @@ export function commonObstacle(intent: Intent): string {
   return newTradeObstacle.value || closing || painted.inputProblem.value;
 }
 
-/** Why the position cannot be turned around at the market. */
-export const reversalObstacle = computed<string>(() =>
-  reversalObjection({ side: (painted.position.value?.quantity ?? 0) > 0 ? -1 : 1, intent: "reverse", quantity: painted.quantity.value }, shownGroups.value),
-);
+/** Why the position cannot be turned around at the market, whatever the ticket says about opposite entries. */
+export const reversalObstacle = computed<string>(() => {
+  const side = (painted.position.value?.quantity ?? 0) > 0 ? -1 : 1;
+  return commonObstacle("reverse") || objectionToPlan({ side, intent: "reverse", quantity: painted.quantity.value });
+});
 
 /** What keeps this key alone off. */
 export function objectionTo(kind: KeyKind, way: Way, side: Side, intent: Intent, setup: Setup | null): string {

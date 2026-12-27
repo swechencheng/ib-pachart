@@ -226,6 +226,16 @@ test("Reverse is off while an entry waits to turn the position around", () => {
   expect(isOff(stage, "Close")).toBe(false);
 });
 
+test("Reverse is off when the other side would get more contracts than the account may hold", () => {
+  const short = group("s", [leg(31, "entry", 27600, { side: -1, quantity: 3 })], { side: -1, open: 0, quantity: 3 });
+  const stage = open(longTrade({ groups: [openGroup(), short] }), () => (chosenQuantity.value = 2));
+  expect(isOff(stage, "Reverse")).toBe(false);
+
+  stage.frame(() => (chosenQuantity.value = 3));
+
+  expect(stage.key("Reverse").title).toBe("That would be 6 contracts, the limit is 5.");
+});
+
 test("Reverse closes and opens the other way with the numbers of the ticket, whatever the switch says", async () => {
   const stage = open(longTrade(), () => (chosenQuantity.value = 1));
   expect(stage.key("Reverse").title).toBe("Closes the position and sells 1 at the market");
