@@ -59,7 +59,7 @@ interface Wish extends Placeable {
 }
 
 export function placeChips(rows: readonly Placeable[], pane: PaneFrame, before: Places): Places {
-  const wishes = rows.flatMap((row) => wishOf(row, pane, before.get(row.key)) ?? []).sort((a, b) => a.lineY - b.lineY || a.side - b.side);
+  const wishes = rows.flatMap((row) => wishOf(row, pane, before.get(row.key)) ?? []).sort(byLine);
   const lasting = placeLasting(
     wishes.filter(({ kind }) => kind !== "preview"),
     pane,
@@ -98,14 +98,16 @@ function isAboveLast(y: number, isSteady: boolean, { lastY, chipHeight }: PaneFr
 function placeLasting(wishes: readonly Wish[], pane: PaneFrame): Places {
   const { lastY, top, height, chipHeight } = pane;
   const [above, below] = sharedOut(wishes, pane);
-  const last: readonly Block[] = isInside(lastY, pane)
-    ? [{ key: LAST_PRICE, y: lastY, height: AIR * 2, up: LAST_PRICE_COST, down: LAST_PRICE_COST }]
-    : [];
   const blockOf = (wish: Wish): Block => ({ key: wish.key, y: wish.y, height: chipHeight, ...costOf(wish) });
-  const ys = stack([...above.map(blockOf), ...last, ...below.map(blockOf)], top, height);
+  const blocks = isInside(lastY, pane)
+    ? [...above.map(blockOf), lastPriceAt(lastY), ...below.map(blockOf)]
+    : wishes.map(blockOf);
+  const ys = stack(blocks, top, height);
   const placed = (isAbove: boolean) => (wish: Wish) => [wish.key, placeOf(wish, ys.get(wish.key) ?? wish.y, isAbove, pane)] as const;
   return new Map([...above.map(placed(true)), ...below.map(placed(false))]);
 }
+
+const lastPriceAt = (y: number): Block => ({ key: LAST_PRICE, y, height: AIR * 2, up: LAST_PRICE_COST, down: LAST_PRICE_COST });
 
 const costOf = ({ side, isSteady }: Wish): Pick<Block, "up" | "down"> =>
   isSteady ? { up: STEADY_COST, down: STEADY_COST } : { up: side === 1 ? OWN_LINE_COST : 1, down: side === 1 ? 1 : OWN_LINE_COST };
@@ -124,10 +126,13 @@ function sharedOut(wishes: readonly Wish[], pane: PaneFrame): readonly [readonly
   const up = Math.min(Math.max(0, below.length - lower), Math.max(0, upper - above.length));
   const kept = above.length - down;
   return [
-    [...above.slice(0, kept), ...below.slice(0, up)],
-    [...above.slice(kept), ...below.slice(up)],
+    [...above.slice(0, kept), ...below.slice(0, up)].sort(byLine),
+    [...above.slice(kept), ...below.slice(up)].sort(byLine),
   ];
 }
+
+/** From top to bottom; of two at one line the one above it comes first. */
+const byLine = (a: Wish, b: Wish): number => a.lineY - b.lineY || a.side - b.side;
 
 const isReturning = (wish: Wish | undefined): boolean => wish?.before !== undefined && wish.before.isAboveLast !== wish.isAboveLast;
 

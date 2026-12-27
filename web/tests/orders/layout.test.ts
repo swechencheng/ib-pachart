@@ -131,6 +131,16 @@ test("a chip that had to change to the other side of the last price does not com
   expect(yOf(placeChips(rows, pane({ lastY: 70 }), crowded), "b")).toBeCloseTo(32, 0);
 });
 
+test("chips on one side of the last price keep the order of their lines, whatever has brought them there", () => {
+  const rows = [row("upper", 380, 1), row("lower", 384, -1), row("lowest", 390, 1)];
+  const before = placeChips(rows, pane({ lastY: 398 }), NOTHING);
+
+  // One of them is still above the price, the others have to come back because there is no room below it.
+  const places = placeChips(rows, pane({ lastY: 370 }), before);
+
+  expect(rows.map(({ key }) => yOf(places, key))).toEqual([354 - 2 * NEXT, 354 - NEXT, 354]);
+});
+
 test("when there is no room at all the chips are pressed together inside of the pane", () => {
   const rows = Array.from({ length: 8 }, (_, index) => row(`${index}`, 10 * index, 1));
 
@@ -142,6 +152,12 @@ test("when there is no room at all the chips are pressed together inside of the 
 
 test("a last price outside of the pane is in nobody's way", () => {
   expect(yOf(placeChips([row("a", 2, 1)], pane({ lastY: -3 }), NOTHING), "a")).toBe(13);
+});
+
+test("a last price outside of the pane does not change the order of the chips either", () => {
+  const places = placeChips([row("lower", 4, -1), row("upper", -2, 1)], pane({ lastY: -6 }), NOTHING);
+
+  expect(yOf(places, "lower") - yOf(places, "upper")).toBeCloseTo(NEXT, 1);
 });
 
 test("the chip in the hand keeps its distance from its line and the others make room", () => {
