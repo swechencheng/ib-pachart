@@ -71,7 +71,8 @@ def close(group: Group, now: float, *, keep: int = 0) -> Group:
         return group
     way = Way.MARKET if keep or group.living(Role.EXIT) else Way.TARGET
     legs = (_released(leg, is_open=group.is_in) for leg in group.living())
-    return replace(group.with_legs(legs), closing=Closing(keep=keep, way=way, since=now), mend=None)
+    mend = group.mend if keep else None  # what stays open still gets its new exits
+    return replace(group.with_legs(legs), closing=Closing(keep=keep, way=way, since=now), mend=mend)
 
 
 def tighten(group: Group, price: int) -> Group:

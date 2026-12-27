@@ -415,6 +415,37 @@ def test_nothing_is_under_way_any_more_when_a_move_was_taken_back_before_its_ans
     assert stage.desk.is_at_rest()
 
 
+# --- new exits that are on their way --------------------------------------------------------------------
+
+
+def test_the_rest_gets_its_new_target_although_a_part_is_closed_meanwhile(stage):
+    stage.open(quantity=2, target=None, rule=ExitRule(StopMode.BAR, 20, 0))
+    stage.broker.holds_news = True
+
+    stage.do(at(1050, SELL, OrderType.LIMIT, position=2, stop=None, target=None))
+    stage.do(Close("MES", 2, 1))
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(5)
+
+    assert (stage.position, stage.prices(STOP), stage.prices(TARGET)) == (1, [1000], [1050])
+
+
+def test_the_rest_gets_its_new_stop_although_a_part_is_closed_meanwhile(stage):
+    stage.open(quantity=2)
+    stage.do(Cancel((stage.leg(STOP).order_id,), force=True))
+    stage.wait(5)
+    stage.broker.holds_news = True
+
+    stage.do(Protect(stage.groups[0].group_id, RULE, 1004))
+    stage.do(Close("MES", 2, 1))
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(5)
+
+    assert (stage.position, stage.prices(STOP), stage.alerts) == (1, [1004], {})
+
+
 # --- stops that follow ----------------------------------------------------------------------------------
 
 
