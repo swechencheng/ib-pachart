@@ -42,7 +42,7 @@ describe("marks from fills", () => {
       fill("c", -1, 27633),
       fill("d", 1, 27633, { time: 3310 }),
       fill("e", 1, 27633, { role: "stop" }),
-      fill("f", 1, 27633, { contractId: 7 }),
+      fill("f", 1, 27635, { contractId: 7 }),
     );
 
     expect(marks).toHaveLength(5);
