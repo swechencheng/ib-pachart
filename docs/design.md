@@ -7,7 +7,8 @@ Written 2026-12-26. The wire format has its own document, [protocol.md](protocol
 
 - A live five-minute chart that is smooth, fast to open and never loses the bar in progress, also not when the
   page is refreshed, the socket drops or the server restarts.
-- MES by default; ES, MNQ and NQ one click away. Dark theme. Time axis in the viewer's local time.
+- MES by default; ES, MNQ and NQ one click away. Dark theme. Time axis in the viewer's local time;
+  a page that is open while the computer moves to another time zone loads itself again.
 - EMA20 always on. Yesterday's high, low, close and today's high, low, open can be switched on and off. The
   EMA20 of the 15-minute and 1-hour chart is drawn on the five-minute chart too. No volume.
 - Wide screen: left third with the 15-minute chart above the 1-hour chart, each with its EMA20 only; the

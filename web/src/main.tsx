@@ -19,6 +19,7 @@ import type { ShellParts } from "./ui/parts.ts";
 import { Shell } from "./ui/shell.tsx";
 import { followTitle } from "./ui/title.ts";
 import { keepAwake } from "./ui/wake.ts";
+import { followZone } from "./ui/zone.ts";
 
 const parts: ShellParts = {
   createFiveMinuteChart,
@@ -32,12 +33,14 @@ function socketUrl({ protocol, host }: Location): string {
   return `${protocol === "https:" ? "wss:" : "ws:"}//${host}/ws`;
 }
 
+const reload = (): void => location.reload();
 const place = document.getElementById("page");
 if (place === null) throw new Error("index.html has no place for the page");
-connectServer(createSession({ url: socketUrl(location), build: __BUILD_ID__, reload: () => location.reload() }));
+connectServer(createSession({ url: socketUrl(location), build: __BUILD_ID__, reload }));
 listenToKeys(window);
 followWindow();
 followTitle();
 keepAwake();
+followZone(reload);
 exposeToTests();
 render(<Shell parts={parts} />, place);
