@@ -428,6 +428,17 @@ async def test_ten_bad_messages_close_the_connection(world, caplog):
     assert "too many bad messages" in caplog.text
 
 
+async def test_a_page_that_may_only_look_and_goes_on_sending_commands_is_closed_too(world):
+    world.may_trade = False
+    page = await world.page()
+
+    for _ in range(MAX_BAD_MESSAGES):
+        await page.send(command(world, {"c": "flatten", "symbol": "MES"}))
+
+    assert await page.is_closed_with() == 1008
+    assert world.paper.commands == []
+
+
 async def test_a_message_of_a_megabyte_closes_the_connection(world):
     page = await world.page()
 
