@@ -3,8 +3,9 @@
 ## Every day
 
 `run` serves the page at port 8777 and stays in the foreground; Ctrl-C ends it. Stopping or restarting never touches orders at the broker: entries, stops and targets
-live there and keep working. After the next start pachart finds its own orders and fills again and goes on. Ctrl-C and `launchctl` let it finish
-what is just under way, a close or a stop that is being replaced; that takes up to five seconds. A crash or `kill -9` does not: look into TWS then.
+live there and keep working. After the next start pachart finds its own orders and fills again and goes on. Ctrl-C, `launchctl`
+and closing the window of the terminal let it finish what is just under way, a close or a stop that is being replaced; that takes up to five seconds.
+A crash or `kill -9` does not: look into TWS then.
 
 A restart drops two things. Armed entries ("At close") are gone; a page that was open says so. A reversal that was still closing the old position
 ends with that: the position is closed and nothing new is opened, and no note tells it.

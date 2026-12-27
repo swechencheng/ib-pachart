@@ -464,9 +464,10 @@ async def test_a_connection_that_asks_for_nothing_is_closed(stage, tmp_path, mon
 # --- stop -----------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT])
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT, signal.SIGHUP])
 async def test_a_signal_stops_everything_in_order(stage, tmp_path, number):
-    """First the pages, so that no command comes in any more; the files last."""
+    """First the pages, so that no command comes in any more; the files last. SIGHUP comes when the window of
+    the terminal is closed."""
     async with running(setup_in(tmp_path), number) as client:
         page, _ = await open_page(client)
         await page.until("trade")
@@ -486,6 +487,17 @@ async def _read_to_the_end(page: Page, events: list[str]) -> int | None:
     code = await page.is_closed_with()
     events.append("the page is closed")
     return code
+
+
+async def test_under_nohup_the_program_outlives_its_terminal(stage, tmp_path):
+    before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        async with running(setup_in(tmp_path)) as client:
+            signal.raise_signal(signal.SIGHUP)
+            page, _ = await open_page(client)
+            await page.until("trade")
+    finally:
+        signal.signal(signal.SIGHUP, before)
 
 
 async def test_a_signal_during_the_start_is_not_lost(stage, tmp_path):

@@ -111,7 +111,7 @@ class Setup:
 
 
 async def run(setup: Setup) -> None:
-    """Run the program until SIGINT or SIGTERM. PachartError when it cannot start or fails.
+    """Run the program until a signal tells it to stop. PachartError when it cannot start or fails.
 
     To stop it is always safe: the orders stay at the broker, and the next start finds them again.
     """
@@ -332,16 +332,19 @@ async def _is_taken(host: str, port: int) -> bool:
 
 @contextmanager
 def _stop_signals() -> Iterator[asyncio.Event]:
-    """An event that SIGINT and SIGTERM set. After the block they end the process at once again, should
-    something still hang then."""
+    """An event that SIGINT and SIGTERM set, and SIGHUP, unless `nohup` lets it be ignored: it comes when the
+    window of the terminal is closed. After the block they end the process at once again, should something
+    still hang then."""
     loop = asyncio.get_running_loop()
     stop = asyncio.Event()
-    for number in SIGNALS:
+    has_nohup = signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+    numbers = SIGNALS if has_nohup else (*SIGNALS, signal.SIGHUP)
+    for number in numbers:
         loop.add_signal_handler(number, stop.set)
     try:
         yield stop
     finally:
-        for number in SIGNALS:
+        for number in numbers:
             loop.remove_signal_handler(number)
 
 
