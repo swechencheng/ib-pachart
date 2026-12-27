@@ -30,11 +30,11 @@ from pachart.orders.broker import (
     Restored,
 )
 from pachart.orders.engine import TradingDesk
-from pachart.orders.ledger import Ledger
 from pachart.orders.model import Role, parse_ref
 from pachart.orders.view import Note
 from pachart.sim.world import SimWorld
 from tests.fakes import FakeClock
+from tests.orders.stage import hasty_ledger
 
 SYMBOL: Final = "MES"
 INSTRUMENTS: Final = {SYMBOL: replace(CATALOGUE[SYMBOL], calendar="always")}
@@ -135,7 +135,7 @@ class Floor:
     def _open_parts(self) -> None:
         self.world = SimWorld(INSTRUMENTS, self.clock, seed=self._seed, data_dir=self._folder)
         self._store = MarketStore(self._folder / "market.db")
-        self._ledger = Ledger(self._folder / "paper.db")
+        self._ledger = hasty_ledger(self._folder / "paper.db")
         self.feed = LiveFeed(APP, INSTRUMENTS, self.world.market, self._store, self.clock)
         self.broker = Ear(self.world.broker(AccountKind.PAPER))
         self.desk = TradingDesk(TRADING, INSTRUMENTS, self.feed, self.broker, self._ledger, self.clock)

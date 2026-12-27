@@ -14,13 +14,13 @@ from pachart.market.feed import LiveFeed
 from pachart.market.store import MarketStore
 from pachart.orders.broker import Broker, BrokerEvent, OrderReport, Refused, Request, Restored
 from pachart.orders.engine import TradingDesk
-from pachart.orders.ledger import Ledger
 from pachart.sim.world import SimWorld
 from tests.fakes import FakeClock
 from tests.ib.order_gateway import CLIENT_ID
 from tests.integration import ibkr_audit as audit
 from tests.integration.floor import APP, INSTRUMENTS, SYMBOL, TRADING, Ear, Floor
 from tests.integration.ibkr_gateway import IbkrGateway
+from tests.orders.stage import hasty_ledger
 
 _TRADES: Final = 0.25  # the trades of the market reach the orders in steps of so many seconds
 
@@ -68,7 +68,7 @@ class IbkrFloor(Floor):
         self.ibkr.hang_up()
         self.world = SimWorld(INSTRUMENTS, self.clock, seed=self._seed, data_dir=self._folder)
         self._store = MarketStore(self._folder / "market.db")
-        self._ledger = Ledger(self._folder / "paper.db")
+        self._ledger = hasty_ledger(self._folder / "paper.db")
         self.feed = LiveFeed(APP, INSTRUMENTS, self.world.market, self._store, self.clock)
         gateway = GatewayConfig(port=4002, client_id=CLIENT_ID)
         adapter = IbBroker(
