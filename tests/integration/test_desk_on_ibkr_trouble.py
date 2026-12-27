@@ -431,7 +431,7 @@ async def test_the_first_list_lacks_a_target_that_was_filled_in_part(stand):
     await stand.do(Settle(stand.groups[0].group_id, stand.leg(TARGET).order_id, 1060))
     await stand.wait(10)
     assert (stand.position, stand.prices(STOP)) == (2, [1000])
-    assert "does not know MES target 265.00 any more" in stand.alerts["unknown"]
+    assert "MES target 265.00: 1 of 3 filled, the broker does not know the rest" in stand.alerts["unknown"]
 
     stand.ibkr.lacks = set()
     await stand.wait(100)
