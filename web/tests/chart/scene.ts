@@ -1,18 +1,24 @@
 /** A real chart on a stage, with bars of its own. */
 
-import type { ISeriesApi } from "lightweight-charts";
+import type { CandlestickData, ISeriesApi, Time } from "lightweight-charts";
 import { type ChartCore, createCore } from "../../src/chart/core.ts";
-import type { Grid } from "../../src/chart/look.ts";
+import { type Grid, measuresOf } from "../../src/chart/look.ts";
 import { Average } from "../../src/data/averages.ts";
 import { BarStore } from "../../src/data/bars.ts";
 import type { Bar } from "../../src/data/types.ts";
-import { closes, OPEN } from "../data/build.ts";
+import { bar, closes, OPEN } from "../data/build.ts";
 import { openStage, type Stage } from "./stage.ts";
 
 export const TICK = 0.25;
 
+/** What there is beside the newest candle when the trader follows the market. */
+export const ROOM = measuresOf({ isMain: true, isPhone: false }).room;
+
 /** Bar `index` begins at this time. */
 export const at = (index: number): number => OPEN + index * 300;
+
+/** Bar `index` with a single price. */
+export const flat = (index: number): Bar => bar(at(index), 28_000, 28_000, 28_000, 28_000);
 
 /** Prices around 7000 that differ from bar to bar. */
 export const prices = (length: number, first = 0): number[] =>
@@ -24,6 +30,12 @@ export interface Scene extends ChartCore {
   readonly average: ISeriesApi<"Line">;
   /** The newest bar of the store. */
   last(): Bar;
+  /** The candles on the chart, in ticks. */
+  drawn(): readonly Bar[];
+  /** The time of the bar in the middle of the picture and where it is. */
+  picture(): readonly [unknown, number | null];
+  /** Scrolls until so many bars are to the right of the picture. */
+  lookBack(bars: number): void;
   /** As many frames as it takes until everything has arrived. */
   settle(): void;
   /** Moves the mouse to a place in the pane. */
@@ -60,6 +72,7 @@ export function openScene(options: SceneOptions = {}): Scene {
     for (let index = 0; index < 20; index += 1) stage.frame();
   };
   settle(); // the first paint finds out how wide the axis is and asks for another one
+  const time = core.chart.timeScale();
   const { width, height } = core.chart.paneSize();
   const canvases = Array.from(core.chart.chartElement().querySelectorAll("canvas"));
   const upper = canvases.filter((canvas) => canvas.width === width && canvas.height === height)[1];
@@ -76,7 +89,14 @@ export function openScene(options: SceneOptions = {}): Scene {
       mouse("mousemove", x, y);
     },
     leave: () => mouse("mouseleave"),
-    room: () => core.chart.timeScale().scrollPosition() * core.chart.timeScale().options().barSpacing,
+    room: () => time.scrollPosition() * time.options().barSpacing,
+    drawn: () => (core.candles.data() as readonly CandlestickData<Time>[]).map(ticksOf),
+    picture() {
+      const index = time.coordinateToLogical(300);
+      if (index === null) throw new Error("no bars");
+      return [core.candles.dataByIndex(index)?.time, time.logicalToCoordinate(index)];
+    },
+    lookBack: (bars) => time.scrollToPosition(-bars, false),
     last() {
       const bar = store.bars.at(-1);
       if (bar === undefined) throw new Error("no bar");
@@ -84,3 +104,6 @@ export function openScene(options: SceneOptions = {}): Scene {
     },
   };
 }
+
+const ticksOf = ({ time, open, high, low, close }: CandlestickData<Time>): Bar =>
+  bar(Number(time), open / TICK, high / TICK, low / TICK, close / TICK);

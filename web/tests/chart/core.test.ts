@@ -1,11 +1,9 @@
 // @vitest-environment happy-dom
-import type { CandlestickData, Time } from "lightweight-charts";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { measuresOf } from "../../src/chart/look.ts";
 import { Average } from "../../src/data/averages.ts";
 import type { Bar } from "../../src/data/types.ts";
 import { bar, closes, OPEN } from "../data/build.ts";
-import { at, openScene, prices, type Scene, TICK } from "./scene.ts";
+import { at, flat, openScene, prices, type Scene, TICK } from "./scene.ts";
 import { closeStage } from "./stage.ts";
 
 let scene: Scene;
@@ -18,26 +16,14 @@ afterEach(() => {
   closeStage();
 });
 
-/** What there is beside the newest candle when the trader follows the market. */
-const ROOM = measuresOf({ isMain: true, isPhone: false }).room;
-
-const drawn = (): readonly CandlestickData<Time>[] => scene.candles.data() as readonly CandlestickData<Time>[];
-const newest = (): Pick<Bar, "time" | "open" | "high" | "low" | "close"> => {
-  const { time, open: first, high, low, close } = drawn().at(-1) ?? { time: 0, open: 0, high: 0, low: 0, close: 0 };
-  return bar(Number(time), first / TICK, high / TICK, low / TICK, close / TICK);
-};
+const newest = (): Bar | undefined => scene.drawn().at(-1);
 const lastAverage = (): number => (scene.average.data().at(-1) as { value: number }).value / TICK;
-/** The time of the bar in the middle of the picture and where it is. */
-const picture = (): readonly [unknown, number | null] => {
-  const index = scene.chart.timeScale().coordinateToLogical(300);
-  if (index === null) throw new Error("no bars");
-  return [scene.candles.dataByIndex(index)?.time, scene.chart.timeScale().logicalToCoordinate(index)];
-};
-const lookBack = (bars: number): void => scene.chart.timeScale().scrollToPosition(-bars, false);
 
 test("the chart starts with the bars that are there, as prices", () => {
-  expect(drawn()).toHaveLength(100);
-  expect(newest()).toEqual(scene.store.bars.at(-1));
+  const { time, open, high, low, close } = scene.last();
+
+  expect(scene.candles.data()).toHaveLength(100);
+  expect(scene.candles.data().at(-1)).toEqual({ time, open: open * TICK, high: high * TICK, low: low * TICK, close: close * TICK });
   expect(scene.average.data()).toHaveLength(100);
 });
 
@@ -46,7 +32,7 @@ test("the running candle glides to a new price and its ends always hold the clos
   const target = { ...last, high: last.high + 40, close: last.high + 40 };
 
   scene.store.put([target]);
-  const seen: Bar[] = [];
+  const seen: (Bar | undefined)[] = [];
   for (let index = 0; index < 10; index += 1) {
     scene.stage.frame();
     seen.push(newest());
@@ -55,7 +41,7 @@ test("the running candle glides to a new price and its ends always hold the clos
   expect(seen[0]?.high).toBe(target.high);
   expect(seen[0]?.close).toBeGreaterThan(last.close);
   expect(seen[0]?.close).toBeLessThan(target.close);
-  expect(seen.every((item) => item.low <= item.close && item.close <= item.high)).toBe(true);
+  expect(seen.every((item) => item !== undefined && item.low <= item.close && item.close <= item.high)).toBe(true);
   expect(seen.at(-1)).toEqual(target);
 });
 
@@ -71,22 +57,32 @@ test("while the close glides every frame is painted, and none when it has arrive
   expect(scene.stage.waiting()).toBe(0);
 });
 
-test("a finished bar keeps its last price although the next one begins in the same frame", () => {
+test("a bar that ends while its close is still on the way gets its last price", () => {
   const last = scene.last();
   const final = { ...last, high: last.high + 30, close: last.high + 30 };
-
   scene.store.put([final]);
   scene.stage.frame();
-  scene.store.put([{ ...final, close: final.close - 9 }]);
-  scene.store.put([bar(at(200), final.close, final.close, final.close, final.close)]);
+  expect(newest()?.close).toBeLessThan(final.close);
+
+  scene.store.put([flat(200)]);
   scene.stage.frame();
 
-  expect(drawn().at(-2)?.close).toBe((final.close - 9) * TICK);
-  expect(newest()).toEqual(bar(at(200), final.close, final.close, final.close, final.close));
+  expect(scene.drawn().slice(-2)).toEqual([final, flat(200)]);
+});
+
+test("a last trade that comes in the same frame as the next bar is not lost", () => {
+  const last = scene.last();
+  const final = { ...last, close: last.low };
+
+  scene.store.put([final]);
+  scene.store.put([flat(200)]);
+  scene.stage.frame();
+
+  expect(scene.drawn().slice(-2)).toEqual([final, flat(200)]);
 });
 
 test("the average follows the price, finished bars at once and the running one a little later", () => {
-  scene.store.put([bar(at(200), 28_000, 28_000, 28_000, 28_000)]);
+  scene.store.put([flat(200)]);
   scene.stage.frame();
   const before = lastAverage();
   expect(scene.average.data()).toHaveLength(101);
@@ -105,11 +101,11 @@ test("an average that is due just before a new candle is drawn waits for it", ()
     scene.stage.frame();
   }
 
-  scene.store.put([bar(at(200), 28_000, 28_000, 28_000, 28_000)]);
+  scene.store.put([flat(200)]);
   scene.stage.frame(300);
 
-  expect(scene.average.data().map(({ time }) => time)).toEqual(drawn().map(({ time }) => time));
-  expect(newest().time).toBe(at(200));
+  expect(scene.average.data().map(({ time }) => time)).toEqual(scene.drawn().map(({ time }) => time));
+  expect(newest()?.time).toBe(at(200));
 });
 
 test("a late trade of the bar that has just ended costs no more than a tick", () => {
@@ -127,8 +123,7 @@ test("a late trade of the bar that has just ended costs no more than a tick", ()
   scene.stage.frame();
 
   for (const setData of replacements) expect(setData.mock.calls).toHaveLength(0);
-  expect(drawn().at(-2)).toMatchObject({ high: ended.high * TICK, close: ended.close * TICK });
-  expect(newest()).toEqual(running);
+  expect(scene.drawn().slice(-2)).toEqual([ended, running]);
   const ends = scene.average.data().slice(-2) as readonly { value: number }[];
   expect(ends.map(({ value }) => value / TICK)).toEqual([values.at(199), values.at(200)]);
 });
@@ -136,69 +131,38 @@ test("a late trade of the bar that has just ended costs no more than a tick", ()
 test("a correction in the past changes only that bar while the newest one runs on", () => {
   const last = scene.last();
   const old = scene.store.bars.at(-30) ?? last;
+  const others = (): readonly Bar[] => scene.drawn().filter((_, index) => index !== 70 && index !== 99);
   scene.store.put([{ ...last, high: last.high + 40, close: last.high + 40 }]);
   scene.stage.frame();
-  const view = picture();
-  const rest = drawn().filter((_, index) => index !== 70 && index !== 99);
+  const [view, rest] = [scene.picture(), others()];
 
   scene.store.put([{ ...old, high: old.high + 3 }]);
   scene.stage.frame();
 
-  expect(drawn()[70]?.high).toBe((old.high + 3) * TICK);
-  expect(drawn().filter((_, index) => index !== 70 && index !== 99)).toEqual(rest);
-  expect(picture()).toEqual(view);
+  expect(scene.drawn()[70]).toEqual({ ...old, high: old.high + 3 });
+  expect(others()).toEqual(rest);
+  expect(scene.picture()).toEqual(view);
   scene.settle();
   expect(newest()).toEqual({ ...last, high: last.high + 40, close: last.high + 40 });
 });
 
 test.each([
-  { trader: "follows the market", back: -8 },
-  { trader: "looks back", back: 20 },
-])("old bars come in and leave without a jump while the trader $trader", ({ back }) => {
-  lookBack(back);
+  { chart: "the five-minute chart", isMain: true },
+  { chart: "a longer chart", isMain: false },
+])("bars that change their places are on $chart before anything is painted", ({ isMain }) => {
+  scene.dispose();
+  scene = openScene({ isMain });
+  scene.store.put([flat(205)]);
   scene.stage.frame();
-  const view = picture();
+  // The other layers find a candle by the place of its bar.
+  const isInPlace: boolean[] = [];
+  scene.onPaint(() => isInPlace.push(scene.drawn().every(({ time }, index) => scene.bars.bars[index]?.time === time)));
 
-  scene.bars.grow();
-  scene.stage.frame();
-  expect(drawn()).toHaveLength(200);
-  expect(picture()).toEqual(view);
-
-  scene.bars.shrink();
-  scene.stage.frame();
-  expect(drawn()).toHaveLength(100);
-  expect(picture()).toEqual(view);
-});
-
-test("new bars move the picture only when the newest one is in it", () => {
-  const next = (index: number): void => scene.store.put([bar(at(index), 28_000, 28_000, 28_000, 28_000)]);
-  const position = scene.chart.timeScale().scrollPosition();
-
-  next(200);
-  scene.stage.frame();
-  expect(scene.chart.timeScale().scrollPosition()).toBe(position);
-
-  lookBack(30);
-  scene.stage.frame();
-  const view = picture();
-  next(201);
-  next(202);
-  scene.stage.frame();
-  expect(picture()).toEqual(view);
-});
-
-test("a bar that was missing in the past is put in without moving what the trader looks at", () => {
-  scene.store.put([bar(at(205), 28_000, 28_000, 28_000, 28_000)]);
-  scene.stage.frame();
-  lookBack(40);
-  scene.stage.frame();
-  const view = picture();
-
-  scene.store.put([bar(at(202), 28_000, 28_000, 28_000, 28_000)]);
+  scene.point(300, 100); // the library plans a paint of its own, which comes before ours
+  scene.store.put([flat(202)]);
   scene.stage.frame();
 
-  expect(drawn()).toHaveLength(102);
-  expect(picture()).toEqual(view);
+  expect(isInPlace).toEqual([true]);
 });
 
 test("a hidden page does nothing and jumps to the present when it is shown", () => {
@@ -215,43 +179,9 @@ test("a hidden page does nothing and jumps to the present when it is shown", () 
 
   scene.stage.hide(false);
 
-  expect(drawn()).toHaveLength(130);
-  expect(drawn()[99]?.close).toBe(last.low * TICK);
-  expect(newest().close).toBe(28_040);
-});
-
-const flat = (index: number): Bar => bar(at(index), 28_000, 28_000, 28_000, 28_000);
-
-test("another contract that comes while the page is hidden is shown from its end", () => {
-  lookBack(40);
-  scene.settle();
-
-  scene.stage.hide(true);
-  scene.store.reset(closes(OPEN, prices(200, 3)), false);
-  scene.store.put([flat(200)]);
-  scene.store.reset([...closes(OPEN, prices(200, 3)), flat(200), flat(201)], true);
-  scene.stage.hide(false);
-  scene.settle();
-
-  expect(newest()).toEqual(flat(201));
-  expect(scene.room()).toBeCloseTo(ROOM, 5);
-});
-
-test("a reconnect while the page is hidden leaves the picture where it was", () => {
-  const all = closes(OPEN, prices(200));
-  scene.store.reset(all.filter((_, index) => index < 105 || index > 109), false);
-  lookBack(40);
-  scene.settle();
-  const view = picture();
-
-  scene.stage.hide(true);
-  scene.store.reset(all, true);
-  scene.store.put([flat(200)]);
-  scene.stage.hide(false);
-  scene.settle();
-
-  expect(newest()).toEqual(flat(200));
-  expect(picture()).toEqual(view);
+  expect(scene.drawn()).toHaveLength(130);
+  expect(scene.drawn()[99]?.close).toBe(last.low);
+  expect(newest()?.close).toBe(28_040);
 });
 
 test("a write that was planned before the page was hidden waits until it is seen again", () => {
@@ -268,74 +198,19 @@ test("a write that was planned before the page was hidden waits until it is seen
   expect(vi.getTimerCount()).toBe(0);
 
   scene.stage.hide(false);
-  expect(newest()).toEqual(scene.store.bars.at(-1));
-});
-
-test("near the left end older bars come by themselves, one portion after the other until there are enough", () => {
-  scene.dispose();
-  scene = openScene({ length: 900 });
-  lookBack(40);
-  scene.stage.frame();
-  const view = picture();
-
-  scene.settle();
-
-  expect(drawn()).toHaveLength(300);
-  expect(picture()).toEqual(view);
-});
-
-test("the old bars leave when the trader is back at the market and the chart has become long", () => {
-  scene.dispose();
-  scene = openScene({ length: 900, size: 300 });
-  lookBack(250);
-  scene.settle();
-  expect(drawn()).toHaveLength(600);
-
-  scene.showLatest();
-  scene.store.put([bar(at(900), 28_000, 28_000, 28_000, 28_000)]);
-  scene.settle();
-
-  expect(drawn()).toHaveLength(300);
-  expect(newest().time).toBe(at(900));
-  expect(scene.room()).toBeCloseTo(ROOM, 5);
-});
-
-test("another series is shown from its end with automatic scale", () => {
-  lookBack(50);
-  scene.candles.priceScale().setAutoScale(false);
-
-  scene.store.reset(closes(OPEN, prices(300, 5)), false);
-  scene.stage.frame();
-
-  expect(newest()).toEqual(scene.store.bars.at(-1));
-  expect(scene.room()).toBeCloseTo(ROOM, 5);
-  expect(scene.candles.priceScale().options().autoScale).toBe(true);
-});
-
-test("after a reconnect the bars are new and the picture is the old one", () => {
-  lookBack(30);
-  scene.candles.priceScale().setAutoScale(false);
-  scene.stage.frame();
-  const view = picture();
-
-  scene.store.reset(closes(OPEN, prices(212)), true);
-  scene.stage.frame();
-
-  expect(drawn()).toHaveLength(112);
-  expect(picture()).toEqual(view);
-  expect(scene.candles.priceScale().options().autoScale).toBe(false);
+  expect(newest()).toEqual(scene.last());
 });
 
 test("a reconnect does not glide to the price that was missed", () => {
   scene.store.reset(closes(OPEN, [...prices(199), 28_400]), true);
 
-  expect(newest().close).toBe(28_400);
+  expect(newest()?.close).toBe(28_400);
 });
 
 test("a chart without bars waits for the first ones", () => {
   scene.store.reset([], false);
   scene.stage.frame();
-  expect(drawn()).toHaveLength(0);
+  expect(scene.drawn()).toHaveLength(0);
 
   scene.store.put([bar(at(0), 28_000, 28_010, 27_990, 28_005)]);
   scene.stage.frame();
@@ -353,7 +228,7 @@ test("the close jumps when the trader wants no movement", () => {
   scene.store.put([{ ...last, high: last.high + 40, close: last.high + 40 }]);
   scene.stage.frame();
 
-  expect(newest().close).toBe(last.high + 40);
+  expect(newest()?.close).toBe(last.high + 40);
 });
 
 test("the longer charts take a price at once and then at most four times a second", () => {
@@ -364,13 +239,13 @@ test("the longer charts take a price at once and then at most four times a secon
 
   for (let index = 0; index < 60; index += 1) {
     scene.store.put([{ ...last, high: last.high + index, close: last.high + index }]);
-    if (index === 0) expect(newest().close).toBe(last.high);
+    if (index === 0) expect(newest()?.close).toBe(last.high);
     scene.stage.frame(1000 / 60);
   }
 
   expect(update.mock.calls.length).toBeLessThanOrEqual(5);
   scene.settle();
-  expect(newest().close).toBe(last.high + 59);
+  expect(newest()?.close).toBe(last.high + 59);
 });
 
 test("everybody who asked for it works in every paint, and a failure stops nobody", () => {
@@ -381,7 +256,7 @@ test("everybody who asked for it works in every paint, and a failure stops nobod
   });
   const stop = scene.onPaint(() => (paints += 1));
   const next = (index: number): void => {
-    scene.store.put([bar(at(index), 28_000, 28_000, 28_000, 28_000)]);
+    scene.store.put([flat(index)]);
     scene.stage.frame();
   };
 

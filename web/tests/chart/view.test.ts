@@ -1,0 +1,151 @@
+// @vitest-environment happy-dom
+/** What happens to the picture of a trader who does not touch the chart while its bars change. */
+
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { closes, OPEN } from "../data/build.ts";
+import { at, flat, openScene, prices, ROOM, type Scene } from "./scene.ts";
+import { closeStage } from "./stage.ts";
+
+let scene: Scene;
+beforeEach(() => {
+  scene = openScene();
+});
+afterEach(() => {
+  scene.dispose();
+  closeStage();
+});
+
+test("new bars move the picture only when the newest one is in it", () => {
+  scene.store.put([flat(200)]);
+  scene.stage.frame();
+  expect(scene.room()).toBeCloseTo(ROOM, 5);
+
+  scene.lookBack(30);
+  scene.stage.frame();
+  const view = scene.picture();
+  scene.store.put([flat(201)]);
+  scene.store.put([flat(202)]);
+  scene.stage.frame();
+  expect(scene.picture()).toEqual(view);
+});
+
+test("a bar that was missing in the past is put in without moving what the trader looks at", () => {
+  scene.store.put([flat(205)]);
+  scene.stage.frame();
+  scene.lookBack(40);
+  scene.stage.frame();
+  const view = scene.picture();
+
+  scene.store.put([flat(202)]);
+  scene.stage.frame();
+
+  expect(scene.drawn()).toHaveLength(102);
+  expect(scene.picture()).toEqual(view);
+});
+
+test.each([
+  { trader: "follows the market", back: -8 },
+  { trader: "looks back", back: 20 },
+])("old bars come in and leave without a jump while the trader $trader", ({ back }) => {
+  scene.lookBack(back);
+  scene.stage.frame();
+  const view = scene.picture();
+
+  scene.bars.grow();
+  scene.stage.frame();
+  expect(scene.drawn()).toHaveLength(200);
+  expect(scene.picture()).toEqual(view);
+
+  scene.bars.shrink();
+  scene.stage.frame();
+  expect(scene.drawn()).toHaveLength(100);
+  expect(scene.picture()).toEqual(view);
+});
+
+test("near the left end older bars come by themselves, one portion after the other until there are enough", () => {
+  scene.dispose();
+  scene = openScene({ length: 900 });
+  scene.lookBack(40);
+  scene.stage.frame();
+  const view = scene.picture();
+
+  scene.settle();
+
+  expect(scene.drawn()).toHaveLength(300);
+  expect(scene.picture()).toEqual(view);
+});
+
+test("the old bars leave when the trader is back at the market and the chart has become long", () => {
+  scene.dispose();
+  scene = openScene({ length: 900, size: 300 });
+  scene.lookBack(250);
+  scene.settle();
+  expect(scene.drawn()).toHaveLength(600);
+
+  scene.showLatest();
+  scene.store.put([flat(900)]);
+  scene.settle();
+
+  expect(scene.drawn()).toHaveLength(300);
+  expect(scene.drawn().at(-1)?.time).toBe(at(900));
+  expect(scene.room()).toBeCloseTo(ROOM, 5);
+});
+
+test("another series is shown from its end with automatic scale", () => {
+  scene.lookBack(50);
+  scene.candles.priceScale().setAutoScale(false);
+
+  scene.store.reset(closes(OPEN, prices(300, 5)), false);
+  scene.stage.frame();
+
+  expect(scene.drawn().at(-1)).toEqual(scene.last());
+  expect(scene.room()).toBeCloseTo(ROOM, 5);
+  expect(scene.candles.priceScale().options().autoScale).toBe(true);
+});
+
+test("after a reconnect the bars are new and the picture is the old one", () => {
+  scene.lookBack(30);
+  scene.candles.priceScale().setAutoScale(false);
+  scene.stage.frame();
+  const view = scene.picture();
+
+  scene.store.reset(closes(OPEN, prices(212)), true);
+  scene.stage.frame();
+
+  expect(scene.drawn()).toHaveLength(112);
+  expect(scene.picture()).toEqual(view);
+  expect(scene.candles.priceScale().options().autoScale).toBe(false);
+});
+
+test("another contract that comes while the page is hidden is shown from its end", () => {
+  scene.lookBack(40);
+  scene.settle();
+  const bars = closes(OPEN, prices(200, 3));
+
+  scene.stage.hide(true);
+  scene.store.reset(bars, false);
+  scene.store.put([flat(200)]);
+  scene.store.reset([...bars, flat(200), flat(201)], true);
+  scene.stage.hide(false);
+  scene.settle();
+
+  expect(scene.drawn().at(-1)).toEqual(flat(201));
+  expect(scene.room()).toBeCloseTo(ROOM, 5);
+});
+
+test("a reconnect while the page is hidden leaves the picture where it was", () => {
+  const all = closes(OPEN, prices(200));
+  scene.store.reset(all.filter((_, index) => index < 105 || index > 109), false);
+  scene.lookBack(40);
+  scene.settle();
+  const view = scene.picture();
+
+  scene.stage.hide(true);
+  scene.store.reset(all, true);
+  scene.store.put([flat(200)]);
+  scene.stage.hide(false);
+  scene.settle();
+
+  expect(scene.drawn().at(-1)).toEqual(flat(200));
+  expect(scene.picture()).toEqual(view);
+});
