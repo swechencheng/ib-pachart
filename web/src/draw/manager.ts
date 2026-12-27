@@ -4,7 +4,7 @@
  * reviewed in one release, see REVIEWED_VERSION.
  */
 
-import type { UTCTimestamp } from "lightweight-charts";
+import type { ISeriesPrimitive, Time, UTCTimestamp } from "lightweight-charts";
 import {
   type Coords,
   type DataPoint,
@@ -20,6 +20,7 @@ import {
 import type { PriceChart } from "../chart/api.ts";
 import type { Hours } from "../data/sessions.ts";
 import { theme } from "../theme.ts";
+import { carryAboveAverages } from "./carrier.ts";
 import { dress } from "./dress.ts";
 import { type Grid, labelText } from "./labels.ts";
 import { libraryStyle } from "./library.ts";
@@ -35,7 +36,7 @@ export const REVIEWED_VERSION = "0.12.2";
 /** Private in the types of the library only. */
 interface Internals {
   readonly coords: Coords;
-  readonly primitive: { readonly view: { zOrder: () => "bottom" | "normal" | "top" } };
+  readonly primitive: ISeriesPrimitive<Time> & { readonly view: { zOrder: () => "bottom" | "normal" | "top" } };
   /** What takes the listeners of the running gesture away. */
   readonly gestureOff: readonly (() => void)[];
   /** The points of an unfinished drawing. */
@@ -134,6 +135,7 @@ export function createSurface(chart: PriceChart, { hours, grid, report }: Surfac
   usePageKeys(inner);
   leaveOtherPresses(manager, inner);
   usePagePainter(manager, inner, grid, report);
+  const stopCarrying = carryAboveAverages(chart, inner.primitive);
   const heldBy = watchHold(chart, inner);
   setDefaultStyleOverride((kind) => {
     const tool = findTool(kind);
@@ -175,6 +177,7 @@ export function createSurface(chart: PriceChart, { hours, grid, report }: Surfac
     dispose() {
       release();
       manager.destroy();
+      stopCarrying();
       setDefaultStyleOverride(() => undefined);
     },
   };
@@ -242,7 +245,7 @@ function leaveOtherPresses(manager: DrawingManager, inner: Internals): void {
 }
 
 function usePagePainter(manager: DrawingManager, inner: Internals, grid: () => Grid, report: Report): void {
-  // Above the candles, below the crosshair and the orders. A move of the crosshair alone paints no drawing again.
+  // Below the crosshair: when only that moves, no drawing is painted again.
   inner.primitive.view.zOrder = () => "normal";
   manager.axisViews = () => ({ price: [], time: [] });
   manager.scenes = (width, height) => {

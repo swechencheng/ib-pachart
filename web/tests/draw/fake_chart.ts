@@ -3,7 +3,7 @@
  * can work on it in happy-dom. A bar is 10 px wide, a point 8 px high.
  */
 
-import type { IChartApi, ISeriesApi, ISeriesPrimitive } from "lightweight-charts";
+import type { IChartApi, ISeriesApi, ISeriesPrimitive, SeriesType } from "lightweight-charts";
 import type { PriceChart } from "../../src/chart/api.ts";
 import { Listeners } from "../../src/data/bars.ts";
 import { BAR_SECONDS, type Bar, type Session } from "../../src/data/types.ts";
@@ -20,8 +20,12 @@ export interface FakeChart extends PriceChart {
   /** Other bars; `onChart` of them, the newest, are on the chart already. */
   setBars(bars: readonly Bar[], onChart?: number): void;
   setSessions(sessions: readonly Session[]): void;
-  /** What the primitives of the series paint, without a canvas. */
-  readonly primitives: ISeriesPrimitive[];
+  /** One more series, on top of the others. */
+  addLine(options: { readonly lineVisible: boolean }): ISeriesApi<SeriesType>;
+  /** The series, lowest first. */
+  readonly series: readonly ISeriesApi<SeriesType>[];
+  /** What the series carry, in the order of painting. */
+  readonly primitives: readonly ISeriesPrimitive[];
   /** The chart scrolls and zooms by itself. */
   readonly isFree: () => boolean;
   /** Move the prices by so many pixels, as a new high does. */
@@ -49,7 +53,7 @@ export function createFakeChart(bars: readonly Bar[] = [], sessions: readonly Se
   let [shift, asked, held] = [0, 0, 0];
   let options = { handleScroll: true as unknown, handleScale: true as unknown };
   let hooks: readonly (() => void)[] = [];
-  const primitives: ISeriesPrimitive[] = [];
+  let stack: readonly { readonly api: ISeriesApi<SeriesType>; readonly carried: ReadonlySet<ISeriesPrimitive> }[] = [];
   const listeners = new Listeners();
   const root = document.createElement("div");
   const element = document.createElement("div");
@@ -77,7 +81,29 @@ export function createFakeChart(bars: readonly Bar[] = [], sessions: readonly Se
     height: () => 26,
     width: () => PANE.width,
   };
-  // The fake has the functions that are used, not all of the library's; hence the two casts.
+  const addSeries = (options: object, more: object = {}): ISeriesApi<SeriesType> => {
+    const carried = new Set<ISeriesPrimitive>();
+    const api = {
+      attachPrimitive: (primitive: ISeriesPrimitive) => {
+        carried.add(primitive);
+        primitive.attached?.({ requestUpdate: () => void (asked += 1) } as never);
+      },
+      detachPrimitive: (primitive: ISeriesPrimitive) => {
+        carried.delete(primitive);
+        primitive.detached?.();
+      },
+      options: () => options,
+      setSeriesOrder: (order: number) => {
+        const own = stack.filter((item) => item.api === api);
+        const others = stack.filter((item) => item.api !== api);
+        stack = [...others.slice(0, order), ...own, ...others.slice(order)];
+      },
+      ...more,
+    } as unknown as ISeriesApi<SeriesType>;
+    stack = [...stack, { api, carried }];
+    return api;
+  };
+  // The fake has the functions that are used, not all of the library's; hence the casts.
   const chart = {
     chartElement: () => element,
     timeScale: () => timeScale,
@@ -91,24 +117,22 @@ export function createFakeChart(bars: readonly Bar[] = [], sessions: readonly Se
     applyOptions: (changed: object) => {
       options = { ...options, ...changed };
     },
+    addSeries: (_: unknown, lineOptions: object) => addSeries({ lineVisible: true, ...lineOptions }),
+    removeSeries: (api: unknown) => {
+      stack = stack.filter((item) => item.api !== api);
+    },
   } as unknown as IChartApi;
-  const candles = {
-    attachPrimitive: (primitive: ISeriesPrimitive) => {
-      primitives.push(primitive);
-      primitive.attached?.({ requestUpdate: () => void (asked += 1) } as never);
+  const candles = addSeries(
+    { priceFormat: { type: "price", precision: 2, minMove: TICK } },
+    {
+      getPane: () => ({ paneIndex: () => 0, getHTMLElement: () => element, getSeries: () => stack.map(({ api }) => api) }),
+      priceFormatter: () => ({ format: (price: number) => price.toFixed(2) }),
+      priceToCoordinate: (price: number) => (onChart === 0 ? null : priceToCoordinate(price)),
+      coordinateToPrice: (y: number) => (onChart === 0 ? null : coordinateToPrice(y)),
+      priceScale: () => ({ options: () => ({ mode: 0 }) }),
+      data: () => [],
     },
-    detachPrimitive: (primitive: ISeriesPrimitive) => {
-      primitives.splice(primitives.indexOf(primitive), 1);
-      primitive.detached?.();
-    },
-    getPane: () => ({ paneIndex: () => 0, getHTMLElement: () => element }),
-    priceFormatter: () => ({ format: (price: number) => price.toFixed(2) }),
-    priceToCoordinate: (price: number) => (onChart === 0 ? null : priceToCoordinate(price)),
-    coordinateToPrice: (y: number) => (onChart === 0 ? null : coordinateToPrice(y)),
-    priceScale: () => ({ options: () => ({ mode: 0 }) }),
-    options: () => ({ priceFormat: { type: "price", precision: 2, minMove: TICK } }),
-    data: () => [],
-  } as unknown as ISeriesApi<"Candlestick">;
+  ) as ISeriesApi<"Candlestick">;
 
   return {
     chart,
@@ -142,7 +166,13 @@ export function createFakeChart(bars: readonly Bar[] = [], sessions: readonly Se
     setSessions(next) {
       table = next;
     },
-    primitives,
+    addLine: (lineOptions) => addSeries(lineOptions),
+    get series() {
+      return stack.map(({ api }) => api);
+    },
+    get primitives() {
+      return stack.flatMap(({ carried }) => [...carried]);
+    },
     isFree: () => options.handleScroll !== false && options.handleScale !== false,
     scrollPrices(pixels) {
       shift += pixels;

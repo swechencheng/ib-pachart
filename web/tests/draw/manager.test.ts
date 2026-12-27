@@ -212,7 +212,23 @@ test("a drawing that vanishes under the pointer leaves no hand behind", () => {
   expect(manager.hoveredId()).toBeNull();
 });
 
-test("drawings lie below the lines of the orders and put nothing on the axes", () => {
+test("a drawing is painted after the averages and before the orders", () => {
+  const chart = createFakeChart(barsFrom(TEN, 40));
+  const [average, orders] = [{}, {}];
+  chart.addLine({ lineVisible: true }).attachPrimitive(average);
+  chart.addLine({ lineVisible: false }).attachPrimitive(orders);
+
+  const { surface } = open(chart);
+
+  expect(chart.primitives).toHaveLength(3);
+  expect(chart.primitives[0]).toBe(average);
+  expect(chart.primitives[2]).toBe(orders);
+  surface.dispose();
+  expect(chart.primitives).toHaveLength(2);
+  expect(chart.series).toHaveLength(3);
+});
+
+test("drawings lie below the crosshair and put nothing on the axes", () => {
   const { surface, chart } = open();
   show(surface, line("one"), drawingOf("horizontal-line", [at(3, 27_650)]));
 
