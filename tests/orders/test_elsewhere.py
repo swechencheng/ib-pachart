@@ -80,7 +80,7 @@ def test_what_was_missing_before_a_fill_of_ours_is_missing_until_the_account_has
     outlook, lack, later, count
 ):
     """The trade was filled at START, and the account seems to hold all of it."""
-    state = replace(state_of(trade("g1", BUY, 2), account={MES.con_id: 2}), lacks={MES.con_id: lack})
+    state = replace(state_of(trade("g1", BUY, 2), account={MES.con_id: 2}), lacks={MES.con_id: (lack,)})
 
     found = lacking(state, replace(outlook, now=START + later))
 
@@ -91,7 +91,7 @@ def test_what_the_trader_says_about_an_order_explains_what_was_missing(outlook):
     """The account has known all the time that the stop was filled, so nothing is missing any more."""
     group = trade("g1", BUY, 3)
     word = by_word(group, 1, 980, START + 60, group.newest(Role.STOP))
-    lacks = {MES.con_id: Lack(1, START + 10)}
+    lacks = {MES.con_id: (Lack(1, START + 10),)}
 
     state = replace(state_of(group.with_fill(word), account={MES.con_id: 2}), lacks=lacks)
 

@@ -7,8 +7,9 @@ desk once more: that would open a position nobody wants.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
+from itertools import pairwise
 from typing import Final
 
 from pachart.errors import CommandRejected
@@ -25,6 +26,7 @@ from pachart.orders.view import Level, Note
 
 ODD_SECONDS: Final = 5.0  # how long the account may differ: executions and positions arrive one by one
 _BEFORE_SECONDS: Final = 1.0  # executions carry whole seconds
+_MEMORY_SECONDS: Final = 30.0  # longer than fills that follow each other quickly go on
 
 
 def odd_since(state: State, outlook: Outlook) -> Mapping[int, float]:
@@ -44,13 +46,23 @@ def odd_since(state: State, outlook: Outlook) -> Mapping[int, float]:
     }
 
 
-def lacks_since(state: State, outlook: Outlook) -> Mapping[int, Lack]:
-    """What the account lacks now, and since when it has been that many."""
+def lacks_since(state: State, outlook: Outlook) -> Mapping[int, tuple[Lack, ...]]:
+    """What the account has seemed to lack a short while ago and what it does now. The first complete reading
+    of a connection tells what was so before."""
+    account, now = state.account, outlook.now
+    if account is None or not outlook.is_ready:
+        return {}
     ours, found = _ours(state, outlook), {}
-    for con_id, count in lacking(state, outlook).items():
-        lack = Lack(count if ours[con_id] > 0 else -count, outlook.now)
-        known = state.lacks.get(con_id, lack)
-        found[con_id] = known if known.count == lack.count else lack
+    is_first = now - outlook.read_since < ODD_SECONDS
+    for con_id in ours.keys() | state.lacks.keys():
+        here, known = ours.get(con_id, 0), state.lacks.get(con_id, ())
+        count = _lack(here, account.get(con_id, 0)) * (1 if here > 0 else -1)
+        if count != (known[-1].count if known else 0):
+            known = (*known, Lack(count, 0.0 if is_first and not known else now))
+        recent = (lack for lack, after in pairwise(known) if after.since > now - _MEMORY_SECONDS)
+        known = (*recent, *known[-1:])
+        if any(lack.count for lack in known):
+            found[con_id] = known
     return found
 
 
@@ -58,15 +70,16 @@ def lacking(state: State, outlook: Outlook, *, is_sure: bool = False) -> dict[in
     """By contract: how much of our position the account does not hold in the same direction. Nothing is said
     while nobody knows what it holds. `is_sure` leaves out what we have just got, because the account tells
     that a moment later: for a decision that cannot wait for it."""
-    account = state.account
+    account, now = state.account, outlook.now
     if account is None or not outlook.is_ready:
         return {}
     lacks = {}
     for con_id, here in _ours(state, outlook).items():
-        count, fills = _lack(here, account.get(con_id, 0)), _just_filled(state, con_id, outlook.now)
+        count = _lack(here, account.get(con_id, 0))
         if is_sure:
-            count -= sum(fill.quantity for fill in fills if fill.side * here > 0)
-        lacks[con_id] = max(count, _still_lacking(state.lacks.get(con_id), here, fills))
+            fills = (fill for fill in _fills(state, con_id) if fill.side * here > 0)
+            count -= sum(fill.quantity for fill in fills if now - fill.moment < ODD_SECONDS)
+        lacks[con_id] = max(count, _still_lacking(state, con_id, here, now))
     return {con_id: count for con_id, count in lacks.items() if count > 0}
 
 
@@ -77,20 +90,36 @@ def missing(state: State, outlook: Outlook) -> dict[int, int]:
     return {con_id: count for con_id, count in lacks if now - since.get(con_id, now) >= ODD_SECONDS}
 
 
-def _still_lacking(lack: Lack | None, here: int, fills: Iterable[Fill]) -> int:
-    """A fill of ours makes our position smaller a moment before that of the account, and for that moment both
-    can look alike. What was missing before is missing still: nobody has bought it back."""
-    if lack is None or lack.count * here <= 0:
+def _still_lacking(state: State, con_id: int, here: int, now: float) -> int:
+    """An execution of ours and the new position of the account come one after the other, and until both are
+    there nobody can tell what is missing. But our own fills do not change it: it is what it was before."""
+    known = state.lacks.get(con_id, ())
+    calm = _before_fills(state, con_id, now) if known else None
+    if calm is None:
         return 0
-    was_there = any(lack.since + _BEFORE_SECONDS <= fill.moment for fill in fills)
-    return min(abs(lack.count), abs(here)) if was_there else 0
+    count = _count_at(known, calm)
+    return min(abs(count), abs(here)) if count * here > 0 else 0
 
 
-def _just_filled(state: State, con_id: int, now: float) -> tuple[Fill, ...]:
-    """The executions of our orders that the account may not know yet. What the trader says about an order is
-    none of them: the account has known that all the time."""
-    ours = (fill for fill in state.fills if fill.con_id == con_id and fill.order_id and not fill.is_word)
-    return tuple(fill for fill in ours if now - fill.moment < ODD_SECONDS)
+def _count_at(known: Sequence[Lack], moment: float) -> int:
+    return next((lack.count for lack in reversed(known) if lack.since <= moment), 0)
+
+
+def _before_fills(state: State, con_id: int, now: float) -> float | None:
+    """A moment before the fills that the account may not know yet, None when there are none. Those that
+    follow each other quickly belong together."""
+    first = None
+    for moment in sorted((fill.moment for fill in _fills(state, con_id)), reverse=True):
+        if (now if first is None else first) - moment >= ODD_SECONDS:
+            break
+        first = moment
+    return None if first is None else first - _BEFORE_SECONDS
+
+
+def _fills(state: State, con_id: int) -> Iterable[Fill]:
+    """The executions in a contract. What the trader says about an order is none of them: the account has
+    known that all the time."""
+    return (fill for fill in state.fills if fill.con_id == con_id and not fill.is_word)
 
 
 def _ours(state: State, outlook: Outlook) -> dict[int, int]:
@@ -154,7 +183,7 @@ def closed_elsewhere(state: State, command: ClosedElsewhere, outlook: Outlook) -
         word = by_word(group, count, command.price, outlook.now)
         booked.append(replace(group.with_fill(word), repair=Repair.READY))
     is_alive = any(group.living() for group in booked)
-    lacks = {con_id: lack for con_id, lack in state.lacks.items() if con_id != command.con_id}
+    lacks = {con_id: known for con_id, known in state.lacks.items() if con_id != command.con_id}
     state = replace(state.with_groups(booked), lacks=lacks)
     return state, Note(Level.INFO, _booked(command, facts, is_alive=is_alive))
 
@@ -168,8 +197,8 @@ def _checked(state: State, command: ClosedElsewhere, outlook: Outlook) -> Facts:
     if holding is None or count != command.quantity:
         text = f"the account lacks {count} of our contracts now, the page showed {command.quantity}"
         raise CommandRejected("stale_position", text)
-    lack = state.lacks.get(command.con_id)
-    if lack is not None and outlook.now - lack.since < ODD_SECONDS:
+    known = state.lacks.get(command.con_id)
+    if known and abs(_count_at(known, outlook.now - ODD_SECONDS)) != count:
         text = "what the account holds has just changed: try again in a moment"
         raise CommandRejected("stale_position", text)
     facts = outlook.facts(holding.symbol, holding.con_id)

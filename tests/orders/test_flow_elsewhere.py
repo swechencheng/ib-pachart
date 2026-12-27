@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 
 from pachart.config import StopMode
-from pachart.orders.broker import BrokerPosition, Request
+from pachart.orders.broker import BrokerPosition, Filled, Request
 from pachart.orders.commands import Cancel, Settle, SetTrail, When
 from pachart.orders.model import Role, Side, Trail
 from pachart.orders.setups import ExitRule
@@ -454,6 +454,53 @@ def test_a_trade_that_was_closed_elsewhere_is_left_alone_when_the_stop_of_the_ot
 
     assert (account(stage), stage.position, alive(stage)) == (0, 1, [])
     assert stage.broker.sent[before:] == []
+
+
+def test_a_trade_that_was_closed_elsewhere_is_left_alone_when_the_stops_of_two_others_are_filled(stage):
+    """The account tells what the first fill has made of it before that execution comes, and the rest late."""
+    two_with_one_stop(stage)
+    stage.do(at(1030, position=2, stop=1000, target=1075))
+    stage.price(1030)
+    stage.wait(70)
+    before = len(stage.broker.sent)
+    stage.broker.quirks.fill_news = "frc"
+    stage.broker.holds_news = True
+
+    stage.price(1000)
+    first, second = (event for event in stage.broker.outbox if isinstance(event, Filled))
+    stage.broker.outbox.clear()
+    stage.broker.holds_news = False
+    for event in (BrokerPosition(MES.con_id, 1), first, second):
+        stage.broker._tell(event)
+        stage.wait(1)
+    tell_account(stage)
+    stage.wait(6)
+
+    assert (account(stage), stage.position) == (0, 1)
+    assert not any("place" in text for text in stage.broker.sent[before:])
+
+
+@pytest.mark.parametrize("is_restarted", [True, False], ids=["a restart", "an outage"])
+def test_what_was_closed_elsewhere_is_left_alone_when_the_desk_closes_the_rest_right_after(
+    stage, is_restarted
+):
+    enter(stage, quantity=2)
+    go_to(stage, DUE - 60)
+    stage.broker.disconnect()
+    stage.broker.by_hand(-1)
+    go_to(stage, DUE + 30)
+    stage.broker.quirks.fill_news = "frc"
+
+    if is_restarted:
+        stage.restart()
+    else:
+        stage.broker.connect()
+    stage.price(1019)
+    stage.wait(3)
+    tell_account(stage)
+    stage.wait(6)
+
+    assert (account(stage), stage.position) == (0, 1)
 
 
 def test_the_warning_is_back_as_soon_as_the_account_has_told_its_new_position(stage):

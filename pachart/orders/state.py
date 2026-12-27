@@ -45,7 +45,7 @@ class Stranger:
 
 @dataclass(frozen=True, slots=True)
 class Lack:
-    """So many contracts of our position the account has not held at any look since then. The number is
+    """How many contracts of our position the account did not seem to hold from this moment on. The number is
     negative for a short position."""
 
     count: int
@@ -65,7 +65,7 @@ class State:
     sequels: tuple[Sequel, ...] = ()
     account: Mapping[int, int] | None = None  # its position per contract, None before the broker told it
     odd_since: Mapping[int, float] = field(default_factory=dict)  # contracts where the account differs
-    lacks: Mapping[int, Lack] = field(default_factory=dict)  # contracts of which it holds fewer than we do
+    lacks: Mapping[int, tuple[Lack, ...]] = field(default_factory=dict)  # by contract, the newest at the end
     strangers: Mapping[int, Stranger] = field(default_factory=dict)  # by the number of the order
     forgotten: frozenset[int] = frozenset()  # contracts in which the ledger does not know all of our trades
 
