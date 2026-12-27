@@ -7,7 +7,7 @@ import { enterAt, enterPair, quantityNow, type Shown } from "../trade/actions.ts
 import { ruleNow } from "../trade/rule.ts";
 import type { Busy } from "./busy.ts";
 import { draftRow, pairRows } from "./draft_rows.ts";
-import { buyOffer, sellOffer, shownGroups } from "./offers.ts";
+import { buyOffer, objectionToPlan, sellOffer, shownGroups } from "./offers.ts";
 import { obstacle } from "./readiness.ts";
 import type { Grip, Row } from "./rows.ts";
 
@@ -24,7 +24,10 @@ const pairObstacle = computed<string>(() => {
   if (pair === null) return "";
   if (pair.upper <= pair.lower) return "The upper price must be above the lower one.";
   const isInside = last === null || (pair.lower < last && last < pair.upper);
-  return isInside ? "" : "The market has already left this range.";
+  if (!isInside) return "The market has already left this range.";
+  // For the limit the larger side of a symbol counts, and with a position in an older contract that can be either one.
+  const plan = { intent: "open", quantity: quantityNow() } as const;
+  return objectionToPlan({ ...plan, side: 1 }) || objectionToPlan({ ...plan, side: -1 });
 });
 
 /** What an entry is made of, as the row shows it: the key that is pressed means this and not what came after it. */

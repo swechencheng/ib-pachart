@@ -51,7 +51,7 @@ export function objectionTo(kind: KeyKind, way: Way, side: Side, intent: Intent,
 }
 
 /** What counts wherever the entry gets in. */
-function objectionToPlan(plan: Omit<Plan, "price">): string {
+export function objectionToPlan(plan: Omit<Plan, "price">): string {
   const [desk, symbol] = [painted.trade.value, painted.market.value?.symbol ?? ""];
   const most = desk?.limits.maxContracts ?? Infinity;
   const ofTrades = opposedObjection(plan, shownGroups.value) || reversalObjection(plan, shownGroups.value);

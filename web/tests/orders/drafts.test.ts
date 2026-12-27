@@ -331,6 +331,24 @@ describe("a breakout pair", () => {
     expect(state.draftPair.value).toBeNull();
   });
 
+  test("counts for the limit of contracts like every other entry", () => {
+    state.trade.value = tradeOf([{ ...openGroup("n", 31, 5), symbol: "NQ", contractId: 22 }]);
+
+    expect(view.keyOf("pair-upper", "Set both").obstacle).toBe("6 contracts in all symbols, the limit is 5.");
+  });
+
+  test.each([1, -1] as const)("a position that is left in an older contract counts with the order on its side: %s", (side) => {
+    state.trade.value = tradeOf([{ ...openGroup("o", 31, 5), side, contractId: 7 }]);
+
+    expect(view.keyOf("pair-upper", "Set both").obstacle).toBe("That would be 6 contracts, the limit is 5.");
+  });
+
+  test("is not offered while two trades are open against each other, although they add up to no position", () => {
+    state.trade.value = tradeOf([openGroup(), { ...openGroup("s", 21), side: -1 }]);
+
+    expect(view.keyOf("pair-upper", "Set both").obstacle).toBe("Two opposite trades are open. Close them first.");
+  });
+
   test("is not offered with an open position, nor without a connection, which is said first", () => {
     state.trade.value = longTrade();
     expect(view.keyOf("pair-upper", "Set both").obstacle).toBe("Only possible without a position.");
@@ -346,7 +364,7 @@ describe("a breakout pair", () => {
     state.trade.value = tradeOf([{ ...waitingGroup(), contractId: 7 }]);
     expect(view.keyOf("pair-upper", "Set both").obstacle).toBe("");
 
-    state.trade.value = tradeOf([group("o", [leg(12, "stop", 27614)])]);
+    state.trade.value = tradeOf([group("o", [leg(12, "stop", 27614)], { open: 0 })]);
     expect(view.keyOf("pair-upper", "Set both").obstacle).toBe("");
   });
 

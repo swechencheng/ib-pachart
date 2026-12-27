@@ -3,11 +3,11 @@ import { batch } from "@preact/signals";
 import { beforeEach, expect, test } from "vitest";
 import { live } from "../../src/data/live.ts";
 import { PriceTicket } from "../../src/panel/price_ticket.tsx";
-import { hours, isPriceTicketOpen } from "../../src/settings.ts";
+import { chosenQuantity, hours, isPriceTicketOpen } from "../../src/settings.ts";
 import { draftPair, draftPrice, lastPrice, market, trade } from "../../src/state.ts";
 import { CONTRACT, EMPTY_TRADE, NASDAQ, RULE } from "../fake_page.ts";
 import { closes } from "../data/build.ts";
-import { leg, longTrade, tradeOf, waitingGroup } from "../orders/build.ts";
+import { leg, longTrade, openGroup, tradeOf, waitingGroup } from "../orders/build.ts";
 import { click, openStage, type Stage, strike, typeInto } from "./stage.ts";
 
 /** The bars of the last hour go from 27632 to 27647. */
@@ -316,6 +316,30 @@ test("an entry that waits for the close of its bar stands in the way of a breako
   stage.frame(() => (trade.value = { ...EMPTY_TRADE, armed: [{ ...entry, symbol: "MES" }] }));
 
   expect([stage.key("Set both").disabled, hints(stage)[1]]).toEqual([true, "Only possible while no other entry waits."]);
+});
+
+test("a breakout counts for the limit of contracts like every other entry", () => {
+  const elsewhere = { ...openGroup("n", 31, 4), symbol: "NQ", contractId: NASDAQ.contract.id };
+  const stage = open(() => (trade.value = tradeOf([elsewhere])));
+  expect([stage.key("Set both").disabled, hints(stage)[1]]).toEqual([false, "Risk $21.25 on either side"]);
+
+  stage.frame(() => (chosenQuantity.value = 2));
+
+  expect([stage.key("Set both").disabled, hints(stage)[1]]).toEqual([true, "6 contracts in all symbols, the limit is 5."]);
+});
+
+test.each([1, -1] as const)("a position that is left in an older contract counts with the order on its side: %s", (side) => {
+  const older = { ...openGroup("o", 31, 5), side, contractId: 7 };
+
+  const stage = open(() => (trade.value = tradeOf([older])));
+
+  expect([stage.key("Set both").disabled, hints(stage)[1]]).toEqual([true, "That would be 6 contracts, the limit is 5."]);
+});
+
+test("while two trades are open against each other there is no breakout, although they add up to no position", () => {
+  const stage = open(() => (trade.value = tradeOf([openGroup(), { ...openGroup("s", 21), side: -1 }])));
+
+  expect([stage.key("Set both").disabled, hints(stage)[1]]).toEqual([true, "Two opposite trades are open. Close them first."]);
 });
 
 test("a trade takes the lines of the breakout away; afterwards a click into a field proposes new ones", () => {

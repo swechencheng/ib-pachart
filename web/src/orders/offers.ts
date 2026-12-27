@@ -52,6 +52,17 @@ function wayOf(side: Side): Way {
   return { barrier, offer };
 }
 
+/** What speaks against an entry wherever it gets in. */
+export function objectionToPlan(plan: Omit<Plan, "price">): string {
+  const [shown, limits] = [market.value, trade.value?.limits];
+  if (shown === null || limits === undefined) return "";
+  return (
+    opposedObjection(plan, shownGroups.value) ||
+    reversalObjection(plan, shownGroups.value) ||
+    sizeObjection(plan, shown.symbol, groups.value, limits.maxContracts)
+  );
+}
+
 /** What speaks against an order of this kind at the chosen price. */
 function objectionAt(side: Side, { intent, type }: Pick<Offer, "intent" | "type">): string {
   const [price, shown, limits] = [draftPrice.value, market.value, trade.value?.limits];
@@ -61,9 +72,7 @@ function objectionAt(side: Side, { intent, type }: Pick<Offer, "intent" | "type"
   if (intent === "target") return targetObjection(plan, shownGroups.value, quote);
   const textOf = (ticks: number): string => priceText(ticks, shown.instrument);
   return (
-    opposedObjection(plan, shownGroups.value) ||
-    reversalObjection(plan, shownGroups.value) ||
-    sizeObjection(plan, shown.symbol, groups.value, limits.maxContracts) ||
+    objectionToPlan(plan) ||
     (type === "LMT" ? limitObjection(plan, quote, limits.symbols[shown.symbol]?.maxChaseTicks ?? Infinity, textOf) : "") ||
     exitsObjection(plan, shownGroups.value, textOf)
   );

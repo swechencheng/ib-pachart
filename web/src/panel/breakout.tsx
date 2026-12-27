@@ -8,6 +8,7 @@ import { draftPair, type PairDraft } from "../state.ts";
 import { enterPair } from "../trade/actions.ts";
 import { riskOf } from "../trade/intent.ts";
 import { CommandKey } from "./command_key.tsx";
+import { objectionToPlan } from "./entry_obstacles.ts";
 import { entryObstacle } from "./faces.ts";
 import { Field } from "./field.tsx";
 import { pairProblem } from "./inputs.ts";
@@ -46,7 +47,10 @@ const objection = computed<string>(() => {
   if (pair.upper === pair.lower) return "The two prices must differ.";
   if (isReversed.value) return "The upper price is below the lower one.";
   const isInside = last === null || (pair.lower < last && last < pair.upper);
-  return isInside ? "" : "The market has already left this range.";
+  if (!isInside) return "The market has already left this range.";
+  // For the limit the larger side of a symbol counts, and with a position in an older contract that can be either one.
+  const plan = { intent: "open", quantity: painted.quantity.value } as const;
+  return objectionToPlan({ ...plan, side: 1 }) || objectionToPlan({ ...plan, side: -1 });
 });
 
 const hint = computed<string>(() => {
