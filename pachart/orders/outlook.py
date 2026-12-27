@@ -66,7 +66,7 @@ class Books:
         return known[2]
 
     def recent(self, state: State, dates: Dates, market: MarketView) -> tuple[Fill, ...]:
-        """The executions of the running trade date and of the one before."""
+        """The executions of the running trade date and of the one before, without those taken back."""
         known = self._recent
         if known is None or known[0] is not state.fills or known[1] != dates:
             first = {
@@ -75,7 +75,8 @@ class Books:
             fills = tuple(
                 fill
                 for fill in state.fills
-                if market.calendar(fill.symbol).trade_date(fill.moment) >= first[fill.symbol]
+                if fill.quantity
+                and market.calendar(fill.symbol).trade_date(fill.moment) >= first[fill.symbol]
             )
             known = self._recent = (state.fills, dates, fills)
         return known[2]

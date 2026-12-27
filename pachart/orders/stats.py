@@ -78,9 +78,10 @@ class _Open:
 def review(
     fills: Iterable[Fill], commissions: Mapping[str, Decimal], instruments: Mapping[str, Instrument]
 ) -> Review:
-    """`fills` start where every contract was flat; `commissions` are found by the key of a fill."""
+    """`fills` start where every contract was flat; `commissions` are found by the key of a fill. Executions
+    that were taken back have the quantity 0 and count for nothing."""
     ended = []
-    for contract in _by_contract(fills).values():
+    for contract in _by_contract(fill for fill in fills if fill.quantity).values():
         state = _Open()
         for fill in contract:
             paid = Fraction(commissions.get(fill.key, Decimal(0)))

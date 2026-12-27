@@ -372,6 +372,23 @@ def test_nothing_is_sent_while_an_execution_is_missing_not_even_after_a_restart(
     assert len(stage.broker.sent) == sent
 
 
+def test_an_execution_the_exchange_takes_back_is_left_to_the_trader(stage):
+    stage.do(now())
+    taken_back = replace(stage.broker.fills[0], exec_id="x1.02", quantity=0)
+    stage.broker.fills.append(taken_back)
+
+    stage.broker._tell(taken_back)
+    stage.wait(5)
+    assert (stage.position, stage.view.positions, stage.view.fills) == (0, (), ())
+    assert stage.alerts["unknown"] == (
+        "the broker says that MES buy at market was filled, but the execution is missing"
+    )
+    stage.do(Settle(stage.groups[0].group_id))
+    stage.wait(5)
+
+    assert (stage.groups, alive(stage)) == ((), [])
+
+
 # --- entries that end before they are filled ------------------------------------------------------------
 
 

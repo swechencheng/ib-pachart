@@ -205,3 +205,10 @@ def test_a_correction_counts_with_its_commission():
     found = results(corrected, out, commissions=commission(first, out))
 
     assert found == [-1.24]
+
+
+def test_an_execution_that_was_taken_back_counts_for_nothing():
+    taken_back = fill(BUY, 0, 1000)
+
+    assert holdings(taken_back) == []
+    assert results(taken_back, fill(BUY, 1, 1010, at=1), fill(SELL, 1, 1014, at=2)) == [5]
