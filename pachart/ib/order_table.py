@@ -320,4 +320,6 @@ def _listed(record: OrderRecord, trade: Trade, echo: Echo, sent_before: float) -
     if order_wire.is_invented(trade):
         return record
     status = order_wire.read_status(trade)
-    return record.revived(status) if record.is_contradicted_by(status) else record.heard(status)
+    if record.is_contradicted_by(status):
+        return record.revived(status).echoed(echo)
+    return record.heard(status)

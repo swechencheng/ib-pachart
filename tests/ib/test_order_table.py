@@ -476,6 +476,17 @@ async def test_an_order_in_the_list_can_come_back_to_life(trade, desk):
     assert states_in(finished) == [(11, FILLED)]
 
 
+async def test_an_order_that_comes_back_to_life_has_the_terms_of_the_list(trade, desk):
+    await trade.send(MOVED)
+    desk.status(13, "Cancelled")
+    desk.confirm(13)
+    desk.status(13, "Submitted")
+
+    opened, _ = await trade.read()
+
+    assert (opened[1].state, opened[1].price) == (WORKING, 27629)
+
+
 async def test_an_inactive_order_that_is_listed_stays_unsure(trade, desk):
     desk.status(13, "Submitted", is_told=False)
     desk.words[13].status = "Inactive"
