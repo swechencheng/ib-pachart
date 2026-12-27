@@ -61,10 +61,10 @@ export function createDesk(nowMs: () => number): Desk {
     const known = trade.value;
     if (known !== null) trade.value = { ...known, groups: known.groups.flatMap((group) => update(group) ?? []) };
   };
-  const changeLegs = (ids: readonly number[], update: (leg: Leg) => Leg | null): void =>
+  const changeLegs = (ids: readonly number[], update: (leg: Leg, group: Group) => Leg | null): void =>
     change((group) => {
-      const isEntryGone = group.legs.some((leg) => leg.role === "entry" && ids.includes(leg.orderId) && update(leg) === null);
-      const legs = group.legs.flatMap((leg) => (ids.includes(leg.orderId) ? (update(leg) ?? []) : leg));
+      const isEntryGone = group.legs.some((leg) => leg.role === "entry" && ids.includes(leg.orderId) && update(leg, group) === null);
+      const legs = group.legs.flatMap((leg) => (ids.includes(leg.orderId) ? (update(leg, group) ?? []) : leg));
       return isEntryGone ? null : { ...group, legs };
     });
 
@@ -98,8 +98,9 @@ export function createDesk(nowMs: () => number): Desk {
   };
 
   const move = (orderIds: readonly number[], price: number): void => {
-    changeLegs(orderIds, (leg) => ({ ...leg, asked: price, status: leg.status === "held" ? "held" : "changing" }));
-    const confirm = (leg: Leg): Leg => (leg.asked === price ? { ...leg, price, asked: null, status: leg.status === "held" ? "held" : "working" } : leg);
+    // Exits that wait for their entry are no exception.
+    changeLegs(orderIds, (leg) => ({ ...leg, asked: price, status: "changing" }));
+    const confirm = (leg: Leg, group: Group): Leg => (leg.asked === price ? { ...leg, price, asked: null, status: restOf(leg, group) } : leg);
     setTimeout(() => changeLegs(orderIds, confirm), CONFIRM_MS);
   };
 
@@ -150,6 +151,9 @@ export function createDesk(nowMs: () => number): Desk {
     },
   };
 }
+
+/** How an order lives while nothing is asked of it. */
+const restOf = ({ role }: Leg, { open }: Group): Leg["status"] => (open === 0 && role !== "entry" ? "held" : "working");
 
 /** An entry that is reached opens the group, an exit that is reached closes it. */
 function touchGroup(group: Group, price: number, nowMs: number): void {
