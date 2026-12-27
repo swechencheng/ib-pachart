@@ -329,10 +329,10 @@ def _found(trade: Trade, echo: Echo) -> OrderRecord:
 
 def _listed(record: OrderRecord, trade: Trade, echo: Echo, sent_before: float) -> OrderRecord:
     """What the row of an open order makes of its record."""
-    record = record.echoed(echo).listed(sent_before=sent_before)
-    if order_wire.is_invented(trade):
+    status = None if order_wire.is_invented(trade) else order_wire.read_status(trade)
+    record = record.echoed(echo).listed("" if status is None else status.word, sent_before=sent_before)
+    if status is None:
         return record
-    status = order_wire.read_status(trade)
     if record.is_contradicted_by(status):
         return record.revived(status).echoed(echo)
     return record.heard(status)

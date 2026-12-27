@@ -107,6 +107,8 @@ class OrderRecord:
             return None
         if self.word == _CANCELLING:
             return OrderState.CANCELLING
+        if self.word == _INACTIVE:
+            return OrderState.PENDING
         if self._is_held(parent):
             return OrderState.HELD
         return OrderState.WORKING if self.word or self.filled else OrderState.PENDING
@@ -151,7 +153,8 @@ class OrderRecord:
         if status.word in _CANCELLED:
             return known._over(OrderState.CANCELLED)
         if status.word == _INACTIVE:
-            return known if self.doubt is not Doubt.NONE else replace(known, doubt=Doubt.SOME)
+            is_no_news = self.word == _INACTIVE or self.doubt is not Doubt.NONE
+            return known if is_no_news else replace(known, doubt=Doubt.SOME)
         if status.word in _LIVING:
             return replace(known, word=status.word, why_held=status.why_held, doubt=Doubt.NONE, text="")
         return known
@@ -217,15 +220,17 @@ class OrderRecord:
 
     # --- what complete lists tell ------------------------------------------------------------------------
 
-    def listed(self, *, sent_before: float) -> OrderRecord:
+    def listed(self, word: str = "", *, sent_before: float) -> OrderRecord:
         """IBKR has the order among its open ones, so nothing that was feared is true. A request that was
-        sent before the given time would show there if it had arrived."""
+        sent before the given time would show there if it had arrived. An order that is listed as inactive is
+        there as well: IBKR holds it back, for a reason that it may have given."""
         if self.end is not None:
             return self
         is_late = self.sent_at <= sent_before
         if not self.is_acknowledged:
             return replace(self, doubt=Doubt.SOME) if is_late else self
-        return replace(self, doubt=Doubt.NONE, text="", asked=None if is_late else self.asked)
+        known = replace(self, doubt=Doubt.NONE, asked=None if is_late else self.asked)
+        return replace(known, word=word) if word == _INACTIVE else replace(known, text="")
 
     def revived(self, status: Status) -> OrderRecord:
         """IBKR has the order among its open ones although it was believed to be over."""

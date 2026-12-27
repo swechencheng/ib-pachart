@@ -132,14 +132,30 @@ async def test_an_order_that_comes_back_to_life_has_the_terms_of_the_list(trade,
     assert (opened[1].state, opened[1].price) == (WORKING, 27629)
 
 
-async def test_an_inactive_order_that_is_listed_stays_unsure(trade, desk):
-    desk.status(13, "Submitted", is_told=False)
-    desk.words[13].status = "Inactive"
+async def test_an_inactive_order_that_is_listed_is_there_and_does_not_work(trade, desk):
+    """In doubt it could neither be cancelled nor replaced, and no reading would ever end that."""
+    desk.refuse(13, 201, "Order rejected - reason:No margin")
+    desk.status(13, "Inactive")
     desk.listed_words |= {"Inactive"}
+    assert trade.is_unclear
 
     opened, _ = await trade.read()
 
-    assert states(opened) == [(12, WORKING), (13, UNSURE)]
+    assert states(opened) == [(12, WORKING), (13, PENDING)]
+    assert opened[1].text == "Order rejected - reason:No margin"
+    assert not trade.is_unclear
+
+
+async def test_an_order_that_is_listed_as_inactive_can_work_again(trade, desk):
+    desk.status(13, "Inactive")
+    desk.listed_words |= {"Inactive"}
+    await trade.read()
+
+    desk.status(13, "Inactive")
+    assert states(trade.lists()[0]) == [(12, WORKING), (13, PENDING)]
+    desk.status(13, "Submitted")
+
+    assert states(trade.lists()[0]) == [(12, WORKING), (13, WORKING)]
 
 
 async def test_a_doubt_that_is_younger_than_the_list_stays(trade, desk, desk_ib):
