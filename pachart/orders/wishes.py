@@ -195,11 +195,10 @@ def _is_coming(group: Group, facts: Facts) -> bool:
     longer. While the market is closed nothing is under way yet."""
     if group.mend is not None:
         return facts.is_open
-    stops = [leg for leg in group.living(Role.STOP) if not is_ending(leg)]
-    is_taken = facts.now - _PENDING_SECONDS
+    earliest = facts.now - _PENDING_SECONDS
     return any(
-        leg.state is LegState.SENDING or (leg.state is LegState.PENDING and leg.since > is_taken)
-        for leg in stops
+        leg.state is LegState.SENDING or (leg.state is LegState.PENDING and leg.since > earliest)
+        for leg in staying(group, Role.STOP)
     )
 
 
