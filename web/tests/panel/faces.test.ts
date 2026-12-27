@@ -5,7 +5,7 @@ import { quantityProblem } from "../../src/panel/inputs.ts";
 import type { Armed, Side, Trade } from "../../src/protocol.ts";
 import { server } from "../../src/net/api.ts";
 import { chosenQuantity, chosenRule, isReversing } from "../../src/settings.ts";
-import { ask, connection, draftPrice, lastPrice, market, pad, status, trade } from "../../src/state.ts";
+import { ask, bid, connection, draftPrice, lastPrice, market, pad, status, trade } from "../../src/state.ts";
 import { EMPTY_TRADE, NASDAQ, PAD, positionOf, RULE, SIGNAL_BAR } from "../fake_page.ts";
 import { leg, longTrade, openGroup, reversal, tradeOf, waitingGroup } from "../orders/build.ts";
 import { openStage, type Stage } from "./stage.ts";
@@ -43,6 +43,16 @@ test("a risk of a hundred dollars and more has no cents, they would not fit", ()
   stage.frame(() => (chosenQuantity.value = { paper: 5 }));
 
   expect(faceOf("now", 1).risk.value).toBe("$106");
+});
+
+test("a stop entry that the market has passed gets in at once: the risk goes from the quote, the price stays that of the order", () => {
+  stage.frame(() => ([bid.value, lastPrice.value, ask.value] = [27650, 27650, 27651]));
+  expect(texts(faceOf("now", 1))).toEqual(["Buy stop", "6912.00", "$25.00"]);
+  expect(faceOf("now", 1).preview.value).toMatchObject({ entry: 27651, stop: 27631, target: 27682 });
+
+  stage.frame(() => ([bid.value, lastPrice.value, ask.value] = [27628, 27629, 27629]));
+  expect(texts(faceOf("now", -1))).toEqual(["Sell stop", "6907.75", "$25.00"]);
+  expect(faceOf("now", -1).preview.value).toMatchObject({ entry: 27628, stop: 27648, target: 27597 });
 });
 
 test("at market: the other side of the quote, and the risk from there to the stop of the rule", () => {

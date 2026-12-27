@@ -9,7 +9,7 @@ import { commonObstacle, objectionTo, reversalObstacle } from "./entry_obstacles
 import { armedName, entryName, type KeyKind, type Way } from "./names.ts";
 import { isDayOver, serverObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
-import { riskOfSetup, type Setup, type SetupFacts, setupOf, setupOfArmed } from "./setups.ts";
+import { passedBy, riskOfSetup, type Setup, type SetupFacts, setupOf, setupOfArmed } from "./setups.ts";
 import { shownGroups, shownInstrument, shownPrice } from "./shown_contract.ts";
 
 export interface Face {
@@ -80,6 +80,11 @@ function createFace(kind: KeyKind, side: Side): Face {
     const entry = newest.value;
     return entry === undefined ? setupOf(way.value, side, factsFor(intent.value)) : setupOfArmed(entry, factsFor(intentWith(entry.reverse)));
   });
+  /** Where it gets in, and what it can lose from there. The key shows the price of the order. */
+  const filled = computed(() => {
+    if (setup.value === null || way.value !== "now") return setup.value;
+    return passedBy(side === 1 ? painted.ask.value : painted.bid.value, setup.value, side);
+  });
   const objection = computed(() => objectionTo(kind, way.value, side, intent.value, setup.value));
   const obstacle = computed(() => {
     if (armed.value.length > 0) return serverObstacle.value;
@@ -95,11 +100,11 @@ function createFace(kind: KeyKind, side: Side): Face {
       return entryName(way.value, side, intent.value);
     }),
     price: computed(() => shownPrice(setup.value?.entry ?? null)),
-    risk: computed(() => (armed.value.length > 0 ? "Cancel" : riskText(setup.value, side))),
+    risk: computed(() => (armed.value.length > 0 ? "Cancel" : riskText(filled.value, side))),
     preview: computed(() => {
-      if (obstacle.value !== "" || setup.value === null) return null;
+      if (obstacle.value !== "" || filled.value === null) return null;
       const { quantity, reverse } = newest.value ?? { quantity: painted.quantity.value, reverse: painted.isReversing.value };
-      return { side, ...setup.value, quantity, isReversing: reverse && intent.value !== "target" };
+      return { side, ...filled.value, quantity, isReversing: reverse && intent.value !== "target" };
     }),
   };
 }

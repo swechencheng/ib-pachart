@@ -48,6 +48,11 @@ export function setupOfArmed({ side, bar, rule }: Armed, facts: SetupFacts): Set
   return withExits(own, side, facts);
 }
 
+/** A stop entry that the market has passed gets in at once, for the quote of its side. */
+export function passedBy(quote: number | null, setup: Setup, side: Side): Setup {
+  return quote === null || (quote - setup.entry) * side <= 0 ? setup : { ...setup, entry: quote };
+}
+
 /** Dollars that are lost at the stop; null when nothing limits the loss. */
 export function riskOfSetup({ entry, stop }: Setup, side: Side, quantity: number, tickValue: number): number | null {
   if (stop === null || (entry - stop) * side <= 0) return null;
