@@ -76,7 +76,6 @@ class OrderTable:
 
     def drop(self, order_id: int) -> None:
         self._orders.pop(order_id, None)
-        self._told.pop(order_id, None)
 
     def withdraw(self, order_id: int) -> None:
         """An order that is not known here is about to be cancelled."""
@@ -128,8 +127,7 @@ class OrderTable:
     # --- reading the library's objects -------------------------------------------------------------------
 
     def _is_ours(self, trade: Trade) -> bool:
-        order = trade.serverOrder or trade.order
-        return parse_ref(order.orderRef) is not None and order.clientId == self._client_id
+        return parse_ref(trade.order.orderRef) is not None and trade.order.clientId == self._client_id
 
     def _known(self, trade: Trade) -> OrderRecord | None:
         """The record behind a trade. An order that was forgotten is taken in again."""
@@ -182,7 +180,8 @@ class OrderTable:
     def _remember(self, record: OrderRecord) -> None:
         before = self._orders.get(record.order_id)
         self._orders[record.order_id] = record
-        if record.doubt is not Doubt.NONE and (before is None or before.doubt is Doubt.NONE):
+        is_news = before is None or (record.doubt, record.text) != (before.doubt, before.text)
+        if is_news and record.doubt is not Doubt.NONE:
             self._doubted.add(record.order_id)
             self._look(REASON_SECONDS)
         if any(self._is_orphan(child) for child in self._children(record)):
@@ -215,8 +214,7 @@ class OrderTable:
     def is_unclear(self) -> bool:
         """Whether something is open that only the complete lists can tell."""
         return bool(self._unexplained) or any(
-            record.end is None and (record.doubt is not Doubt.NONE or self._is_orphan(record))
-            for record in self._orders.values()
+            record.doubt is not Doubt.NONE or self._is_orphan(record) for record in self._orders.values()
         )
 
     def _wonder(self, number: int) -> None:
@@ -266,7 +264,7 @@ class OrderTable:
 
     def _finished_row(self, trade: Trade) -> OrderReport | None:
         """The row of an order of ours. IBKR often leaves its client id out."""
-        order = trade.serverOrder or trade.order
+        order = trade.order
         instrument = self._instruments.get(trade.contract.symbol)
         is_ours = parse_ref(order.orderRef) is not None and order.clientId in (0, self._client_id)
         return order_wire.read_finished(trade, instrument) if is_ours and instrument is not None else None
@@ -278,15 +276,15 @@ class OrderTable:
         return next((one for one in self._orders.values() if one.perm_id == row.perm_id != 0), None)
 
     def settle(self, executed: Callable[[int, str], int], *, sent_before: float) -> None:
-        """All lists have been read: decide about the living orders that IBKR does not list as open. An order
-        whose first answer can still be on its way waits, but not longer than its parent lives. One that
-        nothing explains is forgotten here, so it is in neither list for the others. `executed` tells the
-        traded contracts of an order."""
+        """All lists have been read: decide about the orders that IBKR does not list as open. An order whose
+        first answer can still be on its way waits, but not longer than its parent lives. One that nothing
+        explains is forgotten here, so it is in neither list for the others. `executed` tells the traded
+        contracts of an order."""
         for order_id in sorted(self._orders):
             record = self._orders[order_id]
             is_orphan = self._is_orphan(record)
             is_fresh = not record.word and record.sent_at > sent_before and not is_orphan
-            if record.end is not None or order_id in self._alive or is_fresh:
+            if order_id in self._alive or is_fresh:
                 continue
             known = record.with_executions(executed(order_id, record.ref))
             ended = known if known.end is not None else known.unlisted(is_orphan=is_orphan)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 
 import pytest
 from ib_async import IB, StartupFetchNONE
@@ -98,9 +98,12 @@ async def start(link, clock):
 
 
 @pytest.fixture
-def desk() -> OrderGateway:
-    """A gateway with IBKR's side of the orders."""
-    return OrderGateway()
+def desk(caplog) -> Iterator[OrderGateway]:
+    """A gateway with IBKR's side of the orders. An error in a listener or a callback fails the test: the
+    library and asyncio only log it."""
+    yield OrderGateway()
+    records = [*caplog.get_records("setup"), *caplog.get_records("call")]
+    assert [record.getMessage() for record in records if record.name in ("eventkit.event", "asyncio")] == []
 
 
 @pytest.fixture

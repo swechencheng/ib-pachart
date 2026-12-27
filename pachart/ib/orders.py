@@ -47,8 +47,9 @@ _MANUAL: Final = OrderCancel(manualOrderIndicator=1)
 
 
 class IbBroker:
-    """`guard` checks the accounts of the login, see `Link`. With `manual_indicator` every order and cancel
-    says that a person has sent it."""
+    """`instruments` has to know every symbol that an order can be in, also one that is not traded any more:
+    orders in others can neither be read nor sent. `guard` checks the accounts of the login, see `Link`. With
+    `manual_indicator` every order and cancel says that a person has sent it."""
 
     def __init__(
         self,
@@ -155,9 +156,8 @@ class IbBroker:
         logger.info("order %d: cancel sent", order_id)
 
     def refresh(self) -> None:
-        """Without a connection there is nothing to do: the next one begins with a `Restored`."""
-        if self._state is LinkState.READY:
-            self._loop.ask()
+        """Does nothing without a connection: the next one begins with a `Restored`."""
+        self._loop.ask()
 
     # --- sending -----------------------------------------------------------------------------------------
 

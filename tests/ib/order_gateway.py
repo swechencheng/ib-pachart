@@ -231,12 +231,14 @@ class OrderGateway(FakeGateway):
             self.line.say(_COMMISSION, report)
 
     def hold(
-        self, quantity: float, contract: Contract, *, account: str = DEMO_ACCOUNT, is_told: bool = True
+        self, quantity: float | None, contract: Contract, *, account: str = DEMO_ACCOUNT, is_told: bool = True
     ) -> None:
-        """The account has a position now, or has none any more."""
+        """The account has a position now, or has none any more: 0, or a message without a number."""
         same = (account, contract.conId)
         self.positions = [row for row in self.positions if (row.account, row.contract.conId) != same]
-        row = Position(account=account, contract=contract, position=str(quantity), avgCost=34_561.25)
+        row = Position(account=account, contract=contract, avgCost=34_561.25)
+        if quantity is not None:
+            row.position = str(quantity)
         if quantity:
             self.positions.append(row)
         if is_told:

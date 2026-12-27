@@ -17,7 +17,7 @@ from pachart.market.instruments import CATALOGUE
 from pachart.market.ports import LinkState
 from pachart.orders.broker import LinkChanged, OrderState, Restored
 from tests.ib.fake_gateway import DEMO_ACCOUNT
-from tests.ib.order_gateway import Sent
+from tests.ib.order_gateway import REQ_POSITIONS, Sent
 from tests.ib.order_samples import BRACKET, ENTRY, EXIT, STOP, TARGET
 
 MOVED = replace(STOP, price=27629)
@@ -157,6 +157,8 @@ async def test_an_order_that_did_not_go_out_is_not_remembered(ready, desk, heard
     with pytest.raises(NotConnected, match="the connection to the gateway broke"):
         ready.place(BRACKET)
     monkeypatch.undo()
+    with pytest.raises(BrokerError, match="order 11: not known at the broker"):
+        ready.modify(ENTRY)
 
     ready.place(BRACKET)
     await clock.settle()
@@ -312,6 +314,12 @@ async def test_order_numbers_rise_and_are_never_given_twice(ready):
     assert ready.next_order_ids(0) == ()
 
 
+async def test_a_number_that_was_sent_is_never_given_out(ready):
+    ready.place([replace(EXIT, order_id=21)])
+
+    assert ready.next_order_ids(1) == (22,)
+
+
 async def test_order_numbers_are_above_every_order_that_is_open(trade, make_broker, connect):
     broker = make_broker()
     await connect(broker)
@@ -328,6 +336,14 @@ async def test_a_new_connection_does_not_give_old_numbers_again(ready, desk, clo
 
     assert ready.state is LinkState.READY
     assert ready.next_order_ids(1)[0] > last
+
+
+async def test_nothing_is_sent_before_the_first_picture(broker, connect, desk):
+    desk.withheld = {REQ_POSITIONS}
+    await connect(broker)
+
+    with pytest.raises(NotConnected, match="not connected: connecting"):
+        broker.place(BRACKET)
 
 
 async def test_nothing_is_sent_without_a_connection(broker, desk):
@@ -358,6 +374,8 @@ async def test_a_listener_that_fails_does_not_stop_the_next_news(broker, connect
 
 
 async def test_the_client_id_zero_is_refused(clock):
+    IbBroker(GatewayConfig(port=4002, client_id=1), CATALOGUE, clock, guard=demo_account_only)
+
     with pytest.raises(ConfigError, match="client id"):
         IbBroker(GatewayConfig(port=4002, client_id=0), CATALOGUE, clock, guard=demo_account_only)
 

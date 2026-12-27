@@ -52,7 +52,7 @@ class OrderRecord:
     con_id: int
     type: OrderType
     terms: Terms
-    parent_id: int = 0
+    parent_id: int
     perm_id: int = 0
     word: str = ""
     why_held: str = ""
@@ -157,9 +157,7 @@ class OrderRecord:
         new trigger and still the old limit price is not where it was meant to be."""
         if self.end is not None:
             return self
-        known = replace(
-            self, perm_id=echo.perm_id or self.perm_id, parent_id=echo.parent_id or self.parent_id
-        )
+        known = replace(self, perm_id=echo.perm_id or self.perm_id)
         if self.asked is None or echo.terms == self.asked:
             return replace(known, terms=echo.terms, asked=None)
         new, old, asked = _prices(echo.terms), _prices(self.terms), _prices(self.asked)
@@ -223,7 +221,7 @@ class OrderRecord:
 
     def revived(self, status: Status) -> OrderRecord:
         """IBKR has the order among its open ones although it was believed to be over."""
-        return replace(self, end=None, text="").heard(status)
+        return replace(self, end=None).heard(status)
 
     def unlisted(self, *, is_orphan: bool) -> OrderRecord | None:
         """The order is not among the open ones any more: how it ended, None when nothing tells. An orphan's

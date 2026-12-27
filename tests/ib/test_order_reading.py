@@ -123,6 +123,29 @@ async def test_a_failed_reading_is_repeated(loop, readings, clock, caplog):
     assert "KeyError: 'a bug'" in caplog.text
 
 
+async def test_a_look_that_succeeds_makes_the_repetition_needless(loop, readings, clock):
+    readings.failures = [BrokerError("executions: no answer within 20 s")]
+
+    loop.ask()
+    loop.look(3.0)
+    await clock.advance(60)
+
+    assert readings.moments == [0, 3.0]
+
+
+async def test_the_loop_rests_while_nothing_is_due(loop, clock, monkeypatch):
+    """One that turns round and round would still read at the right times."""
+    turns: list[float] = []
+    monotonic = clock.monotonic
+    monkeypatch.setattr(clock, "monotonic", lambda: turns.append(monotonic()) or turns[-1])
+
+    loop.ask(100.0)
+    for _ in range(20):
+        await clock.settle()
+
+    assert len(turns) < 10
+
+
 async def test_a_reading_that_lost_its_connection_is_not_repeated(loop, readings, clock, caplog):
     """The next connection begins with one."""
     readings.failures = [NotConnected("open orders: the connection to the gateway broke")]

@@ -166,6 +166,24 @@ async def test_a_refused_change_is_told_with_the_terms_that_stay(trade, desk):
     ]
 
 
+async def test_a_refused_change_of_an_entry_says_nothing_about_its_exits(bracket, desk):
+    await bracket.send(replace(ENTRY, price=27659))
+
+    desk.refuse(11, 10327, "OCA group type revision is not allowed.")
+
+    assert [type(event) for event in bracket.told] == [Refused, OrderReport]
+    assert bracket.states == [(11, WORKING)]
+
+
+async def test_an_echo_of_the_old_terms_leaves_a_change_on_its_way(trade, desk):
+    await trade.send(MOVED)
+
+    desk.echo(13)
+
+    assert trade.get(13).asked is not None
+    assert trade.told == []
+
+
 async def test_a_code_that_nobody_knows_leaves_the_order_unsure_and_not_cancelled(trade, desk):
     desk.refuse(13, 10331, "Something new")
     assert trade.states == [(13, UNSURE)]
@@ -231,7 +249,14 @@ async def test_orders_of_other_programs_are_ignored(table, desk, change):
     desk.echo(11, **change)
     desk.status(11, "Submitted")
 
-    assert table.told == []
+    assert (table.told, table.get(11)) == ([], None)
+
+
+async def test_an_order_of_another_client_with_the_same_number_changes_nothing(trade, desk):
+    desk.echo(13, clientId=77, permId=4711)
+    desk.status(13, "Cancelled")
+
+    assert trade.told == []
 
 
 async def test_an_order_with_our_number_and_another_name_is_not_ours(trade, desk, caplog):
@@ -271,6 +296,15 @@ async def test_an_order_that_is_over_and_seems_to_live_calls_for_a_look(trade, d
     assert trade.is_unclear
 
 
+async def test_an_unknown_order_that_may_be_over_calls_for_a_look(trade, desk, restart):
+    desk.status(13, "Inactive", is_told=False)
+    table = await restart()
+
+    desk.echo(13)
+
+    assert (table.states, table.looks) == ([(13, UNSURE)], [REASON_SECONDS])
+
+
 async def test_children_whose_parent_never_filled_are_looked_after(bracket, desk):
     desk.status(11, "Cancelled")
     assert bracket.looks == [ORPHAN_SECONDS]
@@ -290,6 +324,10 @@ async def test_the_cancel_of_an_unknown_order_calls_for_a_look(table, desk, code
     desk.refuse(57, code, "whatever")
 
     assert (table.told, table.looks, table.is_unclear) == ([], [REASON_SECONDS], True)
+
+    await table.read()
+
+    assert not table.is_unclear
 
 
 async def test_the_refused_cancel_of_an_unknown_order_is_told(table, desk):
@@ -316,7 +354,9 @@ def states_in(reports: tuple[OrderReport, ...]) -> list[tuple[int, OrderState]]:
     return [(report.order_id, report.state) for report in reports]
 
 
-async def test_after_a_restart_the_open_orders_are_found(trade, restart):
+@pytest.mark.parametrize("lists_words", [True, False])
+async def test_after_a_restart_the_open_orders_are_found(trade, desk, restart, lists_words):
+    desk.lists_words = lists_words
     table = await restart()
 
     opened, finished = await table.read()
@@ -324,6 +364,27 @@ async def test_after_a_restart_the_open_orders_are_found(trade, restart):
     assert states_in(opened) == [(12, WORKING), (13, WORKING)]
     assert opened[1] == OrderReport(13, 913, "pachart_g1_stop", CON_ID, WORKING, 2, 0, 27609)
     assert finished == ()
+
+
+async def test_after_a_restart_the_exits_of_a_waiting_entry_are_held(bracket, desk, restart):
+    """IBKR does not always say what they wait for."""
+    desk.status(12, "PreSubmitted", is_told=False)
+    desk.status(13, "PreSubmitted", is_told=False)
+    table = await restart()
+
+    opened, _ = await table.read()
+
+    assert states_in(opened) == [(11, WORKING), (12, HELD), (13, HELD)]
+
+
+async def test_a_stop_that_sleeps_is_noticed_in_a_list_too(trade, desk, restart):
+    desk.orders[13].order.outsideRth = False
+    desk.lists_words = False
+    table = await restart()
+
+    await table.read()
+
+    assert table.told == [Notice(13, 0, "this stop does not work outside of the regular trading hours")]
 
 
 async def test_an_order_that_nobody_knew_is_taken_in_when_ibkr_speaks_of_it(trade, desk, restart):
@@ -342,6 +403,16 @@ async def test_what_a_list_has_told_is_not_told_again(trade, desk, restart):
     desk.acknowledge(12, 13)
 
     assert table.told == []
+
+
+async def test_a_doubt_that_comes_back_after_a_list_is_told_again(trade, desk):
+    desk.refuse(13, 10331, "Something new")
+    await trade.read()
+    trade.told.clear()
+
+    desk.refuse(13, 10331, "Something new")
+
+    assert trade.states == [(13, UNSURE)]
 
 
 async def test_an_order_in_the_list_is_not_in_doubt_any_more(trade, desk):
@@ -403,6 +474,38 @@ async def test_a_doubt_that_is_younger_than_the_list_stays(trade, desk, desk_ib)
     assert trade.is_unclear
 
 
+@pytest.mark.parametrize("word", ["Submitted", "Inactive"])
+async def test_a_refusal_that_is_younger_than_the_list_stays(trade, desk, desk_ib, word):
+    """The order was in doubt before the list was made. Only the refusal tells that it is gone."""
+    desk.refuse(13, 10331, "Something new")
+    desk.status(13, word, is_told=False)
+    desk.listed_words |= {"Inactive"}
+    trade.begin()
+    rows = await desk_ib.reqOpenOrdersAsync()
+    desk.refuse(13, 201, "Order rejected - reason:No margin")
+
+    trade.take_open(rows, sent_before=LATE)
+    trade.settle(lambda _order_id, _ref: 0, sent_before=LATE)
+    assert states_in(trade.lists()[0]) == [(12, WORKING), (13, UNSURE)]
+    assert trade.looks == [REASON_SECONDS, REASON_SECONDS]
+
+    desk.words.pop(13)
+    _, finished = await trade.read()
+    assert (finished[1].state, finished[1].text) == (REJECTED, "Order rejected - reason:No margin")
+
+
+async def test_an_order_that_is_acknowledged_after_the_list_was_made_is_alive(table, desk, desk_ib):
+    table.begin()
+    rows = await desk_ib.reqOpenOrdersAsync()
+    await table.send(ENTRY)
+    desk.acknowledge(11)
+
+    table.take_open(rows, sent_before=LATE)
+    table.settle(lambda _order_id, _ref: 0, sent_before=LATE)
+
+    assert states_in(table.lists()[0]) == [(11, WORKING)]
+
+
 async def test_what_becomes_unclear_while_the_lists_are_read_stays_so(trade, desk, desk_ib):
     desk.status(13, "Cancelled")
     trade.begin()
@@ -454,6 +557,15 @@ async def test_executions_explain_an_order_that_is_gone(trade, desk):
     assert states_in(opened) == [(12, WORKING)]
 
 
+@pytest.mark.parametrize(("executed", "state"), [(1, CANCELLED), (2, FILLED)])
+async def test_executions_correct_an_order_that_seemed_to_be_cancelled(trade, desk, executed, state):
+    desk.status(13, "Cancelled")
+
+    _, finished = await trade.read(executed=executed)
+
+    assert (finished[1].state, finished[1].filled) == (state, executed)
+
+
 async def test_the_children_of_a_parent_that_never_filled_are_gone_when_they_are_not_listed(bracket, desk):
     desk.status(11, "Cancelled")
     desk.status(12, "Cancelled", is_told=False)
@@ -495,6 +607,46 @@ async def test_an_order_that_vanished_is_in_no_list_and_is_taken_back_when_it_sh
     assert trade.states == [(13, WORKING)]
 
 
+async def test_an_order_that_vanished_is_given_up_even_with_a_change_on_its_way(trade, desk):
+    await trade.send(MOVED)
+    desk.status(13, "Cancelled", is_told=False)
+
+    opened, _ = await trade.read(is_late=False)
+
+    assert states_in(opened) == [(12, WORKING)]
+
+
+async def test_an_order_that_was_given_up_is_taken_back_by_its_status_alone(table, desk):
+    await table.send(ENTRY)
+    await table.read()
+    assert table.get(11) is None
+
+    desk.status(11, "Submitted")
+
+    assert table.told == [OrderReport(11, 911, "pachart_g1_entry", CON_ID, WORKING, 2, 0, 27649)]
+
+
+async def test_a_status_that_the_library_made_up_says_nothing_about_an_order_that_comes_back(trade, desk):
+    desk.status(13, "Cancelled", is_told=False)
+    await trade.read()
+    trade.told.clear()
+
+    desk.refuse(13, 10331, "Something new")
+    desk.echo(13)
+
+    assert trade.told == []
+
+
+async def test_an_order_that_is_over_keeps_its_reason_when_it_is_listed_all_the_same(trade, desk):
+    desk.status(13, "Cancelled")
+    desk.refuse(13, 202, "Order Canceled - reason:Too far away")
+    desk.listed_words |= {"Cancelled"}
+
+    _, finished = await trade.read()
+
+    assert (finished[1].state, finished[1].text) == (CANCELLED, "Too far away")
+
+
 async def test_the_list_of_finished_orders_ends_an_order_with_ibkrs_words(trade, desk):
     desk.finish(13, "Cancelled by Trader")
 
@@ -522,14 +674,52 @@ async def test_finished_orders_of_other_programs_are_ignored(trade, desk, restar
     assert states_in((await table.read())[1]) == []
 
 
-async def test_a_finished_order_without_its_number_is_known_by_its_permanent_id(trade, desk, restart):
-    table = await restart()
-    await table.read()
-    desk.finish(13, "Cancelled by Trader", orderId=0)
+async def test_a_finished_order_in_an_unknown_symbol_is_left_out(trade, desk, dial, clock):
+    desk.finish(13, "Cancelled by Trader")
+    table = Table(await dial(), clock, {"NQ": CATALOGUE["NQ"]})
+
+    assert await table.read() == ((), ())
+
+
+async def test_a_finished_order_without_its_number_is_known_by_its_permanent_id(table, desk):
+    """The library finds no order by that id either, because it only learns it from an echo."""
+    await table.send(ENTRY)
+    desk.status(11, "Submitted")
+    desk.finish(11, "Cancelled by Trader", orderId=0)
 
     _, finished = await table.read()
 
-    assert [(report.order_id, report.state) for report in finished] == [(13, CANCELLED)]
+    assert [(report.order_id, report.state) for report in finished] == [(11, CANCELLED)]
+
+
+async def test_a_finished_order_that_was_never_acknowledged_is_known_by_its_number(table, desk):
+    await table.send(ENTRY)
+    desk.finish(11, "Cancelled by Trader")
+
+    _, finished = await table.read()
+
+    assert [(report.order_id, report.perm_id, report.state) for report in finished] == [(11, 911, CANCELLED)]
+
+
+async def test_a_finished_order_with_the_same_number_and_another_name_is_another_one(trade, desk):
+    """IBKR's numbers can begin anew."""
+    desk.finish(13, "Cancelled by Trader", orderRef="pachart_g7_stop", permId=700)
+    desk.status(13, "Submitted", is_told=False)
+
+    opened, finished = await trade.read()
+
+    assert states_in(opened) == [(12, WORKING), (13, WORKING)]
+    assert [report.ref for report in finished] == ["pachart_g1_entry", "pachart_g7_stop"]
+
+
+async def test_the_list_of_finished_orders_overrules_a_cancellation_with_a_fill(trade, desk, desk_ib):
+    trade.begin()
+    desk.status(13, "Cancelled")
+    desk.finish(13, "Filled Size: 2", filledQuantity="2")
+
+    trade.take_finished(await desk_ib.reqCompletedOrdersAsync(apiOnly=True))
+
+    assert states_in(trade.lists()[1]) == [(11, FILLED), (13, FILLED)]
 
 
 async def test_an_order_that_is_open_is_not_ended_by_the_list_of_finished_ones(trade, desk):

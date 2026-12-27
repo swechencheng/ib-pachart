@@ -82,9 +82,9 @@ class Status:
 
 
 def terms_of(spec: OrderSpec, instrument: Instrument) -> Terms:
-    if spec.type is not OrderType.STOP or spec.price is None:
-        return Terms(spec.quantity, spec.price)
-    return Terms(spec.quantity, spec.price, spec.price + spec.side * instrument.max_slippage)
+    if spec.type is OrderType.STOP:
+        return Terms(spec.quantity, spec.price, spec.price + spec.side * instrument.max_slippage)
+    return Terms(spec.quantity, spec.price)
 
 
 def ibkr_order(
@@ -177,7 +177,7 @@ def is_invented(trade: Trade) -> bool:
 def read_finished(trade: Trade, instrument: Instrument) -> OrderReport:
     """A row of the finished orders. IBKR leaves out what it finds unimportant, often the order id and
     sometimes the size, so this never fails for a lack of something."""
-    order = trade.serverOrder or trade.order
+    order = trade.order
     size = whole(order.totalQuantity) or 0
     filled = max(whole(order.filledQuantity) or 0, whole(trade.orderStatus.filled) or 0)
     is_filled = trade.orderStatus.status == _FILLED or 0 < size <= filled
@@ -195,9 +195,8 @@ def read_finished(trade: Trade, instrument: Instrument) -> OrderReport:
 
 
 def _last_price(order: Order, instrument: Instrument) -> int | None:
-    kind = _TYPES.get(order.orderType)
-    price = {OrderType.STOP: order.auxPrice, OrderType.LIMIT: order.lmtPrice}.get(kind) if kind else None
-    return nearest_ticks(price, instrument)
+    prices = {OrderType.STOP: order.auxPrice, OrderType.LIMIT: order.lmtPrice}
+    return nearest_ticks(prices.get(_TYPES.get(order.orderType)), instrument)
 
 
 def _raw_end(trade: Trade) -> str:

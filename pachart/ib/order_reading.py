@@ -92,7 +92,7 @@ class ReadingLoop:
             is_asked = self._due <= now
             self._looks = tuple(moment for moment in self._looks if moment > now)
             if is_asked or self._is_unclear():
-                self._due = math.inf if is_asked else self._due
+                self._due = math.inf
                 return
 
 
@@ -178,7 +178,7 @@ class Picture:
 
     def _on_late_list(self, answer: asyncio.Future[list[Trade]]) -> None:
         self._waiting = None
-        if answer.cancelled() or answer.exception() is not None:
+        if answer.exception() is not None:
             return  # the connection is over
         logger.info("the finished orders have arrived")
         if self.orders.take_finished(answer.result()):

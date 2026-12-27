@@ -12,6 +12,7 @@ from pachart.orders.broker import Notice, OrderReport, OrderSpec, OrderState, Re
 from tests.ib.order_samples import ENTRY, MES, STOP, TARGET
 
 NOW = 100.0
+LATER = 110.0  # when the change goes out
 MOVED = Terms(2, 27629, 27609)  # the protective stop, five points higher
 REASON = "Order rejected - reason:The margin of U1234567 is too small"
 
@@ -44,7 +45,7 @@ def working(spec: OrderSpec) -> OrderRecord:
 
 def moving(terms: Terms = MOVED) -> OrderRecord:
     """The protective stop with a change on its way."""
-    return working(STOP).asked_for(terms, NOW)
+    return working(STOP).asked_for(terms, LATER)
 
 
 def state_of(record: OrderRecord, parent: OrderRecord | None = None) -> OrderState | None:
@@ -81,6 +82,16 @@ def test_the_order_that_ibkr_lists_after_a_restart_is_known_from_its_echo():
     found = OrderRecord.found(copy).heard(said("Submitted"))
 
     assert found.report(None) == replace(working(STOP).report(None), price=27629)
+
+
+def test_the_permanent_number_comes_with_any_message_and_is_kept():
+    record = sent(ENTRY)
+    assert record.perm_id == 0
+
+    for known in (record.echoed(echo_of(record)), record.heard(said("Submitted"))):
+        assert known.perm_id == 900
+        assert known.echoed(echo_of(record, perm_id=0)).perm_id == 900
+        assert known.heard(replace(said("Submitted"), perm_id=0)).perm_id == 900
 
 
 def test_a_child_waits_as_long_as_nothing_of_its_parent_is_filled():
@@ -145,6 +156,12 @@ def test_a_filled_order_that_ibkr_had_made_smaller_counts_only_what_was_filled()
 
 def test_a_filled_order_without_a_number_is_filled_as_a_whole():
     assert working(ENTRY).heard(said("Filled")).report(None).filled == 2
+
+
+def test_a_filled_order_does_not_keep_the_reason_of_a_doubt():
+    record, _ = working(ENTRY).answered(10331, "hm")
+
+    assert record.heard(said("Filled", filled=2)).report(None).text == ""
 
 
 @pytest.mark.parametrize("word", ["Cancelled", "ApiCancelled"])
@@ -257,11 +274,18 @@ def test_the_cancellation_is_confirmed_by_its_code_too():
     assert record.report(None).text == ""
 
 
-def test_the_reason_of_a_cancellation_can_come_after_the_status():
-    record, news = working(ENTRY).heard(said("Cancelled")).answered(202, "Order Canceled - reason:Too far")
+@pytest.mark.parametrize(
+    ("code", "text", "reason"),
+    [
+        (202, "Order Canceled - reason:Too far", "Too far"),
+        (201, "Order rejected - reason:No margin", "Order rejected - reason:No margin"),
+    ],
+)
+def test_the_reason_of_a_cancellation_can_come_after_the_status(code, text, reason):
+    record, news = working(ENTRY).heard(said("Cancelled")).answered(code, text)
 
     assert news is None
-    assert record.report(None).text == "Too far"
+    assert record.report(None).text == reason
 
 
 def test_the_first_reason_stays():
@@ -392,8 +416,8 @@ def test_an_order_in_the_list_lives_whatever_was_feared():
 
 
 def test_a_change_that_the_list_should_show_is_lost():
-    assert moving().listed(sent_before=NOW - 1).asked == MOVED
-    assert moving().listed(sent_before=NOW).asked is None
+    assert moving().listed(sent_before=LATER - 1).asked == MOVED
+    assert moving().listed(sent_before=LATER).asked is None
 
 
 def test_an_order_in_the_list_that_is_still_not_acknowledged_is_doubted_after_a_while():
@@ -415,6 +439,7 @@ def test_a_doubted_order_that_is_not_in_the_list_ended_as_it_was_feared():
     unfound, _ = working(ENTRY).answered(10147, "not found")
 
     assert state_of(refused.unlisted(is_orphan=False)) is OrderState.REJECTED
+    assert refused.unlisted(is_orphan=False).text == refused.text != ""
     assert state_of(unfound.unlisted(is_orphan=False)) is OrderState.CANCELLED
 
 
@@ -441,9 +466,9 @@ def test_a_finished_order_of_the_list_ends_the_one_we_know():
         0, 900, "pachart_g1_stop", 730283094, OrderState.CANCELLED, 2, 1, 27609, "by the trader"
     )
 
-    report = working(STOP).finished_as(row).report(None)
-
-    assert report == replace(row, order_id=13)
+    for known in (sent(STOP), working(STOP)):
+        assert known.finished_as(row).report(None) == replace(row, order_id=13)
+    assert working(STOP).finished_as(replace(row, perm_id=0)).perm_id == 900
 
 
 def test_a_finished_order_of_the_list_does_not_change_an_end_that_is_known_except_for_a_fill():

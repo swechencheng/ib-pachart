@@ -247,11 +247,12 @@ async def test_the_commissions_of_other_programs_are_not_told(executions, desk, 
 # --- positions -------------------------------------------------------------------------------------------
 
 
-async def test_the_position_of_the_account_is_told_when_it_changes(executions, desk, told):
+@pytest.mark.parametrize("nothing", [0, None])
+async def test_the_position_of_the_account_is_told_when_it_changes(executions, desk, told, nothing):
     desk.hold(2, MESH7)
     desk.hold(2, MESH7)
     desk.hold(-1, MESH7)
-    desk.hold(0, MESH7)
+    desk.hold(nothing, MESH7)
 
     assert told == [BrokerPosition(CON_ID, 2), BrokerPosition(CON_ID, -1), BrokerPosition(CON_ID, 0)]
 

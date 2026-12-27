@@ -146,6 +146,12 @@ def test_the_terms_are_those_of_ibkr_and_not_our_own_copy():
     assert order_wire.read_echo(trade, MES).terms == Terms(2, 27613, 27593)
 
 
+def test_a_market_order_has_no_price_even_if_ibkr_names_one():
+    order = replace(built(EXIT), lmtPrice=Decimal("6912.25"))
+
+    assert order_wire.read_echo(trade_of(order), MES).terms == Terms(1, None)
+
+
 def test_a_stop_that_would_sleep_outside_the_regular_hours_is_noticed():
     assert order_wire.read_echo(trade_of(replace(built(STOP), outsideRth=False)), MES).is_asleep
 
@@ -255,9 +261,16 @@ def test_a_cancelled_order_keeps_its_filled_part():
     assert finished(built(STOP), "Cancelled", filled=Decimal(1)).filled == 1
 
 
-def test_a_finished_order_with_an_unknown_end_is_over_and_only_its_fills_count():
-    assert finished(built(STOP), "Inactive", "Expired").state is OrderState.CANCELLED
-    done = replace(built(STOP), filledQuantity=Decimal(2))
+def test_a_cancelled_order_without_any_number_has_nothing_filled():
+    report = finished(replace(built(STOP), totalQuantity=None), "Cancelled")
+
+    assert (report.state, report.quantity, report.filled) == (OrderState.CANCELLED, 0, 0)
+
+
+@pytest.mark.parametrize("spec", [STOP, EXIT])
+def test_a_finished_order_with_an_unknown_end_is_over_and_only_its_fills_count(spec):
+    assert finished(built(spec), "Inactive", "Expired").state is OrderState.CANCELLED
+    done = replace(built(spec), filledQuantity=Decimal(spec.quantity))
     assert finished(done, "Inactive", "Done").state is OrderState.FILLED
 
 
@@ -265,9 +278,10 @@ def test_a_finished_order_of_an_unknown_type_has_no_price():
     assert finished(replace(built(STOP), orderType="TRAIL"), "Cancelled").price is None
 
 
-def test_a_history_that_cannot_be_read_gives_no_reason():
+@pytest.mark.parametrize("message", ["completed-order replay reported raw status 'broken", "'our own note'"])
+def test_a_history_without_ibkrs_words_gives_no_reason(message):
     trade = trade_of(built(STOP), word="Cancelled")
-    trade.log.append(TradeLogEntry(NOON, "Cancelled", "completed-order replay reported raw status 'broken"))
+    trade.log.append(TradeLogEntry(NOON, "Cancelled", message))
 
     assert order_wire.read_finished(trade, MES).text == ""
 

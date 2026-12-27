@@ -76,6 +76,20 @@ async def test_the_link_is_ready_right_after_the_first_picture(broker, connect, 
     assert [request for request in desk.line.requests if request in LISTS] == list(LISTS)
 
 
+async def test_the_first_news_after_the_picture_says_what_is_missing_all_the_same(
+    broker, connect, desk, heard, clock
+):
+    desk.withheld = {REQ_POSITIONS}
+    await connect(broker)
+    desk.line.error(2103, "Market data farm connection is broken:usfarm")
+
+    desk.answer(REQ_POSITIONS)
+    await clock.advance(1)
+
+    farm = "IBKR data farm down: usfarm (market data)"
+    assert heard == [LinkChanged(CONNECTING), EMPTY, LinkChanged(READY, farm)]
+
+
 async def test_the_picture_has_all_that_ibkr_knows_of_our_orders(trade, desk, make_broker, connect, heard):
     desk.execute(11, 2, 6912.25, "e1.01", is_told=False)
     desk.charge("e1.01", 1.24, is_told=False)
@@ -197,6 +211,7 @@ async def test_the_finished_orders_are_told_when_they_come_at_last(impatient, de
 
     _, picture = pictures(heard)
     assert (states(picture.open), states(picture.finished)) == ([(12, WORKING)], [(13, CANCELLED)])
+    assert desk.line.requests.count(REQ_COMPLETED_ORDERS) == 2
 
 
 async def test_a_late_list_without_anything_new_is_not_told(impatient, desk, heard, clock):
@@ -241,6 +256,33 @@ async def test_a_refresh_is_answered_by_one_picture(trade, heard, clock):
     )
 
 
+async def test_every_picture_is_made_of_new_lists(trade, desk, heard, clock):
+    desk.hold(2, MESH7)
+    trade.refresh()
+    await clock.advance(2)
+    desk.hold(0, MESH7, is_told=False)
+    desk.finish(13, "Cancelled by Trader")
+    trade.refresh()
+    await clock.advance(1)
+
+    first, second = pictures(heard)
+    assert (first.positions, second.positions) == ((BrokerPosition(CON_ID, 2),), (BrokerPosition(CON_ID, 0),))
+    assert states(second.finished) == [(11, FILLED), (13, CANCELLED)]
+
+
+@pytest.mark.parametrize(("seconds", "is_given_up"), [(4.9, False), (5, True)])
+async def test_an_order_that_is_not_listed_is_given_up_only_after_time_to_arrive(
+    trade, clock, caplog, seconds, is_given_up
+):
+    trade.place([EXIT])
+    await clock.advance(seconds)
+    trade.refresh()
+    await clock.advance(1)
+
+    message = "order 14 (pachart_g1_exit) is neither open nor finished at IBKR"
+    assert (message in caplog.text) is is_given_up
+
+
 async def test_news_during_a_refresh_are_told_at_once_and_the_picture_agrees(trade, desk, heard, clock):
     desk.withheld = {REQ_POSITIONS}
     trade.refresh()
@@ -277,11 +319,15 @@ async def test_a_refresh_that_fails_is_repeated(trade, desk, heard, clock, caplo
     assert len(pictures(heard)) == 1
 
 
-async def test_without_the_open_orders_only_a_new_connection_helps(trade, desk, heard, clock):
-    desk.withheld = {REQ_OPEN_ORDERS}
+@pytest.mark.parametrize(
+    ("missing", "what"), [(REQ_OPEN_ORDERS, "open orders"), (REQ_POSITIONS, "positions")]
+)
+async def test_without_these_lists_only_a_new_connection_helps(trade, desk, heard, clock, missing, what):
+    """For a minute the library would throw the next answer away."""
+    desk.withheld = {missing}
     trade.refresh()
     await clock.advance(10)
-    assert heard == [LinkChanged(DOWN, "open orders: no answer within 10 s")]
+    assert heard == [LinkChanged(DOWN, f"{what}: no answer within 10 s")]
 
     desk.withheld = set()
     await clock.advance(60)
@@ -441,6 +487,15 @@ async def test_a_fill_while_nobody_was_connected_is_in_the_next_picture(bracket,
     ]
     assert states(picture.open) == [(12, WORKING), (13, WORKING)]
     assert [(fill.exec_id, fill.order_id, fill.quantity) for fill in picture.fills] == [("e1.01", 11, 2)]
+
+
+async def test_a_new_connection_begins_with_ibkrs_lists_alone(trade, desk, heard, clock):
+    """IBKR forgets a finished order after its day. Then nobody here has to know it any longer."""
+    desk.line.hang_up()
+    await clock.advance(10)
+
+    (picture,) = pictures(heard)
+    assert (states(picture.open), picture.finished) == ([(12, WORKING), (13, WORKING)], ())
 
 
 async def test_a_bracket_of_which_nothing_arrived_is_in_neither_list(ready, desk, heard, clock):
