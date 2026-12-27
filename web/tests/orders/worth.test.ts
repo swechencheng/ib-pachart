@@ -26,6 +26,29 @@ test("an exit that waits is measured from its entry order, not from the position
   expect(amountAt(lineOf(facts.groups, "stop"), 27631, facts)).toBe("−$21.25");
 });
 
+test("exits of several entries that wait at one price each count from their own entry, where it is going to be", () => {
+  const nearer = group("n", [leg(5, "entry", 27638, { asked: 27640, status: "changing" }), leg(6, "stop", 27631, { status: "held" })], { open: 0 });
+  const facts = { groups: [waitingGroup(), nearer], position: positionOf(2, 27000), tickValue: TICK_VALUE };
+
+  expect(amountAt(lineOf(facts.groups, "stop"), 27631, facts)).toBe("−$32.50");
+});
+
+test("an exit that waits is still measured from its entry while it is being changed", () => {
+  const [entry, , stop] = waitingGroup().legs;
+  if (entry === undefined || stop === undefined) throw new Error("no such orders");
+  const moved = { ...waitingGroup(), legs: [entry, { ...stop, asked: 27638, status: "changing" as const }] };
+  const facts = { groups: [moved], position: positionOf(2, 27000), tickValue: TICK_VALUE };
+
+  expect(amountAt(lineOf(facts.groups, "stop"), 27638, facts)).toBe("−$12.50");
+});
+
+test("nothing is said about an exit that waits for an entry at the market", () => {
+  const atOnce = group("m", [leg(1, "entry", null, { type: "MKT" }), leg(2, "stop", 27631, { status: "held" })], { open: 0 });
+  const facts = { groups: [atOnce], position: positionOf(2, 27000), tickValue: TICK_VALUE };
+
+  expect(amountAt(lineOf(facts.groups, "stop"), 27631, facts)).toBe("");
+});
+
 test("a working exit whose entry is still partly open is measured from the position", () => {
   const partly = group("p", [
     leg(1, "entry", 27648, { quantity: 2, filled: 1 }),
@@ -74,10 +97,9 @@ test("nothing is said when it cannot be known", () => {
 });
 
 test("the brackets of a line are those of its own orders", () => {
-  const groups = [waitingGroup("a", 1), waitingGroup("b", 21), group("c", [leg(31, "entry", 27700)])];
+  const groups = [waitingGroup("a", 1), waitingGroup("b", 21), group("c", [leg(31, "entry", 27700)]), openGroup()];
+  const waiting = { quantity: 1, isOpen: false, entry: 27648, stop: 27631, target: 27682 };
 
-  expect(bracketsOf(lineOf(groups.slice(0, 2), "entry"), groups)).toEqual([
-    { quantity: 1, stop: 27631, target: 27682 },
-    { quantity: 1, stop: 27631, target: 27682 },
-  ]);
+  expect(bracketsOf(lineOf(groups.slice(0, 2), "entry"), groups)).toEqual([waiting, waiting]);
+  expect(bracketsOf(lineOf(groups.slice(3), "stop"), groups)).toEqual([{ quantity: 2, isOpen: true, entry: null, stop: 27614, target: 27671 }]);
 });

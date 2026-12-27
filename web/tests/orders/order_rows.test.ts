@@ -56,6 +56,17 @@ test("exits that wait for their entry are thin and dashed", () => {
   expect(stop).toEqual(["27631 dashed thin full"]);
 });
 
+test("exits that wait are not taken for those of an open position while they are being changed", () => {
+  const [entry, target, stop] = waitingGroup().legs;
+  if (entry === undefined || target === undefined || stop === undefined) throw new Error("no such orders");
+  const changing = { ...waitingGroup(), legs: [entry, target, { ...stop, asked: 27635, status: "changing" as const }] };
+
+  const row = rowsOf([changing]).find(({ tone }) => tone === "stop");
+
+  expect(row && lineTexts(row)).toEqual(["27631 dashed thin full", "27635 dashed thin hollow"]);
+  expect(obstacleOf(row)).toBe("An entry never waits without a stop. Cancel the entry.");
+});
+
 test("a wished price is a dashed ghost, the line stays where the broker has it", () => {
   const row = only({ asked: 27620, status: "changing" });
 

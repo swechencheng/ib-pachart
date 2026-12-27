@@ -20,18 +20,18 @@ type Where = "above" | "below";
 export const CLOSING = "The position is being closed.";
 
 /** A sentence for the trader, empty when he can cancel the line. */
-export function cancelObstacle({ role, status }: OrderLine): string {
+export function cancelObstacle({ role, status, isWaiting }: OrderLine): string {
   if (status === "cancelling") return "It is being cancelled already.";
   if (status === "unknown") return "It is not known what became of this order.";
   if (role === "exit") return "The order that closes the position cannot be cancelled.";
-  return role === "stop" && status === "held" ? "An entry never waits without a stop. Cancel the entry." : "";
+  return role === "stop" && isWaiting ? "An entry never waits without a stop. Cancel the entry." : "";
 }
 
 /** A sentence for the trader, empty when the price is fine. */
 export function objectionTo(line: OrderLine, price: number, market: MarketPrices, brackets: readonly Bracket[]): string {
   if (line.role === "entry") return misplacedEntry(line, price, brackets) || filledAtOnce(line, price, market);
-  if (line.status === "held") return misplacedExit(line, price);
-  return filledAtOnce(line, price, market);
+  const isOpen = brackets.some((bracket) => bracket.isOpen);
+  return (isOpen ? filledAtOnce(line, price, market) : "") || misplacedExit(line, price, brackets);
 }
 
 function misplacedEntry({ side }: OrderLine, price: number, brackets: readonly Bracket[]): string {
@@ -41,11 +41,11 @@ function misplacedEntry({ side }: OrderLine, price: number, brackets: readonly B
   return "";
 }
 
-/** `side` is that of the exit: it sells what a long entry has bought. */
-function misplacedExit(line: OrderLine, price: number): string {
-  if (line.entry === null) return "";
+/** As long as an entry waits, its exits have to stay on their side of it. When it is filled it is gone. */
+function misplacedExit(line: OrderLine, price: number, brackets: readonly Bracket[]): string {
   const where = placeOf(line);
-  return isBeside(price, line.entry, where) ? "" : `The ${lineName(line).toLowerCase()} must stay ${where} its entry.`;
+  const isFine = brackets.every(({ entry }) => entry === null || isBeside(price, entry, where));
+  return isFine ? "" : `The ${lineName(line).toLowerCase()} must stay ${where} its entry.`;
 }
 
 function filledAtOnce(line: OrderLine, price: number, market: MarketPrices): string {

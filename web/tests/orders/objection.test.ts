@@ -37,6 +37,30 @@ test("exits that wait are measured from their entry, wherever the market is", ()
   expect(at([waitingGroup()], "target", 27648)).toBe("The target must stay above its entry.");
 });
 
+test("they are still measured from it while the broker confirms another price", () => {
+  const [entry, target, stop] = waitingGroup().legs;
+  if (entry === undefined || target === undefined || stop === undefined) throw new Error("no such orders");
+  const changing = { ...waitingGroup(), legs: [entry, target, { ...stop, asked: 27635, status: "changing" as const }] };
+
+  expect(at([changing], "stop", 27645)).toBe("");
+  expect(at([changing], "stop", 27648)).toBe("The stop must stay below its entry.");
+});
+
+test("a stop for several entries stays below all of them", () => {
+  const nearer = group("n", [leg(5, "entry", 27638, { type: "LMT" }), leg(6, "stop", 27631, { status: "held" })], { open: 0 });
+
+  expect(at([waitingGroup(), nearer], "stop", 27637)).toBe("");
+  expect(at([waitingGroup(), nearer], "stop", 27638)).toBe("The stop must stay below its entry.");
+});
+
+test("while an entry is filled in part its exits stay clear of the market and of the rest of it", () => {
+  const partly = group("p", [leg(1, "entry", 27630, { type: "LMT", quantity: 2, filled: 1 }), leg(2, "stop", 27620)]);
+
+  expect(at([partly], "stop", 27629)).toBe("");
+  expect(at([partly], "stop", 27630)).toBe("The stop must stay below its entry.");
+  expect(at([partly], "stop", 27640)).toBe("The stop must stay below the market. To get out now, use Close.");
+});
+
 test("an entry stays between its stop and its target", () => {
   const wide = { last: 27000, bid: 27000, ask: 27001 };
 

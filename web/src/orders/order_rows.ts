@@ -142,8 +142,8 @@ function wishOf(line: OrderLine, wishes: ReadonlyMap<number, number>): number | 
 function confirmedStroke(line: OrderLine): readonly Stroke[] {
   if (line.price === null) return [];
   const isOpen = OPEN_STATES[line.status] !== undefined;
-  const isWaiting = line.status === "held";
-  return [{ price: line.price, dash: isOpen ? "dotted" : isWaiting ? "dashed" : "solid", isThin: isOpen || isWaiting, label: "full" }];
+  const isIdle = line.isWaiting || line.status === "held";
+  return [{ price: line.price, dash: isOpen ? "dotted" : isIdle ? "dashed" : "solid", isThin: isOpen || isIdle, label: "full" }];
 }
 
 function ghostStroke(line: OrderLine, price: number): Stroke {

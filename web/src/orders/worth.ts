@@ -11,30 +11,36 @@ export interface WorthFacts {
   readonly tickValue: number;
 }
 
-/** What waits behind one entry order: the contracts still to be filled and the prices of their exits. */
+/** One order of a line and the trade it belongs to, with the prices of the orders that still wait there. */
 export interface Bracket {
+  /** What is still to be filled of the order. */
   readonly quantity: number;
+  /** Whether contracts of the trade are open. */
+  readonly isOpen: boolean;
+  readonly entry: number | null;
   readonly stop: number | null;
   readonly target: number | null;
 }
 
-/** One bracket for each entry order of a line; none for a line of exits. */
+/** One bracket for each order of a line. */
 export function bracketsOf(line: OrderLine, groups: readonly Group[]): readonly Bracket[] {
   return groups.flatMap((group) =>
     group.legs
-      .filter((leg) => leg.role === "entry" && line.orderIds.includes(leg.orderId))
+      .filter((leg) => line.orderIds.includes(leg.orderId))
       .map((leg) => ({
         quantity: leg.quantity - leg.filled,
-        stop: exitPrice(group, "stop"),
-        target: exitPrice(group, "target"),
+        isOpen: group.open > 0,
+        entry: goalOf(group, "entry"),
+        stop: goalOf(group, "stop"),
+        target: goalOf(group, "target"),
       })),
   );
 }
 
 /** The wish counts, because the broker is about to have it. */
-function exitPrice(group: Group, role: Role): number | null {
-  const exit = group.legs.find((leg) => leg.role === role);
-  return exit?.asked ?? exit?.price ?? null;
+function goalOf(group: Group, role: Role): number | null {
+  const leg = group.legs.find((item) => item.role === role);
+  return leg?.asked ?? leg?.price ?? null;
 }
 
 /** "−$47.50" for an exit, "risk $23.75" for an entry; empty when it cannot be known. */
@@ -49,10 +55,13 @@ function riskText(line: OrderLine, price: number, { groups, tickValue }: WorthFa
   return `risk ${moneyText(risk)}`;
 }
 
-function exitText(line: OrderLine, price: number, { position, tickValue }: WorthFacts): string {
-  const average = position?.average ?? null;
-  // A waiting exit belongs to an entry that is not part of the position yet.
-  const base = line.status === "held" ? (line.entry ?? average) : (average ?? line.entry);
-  if (base === null) return "";
-  return resultText(resultAt({ quantity: -line.side * line.quantity, average: base }, price, tickValue));
+function exitText(line: OrderLine, price: number, { groups, position, tickValue }: WorthFacts): string {
+  let result = 0;
+  for (const { quantity, isOpen, entry } of bracketsOf(line, groups)) {
+    // An exit that waits belongs to an entry that is not part of the position yet.
+    const average = isOpen ? (position?.average ?? null) : entry;
+    if (average === null) return "";
+    result += resultAt({ quantity: -line.side * quantity, average }, price, tickValue);
+  }
+  return resultText(result);
 }
