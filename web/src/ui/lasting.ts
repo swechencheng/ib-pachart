@@ -5,6 +5,7 @@ export function lasting(isSo: () => boolean, ms: number): ReadonlySignal<boolean
   let stop = (): void => {};
   const result = signal(false, {
     watched() {
+      result.value = false; // whether it broke off while nobody looked is not known
       stop = effect(() => {
         if (!isSo()) {
           result.value = false;
