@@ -29,7 +29,8 @@ launchctl bootout gui/$(id -u)/com.chencheng.pachart
 
 ### After a change of the page
 
-`npm run build` in `web/`. The server notices the new build; open pages reload themselves once.
+`npm run build` in `web/`. The server needs no restart for it. An open page loads the new build when it connects the next time, or
+when you reload it; it is never exchanged in the middle of a session.
 
 ## On the phone and other computers
 
