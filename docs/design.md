@@ -306,10 +306,10 @@ Black. Candles green and red, muted. Colour carries meaning, one family per kind
 
 | Family | Things | Style |
 |---|---|---|
-| cyan to blue | EMA20 5m `#6BE4FF` solid 2 px, 15m `#4C9BFF` solid 1 px, 1h `#7C8CFF` dashed 1 px | same colour for the EMA of the side chart of that timeframe |
+| cyan to blue | EMA20 5m `#6BE4FF` solid 2 px, 15m `#4C9BFF` solid 1 px, 1h `#8390FF` dashed 1 px | same colour for the EMA of the side chart of that timeframe |
 | violet `#B388FF` | yesterday | high and low solid, close dashed |
 | amber `#FFB74D` | today | high and low solid, open dotted |
-| order roles | entry blue `#3D8BFF`, stop red `#FF5C5C`, target green `#2FD08A` | full line, label at the axis |
+| order roles | entry blue `#5B9DFF`, stop red `#FF6B66`, target green `#3ED598` | full line, label at the axis |
 
 Levels are thin rays that start at the bar that made them. They carry no permanent label, because six tags at the right
 edge would cover the newest candles; name and price appear while the crosshair is on the line. The switches in the header
