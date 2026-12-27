@@ -371,6 +371,14 @@ def test_a_partial_close_reduces_the_exits_first():
     assert plan(group, facts()) == (Change(TARGET_ID, Terms(2, 1040)), Change(STOP_ID, Terms(2, 980)))
 
 
+def test_a_partial_close_counts_what_the_target_has_filled_already():
+    group = opened(bracket(quantity=4))
+    group = changed(group.with_fill(fill_of(group, TARGET_ID, price=1040)), STOP_ID, terms=Terms(3, 980))
+    group = closing(group, keep=2, way=Way.MARKET)
+
+    assert plan(group, facts()) == (Change(TARGET_ID, Terms(3, 1040)), Change(STOP_ID, Terms(2, 980)))
+
+
 def test_a_partial_close_sells_the_difference_when_every_exit_is_reduced():
     group = closing(opened(bracket(quantity=3)), keep=2, way=Way.MARKET)
     half = changed(group, TARGET_ID, terms=Terms(2, 1040))

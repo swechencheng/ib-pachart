@@ -339,6 +339,13 @@ def test_position_and_waiting_entries_count_together():
     assert refusal(decide, scene(position, waiting), signal(position=2, quantity=2))[0] == "limit"
 
 
+def test_what_an_older_contract_still_holds_counts_too():
+    left = opened(bracket(quantity=4, contract=MES_OLD))
+
+    assert decide(scene(left), signal(quantity=1)).drafts
+    assert refusal(decide, scene(left), signal(quantity=2))[0] == "limit"
+
+
 def test_an_entry_that_has_ended_does_not_count_although_its_exits_linger():
     dead = changed(bracket(quantity=5, group_id="g2"), ENTRY_ID, state=LegState.CANCELLED)
 
@@ -356,7 +363,10 @@ def test_the_broker_takes_only_so_many_orders():
     config = TradingConfig(AccountKind.PAPER, risk=RiskConfig(max_contracts=100))
     many = tuple(bracket(group_id=f"g{number}", first_id=number * 10) for number in range(1, 8))
 
+    dead = tuple(changed(group, group.entry.order_id, state=LegState.CANCELLED) for group in many)
+
     assert decide(scene(*many[:6], config=config), signal()).drafts
+    assert decide(scene(*dead, config=config), signal()).drafts
     assert refusal(decide, scene(*many, config=config), signal())[0] == "limit"
 
 
