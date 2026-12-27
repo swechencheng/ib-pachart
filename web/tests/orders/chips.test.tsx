@@ -7,8 +7,8 @@ import { Chips, moveChips } from "../../src/orders/chips.tsx";
 import type { Place, Places } from "../../src/orders/layout.ts";
 import type { ChipKey, Row } from "../../src/orders/rows.ts";
 import type { AccountKind } from "../../src/protocol.ts";
-import { toasts, trade } from "../../src/state.ts";
-import { EMPTY_TRADE } from "../fake_page.ts";
+import { market, toasts, trade } from "../../src/state.ts";
+import { EMPTY_TRADE, NASDAQ } from "../fake_page.ts";
 import { row, stroke } from "./build.ts";
 
 const rows = signal<readonly Row[]>([]);
@@ -17,6 +17,7 @@ let pressed: string[];
 
 beforeEach(() => {
   pressed = [];
+  market.value = null;
   layer = document.createElement("div");
   document.body.replaceChildren(layer);
   show([]);
@@ -165,6 +166,20 @@ describe("a key on a chip", () => {
 
     vi.advanceTimersByTime(100);
     click(detail);
+    expect(pressed).toEqual(["Buy limit 1"]);
+  });
+
+  test("does not take a press that was meant for the same words in another symbol", () => {
+    vi.useFakeTimers();
+    show([row({ key: "draft", keys: [chipKey("Buy limit 1")] })]);
+    act(() => void (market.value = NASDAQ));
+
+    vi.advanceTimersByTime(300);
+    click(1);
+    expect(pressed).toEqual([]);
+
+    vi.advanceTimersByTime(100);
+    click(1);
     expect(pressed).toEqual(["Buy limit 1"]);
   });
 

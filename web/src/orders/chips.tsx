@@ -8,13 +8,14 @@ import type { JSX } from "preact";
 import { useRef } from "preact/hooks";
 import { sentence } from "../format.ts";
 import type { AccountKind } from "../protocol.ts";
-import { trade } from "../state.ts";
+import { market, trade } from "../state.ts";
 import { isStillOn } from "../trade/actions.ts";
 import { isRecent } from "../ui/aim.ts";
 import type { Places } from "./layout.ts";
 import type { ChipKey, Row } from "./rows.ts";
 
 const activeAccount = computed(() => trade.value?.account);
+const shownContract = computed(() => market.value?.contract.id);
 
 export function Chips({ rows }: { readonly rows: ReadonlySignal<readonly Row[]> }): JSX.Element {
   return (
@@ -70,11 +71,11 @@ interface Meant {
 /**
  * Does what it said when the pointer went down, even if the market has changed its words before the release. A press
  * right after such a change was meant for the words before: "Exit at stop" is a new trade once the position is closed.
- * The same words on the other account are another order too.
+ * The same words on the other account or in another symbol are another order too.
  */
 function Key({ shown }: { readonly shown: ChipKey }): JSX.Element {
   const account = activeAccount.value;
-  const meaning = `${account} ${shown.text}`;
+  const meaning = `${account} ${shownContract.value} ${shown.text}`;
   const known = useRef({ meaning, change: -Infinity });
   if (known.current.meaning !== meaning) known.current = { meaning, change: performance.now() };
   /** What a press means that begins now; null when it does not count. */
