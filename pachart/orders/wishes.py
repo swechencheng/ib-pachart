@@ -7,6 +7,7 @@ cannot be done. Nothing is sent here, so a wish may come in any state of the ord
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import Final
 
 from pachart.errors import CommandRejected
 from pachart.orders.book import Closing, Fill, Group, Leg, LegState, Repair, Way
@@ -15,6 +16,8 @@ from pachart.orders.model import OrderType, Role
 from pachart.orders.news import without_dead_exits
 from pachart.orders.sense import check_bracket, check_entry, check_exit, check_way
 from pachart.orders.setups import Exits
+
+_PENDING_SECONDS: Final = 3.0  # how long an order that the broker has taken may need until it works
 
 
 def move(group: Group, leg: Leg, price: int, facts: Facts, *, max_chase: int) -> Group:
@@ -119,7 +122,7 @@ def take_profit(group: Group, price: int, facts: Facts) -> Group:
     return replace(group, mend=Exits(stop, price), repair=Repair.READY)
 
 
-def protect(group: Group, exits: Exits) -> Group:
+def protect(group: Group, exits: Exits, facts: Facts) -> Group:
     """Give an open trade without a working stop new exits in place of what is left of the old ones. While a
     part of it is being closed they wait for the end of that."""
     if group.held == 0 or group.covered >= group.held:
@@ -128,6 +131,8 @@ def protect(group: Group, exits: Exits) -> Group:
         raise _impossible("the trade is being closed")
     if group.closing is not None and group.covered >= group.closing.keep:
         raise _impossible("what stays open has its stop, the rest is being closed")
+    if _is_coming(group, facts):
+        raise _impossible("a new stop is on its way already")
     if group.is_in_doubt:
         raise _impossible("first it has to be settled what became of its orders")
     return replace(group, mend=exits, is_waived=False, repair=Repair.SPENT)
@@ -175,6 +180,19 @@ def _check_replaceable(group: Group, facts: Facts) -> None:
 def is_ending(leg: Leg) -> bool:
     is_doubtful = leg.is_in_doubt or leg.state is LegState.ABSENT
     return is_doubtful or leg.cancel_wanted or leg.cancel_sent or leg.state is LegState.CANCELLING
+
+
+def _is_coming(group: Group, facts: Facts) -> bool:
+    """Whether a new stop is on its way. With another one in its place the trade would be without a stop for
+    longer. While the market is closed nothing is under way yet."""
+    if group.mend is not None:
+        return facts.is_open
+    stops = [leg for leg in group.living(Role.STOP) if not is_ending(leg)]
+    is_taken = facts.now - _PENDING_SECONDS
+    return any(
+        leg.state is LegState.SENDING or (leg.state is LegState.PENDING and leg.since > is_taken)
+        for leg in stops
+    )
 
 
 def _released(leg: Leg, needed: tuple[Role, ...]) -> Leg:

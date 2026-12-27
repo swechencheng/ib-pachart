@@ -368,7 +368,7 @@ def _protect(state: State, command: Protect, outlook: Outlook) -> State:
     facts = outlook.facts_of(group)
     exits = _exits_for(group, command, facts, outlook)
     check_exit(Role.STOP, group.exit_side, exits.stop, facts)
-    return state.with_groups([protect(group, exits)])
+    return state.with_groups([protect(group, exits, facts)])
 
 
 def _exits_for(group: Group, command: Protect, facts: Facts, outlook: Outlook) -> Exits:

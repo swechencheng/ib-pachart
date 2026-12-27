@@ -129,7 +129,7 @@ def exit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:
     """Leave the position with a stop at `price`: looser stops move there, missing ones are placed there."""
     groups = tuple(groups)
     check_exit(Role.STOP, groups[0].exit_side, price, facts)
-    after = tuple(tighten(_protected_at(group, price), price) for group in groups)
+    after = tuple(tighten(_protected_at(group, price, facts), price) for group in groups)
     if after == groups and not ends_at(groups, price):
         text = "it is not settled whether the stop still stands, try again in a moment"
         raise CommandRejected("not_possible", text)
@@ -171,7 +171,7 @@ def _tightened(groups: Groups, price: int, facts: Facts) -> Groups:
     return after
 
 
-def _protected_at(group: Group, price: int) -> Group:
+def _protected_at(group: Group, price: int, facts: Facts) -> Group:
     """With a stop when it has none. A target that has just vanished with the old stop comes back too: the
     desk was about to replace both."""
     is_free = group.held > 0 and not group.is_closing and group.mend is None and not group.is_in_doubt
@@ -179,7 +179,7 @@ def _protected_at(group: Group, price: int) -> Group:
         return group
     is_due = group.repair is not Repair.SPENT and not group.is_waived
     living = next((leg.aim for leg in _lasting(group, Role.TARGET)), None)
-    return protect(group, Exits(price, group.lasting_target if is_due else living))
+    return protect(group, Exits(price, group.lasting_target if is_due else living), facts)
 
 
 def _prices(groups: Groups, role: Role) -> list[int]:

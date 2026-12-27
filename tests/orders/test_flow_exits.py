@@ -185,6 +185,27 @@ def test_the_stop_of_what_stays_is_not_replaced_while_the_half_cannot_be_closed(
     assert (stage.position, stage.prices(STOP), stage.alerts) == (1, [1021], {})
 
 
+@pytest.mark.parametrize(("way", "price"), [("protect now", 989), ("a stop order", 1021)])
+def test_a_second_press_does_not_take_the_new_stop_back(stage, way, price):
+    """The alarm stays until the broker has answered. Its key ended the stop that was on its way."""
+    stage.open(target=None, rule=ExitRule(StopMode.BAR, 20, 0))
+    stage.price(1030)
+    stage.do(Cancel((stage.leg(STOP).order_id,), force=True))
+    stage.wait(5)
+    protect = Protect(stage.groups[0].group_id, RULE)
+    stage.broker.holds_requests = True
+    stage.do(protect if way == "protect now" else at(1021, SELL, position=1, stop=None, target=None))
+
+    code, text = refusal(stage, protect)
+    stage.broker.holds_requests = False
+    stage.broker.arrive()
+    stage.wait(5)
+
+    assert (code, text) == ("not_possible", "a new stop is on its way already")
+    assert (stage.position, stage.prices(STOP), stage.alerts) == (1, [price], {})
+    assert [line for line in stage.broker.sent if line.startswith("cancel")] == ["cancel stop"]
+
+
 def test_an_add_shares_the_stop_that_is_on_its_way(stage):
     """The stop at 1000 makes way for one that has a target, and the rule would give the add another one."""
     stage.open(target=None, rule=ExitRule(StopMode.BAR, 20, 0))

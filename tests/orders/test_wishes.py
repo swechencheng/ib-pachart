@@ -265,7 +265,7 @@ def test_a_stop_is_only_ever_tightened(group, price, wanted):
 def test_protection_brings_new_exits_and_ends_the_waiver():
     group = replace(changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED), is_waived=True)
 
-    after = wishes.protect(group, Exits(985, 1040))
+    after = wishes.protect(group, Exits(985, 1040), facts())
 
     assert (after.mend, after.is_waived, after.repair) == (Exits(985, 1040), False, Repair.SPENT)
 
@@ -274,7 +274,7 @@ def test_what_stays_after_a_partial_close_can_be_protected_already():
     smaller = Closing(keep=1, way=Way.MARKET)
     bare = replace(changed(opened(bracket(quantity=2)), STOP_ID, state=LegState.CANCELLED), closing=smaller)
 
-    after = wishes.protect(bare, Exits(985, 1040))
+    after = wishes.protect(bare, Exits(985, 1040), facts())
 
     assert (after.mend, after.closing) == (Exits(985, 1040), smaller)
 
@@ -283,9 +283,41 @@ def test_what_stays_after_a_partial_close_keeps_the_stop_that_it_has():
     group = changed(opened(bracket(quantity=2)), STOP_ID, terms=Terms(1, 980))
     group = replace(group, closing=Closing(keep=1, way=Way.MARKET))
 
-    code, text = refusal(wishes.protect, group, Exits(960, 1040))
+    code, text = refusal(wishes.protect, group, Exits(960, 1040), facts())
 
     assert (code, text) == ("not_possible", "what stays open has its stop, the rest is being closed")
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        replace(changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED), mend=Exits(990, None)),
+        changed(opened(bracket()), STOP_ID, state=LegState.SENDING, since=NOW - 9),
+        changed(opened(bracket()), STOP_ID, state=LegState.PENDING, since=NOW - 1),
+    ],
+    ids=["to be sent", "sent", "taken by the broker"],
+)
+def test_a_new_stop_that_is_on_its_way_is_not_replaced_by_protection(group):
+    code, text = refusal(wishes.protect, group, Exits(960, None), facts())
+
+    assert (code, text) == ("not_possible", "a new stop is on its way already")
+
+
+@pytest.mark.parametrize(
+    ("group", "is_open"),
+    [
+        (changed(opened(bracket()), STOP_ID, state=LegState.PENDING, since=NOW - 3), True),
+        (
+            replace(changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED), mend=Exits(990, None)),
+            False,
+        ),
+    ],
+    ids=["the broker holds it back", "it waits for the open"],
+)
+def test_protection_replaces_a_new_stop_that_does_not_come(group, is_open):
+    after = wishes.protect(group, Exits(985, None), facts(is_open=is_open))
+
+    assert after.mend == Exits(985, None)
 
 
 @pytest.mark.parametrize(
@@ -299,7 +331,7 @@ def test_what_stays_after_a_partial_close_keeps_the_stop_that_it_has():
     ids=["has a stop", "nothing open", "closing", "in doubt"],
 )
 def test_protection_is_refused_when_it_is_not_needed_or_not_safe(group):
-    assert refusal(wishes.protect, group, Exits(985, None))[0] == "not_possible"
+    assert refusal(wishes.protect, group, Exits(985, None), facts())[0] == "not_possible"
 
 
 # --- settling -------------------------------------------------------------------------------------------
