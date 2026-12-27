@@ -29,6 +29,8 @@ _PRIVATE_FOLDER: Final = 0o700
 _ACCOUNT: Final = re.compile(r"(?<![A-Z0-9])D?[UFI][A-Z]?\d{5,}")
 _MASK: Final = "[account]"
 _MOMENT: Final = re.compile(r"\{(\d{10})\}")  # in epoch seconds, as texts for the trader carry it
+_ANSWER: Final = re.compile(r"Error (\d+), reqId ")  # how ib_async writes what IBKR says about a request
+_CANCELLED: Final = "202"
 
 _log = logging.getLogger("pachart")
 
@@ -95,6 +97,16 @@ class _Formatter(logging.Formatter):
         return _MOMENT.sub(_time_of_day, mask_accounts(super().format(record)))
 
 
+def _soften(record: logging.LogRecord) -> bool:
+    """For ib_async every answer of IBKR is an error, also the end of an order that was cancelled. In our log
+    an error is a fault of the program. A filter that lets everything pass."""
+    answer = _ANSWER.match(record.getMessage()) if record.name.startswith("ib_async") else None
+    if answer is not None and record.levelno == logging.ERROR:
+        record.levelno = logging.INFO if answer[1] == _CANCELLED else logging.WARNING
+        record.levelname = logging.getLevelName(record.levelno)
+    return True
+
+
 def _time_of_day(moment: re.Match[str]) -> str:
     return time.strftime("%H:%M", time.localtime(int(moment[1])))
 
@@ -112,6 +124,7 @@ def _open_private(path: str, flags: int) -> int:
 
 def _file_handler(path: Path) -> logging.Handler:
     handler = _PrivateFile(path, maxBytes=MAX_BYTES, backupCount=BACKUPS, encoding="utf-8")
+    handler.addFilter(_soften)
     handler.setFormatter(_Formatter(_FORMAT))
     return handler
 
@@ -120,6 +133,7 @@ def _stderr_handler() -> logging.Handler:
     """A terminal shows everything. Behind launchd stderr is a file that nobody rotates: only what ends the
     program, because any device in the network can cause warnings and errors without end."""
     handler = logging.StreamHandler(sys.stderr)
+    handler.addFilter(_soften)
     handler.setLevel(logging.INFO if sys.stderr.isatty() else logging.CRITICAL)
     handler.setFormatter(_Formatter(_FORMAT))
     return handler

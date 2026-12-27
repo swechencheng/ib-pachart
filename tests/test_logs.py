@@ -68,6 +68,23 @@ def test_messages_and_tracebacks_reach_the_file_without_account_numbers(tmp_path
     assert "7654321" not in text
 
 
+def test_an_answer_of_ibkr_is_no_fault_of_the_program(tmp_path):
+    """The library calls every one of them an error, also the end of an order that was cancelled."""
+    library = logging.getLogger("ib_async.wrapper")
+
+    with logs.log_to(tmp_path / "logs", "pachart") as path:
+        library.error("Error 202, reqId 2: Order Canceled - reason:")
+        library.error("Error 201, reqId 5: Order rejected - reason: the exchange is closed")
+        library.error("cannot read this message")
+
+    lines = [line.split(" ", 2)[2] for line in path.read_text(encoding="utf-8").splitlines()]
+    assert lines == [
+        "INFO ib_async.wrapper Error 202, reqId 2: Order Canceled - reason:",
+        "WARNING ib_async.wrapper Error 201, reqId 5: Order rejected - reason: the exchange is closed",
+        "ERROR ib_async.wrapper cannot read this message",
+    ]
+
+
 def test_a_moment_is_written_as_the_local_time_of_day_like_on_the_page(tmp_path):
     moment = 1_798_135_800
 
