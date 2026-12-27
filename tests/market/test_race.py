@@ -360,6 +360,14 @@ def test_a_price_that_came_too_early_to_be_shown_is_known_all_the_same(warm):
     assert moves(warm, fast(NEXT + 1, 102, after=0.3))
 
 
+def test_the_very_first_price_without_a_time_is_known_too(race):
+    """It is not shown, but the sample that repeats it can come after the second one."""
+    race.judge(untimed(BAR + 10.1, 101))
+    assert moves(race, untimed(BAR + 10.3, 102))
+
+    assert not moves(race, fast(BAR + 10, 101, after=0.35))
+
+
 def test_prices_that_were_not_shown_do_not_hold_up_the_samples(warm):
     warm.judge(untimed(NEXT + 0.1, 101))
     warm.judge(untimed(NEXT + 0.2, 102))

@@ -132,10 +132,10 @@ class StreamRace:
         the streams were opened repeats a trade of unknown age."""
         self._fast.arrived = trade.arrived
         is_repeated, self._is_first_untimed = self._is_first_untimed, False
-        if is_repeated or self._leader is Stream.EXACT:
+        if self._leader is Stream.EXACT:
             return None
         self._untimed.append(trade)
-        if _is_unplaced(trade):
+        if is_repeated or _is_unplaced(trade):
             return None
         bar, self._untimed_until = bar_start(trade.arrived), int(trade.arrived)
         self._newest_bar = max(self._newest_bar, bar)
