@@ -4,6 +4,7 @@ matter which event told it, in what order, or whether the program was running at
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from decimal import Decimal
 
 from pachart.market.instruments import Instrument
@@ -13,6 +14,16 @@ from pachart.orders.broker import BrokerEvent, Notice, Refused, Request
 from pachart.orders.model import Role
 from pachart.orders.state import State
 from pachart.orders.view import Level, Note
+
+
+@dataclass(frozen=True, slots=True)
+class _Step:
+    """What has become of a trade. `is_flat`: nothing is open in its contract any more."""
+
+    before: Group
+    after: Group
+    instrument: Instrument
+    is_flat: bool
 
 
 def tidings(
@@ -29,7 +40,9 @@ def tidings(
             continue
         old = old or recall(name)
         if old is not None:
-            notes += _about(old, group, instruments[group.symbol])
+            others = (item for item in after.of(group.symbol) if item.contract == group.contract)
+            is_flat = not any(item.held for item in others)
+            notes += _about(_Step(old, group, instruments[group.symbol], is_flat))
     for pair in _double(after) - _double(before):
         symbol = next(group.symbol for group in after.groups.values() if group.pair == pair)
         text = f"{symbol}: both entries of the pair were filled, so two trades are open"
@@ -58,22 +71,22 @@ def _double(state: State) -> set[str]:
     return {pair for pair in filled if filled.count(pair) > 1}
 
 
-def _about(before: Group, after: Group, instrument: Instrument) -> list[Note]:
-    known = ((before.leg(leg.order_id), leg) for leg in after.legs)
-    notes = (_news(before, after, old, leg, instrument) for old, leg in known if old not in (None, leg))
+def _about(step: _Step) -> list[Note]:
+    known = ((step.before.leg(leg.order_id), leg) for leg in step.after.legs)
+    notes = (_news(step, old, leg) for old, leg in known if old not in (None, leg))
     return [note for note in notes if note is not None]
 
 
-def _news(before: Group, after: Group, old: Leg | None, leg: Leg, instrument: Instrument) -> Note | None:
+def _news(step: _Step, old: Leg | None, leg: Leg) -> Note | None:
     """The most important thing that happened to one order."""
     assert old is not None  # new orders are no news
     if _is_done(leg) and not _is_done(old):
-        return _fill(before, after, leg, instrument)
-    name, said = words.name(instrument, leg), f": {leg.note}" if leg.note else ""
+        return _fill(step, leg)
+    name, said = words.name(step.instrument, leg), f": {leg.note}" if leg.note else ""
     if leg.state is not old.state and leg.is_over:
-        return _end(before, after, old, leg, name, said)
+        return _end(step, old, leg, name, said)
     if leg.refused is not None and leg.refused != old.refused:
-        return Note(Level.WARN, f"{name} stays{_declined(leg, instrument)}{said}")
+        return Note(Level.WARN, f"{name} stays{_declined(leg, step.instrument)}{said}")
     if leg.not_before > old.not_before:
         return Note(Level.WARN, f"{name} could not be cancelled{said}")
     return None
@@ -84,21 +97,27 @@ def _is_done(leg: Leg) -> bool:
     return leg.is_over and leg.filled > 0 and leg.missing == 0
 
 
-def _fill(before: Group, after: Group, leg: Leg, instrument: Instrument) -> Note:
-    fills = [fill for fill in after.fills if fill.order_id == leg.order_id]
+def _fill(step: _Step, leg: Leg) -> Note:
+    group, instrument = step.after, step.instrument
+    fills = [fill for fill in group.fills if fill.order_id == leg.order_id]
     ticks = Decimal(sum(fill.price * fill.quantity for fill in fills)) / leg.filled
     price = f"{instrument.tick_size * ticks:.{instrument.decimals}f}"
-    size = leg.terms.quantity
-    count = "" if leg.filled == size == 1 else str(leg.filled)
-    if leg.filled < size:
-        count = f"{leg.filled} of {size}"
-    is_close = leg.role is Role.EXIT or (leg.role is Role.TARGET and before.closing is not None)
+    is_close = leg.role is Role.EXIT or (leg.role is Role.TARGET and step.before.closing is not None)
     name, done = (instrument.symbol, "closed") if is_close else (words.name(instrument, leg), "filled")
+    count = _count(leg, is_part=is_close and not step.is_flat)
     text = f"{name}: {count} {done} at {price}" if count else f"{name} {done} at {price}"
-    if after.is_overdue and leg.role is not Role.ENTRY:
-        return Note(Level.BAD, f"{text}: the market had jumped over {_passed_stop(after, leg, instrument)}")
+    if group.is_overdue and leg.role is not Role.ENTRY:
+        return Note(Level.BAD, f"{text}: the market had jumped over {_passed_stop(group, leg, instrument)}")
     is_good = leg.role in (Role.ENTRY, Role.TARGET) and not is_close
     return Note(Level.GOOD if is_good else Level.INFO, text)
+
+
+def _count(leg: Leg, *, is_part: bool) -> str:
+    """'1 of 3', '3', and nothing for a single contract that was everything there is."""
+    size = leg.terms.quantity
+    if leg.filled < size:
+        return f"{leg.filled} of {size}"
+    return "" if leg.filled == 1 and not is_part else str(leg.filled)
 
 
 def _passed_stop(group: Group, leg: Leg, instrument: Instrument) -> str:
@@ -109,19 +128,19 @@ def _passed_stop(group: Group, leg: Leg, instrument: Instrument) -> str:
     return f"its stop {words.price(instrument, stop.terms.price)}"
 
 
-def _end(before: Group, after: Group, old: Leg, leg: Leg, name: str, said: str) -> Note | None:
+def _end(step: _Step, old: Leg, leg: Leg, name: str, said: str) -> Note | None:
     """An order is over without a fill. What happens to the exits of an entry that was never filled does not
     matter, the news are about the entry."""
-    if leg.role is not Role.ENTRY and after.never_opened:
+    if leg.role is not Role.ENTRY and step.after.never_opened:
         return None
     if leg.state is LegState.REJECTED:
-        is_bad = before.held > 0 and leg.role in (Role.STOP, Role.EXIT)
+        is_bad = step.before.held > 0 and leg.role in (Role.STOP, Role.EXIT)
         return Note(Level.BAD if is_bad else Level.WARN, f"{name} refused{said}")
     if leg.filled or leg.missing:
         return None
     if leg.state is LegState.LOST:
         return Note(Level.WARN, f"{name} never reached the broker")
-    if leg.role is not Role.ENTRY or before.pair or old.cancel_wanted or old.cancel_sent:
+    if leg.role is not Role.ENTRY or step.before.pair or old.cancel_wanted or old.cancel_sent:
         return None
     return Note(Level.INFO, f"{name} has ended without a fill{said}")
 

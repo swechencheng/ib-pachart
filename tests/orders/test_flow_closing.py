@@ -247,6 +247,17 @@ def test_a_part_is_sold_after_the_exits_have_been_reduced(stage):
     assert not stage.groups[0].is_closing
 
 
+def test_the_note_about_a_close_tells_its_size_as_long_as_something_is_open(stage):
+    stage.open(quantity=2)
+    stage.wait(3)
+
+    stage.shut(1)
+    stage.wait(3)
+    stage.shut()
+
+    assert stage.said[-2:] == ["MES: 1 closed at 255.00", "MES closed at 255.00"]
+
+
 def test_a_part_is_not_sold_while_the_exits_still_have_their_old_size(stage):
     stage.open(quantity=3)
     stage.wait(3)

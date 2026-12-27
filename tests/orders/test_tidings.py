@@ -89,6 +89,19 @@ def test_a_closed_trade_is_told_the_same_way_whatever_order_has_closed_it():
     assert told(leaving, by_market) == [(Level.INFO, "MES closed at 251.00")]
 
 
+def test_a_close_that_leaves_something_open_tells_its_size():
+    pair = opened(bracket(quantity=2))
+    leaving = with_exit(replace(pair, closing=Closing(keep=1)))
+    half = leaving.with_fill(fill_of(leaving, EXIT_ID, price=1004))
+    single = with_exit(LONG)
+    closed = single.with_fill(fill_of(single, EXIT_ID, price=1004))
+    other = opened(bracket(group_id="g2", first_id=31))
+
+    assert told(leaving, half) == [(Level.INFO, "MES: 1 closed at 251.00")]
+    assert told(single, closed, other) == [(Level.INFO, "MES: 1 closed at 251.00")]
+    assert told(single, closed, bracket(group_id="g2", first_id=31)) == [(Level.INFO, "MES closed at 251.00")]
+
+
 def test_the_end_of_a_trade_whose_stop_the_market_has_jumped_over_is_bad_news_with_its_reason():
     overdue = replace(changed(LONG, TARGET_ID, terms=Terms(1, 940)), is_overdue=True, closing=Closing())
     by_target = overdue.with_fill(fill_of(overdue, TARGET_ID, price=960))
