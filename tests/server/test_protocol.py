@@ -330,7 +330,9 @@ def test_the_limits_come_from_the_configuration_of_the_account():
     config = TradingConfig(
         kind=AccountKind.REAL,
         risk=RiskConfig(max_contracts=2, max_losing_trades=3, allow_override=False),
-        orders=OrdersConfig(quantity=2, stop_mode=StopMode.TICKS, stop_ticks=12, target_r=1.5),
+        orders=OrdersConfig(
+            quantity=2, stop_mode=StopMode.TICKS, stop_ticks=12, target_r=1.5, max_chase_ticks=6
+        ),
     )
 
     assert trade(config=config)["limits"] == {
@@ -338,6 +340,7 @@ def test_the_limits_come_from_the_configuration_of_the_account():
         "maxLosers": 3,
         "maxLossUsd": 0,
         "canOverride": False,
+        "maxChaseTicks": 6,
         "quantity": 2,
         "rule": {"mode": "ticks", "ticks": 12, "r": 1.5},
     }

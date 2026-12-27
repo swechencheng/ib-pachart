@@ -265,6 +265,8 @@ export interface Limits {
   readonly maxLosers: number;
   readonly maxLossUsd: number;
   readonly canOverride: boolean;
+  /** How far the market may be beyond a stop entry, or a limit entry beyond the market. The server refuses it when it is more. */
+  readonly maxChaseTicks: number;
   /** What the panel starts with. */
   readonly quantity: number;
   readonly rule: ExitRule;

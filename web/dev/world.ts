@@ -49,6 +49,7 @@ export const EMPTY_TRADE: Trade = {
     maxLosers: 3,
     maxLossUsd: 500,
     canOverride: true,
+    maxChaseTicks: 4,
     quantity: 1,
     rule: { mode: "swing", ticks: 20, r: 2 },
   },

@@ -310,6 +310,7 @@ def _limits(config: TradingConfig) -> Json:
         "maxLosers": risk.max_losing_trades,
         "maxLossUsd": _number(risk.max_daily_loss_usd),
         "canOverride": risk.allow_override,
+        "maxChaseTicks": orders.max_chase_ticks,
         "quantity": orders.quantity,
         "rule": _rule(ExitRule(orders.stop_mode, orders.stop_ticks, orders.target_r)),
     }

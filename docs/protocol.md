@@ -55,7 +55,8 @@ the page becomes visible. The old chart stays on the screen, marked as old.
 Only pages whose address is in `server.trading_clients` get `trade`, `ack` and `note`, and only their `cmd`, `account` and `roll` messages are
 accepted. For all others `signal` is always `null`.
 
-- `trade` is always the complete state of the active account. It is sent on every change, at most every 50 ms.
+- `trade` is always the complete state of the active account. It is sent on every change, at most every 50 ms. Its `limits` are those the server
+  checks every entry against, so the page can switch off a key beforehand and say why.
 - Every `cmd` is answered with one `ack`. `ok: true` means that the engine accepted it and has sent the orders, not that the broker did; what
   comes later shows up in `trade` and as a `note`. The `trade` that shows what the command itself has changed comes before the `ack`.
 - The page never sends a command twice by itself. When the connection breaks before the `ack`, the page says that the outcome is unknown and the
