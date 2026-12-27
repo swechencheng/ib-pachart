@@ -21,12 +21,12 @@ test("contracts: one more, one less, within what the server allows", () => {
   expect(stage.key("One contract less").disabled).toBe(true);
 
   press(stage, "One contract more");
-  expect(chosenQuantity.value).toBe(2);
+  expect(chosenQuantity.value).toEqual({ paper: 2 });
   expect(field(stage, "Contracts").value).toBe("2");
   expect(stage.key("One contract more").disabled).toBe(true);
 
   press(stage, "One contract less");
-  expect(chosenQuantity.value).toBe(1);
+  expect(chosenQuantity.value).toEqual({ paper: 1 });
 });
 
 test("a typed number counts at once, so that a key pressed next to it already uses it", () => {
@@ -40,7 +40,7 @@ test("a typed number counts at once, so that a key pressed next to it already us
 });
 
 test("an empty or impossible number keeps entries away and says what is wrong; leaving the field turns it back", () => {
-  const stage = open(() => (chosenQuantity.value = 2));
+  const stage = open(() => (chosenQuantity.value = { paper: 2 }));
   for (const text of ["", "0", "6", "1.5", "two"]) {
     typeInto(field(stage, "Contracts"), text);
     stage.frame();
@@ -58,11 +58,22 @@ test("the arrow keys count contracts too", () => {
   const stage = open();
 
   strike(field(stage, "Contracts"), "ArrowUp");
-  expect(chosenQuantity.value).toBe(2);
+  expect(chosenQuantity.value).toEqual({ paper: 2 });
   strike(field(stage, "Contracts"), "ArrowDown");
   strike(field(stage, "Contracts"), "ArrowDown");
 
-  expect(chosenQuantity.value).toBe(1);
+  expect(chosenQuantity.value).toEqual({ paper: 1 });
+});
+
+test("contracts chosen on the paper account do not count on the real one: that starts with the number of its own file", () => {
+  const stage = open();
+  typeInto(field(stage, "Contracts"), "4");
+
+  stage.frame(() => (trade.value = { ...EMPTY_TRADE, account: "real", limits: { ...EMPTY_TRADE.limits, maxContracts: 2 } }));
+  expect(field(stage, "Contracts").value).toBe("1");
+
+  stage.frame(() => (trade.value = EMPTY_TRADE));
+  expect(field(stage, "Contracts").value).toBe("4");
 });
 
 test("a wrong number is forgotten together with the panel", () => {

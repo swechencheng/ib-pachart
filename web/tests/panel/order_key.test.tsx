@@ -43,7 +43,7 @@ test("everything in the command is what was painted when the pointer went down",
   pressDown(stage.key("Buy stop"));
   stage.frame(() => {
     pad.value = { ...PAD, now: { time: 3300, buy: [27660, 27640, null], sell: [27640, 27660, null] }, close: null };
-    chosenQuantity.value = 3;
+    chosenQuantity.value = { paper: 3 };
     chosenRule.value = { mode: "bar", ticks: { ES: 20 }, r: 1 };
     trade.value = { ...EMPTY_TRADE, positions: [positionOf(1)] };
   });

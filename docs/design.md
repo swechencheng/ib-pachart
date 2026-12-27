@@ -504,7 +504,8 @@ the key says what is open in it, after its worst warning if there is one; it is 
 Hovering a key shows its entry, stop and target on the chart before anything is sent. No key of the keyboard sends an order.
 
 The browser remembers the stop mode and the target the trader likes, for every symbol. A distance in ticks that he types counts for the
-index on the chart alone: 40 in MNQ changes NQ too, but not ES and MES.
+index on the chart alone: 40 in MNQ changes NQ too, but not ES and MES. The number of contracts counts for the account it was
+chosen on: what was tried on paper is not the size of the first trade with real money.
 
 What can be clicked does not move by itself: pad and ticket have fixed heights, everything that comes and goes is below them. A key
 that has just appeared, moved or changed its meaning ignores the pointer for 300 ms, and so does a second press within 500 ms.

@@ -31,7 +31,7 @@ describe("a price the trader is choosing", () => {
 
   test("sends what the key says and gives way to the order", async () => {
     state.draftPrice.value = 27600;
-    chosenQuantity.value = 2;
+    chosenQuantity.value = { paper: 2 };
 
     view.keyOf("draft", "Buy limit 2").press();
     expect(view.rowOf("draft").state).toBe("pending");
@@ -229,7 +229,7 @@ describe("a price that is chosen while a position is open", () => {
   });
 
   test("more contracts than the account allows are not offered", () => {
-    chosenQuantity.value = 4;
+    chosenQuantity.value = { paper: 4 };
 
     expect(offers()).toEqual([["Buy limit 4", "That would be 6 contracts, the limit is 5."], ["Exit at stop", ""]]);
   });

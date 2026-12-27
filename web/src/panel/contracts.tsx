@@ -45,7 +45,8 @@ function add(more: number): void {
 }
 
 function choose(contracts: number): void {
-  chosenQuantity.value = contracts;
+  const account = trade.peek()?.account;
+  if (account !== undefined) chosenQuantity.value = { ...chosenQuantity.peek(), [account]: contracts };
 }
 
 function readContracts(text: string): number | null {

@@ -5,15 +5,15 @@ import { readLevels, readQuantity, readRule, readSwitch, stored } from "../src/s
 beforeEach(() => localStorage.clear());
 
 test("a choice survives a refresh", () => {
-  stored(localStorage, "quantity", 1, readQuantity).value = 3;
+  stored(localStorage, "quantity", {}, readQuantity).value = { paper: 3 };
 
-  expect(stored(localStorage, "quantity", 1, readQuantity).value).toBe(3);
+  expect(stored(localStorage, "quantity", {}, readQuantity).value).toEqual({ paper: 3 });
 });
 
-test.each(["{", '"three"', "0", "2.5", "null"])("damaged text %s counts as no choice", (text) => {
+test.each(["{", '"three"', "3", "null", '{"paper":0}', '{"real":2.5}'])("damaged text %s counts as no choice", (text) => {
   localStorage.setItem("pachart.quantity", text);
 
-  expect(stored(localStorage, "quantity", 1, readQuantity).value).toBe(1);
+  expect(stored(localStorage, "quantity", {}, readQuantity).value).toEqual({});
 });
 
 test("a storage that refuses to work does not stop the page", () => {

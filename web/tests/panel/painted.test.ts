@@ -86,7 +86,7 @@ test("when the panel is gone no frame is asked for any more", () => {
 test("an entry is made of what is painted, whatever has arrived since", () => {
   const before = shownOnPanel();
 
-  chosenQuantity.value = 3;
+  chosenQuantity.value = { paper: 3 };
   pad.value = { ...PAD, now: { ...SIGNAL_BAR, time: 3300 }, close: null };
   trade.value = { ...EMPTY_TRADE, positions: [positionOf(1)] };
   market.value = null;

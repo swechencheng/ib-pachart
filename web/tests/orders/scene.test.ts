@@ -88,7 +88,7 @@ describe("what is on the chart", () => {
 
   test("the preview tells what its key would send, not what the switches of the page say", () => {
     state.trade.value = longTrade();
-    chosenQuantity.value = 5;
+    chosenQuantity.value = { paper: 5 };
     isReversing.value = false;
 
     state.preview.value = { side: -1, entry: 27631, stop: 27648, target: 27597, quantity: 1, isReversing: true };

@@ -34,13 +34,13 @@ test("flat: what the key does, its price and its risk for the chosen contracts",
   expect(texts(faceOf("now", 1))).toEqual(["Buy stop", "6912.00", "$21.25"]);
   expect(texts(faceOf("close", -1))).toEqual(["Sell at close", "6907.75", "$21.25"]);
 
-  stage.frame(() => (chosenQuantity.value = 3));
+  stage.frame(() => (chosenQuantity.value = { paper: 3 }));
 
   expect(texts(faceOf("now", 1))).toEqual(["Buy stop", "6912.00", "$63.75"]);
 });
 
 test("a risk of a hundred dollars and more has no cents, they would not fit", () => {
-  stage.frame(() => (chosenQuantity.value = 5));
+  stage.frame(() => (chosenQuantity.value = { paper: 5 }));
 
   expect(faceOf("now", 1).risk.value).toBe("$106");
 });
@@ -192,7 +192,7 @@ test("the chart tells of an armed entry what it was armed with, whatever the tic
 
   desk({ positions: [positionOf(-2)], armed: [armed({ quantity: 2 })] });
   stage.frame(() => {
-    chosenQuantity.value = 3;
+    chosenQuantity.value = { paper: 3 };
     isReversing.value = true;
   });
 
@@ -447,7 +447,7 @@ test("what keeps every entry of a side off is told before what keeps one key off
   stage.frame(() => (lastPrice.value = 27630));
   expect(reason.value).toBe("The market is already below 6907.75.");
 
-  stage.frame(() => (chosenQuantity.value = 4));
+  stage.frame(() => (chosenQuantity.value = { paper: 4 }));
 
   expect(reason.value).toBe("That would be 6 contracts, the limit is 5.");
 });
@@ -491,7 +491,7 @@ test("more than the account may hold is not offered: open and ordered contracts 
   desk(tradeOf([openGroup(), partly, elsewhere, short], { positions: [positionOf(2)] }));
   expect(faceOf("now", 1).obstacle.value).toBe("");
 
-  stage.frame(() => (chosenQuantity.value = 2));
+  stage.frame(() => (chosenQuantity.value = { paper: 2 }));
 
   const why = "6 contracts in all symbols, the limit is 5.";
   for (const kind of ["now", "close", "market", "price"] as const) expect(faceOf(kind, 1).obstacle.value).toBe(why);

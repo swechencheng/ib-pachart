@@ -67,7 +67,7 @@ describe.each(situations)("$name", (situation) => {
   test.each(situation.entries)("an entry: side $side, $quantity contracts, reverse $reverse", ({ side, quantity, reverse, ...desk }) => {
     const stage = openIn(situation);
     stage.frame(() => {
-      chosenQuantity.value = quantity;
+      chosenQuantity.value = { paper: quantity };
       isReversing.value = reverse;
     });
     const offer = side === 1 ? buyOffer : sellOffer;

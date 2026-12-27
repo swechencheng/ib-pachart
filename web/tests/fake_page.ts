@@ -109,7 +109,7 @@ export function openPage(): FakeServer {
   state.ask.value = 27641;
   state.toasts.value = [];
   state.question.value = null;
-  chosenQuantity.value = null;
+  chosenQuantity.value = {};
   chosenRule.value = null;
   isReversing.value = false;
   return server;

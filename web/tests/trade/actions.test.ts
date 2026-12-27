@@ -33,7 +33,7 @@ test("a key that took a picture when it was pressed sends the picture, whatever 
   const pressed = actions.shownNow();
   trade.value = { ...EMPTY_TRADE, positions: [positionOf(1)] };
   pad.value = { ...PAD, now: { ...SIGNAL_BAR, time: 3300, buy: [27700, 27690, null] }, close: null };
-  chosenQuantity.value = 4;
+  chosenQuantity.value = { paper: 4 };
   isReversing.value = true;
   chosenRule.value = { mode: "bar", ticks: { ES: 5 }, r: 3 };
 
@@ -95,7 +95,7 @@ test("an entry has the distances of the index on the chart", async () => {
 });
 
 test("the ticket's choices go into the command, but never more contracts than allowed", async () => {
-  chosenQuantity.value = 9;
+  chosenQuantity.value = { paper: 9 };
   chosenRule.value = { mode: "ticks", ticks: { ES: 12 }, r: 1 };
   isReversing.value = true;
   trade.value = { ...EMPTY_TRADE, positions: [positionOf(1)] };

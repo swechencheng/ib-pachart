@@ -56,11 +56,11 @@ export function isStillOn(account: AccountKind | undefined): boolean {
   return false;
 }
 
-/** Contracts of the next entry: chosen here, else the server's default. */
+/** Contracts of the next entry: chosen here for this account, else its default. */
 export function quantityNow(): number {
-  const limits = trade.value?.limits;
-  const wanted = chosenQuantity.value ?? limits?.quantity ?? 1;
-  return limits === undefined ? wanted : Math.min(wanted, limits.maxContracts);
+  if (trade.value === null) return 1;
+  const { account, limits } = trade.value;
+  return Math.min(chosenQuantity.value[account] ?? limits.quantity, limits.maxContracts);
 }
 
 /** The stop order beyond the last final bar at once, or beyond the running bar when it has closed. */

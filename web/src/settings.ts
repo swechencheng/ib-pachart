@@ -7,7 +7,7 @@
 import { effect, type Signal, signal } from "@preact/signals";
 import { LEVEL_NAMES, type LevelName } from "./data/levels.ts";
 import type { Hours } from "./data/sessions.ts";
-import type { StopMode } from "./protocol.ts";
+import type { AccountKind, StopMode } from "./protocol.ts";
 
 export type LevelChoice = Readonly<Record<LevelName, boolean>>;
 
@@ -17,6 +17,9 @@ export interface RuleChoice {
   readonly ticks: Readonly<Record<string, number>>;
   readonly r: number;
 }
+
+/** How many contracts an entry has, for each account by itself: a size tried on paper must not reach real money. */
+export type QuantityChoice = Readonly<Partial<Record<AccountKind, number>>>;
 
 const PREFIX = "pachart.";
 const STOP_MODES: readonly StopMode[] = ["swing", "bar", "ticks"];
@@ -52,8 +55,8 @@ function save(storage: Storage, name: string, value: unknown): void {
 
 const isObject = (raw: unknown): raw is Record<string, unknown> => typeof raw === "object" && raw !== null;
 const isWhole = (raw: unknown, max: number): raw is number => Number.isInteger(raw) && Number(raw) >= 1 && Number(raw) <= max;
-const areDistances = (raw: unknown): raw is RuleChoice["ticks"] =>
-  isObject(raw) && Object.values(raw).every((item) => isWhole(item, MAX_TICKS));
+const areWhole = (raw: unknown, max: number): raw is Readonly<Record<string, number>> =>
+  isObject(raw) && Object.values(raw).every((item) => isWhole(item, max));
 
 export function readHours(raw: unknown): Hours | null {
   return raw === "all" || raw === "regular" ? raw : null;
@@ -69,7 +72,7 @@ export function readRule(raw: unknown): RuleChoice | null {
   const { mode, ticks, r } = raw;
   const known = STOP_MODES.find((item) => item === mode);
   const distances = isWhole(ticks, MAX_TICKS) ? { [OLD_FAMILY]: ticks } : ticks;
-  if (known === undefined || !areDistances(distances)) return null;
+  if (known === undefined || !areWhole(distances, MAX_TICKS)) return null;
   if (typeof r !== "number" || !(r >= 0 && r <= MAX_R)) return null;
   return { mode: known, ticks: distances, r };
 }
@@ -78,8 +81,8 @@ export function readText(raw: unknown): string | null {
   return typeof raw === "string" && raw !== "" ? raw : null;
 }
 
-export function readQuantity(raw: unknown): number | null {
-  return isWhole(raw, 1000) ? raw : null;
+export function readQuantity(raw: unknown): QuantityChoice | null {
+  return areWhole(raw, 1000) ? raw : null;
 }
 
 export function readSwitch(raw: unknown): boolean | null {
@@ -95,6 +98,6 @@ export const chosenRule = stored<RuleChoice | null>(localStorage, "rule", null, 
 export const isPriceTicketOpen = stored<boolean>(localStorage, "priceTicket", false, readSwitch);
 
 export const watchedSymbol = stored<string | null>(sessionStorage, "symbol", null, readText);
-export const chosenQuantity = stored<number | null>(sessionStorage, "quantity", null, readQuantity);
+export const chosenQuantity = stored<QuantityChoice>(sessionStorage, "quantity", {}, readQuantity);
 /** An entry against the position closes it (false) or turns it around (true). */
 export const isReversing = stored<boolean>(sessionStorage, "reverse", false, readSwitch);

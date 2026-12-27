@@ -337,7 +337,7 @@ test("a breakout counts for the limit of contracts like every other entry", () =
   const stage = open(() => (trade.value = tradeOf([elsewhere])));
   expect([stage.key("Set both").disabled, hints(stage)[1]]).toEqual([false, "Risk $21.25 on either side"]);
 
-  stage.frame(() => (chosenQuantity.value = 2));
+  stage.frame(() => (chosenQuantity.value = { paper: 2 }));
 
   expect([stage.key("Set both").disabled, hints(stage)[1]]).toEqual([true, "6 contracts in all symbols, the limit is 5."]);
 });

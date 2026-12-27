@@ -78,7 +78,7 @@ Everything has a default; unknown keys and impossible values stop the start with
 | `risk.max_losing_trades` | 2 | 2 | so many lost trades in a day stop new entries; 0 is off |
 | `risk.max_daily_loss_usd` | 0 | 300 | the same in dollars; 0 is off |
 | `risk.allow_override` | yes | no | whether "Trade on today" may lift the two limits |
-| `orders.quantity` | 1 | 1 | |
+| `orders.quantity` | 1 | 1 | contracts of an entry until you choose another number on the page, which counts for this account only |
 | `orders.stop_mode` | swing | swing | `swing` beyond the swing leg, `bar` beyond the signal bar, `ticks` a fixed distance |
 | `orders.stop_ticks` | ES 20, NQ 80 | ES 20, NQ 80 | the fixed distance, also for the other two modes where the bars are too near |
 | `orders.target_r` | 2 | 2 | target in multiples of the risk, 0 for none |
