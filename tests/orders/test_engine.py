@@ -9,7 +9,7 @@ import pytest
 from pachart.config import AccountKind, StopMode
 from pachart.errors import BrokerError, CommandRejected, NotConnected, StoreError
 from pachart.market.ports import LinkState
-from pachart.orders.broker import BrokerPosition, LinkChanged, Request, Restored
+from pachart.orders.broker import BrokerPosition, LinkChanged, Notice, Request, Restored
 from pachart.orders.commands import Cancel, Disarm, Flatten, KeepPosition, Move, When
 from pachart.orders.model import Role, Side
 from pachart.orders.setups import ExitRule
@@ -554,6 +554,15 @@ def test_old_executions_are_forgotten_after_some_days(stage):
 
 
 # --- messages -------------------------------------------------------------------------------------------
+
+
+def test_a_warning_of_our_own_adapter_is_told_aloud(stage):
+    stage.open()
+
+    stage.broker._tell(Notice(stage.leg(STOP).order_id, 0, "it sleeps at night"))
+
+    assert (stage.notes[-1].level, stage.said[-1]) == (Level.BAD, "MES stop 250.00: it sleeps at night")
+    assert stage.leg(STOP).note == "it sleeps at night"
 
 
 def test_what_happened_is_told_in_the_order_it_happened(stage):

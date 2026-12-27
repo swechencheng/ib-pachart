@@ -4,9 +4,10 @@ import pytest
 
 from pachart.market.instruments import CATALOGUE
 from pachart.orders.book import Closing, Group, LegState, Terms
+from pachart.orders.broker import Notice
 from pachart.orders.model import OrderType, Side
 from pachart.orders.state import State
-from pachart.orders.tidings import tidings
+from pachart.orders.tidings import tidings, warnings
 from pachart.orders.view import Level
 from tests.orders.samples import (
     ENTRY_ID,
@@ -220,3 +221,21 @@ def test_a_market_entry_is_called_what_it_is():
     after = group.with_fill(fill_of(group, ENTRY_ID, price=1002))
 
     assert told(group, after) == [(Level.GOOD, "MES buy at market filled at 250.50")]
+
+
+# --- warnings -------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("notice", "expected"),
+    [
+        (Notice(STOP_ID, 0, "it sleeps at night"), [(Level.BAD, "MES stop 245.00: it sleeps at night")]),
+        (Notice(99, 0, "filled between two prices"), [(Level.BAD, "filled between two prices")]),
+        (Notice(STOP_ID, 399, "held until the market opens"), []),
+    ],
+    ids=["a living order", "an order that is over", "a remark of the broker"],
+)
+def test_a_warning_of_our_own_adapter_is_told(notice, expected):
+    notes = warnings(State().with_groups([LONG]), notice, INSTRUMENTS)
+
+    assert [(note.level, note.text) for note in notes] == expected

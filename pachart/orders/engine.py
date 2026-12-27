@@ -40,7 +40,7 @@ from pachart.orders.present import present
 from pachart.orders.reconcile import not_sent, resumed, settled
 from pachart.orders.state import State
 from pachart.orders.surroundings import Surroundings
-from pachart.orders.tidings import tidings
+from pachart.orders.tidings import tidings, warnings
 from pachart.orders.view import DeskView, Note
 
 _DAY: Final = 86_400.0
@@ -171,7 +171,8 @@ class TradingDesk:
                 outcome = self._link_changed(event)
             else:
                 now = self._clock.now()
-                outcome = Outcome(take(self._state, event, now, self._keeper, is_new_link=self._is_new_link))
+                after = take(self._state, event, now, self._keeper, is_new_link=self._is_new_link)
+                outcome = Outcome(after, notes=warnings(self._state, event, self._around.instruments))
                 if isinstance(event, Restored):
                     self._has_read, self._is_new_link, self._asked = True, False, now
             self._follow(outcome, self._outlook())

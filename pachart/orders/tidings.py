@@ -9,6 +9,7 @@ from decimal import Decimal
 from pachart.market.instruments import Instrument
 from pachart.orders import words
 from pachart.orders.book import Group, Leg, LegState
+from pachart.orders.broker import BrokerEvent, Notice
 from pachart.orders.model import Role
 from pachart.orders.state import State
 from pachart.orders.view import Level, Note
@@ -34,6 +35,17 @@ def tidings(
         text = f"{symbol}: both entries of the pair were filled, so two trades are open"
         notes.append(Note(Level.WARN, text))
     return tuple(notes)
+
+
+def warnings(state: State, event: BrokerEvent, instruments: Mapping[str, Instrument]) -> tuple[Note, ...]:
+    """What our own adapter warns of. Remarks of the broker itself are only shown at their order."""
+    if not isinstance(event, Notice) or not event.is_warning:
+        return ()
+    group = state.group_of(event.order_id)
+    leg = None if group is None else group.leg(event.order_id)
+    if group is None or leg is None:
+        return (Note(Level.BAD, event.text),)
+    return (Note(Level.BAD, f"{words.name(instruments[group.symbol], leg)}: {event.text}"),)
 
 
 def _double(state: State) -> set[str]:

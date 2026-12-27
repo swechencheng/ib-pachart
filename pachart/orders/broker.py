@@ -129,6 +129,10 @@ class Notice:
     code: int
     text: str
 
+    @property
+    def is_warning(self) -> bool:
+        return self.code == 0
+
 
 @dataclass(frozen=True, slots=True)
 class BrokerPosition:
