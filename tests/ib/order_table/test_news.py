@@ -275,6 +275,7 @@ async def test_a_stop_that_somebody_made_another_order_of_is_told_and_keeps_its_
 async def test_an_order_that_is_over_and_seems_to_live_calls_for_a_look(trade, desk):
     desk.status(13, "Cancelled")
     trade.told.clear()
+    trade.looks.clear()
 
     desk.status(13, "Submitted")
 
@@ -327,6 +328,35 @@ async def test_children_whose_parent_never_filled_are_looked_after(bracket, desk
 
     assert bracket.states == [(11, CANCELLED), (12, CANCELLED), (13, CANCELLED)]
     assert not bracket.is_unclear
+
+
+async def test_a_stop_is_looked_after_when_its_target_is_cancelled(trade, desk):
+    """IBKR ends the two together, and it does not always tell the end of an order that it ends by itself."""
+    desk.status(12, "Cancelled")
+    assert trade.looks == [ORPHAN_SECONDS]
+    assert trade.is_unclear
+
+    desk.status(13, "Cancelled")
+
+    assert trade.states == [(12, CANCELLED), (13, CANCELLED)]
+    assert not trade.is_unclear
+
+
+async def test_a_stop_that_outlives_its_target_is_looked_after_once(trade, desk):
+    desk.finish(12, "Cancelled")
+    desk.status(12, "Cancelled")
+
+    await trade.read()
+
+    assert trade.states == [(12, CANCELLED)]
+    assert not trade.is_unclear
+
+
+async def test_a_stop_is_not_looked_after_when_its_target_is_filled(trade, desk):
+    """IBKR reduces it or ends it, and the desk goes by the executions."""
+    desk.status(12, "Filled", filled=2)
+
+    assert trade.looks == []
 
 
 @pytest.mark.parametrize("code", [10147, 202])

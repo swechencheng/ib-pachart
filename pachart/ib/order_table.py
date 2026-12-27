@@ -26,7 +26,7 @@ from pachart.orders.model import parse_ref
 logger = logging.getLogger("pachart.ib")
 
 # How long to wait before a look at the complete lists: a reason follows its status within 0.2 s, and the
-# children of a cancelled order normally report their own end.
+# children of a cancelled order normally report their own end, as does an order that is linked with it.
 REASON_SECONDS: Final = 0.5
 ORPHAN_SECONDS: Final = 2.0
 
@@ -54,6 +54,7 @@ class OrderTable:
         self._alive: set[int] = set()  # listed by the last reading, or heard of since it began
         self._doubted: set[int] = set()  # in doubt since the last reading began
         self._unexplained: set[int] = set()  # numbers that only the lists can say something about
+        self._left: set[int] = set()  # linked with an order that was cancelled since the last reading began
         self._awaited: set[int] = set()  # not known here, but IBKR may still answer about them
         self._asleep: set[int] = set()  # stops of which it was told that they sleep
         self._remade: set[int] = set()  # orders of which it was told that they are of another type now
@@ -216,6 +217,16 @@ class OrderTable:
             self._look(REASON_SECONDS)
         if any(self._is_orphan(child) for child in self._children(record)):
             self._look(ORPHAN_SECONDS)
+        if record.end is OrderState.CANCELLED and (before is None or before.end is None):
+            self._leave(record)
+
+    def _leave(self, record: OrderRecord) -> None:
+        """An order was cancelled: what is linked with it should end within a moment."""
+        others = (one for one in self._orders.values() if one.oca == record.oca and one is not record)
+        left = {one.order_id for one in others if record.oca and one.end is None}
+        if left:
+            self._left |= left
+            self._look(ORPHAN_SECONDS)
 
     def _announce(self, record: OrderRecord, *, always: bool = False) -> None:
         """Tell the report of an order, and those of its children, which depend on it, if they are new. The
@@ -244,7 +255,8 @@ class OrderTable:
     def is_unclear(self) -> bool:
         """Whether something is open that only the complete lists can tell."""
         return bool(self._unexplained) or any(
-            record.doubt is not Doubt.NONE or self._is_orphan(record) for record in self._orders.values()
+            record.doubt is not Doubt.NONE or self._is_orphan(record) or self._is_left(record)
+            for record in self._orders.values()
         )
 
     def _wonder(self, number: int) -> None:
@@ -256,6 +268,11 @@ class OrderTable:
         parent = self._parent(record)
         return record.end is None and parent is not None and parent.end is not None and parent.filled == 0
 
+    def _is_left(self, record: OrderRecord) -> bool:
+        """IBKR ends the stop with the target that is cancelled, but it may not say so: the desk would go on
+        with a stop that does not exist."""
+        return record.end is None and record.order_id in self._left
+
     # --- complete lists ----------------------------------------------------------------------------------
 
     def begin(self) -> None:
@@ -264,6 +281,7 @@ class OrderTable:
         self._alive = set()
         self._doubted = set()
         self._unexplained = set()
+        self._left = set()
 
     def take_open(self, rows: Iterable[Trade], *, sent_before: float) -> None:
         """IBKR's open orders. What was sent before the given time shows in them, if it has arrived."""

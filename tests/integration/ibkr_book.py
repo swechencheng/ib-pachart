@@ -41,6 +41,7 @@ class Habits:
     # that part, "cancelled", or they work at their "full" size. Nobody has seen it yet.
     orphans: str = "told"  # the end of the exits of an entry that never filled: "told", "silent", or they
     # stay "listed" as open for ever (seen by the older tools)
+    partners: str = "told"  # the end of an exit that goes with its cancelled partner: "told" or "silent"
     depth: int | None = None  # contracts that an order gets at one price; None: all it wants
     pieces: int = 1  # executions of one fill
 
@@ -287,7 +288,10 @@ class Book:
         for child in self.children(order):
             self._end_child(child, order)
         for other in self.linked(order) if spreads else ():
-            self.cancel(other)
+            if self._habits.partners == "silent":
+                other.is_over, other.word = True, CANCELLED
+            else:
+                self.cancel(other)
 
     def _end_child(self, child: IbOrder, parent: IbOrder) -> None:
         if parent.filled and self._habits.rest_of_entry != "cancelled":

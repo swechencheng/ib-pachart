@@ -276,6 +276,19 @@ async def test_a_target_that_is_taken_away_leaves_a_stop(stand):
     assert (stand.position, stand.prices(STOP), stand.orders(TARGET)) == (2, [1000], [])
 
 
+async def test_a_stop_that_goes_with_the_target_without_a_word_comes_back_within_seconds(stand):
+    """The trader sees a stop that does not exist until IBKR's lists have been read."""
+    stand.ibkr.habits.partners = "silent"
+    await stand.open(quantity=2)
+
+    await stand.do(Cancel((stand.leg(TARGET).order_id,)))
+    assert stand.orders(STOP) == []
+    await stand.wait(4)
+
+    assert (stand.position, stand.prices(STOP)) == (2, [1000])
+    await stand.check()
+
+
 async def test_a_target_can_be_taken_away_when_the_stop_was_replaced_before(stand):
     """The first stop is refused, and the desk replaces a stop once."""
     stand.ibkr.refuse("place", 201, "no", role=STOP)
