@@ -51,7 +51,7 @@ function Sheet({ onClose }: { readonly onClose: () => void }): JSX.Element {
       <HoursChoice />
       <LinkLamp />
       {reason !== "" && <p class="sheet-reason">{reason}</p>}
-      <RollNote />
+      <RollNote onPick={onClose} />
       <button type="button" class="plain-key" onClick={onClose}>
         Done
       </button>

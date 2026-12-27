@@ -91,6 +91,19 @@ test("a coming roll is mentioned there", () => {
   expect(page.text("dialog")).toContain("MESM7 from 15 Mar");
 });
 
+test("a roll that waits is asked for, and the sheet does not hide the answer", () => {
+  react(() => {
+    if (market.value === null) return;
+    market.value = { ...market.value, roll: { date: "2027-03-15", next: "MESM7", state: "waiting" } };
+  });
+  press("MES");
+
+  press("Roll to MESM7 now");
+
+  expect(server.calls).toEqual(["roll MES"]);
+  expect(isOpen()).toBe(false);
+});
+
 test("Done, the back gesture and a tap on the chart above close it", () => {
   press("MES");
   press("Done");
