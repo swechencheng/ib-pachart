@@ -272,6 +272,20 @@ def test_a_stop_that_is_about_to_come_back_goes_along_with_the_others(stage, wis
     assert stage.prices(STOP) == [wished, wished]
 
 
+def test_so_does_the_stop_of_an_add_that_is_filled_in_part_while_its_entry_is_taken_back(stage):
+    stage.open()
+    stage.buy(1045, quantity=3, stop=None, target=None)
+    stage.price(1045, size=1)
+    stage.broker.holds_requests = True
+    stage.broker.end(stage.leg(STOP).order_id)
+    assert (stage.position, stage.prices(STOP)) == (2, [1000])
+
+    drag(stage, stage.leg(STOP, 0), 1010)
+    settle(stage)
+
+    assert (stage.position, stage.prices(STOP)) == (2, [1010, 1010])
+
+
 def test_a_target_that_is_about_to_come_back_goes_along_too(stage):
     two_trades(stage, target=1070)
     lose_stop(stage, 1)
