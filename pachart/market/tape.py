@@ -114,7 +114,8 @@ class Tape:
         """Forget the bars before `moment`. The store keeps them."""
         self._series = self._series.since(moment)
         if self._covered is not None:
-            self._covered = Span(max(self._covered.start, moment), self._covered.end)
+            is_left = moment < self._covered.end
+            self._covered = Span(max(self._covered.start, moment), self._covered.end) if is_left else None
 
     def save_if_due(self, now: float) -> None:
         if self._unsaved is not None and now - self._saved_at >= SAVE_EVERY:

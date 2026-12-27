@@ -247,6 +247,14 @@ def test_bars_before_the_chart_are_forgotten_but_stay_in_the_store(tape, store):
     assert len(stored(store).bars) == 3
 
 
+def test_a_stretch_that_ended_before_the_chart_covers_nothing_any_more(tape):
+    tape.absorb(answer(bar(0), bar(1), asked=T0 + 610))
+
+    tape.start_at(T0 + 607)
+
+    assert tape.covered is None
+
+
 def test_a_tape_without_a_covered_stretch_can_be_shortened(tape):
     trade(tape, T0 + 10, 100)
 

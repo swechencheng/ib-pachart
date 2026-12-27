@@ -332,6 +332,23 @@ async def test_listeners_hear_of_the_status_only_when_it_changes(stage_at):
     assert stage.feed.link() is LinkState.DOWN
 
 
+async def test_after_weeks_without_a_connection_only_the_bars_of_the_chart_are_asked_for(stage_at):
+    stage = stage_at(sessions=3)
+    await stage.start(10)
+    stage.market.disconnect()
+    await stage.until("2027-02-10 12:01")
+    stage.market.questions.clear()
+
+    stage.market.connect()
+    await stage.clock.advance(10)
+
+    assert [(question.what, question.until) for question in stage.market.questions] == [
+        ("MES", None),
+        ("MESH7", None),
+    ]
+    assert prices(stage.chart().bars[:-1]) == stage.truth(H7, "2027-02-04 18:00")[:-1]
+
+
 async def test_a_question_that_keeps_failing_is_in_the_status(stage_at):
     stage = stage_at()
     stage.market.trouble = lambda question: "no permission" if question.what == "MESH7" else None
