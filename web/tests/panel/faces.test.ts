@@ -209,6 +209,7 @@ test.each([
   ["Orders are not connected.", () => (trade.value = { ...EMPTY_TRADE, link: "degraded" })],
   ["The market is closed.", () => (status.value = { t: "status", feed: "ready", reason: "", markets: { MES: { ...isOpen, isOpen: false } } })],
   ["There are no new prices.", () => (status.value = { t: "status", feed: "ready", reason: "", markets: { MES: { ...isOpen, isStale: true } } })],
+  ["There are no live prices.", () => (status.value = { t: "status", feed: "down", reason: "no gateway on port 4001", markets: { MES: isOpen } })],
   ["There is no finished bar yet.", () => (pad.value = null)],
   ["Contracts: a number from 1 to 5.", () => (quantityProblem.value = "Contracts: a number from 1 to 5.")],
 ])("%s keeps every entry off, and the panel says so", (why, change) => {
@@ -230,6 +231,16 @@ test("a limit of the day and a wrong number of contracts never keep the trader f
   expect(faceOf("market", -1).obstacle.value).toBe("");
   expect(faceOf("now", 1).obstacle.value).toBe("The loss of today is $302.18, no more entries");
   expect(reason.value).toBe("No more entries today.");
+});
+
+test("without live prices a position can still be left", () => {
+  stage.frame(() => {
+    trade.value = longTrade();
+    status.value = { t: "status", feed: "degraded", reason: "", markets: { MES: isOpen } };
+  });
+
+  expect([faceOf("now", -1), faceOf("market", -1)].map((face) => face.obstacle.value)).toEqual(["", ""]);
+  expect(faceOf("market", 1).obstacle.value).toBe("There are no live prices.");
 });
 
 test("the way out at the market needs no finished bar", () => {

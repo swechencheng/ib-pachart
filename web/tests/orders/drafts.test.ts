@@ -102,6 +102,7 @@ describe("a price the trader is choosing", () => {
     ["Orders are not connected.", () => void (state.trade.value = null)],
     ["The market is closed.", () => marketIs({ isOpen: false })],
     ["There are no new prices.", () => marketIs({ isStale: true })],
+    ["There are no live prices.", () => void (state.status.value = { t: "status", feed: "down", reason: "", markets: {} })],
     ["There is no finished bar yet.", () => void (state.pad.value = null)],
   ])("sends nothing while it cannot be traded and says why: %s", (why, breaks) => {
     state.draftPrice.value = 27600;

@@ -27,9 +27,13 @@ const isEnding = computed(() => {
   return flatten !== null && !flatten.isKept && serverSecond.value >= flatten.at;
 });
 
+/** The gateway of the prices can be away while the one of the orders is there. */
+const feedObstacle = computed(() => ((status.value?.feed ?? "ready") === "ready" ? "" : "There are no live prices."));
+
 /** Why no entry can be sent. The limits of the day bar new trades, never the way out. */
 export const obstacle = computed<string>(() => {
-  const why = exitObstacle.value || (trade.value?.day.blocked ?? "") || (isEnding.value ? "No new trades right before the break." : "");
+  const blocked = trade.value?.day.blocked ?? "";
+  const why = exitObstacle.value || feedObstacle.value || blocked || (isEnding.value ? "No new trades right before the break." : "");
   // The server takes the stop of every entry from the finished bars.
   return why || (pad.value === null ? "There is no finished bar yet." : "");
 });
