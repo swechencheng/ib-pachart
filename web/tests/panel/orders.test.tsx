@@ -219,6 +219,21 @@ test.each<[string, Partial<Trade>]>([
   expect([stage.key("Fill now").disabled, stage.key("Fill now").title]).toEqual([true, why]);
 });
 
+test("Fill now needs a market between the stop and the target of the entry", () => {
+  const stage = open(tradeOf([waitingGroup()]));
+  const why = (price: number): string => {
+    stage.frame(() => (lastPrice.value = price));
+    return stage.key("Fill now").title;
+  };
+
+  expect([27632, 27631, 27681, 27682].map(why)).toEqual([
+    "It becomes a market order",
+    "The market has reached its stop.",
+    "It becomes a market order",
+    "The market has reached its target.",
+  ]);
+});
+
 test("more in the direction of the position can be filled now", () => {
   const stage = open(tradeOf([waitingGroup()], { positions: [positionOf(1)] }));
 

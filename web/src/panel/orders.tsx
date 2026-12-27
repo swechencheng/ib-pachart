@@ -1,6 +1,6 @@
 /** The living orders of the contract on the charts, one row for each line of the chart. */
 
-import { computed } from "@preact/signals";
+import { computed, useComputed } from "@preact/signals";
 import type { JSX } from "preact";
 import { useLayoutEffect, useMemo } from "preact/hooks";
 import { priceText } from "../format.ts";
@@ -64,16 +64,26 @@ function confirmedText({ price }: OrderLine, wanted: number | null): string | un
   return isThere || instrument === null ? undefined : `The broker still has ${priceText(price, instrument)}.`;
 }
 
-/** The desk takes the waiting order back before it sends the new one, so the key is off when that would be refused. */
-function FillNow({ line: { orderIds, side } }: { readonly line: OrderLine }): JSX.Element {
-  const [orderId = 0] = orderIds;
-  const isAgainstPosition = (painted.position.value?.quantity ?? 0) * side < 0;
-  const obstacle = newTradeObstacle.value || (isAgainstPosition ? "There is a position in the other direction." : "");
+function FillNow({ line }: { readonly line: OrderLine }): JSX.Element {
+  const [orderId = 0] = line.orderIds;
+  const obstacle = useComputed(() => fillObstacle(line));
   return (
-    <CommandKey class="order-fill" obstacle={obstacle} hint="It becomes a market order" read={() => () => fillNow(orderId)}>
+    <CommandKey class="order-fill" obstacle={obstacle.value} hint="It becomes a market order" read={() => () => fillNow(orderId)}>
       Fill now
     </CommandKey>
   );
+}
+
+/** The desk takes the waiting order back before it sends another one with the same exits. What it would refuse must not begin. */
+function fillObstacle(line: OrderLine): string {
+  if (newTradeObstacle.value !== "") return newTradeObstacle.value;
+  if ((painted.position.value?.quantity ?? 0) * line.side < 0) return "There is a position in the other direction.";
+  const last = painted.lastPrice.value;
+  const [bracket] = bracketsOf(line, shownGroups.value);
+  if (last === null || bracket === undefined) return "";
+  const { stop, target } = bracket;
+  if (stop !== null && (last - stop) * line.side <= 0) return "The market has reached its stop.";
+  return target !== null && (target - last) * line.side <= 0 ? "The market has reached its target." : "";
 }
 
 interface PriceProps {
