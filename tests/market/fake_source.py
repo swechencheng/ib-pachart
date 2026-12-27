@@ -109,6 +109,7 @@ class FakeMarket:
     calendar: SessionCalendar = field(default_factory=SessionCalendar)
     answer_seconds: float = 0.4
     past_seconds: float | None = None  # for bars that are not the newest, when they take longer
+    contract_seconds: float | None = None  # for contracts, when they take longer
     is_unreachable: bool = False
     is_silent: bool = False  # connected, but without prices
     late_by: float = 0.0  # history does not know bars that ended less than so many seconds ago
@@ -308,13 +309,18 @@ class FakeMarket:
         self.most_pasts = max(self.most_pasts, self._pasts)
         try:
             async with self._places:
-                is_slow = is_past and self.past_seconds is not None
-                await self.clock.sleep(self.past_seconds if is_slow else self.answer_seconds)
+                await self.clock.sleep(self._seconds_for(question))
         finally:
             self._pasts -= is_past
         text = self.trouble(question)
         if text is not None or self.state is not LinkState.READY:
             raise FeedError(text or "connection lost")
+
+    def _seconds_for(self, question: Question) -> float:
+        longer = self.past_seconds if question.until is not None else None
+        if question.since is not None:
+            longer = self.contract_seconds
+        return self.answer_seconds if longer is None else longer
 
     def _become(self, state: LinkState, reason: str = "") -> None:
         if state is not self.state:

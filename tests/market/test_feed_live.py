@@ -369,8 +369,8 @@ async def test_after_a_day_without_a_connection_only_the_bars_of_the_chart_are_a
     await stage.clock.advance(10)
 
     assert [(question.what, question.until) for question in stage.market.questions] == [
-        ("MES", None),
         ("MESH7", None),
+        ("MES", None),
     ]
     assert prices(stage.chart().bars[:-1]) == stage.truth(H7, "2027-02-08 18:00")[:-1]
 

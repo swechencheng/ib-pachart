@@ -203,11 +203,23 @@ async def test_a_restart_asks_only_for_what_is_missing(stage_at):
     await stage.clock.advance(20)
 
     assert [(item.what, item.days, item.until) for item in stage.market.questions] == [
-        ("MES", 0, None),
         ("MESH7", 1, None),
+        ("MES", 0, None),
         ("MESH7", 1, None),  # the gap between that answer and the first price
     ]
     assert prices(stage.chart().bars[:-1]) == stage.truth(H7, stage.chart().bars[0].time)[:-1]
+
+
+async def test_a_restart_does_not_wait_for_the_contracts_it_knows(stage_at):
+    """IBKR answers about contracts from a place of its own. When that is down a question ends after 20 s."""
+    stage = stage_at("2027-01-20 12:01")
+    await stage.start(10)
+    stage.market.contract_seconds = 20
+
+    await stage.restart(after=3600)
+    await stage.clock.advance(2)
+
+    assert prices(stage.chart().bars[:-1]) == stage.truth(H7, "2027-01-13 18:00")[:-1]
 
 
 async def test_a_restart_while_the_past_is_loading_goes_on_with_the_next_piece(stage_at):

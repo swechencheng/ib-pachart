@@ -237,14 +237,15 @@ class Keeper:
     # --- questions --------------------------------------------------------------------------------------
 
     def wishes(self, now: float) -> Iterator[Wish]:
-        """What the source has to be asked now, the most urgent first."""
+        """What the source has to be asked now, the most urgent first. The contracts are mostly known from
+        earlier, and nothing about them is as urgent as the newest bars."""
+        live = self._chart.live
+        if live is not None:
+            yield from self._wishes_for_the_roll(now)
+            yield from self._wishes_for_the_newest(live, now)
         if now >= self._contracts_at:
             yield ContractsWish(self.calendar.trade_date(self._chart.start))
-        if self._chart.live is None:
-            return
-        yield from self._wishes_for_the_roll(now)
-        yield from self._wishes_for_the_newest(self._chart.live, now)
-        older = self._chart.older_piece(now)
+        older = None if live is None else self._chart.older_piece(now)
         if older is not None:
             yield BarsWish(Topic.PAST, older)
 
