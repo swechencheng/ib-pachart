@@ -24,6 +24,7 @@ SEEDS: Final = range(int(os.environ.get("PACHART_STORMS", "10")))
 STORMS: Final = 3
 STEPS: Final = 60
 CALM_SECONDS: Final = 45
+SLOW_ANSWER: Final = 0.8  # seconds; a request arrives after half of that
 
 
 class _LazySelector(selectors.DefaultSelector):
@@ -65,11 +66,24 @@ async def _storm(floor: Floor, rng: Random) -> None:
             await floor.crash()
             trader = Trader(SYMBOL, floor.feed, floor.desk, rng)
         command = trader.next()
+        is_cut_off = command is not None and rng.random() < 0.05
+        if is_cut_off:
+            floor.world.command("slow", {"latency": SLOW_ANSWER})
         if command is not None:
             with suppress(CommandRejected):  # the page would show the reason
                 floor.desk.execute(command)
+        if is_cut_off:
+            await _cut_off(floor, rng)
         await floor.clock.advance(rng.choice((0.05, 0.2, 1, 5, 20, 60)))
         floor.check_tasks()
+
+
+async def _cut_off(floor: Floor, rng: Random) -> None:
+    """The connection breaks right behind a command: before its requests have arrived, or when they have and
+    only the answers are lost."""
+    await floor.clock.advance(SLOW_ANSWER * rng.choice((0.25, 0.75)))
+    floor.world.command("outage", {"seconds": rng.randint(2, 40), "what": "orders"})
+    floor.world.command("slow", {"latency": 0.05})
 
 
 def _weather(floor: Floor, rng: Random) -> None:
@@ -81,6 +95,7 @@ def _weather(floor: Floor, rng: Random) -> None:
             ("refuse", {"request": rng.choice(("place", "modify", "cancel")), "count": rng.randint(1, 3)}),
             ("slow", {"latency": rng.choice((0.02, 0.12, 0.8, 3.0))}),
             ("silent", {"seconds": rng.randint(2, 30)}),
+            ("asleep", {"seconds": rng.randint(2, 60)}),
         )
     )
     floor.world.command(name, arguments)
@@ -89,6 +104,7 @@ def _weather(floor: Floor, rng: Random) -> None:
 async def _calm(floor: Floor) -> None:
     """Outages end, answers arrive, refusals that were ordered are used up, and nobody touches anything."""
     floor.world.command("slow", {"latency": 0.05})
+    floor.world.command("asleep", {"seconds": 0})
     for _ in range(120):
         await floor.clock.advance(1)
         if floor.is_ready():
