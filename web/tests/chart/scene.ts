@@ -32,8 +32,8 @@ export interface Scene extends ChartCore {
   last(): Bar;
   /** The candles on the chart, in ticks. */
   drawn(): readonly Bar[];
-  /** The time of the bar in the middle of the picture and where it is. */
-  picture(): readonly [unknown, number | null];
+  /** The time of the bar in the middle of the picture and where it is, to a thousandth of a pixel. */
+  picture(): readonly [unknown, string | undefined];
   /** Scrolls until so many bars are to the right of the picture. */
   lookBack(bars: number): void;
   /** As many frames as it takes until everything has arrived. */
@@ -94,7 +94,7 @@ export function openScene(options: SceneOptions = {}): Scene {
     picture() {
       const index = time.coordinateToLogical(300);
       if (index === null) throw new Error("no bars");
-      return [core.candles.dataByIndex(index)?.time, time.logicalToCoordinate(index)];
+      return [core.candles.dataByIndex(index)?.time, time.logicalToCoordinate(index)?.toFixed(3)];
     },
     lookBack: (bars) => time.scrollToPosition(-bars, false),
     last() {

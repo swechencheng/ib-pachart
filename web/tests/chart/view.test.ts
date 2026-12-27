@@ -15,31 +15,30 @@ afterEach(() => {
   closeStage();
 });
 
-test("new bars move the picture only when the newest one is in it", () => {
-  scene.store.put([flat(200)]);
-  scene.stage.frame();
-  expect(scene.room()).toBeCloseTo(ROOM, 5);
+test.each([8, 0.5, -0.5])("while a part of the newest bar is in the picture, the next one comes to its place (%f places before the edge)", (places) => {
+  scene.lookBack(-places);
+  scene.settle();
 
-  scene.lookBack(30);
-  scene.stage.frame();
-  const view = scene.picture();
-  scene.store.put([flat(201)]);
-  scene.store.put([flat(202)]);
-  scene.stage.frame();
-  expect(scene.picture()).toEqual(view);
+  scene.store.put([flat(200)]);
+  scene.settle();
+
+  expect(scene.chart.timeScale().scrollPosition()).toBeCloseTo(places, 5);
 });
 
-test("a bar that was missing in the past is put in without moving what the trader looks at", () => {
-  scene.store.put([flat(205)]);
-  scene.stage.frame();
-  scene.lookBack(40);
-  scene.stage.frame();
+test.each([
+  { bars: "new bars", indices: [200, 201] },
+  { bars: "a bar that was missing before the picture", indices: [90] },
+  { bars: "a bar that was missing after the picture", indices: [195] },
+])("$bars do not move what the trader looks at in the past", ({ indices }) => {
+  scene.store.reset(closes(OPEN, prices(200)).filter((_, index) => !indices.includes(index)), false);
+  scene.lookBack(20.4);
+  scene.settle();
   const view = scene.picture();
 
-  scene.store.put([flat(202)]);
-  scene.stage.frame();
+  scene.store.put(indices.map(flat));
+  scene.settle();
 
-  expect(scene.drawn()).toHaveLength(102);
+  expect(scene.drawn().filter(({ time }) => indices.map(at).includes(time))).toEqual(indices.map(flat));
   expect(scene.picture()).toEqual(view);
 });
 
@@ -78,7 +77,7 @@ test("who goes back to the newest bar gets there although other bars come before
 
 test.each([
   { trader: "follows the market", back: -8 },
-  { trader: "looks back", back: 20 },
+  { trader: "looks back", back: 20.4 },
 ])("old bars come in and leave without a jump while the trader $trader", ({ back }) => {
   scene.lookBack(back);
   scene.stage.frame();
