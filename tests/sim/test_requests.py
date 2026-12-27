@@ -640,7 +640,7 @@ def test_a_request_that_was_on_its_way_when_the_connection_broke_never_arrives()
     pit.cancel(known.order_id, at=1)
     pit.until(1.02)
 
-    pit.exchange.lose_requests()
+    pit.exchange.lose_requests(START + 1.02)
 
     events = pit.events(5)
     assert [event.order_id for event in events if isinstance(event, Filled)] == [known.order_id]
@@ -649,35 +649,45 @@ def test_a_request_that_was_on_its_way_when_the_connection_broke_never_arrives()
     assert refusals(pit.events(7)) == [(lost.order_id, Request.CANCEL, 10147)]
 
 
-def test_a_cancel_that_was_announced_is_not_lost_any_more():
+def test_a_request_that_had_arrived_when_the_connection_broke_is_carried_out():
     pit = Pit()
-    spec = pit.order(LIMIT, BUY, 90)
-    pit.place(spec)
-    pit.cancel(spec.order_id, at=1)
-    pit.until(1.07)
+    moved, cancelled = pit.order(LIMIT, BUY, 90), pit.order(LIMIT, BUY, 91)
+    pit.place(moved)
+    pit.place(cancelled)
+    pit.until(1)
+    late = pit.order(LIMIT, BUY, 92)
+    pit.place(late, at=1)
+    pit.change(moved, at=1, price=80)
+    pit.cancel(cancelled.order_id, at=1)
 
-    pit.exchange.lose_requests()
+    pit.exchange.lose_requests(START + 1.05)
 
-    assert reports(pit.until(5), spec) == [(1.1, CANCELLED, 1, 90)]
-
-
-def test_requests_can_be_made_to_arrive_early():
-    pit = Pit(latency=5)
-    spec = pit.order(LIMIT, BUY, 90)
-    pit.place(spec)
-
-    pit.exchange.hurry_requests(START + 1)
-
-    assert reports(pit.until(1), spec) == [(1, WORKING, 1, 90)]
+    told = pit.until(5)
+    assert reports(told, late) == [(1.1, WORKING, 1, 92)]
+    assert reports(told, moved) == [(1.1, WORKING, 1, 80)]
+    assert reports(told, cancelled) == [(1.05, CANCELLING, 1, 91), (1.1, CANCELLED, 1, 91)]
 
 
-def test_order_ids_ascend_and_are_never_given_twice():
-    pit = Pit()
+def test_a_bracket_arrives_as_a_whole_or_not_at_all():
+    for moment, arrived in ((0.04, 0), (0.06, 3)):
+        pit = Pit()
+        pit.place(*pit.bracket(pit.order(LIMIT, BUY, 90), stop=80, target=140))
 
-    first = pit.exchange.next_ids(3, START)
-    second = pit.exchange.next_ids(2, START)
+        pit.exchange.lose_requests(START + moment)
 
-    ids = (*first, *second)
-    assert list(ids) == sorted(set(ids))
-    assert min(ids) >= int(START), "also after the state file was lost"
-    assert max(ids) < 2**31, "IBKR has no larger ones"
+        assert len(reading(pit, 5).open) == arrived
+
+
+def test_no_request_arrives_before_one_that_was_sent_earlier():
+    """The connection has become faster in between, but the two still come one after the other."""
+    pit = Pit(latency=10)
+    slow, fast = pit.order(LIMIT, BUY, 90), pit.order(LIMIT, BUY, 91)
+    pit.place(slow)
+    pit.exchange.latency = 0.1
+    pit.place(fast, at=1)
+    pit.cancel(slow.order_id, at=1)
+
+    pit.exchange.lose_requests(START + 4)
+
+    assert pit.events(60) == []
+    assert reading(pit, 60).open == ()

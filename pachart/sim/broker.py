@@ -98,7 +98,7 @@ class SimBroker:
 
     def refresh(self) -> None:
         """The answer shows all that was sent before. Without a connection it is the reading of the next."""
-        self._readings.append(self._exchange.arrival(self._clock.now()))
+        self._readings.append(self._exchange.answer_time(self._clock.now()))
         self._alarm.ring()
 
     def _connected_now(self) -> float:
@@ -129,9 +129,9 @@ class SimBroker:
         self._tell(LinkChanged(*link))
 
     def _begin(self, now: float) -> None:
-        """Every interruption ends with a reading; it includes the news that nobody could hear. What a program
-        that was killed has sent must have arrived by then, because an order that is missing in the reading is
-        taken for one that never arrived."""
+        """Every interruption ends with a reading; it includes the news that nobody could hear. What was sent
+        and was not lost must have been carried out by then, because an order that is missing in the reading
+        is taken for one that never arrived."""
         self._exchange.hurry_requests(now)
         self._advance(now)
         self._news.clear()
@@ -193,11 +193,12 @@ class SimBroker:
         self._exchange.latency = latency
 
     def _interrupt(self, order: Callable[[float, float], None], seconds: float) -> None:
-        """What is on its way to the exchange when the trouble begins never arrives, and nobody says so."""
+        """What has not reached the exchange when the trouble begins never does, and nobody says so. For the
+        rest only the answers are lost."""
         now = self._clock.now()
         order(now, seconds)
         if self._link.at(now)[0] is not LinkState.READY:
-            self._exchange.lose_requests()
+            self._exchange.lose_requests(now)
             self._save()
         self._follow_link(now)
         self._alarm.ring()

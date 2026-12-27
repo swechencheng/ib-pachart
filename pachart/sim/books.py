@@ -36,7 +36,8 @@ REQUESTS: Final = frozenset({What.ARRIVE, What.CHANGE, What.ANNOUNCE, What.CANCE
 
 @dataclass(frozen=True, slots=True)
 class Step:
-    """Something that will happen to an order at the moment `due`. With a `refusal` it will not."""
+    """Something that will happen to an order at the moment `due`. With a `refusal` it will not. A request
+    `arrives` at the broker earlier than that, `due` is the moment of the answer."""
 
     due: float
     what: What
@@ -44,6 +45,7 @@ class Step:
     quantity: int = 0
     price: int | None = None
     refusal: Refusal | None = None
+    arrives: float = 0.0
 
     @classmethod
     def from_data(cls, data: Mapping[str, Any]) -> Step:

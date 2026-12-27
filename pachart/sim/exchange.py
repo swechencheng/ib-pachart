@@ -78,13 +78,13 @@ class Exchange:
         """Send an order, or a parent with its children, which arrive together. BrokerError for others."""
         refusals.check(specs, self._last_sent)
         self._last_sent = specs[-1].order_id
-        due = self.arrival(now)
+        arrives, due = self._arrival(now), self.answer_time(now)
         for spec in specs:
             tape = self._tapes(spec.contract.con_id)
             slippage = 0 if tape is None else tape.contract.max_slippage
             self._books.orders[spec.order_id] = SimOrder.sent(spec, slippage)
             refusal = self._ordered_refusal(Request.PLACE)
-            self._books.add(Step(due, What.ARRIVE, spec.order_id, refusal=refusal))
+            self._books.add(Step(due, What.ARRIVE, spec.order_id, refusal=refusal, arrives=arrives))
 
     def change(self, spec: OrderSpec, now: float) -> None:
         """Send new terms. BrokerError for impossible ones, and while an earlier change of the order has not
@@ -95,30 +95,26 @@ class Exchange:
             raise BrokerError(f"a change of order {spec.order_id} is still under way")
         order = self._books.orders.get(spec.order_id)
         refusal = self._ordered_refusal(Request.MODIFY) or refusals.of_change_when_sent(order, spec)
-        due = self.arrival(now)
-        self._books.add(Step(due, What.CHANGE, spec.order_id, spec.quantity, spec.price, refusal))
+        arrives, due = self._arrival(now), self.answer_time(now)
+        self._books.add(Step(due, What.CHANGE, spec.order_id, spec.quantity, spec.price, refusal, arrives))
 
     def cancel(self, order_id: int, now: float) -> None:
         refusal = self._ordered_refusal(Request.CANCEL)
+        arrives, due = self._arrival(now), self.answer_time(now)
         if refusal is None:
-            self._books.add(Step(now + self.latency / 2, What.ANNOUNCE, order_id))
-        self._books.add(Step(self.arrival(now), What.CANCEL, order_id, refusal=refusal))
+            self._books.add(Step(arrives, What.ANNOUNCE, order_id, arrives=arrives))
+        self._books.add(Step(due, What.CANCEL, order_id, refusal=refusal, arrives=arrives))
 
     def refuse_next(self, request: Request, count: int) -> None:
         """Refuse so many requests of a kind; every order of a bracket is one."""
         self._to_refuse[request] = count
 
-    def lose_requests(self) -> None:
-        """The connection breaks: what is on its way never arrives, except for cancels that the broker has
-        taken up already."""
+    def lose_requests(self, now: float) -> None:
+        """The connection breaks: what has not arrived yet never does. What has arrived is carried out."""
         books = self._books
-        taken_up = {order.order_id for order in books.orders.values() if order.is_cancelling}
-        books.steps = [
-            step
-            for step in books.steps
-            if step.what not in REQUESTS or (step.what is What.CANCEL and step.order_id in taken_up)
-        ]
-        books.orders = {key: order for key, order in books.orders.items() if order.state is not None}
+        lost = {step.order_id for step in books.steps if step.what is What.ARRIVE and step.arrives > now}
+        books.orders = {key: order for key, order in books.orders.items() if key not in lost}
+        books.steps = [step for step in books.steps if step.arrives <= now]
 
     def hurry_requests(self, now: float) -> None:
         """What is on its way arrives now."""
@@ -128,9 +124,13 @@ class Exchange:
         )
         self._books.steps = sorted(hurried, key=lambda step: step.due)
 
-    def arrival(self, now: float) -> float:
+    def answer_time(self, now: float) -> float:
         """When a request that is sent now will be answered. It does not overtake an earlier one."""
         return max([now + self.latency, *(it.due for it in self._books.steps if it.what in REQUESTS)])
+
+    def _arrival(self, now: float) -> float:
+        """When it reaches the broker: halfway to its answer."""
+        return max([now + self.latency / 2, *(step.arrives for step in self._books.steps)])
 
     def _ordered_refusal(self, request: Request) -> Refusal | None:
         if not self._to_refuse[request]:

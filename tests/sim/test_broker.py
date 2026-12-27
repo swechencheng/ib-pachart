@@ -432,12 +432,26 @@ async def test_news_that_were_on_their_way_are_lost_with_the_connection(account)
 async def test_a_request_that_was_on_its_way_never_arrives(account):
     async with account.running():
         account.send(MARKET, BUY)
-        await account.clock.advance(0.05)
+        await account.clock.advance(0.04)
         account.broker.outage(10)
 
         events = await account.events(20)
 
     assert events[1] == NOTHING
+
+
+@pytest.mark.parametrize("trouble", [SimBroker.outage, SimBroker.degrade])
+async def test_an_order_lives_on_when_only_the_answer_to_it_is_lost(account, trouble):
+    async with account.running():
+        spec = account.send(LIMIT, BUY, account.price - 50)
+        await account.clock.advance(0.06)
+        trouble(account.broker, 10)
+
+        events = await account.events(20)
+
+    assert kinds(events)[-2:] == ["Restored", "ready"]
+    assert only(OrderReport, events) == [], "nobody has ever acknowledged it"
+    assert states(events[-2].open) == [(spec.order_id, WORKING)]
 
 
 async def test_a_refresh_before_an_outage_needs_no_answer_of_its_own(account):
