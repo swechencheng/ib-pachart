@@ -463,6 +463,17 @@ async def test_an_execution_that_comes_half_a_minute_late(stand):
     assert (stand.position, stand.alerts) == (2, {})
 
 
+async def test_a_partly_filled_entry_gets_its_stop_also_when_the_execution_is_late(stand):
+    stand.ibkr.habits.execution_after = 30
+    await stand.buy(quantity=3)
+    stand.trade(1020, 1)
+    await stand.wait(40)
+    await stand.check()
+
+    assert (stand.position, stand.prices(STOP), stand.alerts) == (1, [1000], {})
+    assert stand.naked < 4
+
+
 async def test_the_trader_can_say_at_which_price_a_part_of_the_stop_was_filled(stand):
     """The market has jumped over the rest, and the desk closes that as soon as it knows how much it is."""
     await stand.open(quantity=3)

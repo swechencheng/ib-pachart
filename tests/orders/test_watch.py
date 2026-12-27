@@ -6,6 +6,7 @@ from pachart.market.instruments import instrument
 from pachart.market.ports import Quote
 from pachart.orders import news
 from pachart.orders.book import Closing, Group, LegState, Repair, Terms, Way
+from pachart.orders.broker import OrderState
 from pachart.orders.facts import Facts
 from pachart.orders.model import OrderType, Role, Side
 from pachart.orders.setups import Exits
@@ -20,6 +21,7 @@ from tests.orders.samples import (
     changed,
     fill_of,
     opened,
+    report_of,
     with_exit,
 )
 
@@ -81,6 +83,18 @@ def test_an_entry_that_is_filled_only_in_part_gives_up_the_rest():
     late, said = over_time(early, facts(now=NOW + PATIENCE_SECONDS), facts(now=NOW + PATIENCE_SECONDS + 1))
 
     assert (early.entry.cancel_wanted, silence) == (False, [])
+    assert late.entry.cancel_wanted
+    assert said == ["MES: only 1 of 3 bought, the rest is cancelled so that the stop can work"]
+
+
+def test_the_rest_is_given_up_although_the_execution_of_the_first_part_is_late():
+    waiting = bracket(quantity=3)
+    group = news.reported(waiting, report_of(waiting, ENTRY_ID, OrderState.WORKING, filled=1), NOW)
+
+    early, silence = over_time(group, facts(now=NOW + PATIENCE_SECONDS - 0.1))
+    late, said = over_time(early, facts(now=NOW + PATIENCE_SECONDS))
+
+    assert (early.entry.missing, early.entry.cancel_wanted, silence) == (1, False, [])
     assert late.entry.cancel_wanted
     assert said == ["MES: only 1 of 3 bought, the rest is cancelled so that the stop can work"]
 
@@ -202,13 +216,23 @@ def test_nothing_is_done_by_itself_while_an_order_is_in_doubt(state):
     assert (after.closing, after.passed_since, said) == (None, None, [])
 
 
-def test_the_rest_of_an_entry_is_not_given_up_while_it_may_have_been_filled_unnoticed():
+def test_the_rest_of_an_entry_is_given_up_in_doubt_too_but_not_while_the_link_is_down():
     group = news.filled(bracket(quantity=3), fill_of(bracket(), ENTRY_ID), START)
     doubtful = changed(group, TARGET_ID, state=LegState.UNSURE)
 
-    for moment in (watch(group, facts(is_ready=False)), watch(doubtful, facts())):
-        assert (moment[0].entry.cancel_wanted, moment[1]) == (False, ())
+    after, said = watch(group, facts(is_ready=False))
+    assert (after.entry.cancel_wanted, said) == (False, ())
     assert watch(group, facts())[0].entry.cancel_wanted
+    assert watch(doubtful, facts())[0].entry.cancel_wanted
+
+
+def test_an_entry_that_the_broker_calls_filled_completely_has_no_rest():
+    waiting = bracket(quantity=3)
+    group = news.reported(waiting, report_of(waiting, ENTRY_ID, OrderState.WORKING, filled=3), NOW)
+
+    after, said = over_time(group, facts(now=NOW + 60))
+
+    assert (after.entry.cancel_wanted, said) == (False, [])
 
 
 # --- a stop that vanished -------------------------------------------------------------------------------

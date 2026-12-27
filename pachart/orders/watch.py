@@ -2,8 +2,8 @@
 
 `watch` looks at a group at every event and twice a second. It never sends anything: it measures how long
 something has been wrong, and when that has lasted, it wishes what a careful trader would wish. `plan` works
-the wishes off. While an order is in doubt or the link is down it only measures; an entry that has lost its
-stop is taken back in doubt too.
+the wishes off. While an order is in doubt or the link is down it only measures; an entry whose stop is gone
+or cannot work is taken back in doubt too.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def watch(group: Group, facts: Facts) -> tuple[Group, tuple[Note, ...]]:
         bare_since=_since(group.covered < group.held, group.bare_since, now),
         passed_since=_since(is_calm and _passed(group, facts) is not None, group.passed_since, now),
     )
-    rules = _RULES if is_calm else (_drop_bare_entry,) if facts.is_ready else ()
+    rules = _RULES if is_calm else _ENTRY_RULES if facts.is_ready else ()
     notes = []
     for rule in rules:
         group, note = rule(group, facts)
@@ -104,13 +104,16 @@ def _undo_oversell(group: Group, facts: Facts) -> tuple[Group, Note | None]:
 
 
 def _give_up_rest(group: Group, facts: Facts) -> tuple[Group, Note | None]:
-    """The broker activates the exits only when the entry has ended."""
+    """The broker activates the exits only when the entry has ended. What it calls filled needs them as well,
+    however late the executions are."""
     entry = group.entry
-    if not _is_waiting(entry) or entry.filled == 0 or facts.now - group.quiet_since < PATIENCE_SECONDS:
+    filled = max(entry.filled, entry.reported)
+    is_in_part = 0 < filled < entry.terms.quantity
+    if not _is_waiting(entry) or not is_in_part or facts.now - group.quiet_since < PATIENCE_SECONDS:
         return group, None
     done = "bought" if entry.side is Side.BUY else "sold"
     text = (
-        f"{group.symbol}: only {entry.filled} of {entry.terms.quantity} {done}, "
+        f"{group.symbol}: only {filled} of {entry.terms.quantity} {done}, "
         "the rest is cancelled so that the stop can work"
     )
     return group.with_leg(entry.unwanted()), Note(Level.WARN, text)
@@ -231,11 +234,11 @@ def _can_close(group: Group, closing: Closing, target: Leg, facts: Facts) -> boo
     return is_price_known and (target.state is LegState.WORKING or is_about_to_work)
 
 
+_ENTRY_RULES: Final[tuple[_Rule, ...]] = (_give_up_rest, _drop_bare_entry)
 _RULES: Final[tuple[_Rule, ...]] = (
     _finish_close,
     _undo_oversell,
-    _give_up_rest,
-    _drop_bare_entry,
+    *_ENTRY_RULES,
     _end_overdue,
     _repair,
     _choose_way,

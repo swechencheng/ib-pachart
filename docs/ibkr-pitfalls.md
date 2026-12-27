@@ -89,7 +89,7 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 | F3 | Corrections of a fill count twice. | The newest version of an execution id replaces the older one. | `ib/executions.py`, `orders/ledger.py` |
 | F4 | The gateway tells only today's executions unless asked for more (`lastNDays`, seven at most, more gives nothing without an error), and forgets finished orders at a restart. | Asks for seven days after every connect, and keeps its own ledger, written before anything is sent. | `ib/order_reading.py` `_DAYS_BACK`, `orders/ledger.py` |
 | F5 | The library adds the commission to the average price. | Average from the fills, commission apart. | `orders/stats.py` |
-| F6 | An order was reported as filled, its execution came later, and a restart in between made the program forget that something was missing: it sold the same contracts twice. | The reported total is written to the ledger at once; nothing is sent for that trade until the execution is there. | `orders/book.py` `reported` |
+| F6 | An order was reported as filled, its execution came later, and a restart in between made the program forget that something was missing: it sold the same contracts twice. | The reported total is written to the ledger at once; nothing is sent for that trade until the execution is there, except the cancel of the rest of its entry, without which the stop would not work. | `orders/book.py` `reported` |
 | F7 | An execution can come without the reference of its order. | It counts all the same when it has our client id and the number of one of our orders. | `ib/executions.py` `_may_be_ours` |
 
 ## Accounts
