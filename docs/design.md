@@ -311,7 +311,7 @@ any more after one of them, nor when he cancels the entry whose place it was to 
 entry of the symbol that waits or is armed.
 
 **Break-even** moves the stops to the average entry price, one tick on the winning side. **Trail**: off, bar (one
-tick behind every final bar), swing (`trail_swing_ticks` behind the newest confirmed higher low, 3 for ES and MES, 10
+tick behind every final bar), swing (`trail_swing_ticks` behind the newest confirmed higher low, also while a newer one waits for its confirmation, 3 for ES and MES, 10
 for NQ and MNQ, once a bar has closed beyond the high between). A trailing stop only ever tightens.
 
 **A way out that is reached already happens at market.** When a bar is final, the market can be at or beyond the price at which

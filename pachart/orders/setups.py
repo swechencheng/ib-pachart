@@ -123,22 +123,29 @@ def swing_trail(bars: Sequence[Bar], side: Side, *, offset: int) -> int | None:
     """The trailing stop beyond the newest confirmed pivot C, or None while there is none.
 
     For a long: A is a pivot low, C a later and higher one, B the high between them. When a bar closes above
-    B, the stop belongs `offset` ticks below C. For a short everything is mirrored.
+    B, the stop belongs `offset` ticks below C, also while a newer pivot still waits for such a bar. For a
+    short everything is mirrored.
     """
     pivots = _pivots(bars, side)
-    if len(pivots) < 2:
-        return None
+    counts = range(len(pivots), 1, -1)
+    stops = (_swing_stop(bars, pivots[:count], side, offset) for count in counts)
+    return next((stop for stop in stops if stop is not None), None)
+
+
+def _swing_stop(bars: Sequence[Bar], pivots: Sequence[int], side: Side, offset: int) -> int | None:
+    """The stop beyond the last of these pivots, when it is confirmed and no bar has reached that stop."""
     c = pivots[-1]
-    level_c = _far(bars[c], side)
+    level_c, later = _far(bars[c], side), bars[c + 1 :]
+    stop = level_c - side * offset
+    if any((_far(bar, side) - stop) * side <= 0 for bar in later):
+        return None
     a = next(
         (index for index in reversed(pivots[:-1]) if (level_c - _far(bars[index], side)) * side > 0), None
     )
     if a is None:
         return None
     level_b = max(_near(bar, side) * side for bar in bars[a : c + 1])
-    if any(bar.close * side > level_b for bar in bars[c + 1 :]):
-        return level_c - side * offset
-    return None
+    return stop if any(bar.close * side > level_b for bar in later) else None
 
 
 # --- helpers --------------------------------------------------------------------------------------------

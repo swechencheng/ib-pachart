@@ -222,6 +222,37 @@ def test_the_swing_trail_with_an_odd_c(c, next_bar, stop):
     assert swing_trail(path, Side.BUY, offset=3) == stop
 
 
+CONFIRMED = (
+    (103, 104, 101, 102),
+    (102, 103, 100, 101),
+    (101, 102, 99, 101),  # A
+    (101, 104, 100.5, 103),
+    (103, 106, 102, 105),  # B
+    (105, 105.5, 103, 103.5),
+    (103.5, 104, 101, 102),  # C
+    (102, 104, 101.5, 103.5),
+    (103.5, 105.5, 103, 105),
+    (105, 110, 104.5, 109),  # closes above B
+)
+
+
+@pytest.mark.parametrize(
+    ("pullback", "stop"),
+    [
+        (((109, 109, 106, 107), (107, 108, 104, 105), (105, 107, 104.5, 106), (106, 108, 105, 107)), 101),
+        (((109, 109, 104, 105), (105, 106, 100.5, 102), (102, 104, 101.5, 103), (103, 105, 102, 104)), 101),
+        (((109, 109, 104, 105), (105, 106, 100.25, 102), (102, 104, 101, 103), (103, 105, 102, 104)), None),
+    ],
+    ids=["a higher low", "one tick above the stop", "the stop was reached"],
+)
+def test_the_swing_trail_keeps_the_last_confirmed_low_while_a_newer_one_waits(pullback, stop):
+    """Whoever chooses it during a pullback gets the stop he would have had by now."""
+    expected = None if stop is None else ticks(stop) - 3
+
+    assert swing_trail(bars(*CONFIRMED), Side.BUY, offset=3) == ticks(101) - 3
+    assert swing_trail(bars(*CONFIRMED, *pullback), Side.BUY, offset=3) == expected
+
+
 def test_the_swing_trail_needs_a_higher_low():
     path = bars(
         (103, 104, 101, 102),
