@@ -150,7 +150,7 @@ describe("the orders on the chart", () => {
     expect(chips()).toEqual([]);
 
     const waiting = { ...waitingGroup(), symbol: "MBT", contractId: 77 };
-    expect(show(tradeOf([waiting])).labels.map(({ text }) => text)).toEqual(["138240", "138410", "138155"]);
+    expect(show(tradeOf([waiting])).labels.map(({ text }) => text).toSorted()).toEqual(["138155", "138240", "138410"]);
     expect(chipOf("entry-1").textContent).toContain("risk $8.50");
   });
 

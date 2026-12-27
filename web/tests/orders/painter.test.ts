@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import type { Place, Places } from "../../src/orders/layout.ts";
 import { createPainter, type Picture } from "../../src/orders/painter.ts";
+import type { Row } from "../../src/orders/rows.ts";
 import { theme } from "../../src/theme.ts";
 import { row, stroke } from "./build.ts";
 import { barsUntil, createFakeChart, type FakeChart, type Painted, PANE, xOf } from "./fake_chart.ts";
@@ -92,11 +93,11 @@ describe("lines", () => {
     expect(labels.map(({ back }) => back)).toEqual([theme.entry]);
   });
 
-  test("of two solid lines at one price the older order is seen, and the label is its own", () => {
+  test("of two solid lines at one price the one drawn last is seen, and the label is its own", () => {
     const { drawn, labels } = paint({ rows: [row(), entry] });
 
-    expect(drawn.at(-1)?.colour).toBe(theme.stop);
-    expect(labels.map(({ back }) => back)).toEqual([theme.stop]);
+    expect(drawn.at(-1)?.colour).toBe(theme.entry);
+    expect(labels.map(({ back }) => back)).toEqual([theme.entry]);
   });
 
   test("a line outside of the visible prices is not drawn, nor is anything on an empty chart", () => {
@@ -115,16 +116,18 @@ describe("prices on the axis", () => {
 
     const { labels } = paint({ rows: [row({ strokes })] });
 
-    expect(labels).toEqual([
-      { text: "6903.50", y: 344, front: theme.ground, back: theme.stop },
-      { text: "6905.00", y: 320, front: theme.stop, back: theme.key },
-    ]);
+    expect(labels).toHaveLength(2);
+    expect(labels).toContainEqual({ text: "6903.50", y: 344, front: theme.ground, back: theme.stop });
+    expect(labels).toContainEqual({ text: "6905.00", y: 320, front: theme.stop, back: theme.key });
   });
 
-  test("a price is said once, and an order at the broker goes before a wish", () => {
-    const wish = row({ key: "draft", tone: "entry", strokes: [stroke(27614, { label: "hollow" })] });
+  test.each([
+    ["before it", (order: Row, wish: Row) => [wish, order]],
+    ["after it", (order: Row, wish: Row) => [order, wish]],
+  ])("a price is said once, and an order at the broker goes before a wish %s", (_, both) => {
+    const wish = row({ key: "draft", tone: "entry", strokes: [stroke(27614, { dash: "dashed", label: "hollow" })] });
 
-    const { labels } = paint({ rows: [wish, row(), row({ key: "entry-3", tone: "entry", strokes: [stroke(27614)] })] });
+    const { labels } = paint({ rows: both(row(), wish) });
 
     expect(labels.map(({ text, back }) => [text, back])).toEqual([["6903.50", theme.stop]]);
   });

@@ -92,17 +92,17 @@ interface RowStroke {
 
 const strokesOf = (rows: readonly Row[]): readonly RowStroke[] => rows.flatMap((row) => row.strokes.map((stroke) => ({ row, stroke })));
 
-const isBroken = ({ stroke }: RowStroke): boolean => stroke.dash !== "solid";
-const solidFirst = (a: RowStroke, b: RowStroke): number => Number(isBroken(a)) - Number(isBroken(b));
+const isSolid = ({ stroke }: RowStroke): number => Number(stroke.dash === "solid");
+const solidFirst = (a: RowStroke, b: RowStroke): number => isSolid(b) - isSolid(a);
+const solidLast = (a: RowStroke, b: RowStroke): number => isSolid(a) - isSolid(b);
 
 const colourOf = ({ row, stroke }: RowStroke): string =>
   row.state === "wrong" && stroke.label === "hollow" ? theme.alarm : COLOURS[row.tone];
 
-/** At one price a broken line lies on a solid one, so that both are seen, and an older order on a newer one. */
+/** At one price a broken line lies on a solid one, so that both are seen. */
 function linesOf({ rows, strong }: Picture, { chart, yOf }: PriceChart): readonly Line[] {
   const { height } = chart.paneSize();
-  const newestFirst = strokesOf(rows).toReversed();
-  return newestFirst.toSorted(solidFirst).flatMap((item) => {
+  return strokesOf(rows).toSorted(solidFirst).flatMap((item) => {
     const { row, stroke } = item;
     const y = yOf(stroke.price);
     if (!isInPane(y, height)) return [];
@@ -111,17 +111,16 @@ function linesOf({ rows, strong }: Picture, { chart, yOf }: PriceChart): readonl
   });
 }
 
-/** Every price once, however many orders there are at it: the chips tell what they are. */
+/** Every price once, in the colour of the solid line one sees there: the chips tell which orders it belongs to. */
 function labelsOf({ rows, isPale }: Picture, { chart, yOf }: PriceChart, textOf: (ticks: number) => string): readonly Label[] {
   const { height } = chart.paneSize();
   const byPrice = new Map<number, Label>();
-  for (const item of strokesOf(rows).toSorted(solidFirst)) {
+  for (const item of strokesOf(rows).toSorted(solidLast)) {
     const { price, label } = item.stroke;
     const y = yOf(price);
     if (label === "none" || !isInPane(y, height)) continue;
     const isFull = label === "full" && !isPale;
-    const known = byPrice.get(price);
-    if (known !== undefined && (known.isFull || !isFull)) continue;
+    if (!isFull && byPrice.get(price)?.isFull === true) continue;
     byPrice.set(price, { text: textOf(price), y, colour: colourOf(item), isFull });
   }
   return [...byPrice.values()];

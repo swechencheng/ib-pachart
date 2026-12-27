@@ -55,13 +55,39 @@ describe("pulling a line with the mouse", () => {
     expect(stateOf("stop-12")).toBe("calm");
   });
 
-  test("of lines at one price the one on top is taken", () => {
+  test("of an order and a draft at one price the draft is taken: with it nothing can go wrong", () => {
     state.draftPrice.value = 27614;
 
     mouse.down(chart.element, 300, STOP);
     mouse.move(300, STOP - 2 * TICK, chart.element);
 
     expect(state.draftPrice.value).toBe(27616);
+    expect(stateOf("stop-12")).toBe("calm");
+  });
+
+  const waiting = group("w", [leg(1, "entry", 27648), leg(3, "stop", 27614, { status: "held" })], { open: 0 });
+  const open = group("o", [leg(12, "stop", 27614)]);
+
+  test.each([
+    ["older", [waiting, open]],
+    ["newer", [open, waiting]],
+  ])("the stop of the position is taken, not the one of a waiting entry at the same price: the %s one waits", (_, groups) => {
+    state.trade.value = longTrade({ groups });
+
+    mouse.down(chart.element, 300, STOP);
+    mouse.move(300, STOP - 2 * TICK, chart.element);
+
+    expect(priceOf("stop-12")).toBe(27616);
+    expect(stateOf("stop-3")).toBe("calm");
+  });
+
+  test("of a stop and the entry that reverses the position there the entry is taken, the server moves the stop along", () => {
+    state.trade.value = longTrade({ groups: [open, group("r", [leg(21, "entry", 27614, { side: -1 })], { side: -1, open: 0 })] });
+
+    mouse.down(chart.element, 300, STOP);
+    mouse.move(300, STOP - 2 * TICK, chart.element);
+
+    expect(priceOf("entry-21")).toBe(27616);
     expect(stateOf("stop-12")).toBe("calm");
   });
 
