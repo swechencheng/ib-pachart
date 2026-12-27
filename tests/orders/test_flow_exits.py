@@ -167,6 +167,24 @@ def test_what_stays_can_get_a_stop_while_half_of_it_is_closed(stage, way):
     assert (stage.position, stage.prices(STOP), stage.alerts) == (1, [1001], {})
 
 
+def test_the_stop_of_what_stays_is_not_replaced_while_the_half_cannot_be_closed(stage):
+    """The alarm is about the contract that shall go. Its key took the stop back to where the rule has it."""
+    stage.open(2)
+    stage.price(1030)
+    stage.do(BreakEven("MES"))
+    stage.wait(3)
+    stage.broker.refuse(Request.PLACE, "no", role=EXIT, count=2)
+    stage.do(Close("MES", 2, 1))
+    stage.wait(4)
+    assert stage.alerts == {"unprotected": "1 MESH7 is open without a stop"}
+
+    code, text = refusal(stage, Protect(stage.groups[0].group_id, RULE))
+    stage.wait(10)
+
+    assert (code, text) == ("not_possible", "what stays open has its stop, the rest is being closed")
+    assert (stage.position, stage.prices(STOP), stage.alerts) == (1, [1021], {})
+
+
 def test_an_add_shares_the_stop_that_is_on_its_way(stage):
     """The stop at 1000 makes way for one that has a target, and the rule would give the add another one."""
     stage.open(target=None, rule=ExitRule(StopMode.BAR, 20, 0))

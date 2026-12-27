@@ -126,6 +126,8 @@ def protect(group: Group, exits: Exits) -> Group:
         raise _impossible("nothing is open without a stop")
     if group.is_closing:
         raise _impossible("the trade is being closed")
+    if group.closing is not None and group.covered >= group.closing.keep:
+        raise _impossible("what stays open has its stop, the rest is being closed")
     if group.is_in_doubt:
         raise _impossible("first it has to be settled what became of its orders")
     return replace(group, mend=exits, is_waived=False, repair=Repair.SPENT)

@@ -279,6 +279,15 @@ def test_what_stays_after_a_partial_close_can_be_protected_already():
     assert (after.mend, after.closing) == (Exits(985, 1040), smaller)
 
 
+def test_what_stays_after_a_partial_close_keeps_the_stop_that_it_has():
+    group = changed(opened(bracket(quantity=2)), STOP_ID, terms=Terms(1, 980))
+    group = replace(group, closing=Closing(keep=1, way=Way.MARKET))
+
+    code, text = refusal(wishes.protect, group, Exits(960, 1040))
+
+    assert (code, text) == ("not_possible", "what stays open has its stop, the rest is being closed")
+
+
 @pytest.mark.parametrize(
     "group",
     [
