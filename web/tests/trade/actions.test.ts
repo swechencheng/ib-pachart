@@ -140,7 +140,7 @@ test("a tighter stop moves at once, all orders of the line together", async () =
 
 test("a looser stop moves only after a yes that names the extra risk", async () => {
   const refused = actions.moveLine(stop, 27616);
-  expect(question.value?.text).toBe("From 6905.00 to 6904.00. That risks $10.00 more.");
+  expect(String(question.value?.text)).toBe("From 6905.00 to 6904.00. That risks $10.00 more.");
   answerQuestion(false);
   expect(await refused).toBe(false);
   expect(server.commands).toEqual([]);
@@ -149,6 +149,26 @@ test("a looser stop moves only after a yes that names the extra risk", async () 
   answerQuestion(true);
   expect(await agreed).toBe(true);
   expect(server.commands).toHaveLength(1);
+});
+
+test("the question about a looser stop says what a yes would do now: the stop can trail while it is open", async () => {
+  const stopsAt = (first: number, second: number): void => {
+    trade.value = { ...EMPTY_TRADE, groups: [group("a", [leg(3, "stop", first)]), group("b", [leg(6, "stop", second)])] };
+  };
+  const text = (): string => String(question.value?.text);
+  stopsAt(27620, 27620);
+  const agreed = actions.moveLine(stop, 27616);
+
+  stopsAt(27624, 27624);
+  expect(text()).toBe("From 6906.00 to 6904.00. That risks $20.00 more.");
+  stopsAt(27624, 27620);
+  expect(text()).toBe("From 6906.00 and 6905.00 to 6904.00. That risks $15.00 more.");
+  trade.value = EMPTY_TRADE;
+  expect(text()).toBe("From 6905.00 to 6904.00. That risks $10.00 more.");
+
+  answerQuestion(true);
+  expect(await agreed).toBe(true);
+  expect(server.commands).toEqual([{ c: "move", orderIds: [3, 6], price: 27616 }]);
 });
 
 test("a line that is dropped where it was sends nothing", async () => {
@@ -184,9 +204,9 @@ test("whoever takes the stop away hears that the target goes with it", () => {
   const nakedStop = [group("a", [leg(3, "stop", 27620)])];
   const isTold = (groupId: string): boolean | undefined => {
     void actions.cancelLine({ ...stop, groupIds: [groupId] });
-    const text = question.value?.text;
+    const text = String(question.value?.text);
     answerQuestion(false);
-    return text?.startsWith("The broker cancels its target as well.");
+    return text.startsWith("The broker cancels its target as well.");
   };
 
   trade.value = longTrade();

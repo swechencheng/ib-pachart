@@ -4,7 +4,7 @@
  * see data/types.ts. Choices that outlive the page are in settings.ts.
  */
 
-import { computed, signal } from "@preact/signals";
+import { computed, type ReadonlySignal, signal } from "@preact/signals";
 import type {
   ContractInfo,
   Hello,
@@ -79,7 +79,8 @@ export interface PairDraft {
 /** Something the trader has to confirm before it happens. */
 export interface Question {
   readonly title: string;
-  readonly text: string;
+  /** A signal where it has to follow what happens while the question is open. */
+  readonly text: string | ReadonlySignal<string>;
   /** What the key that goes on says, for example "Move the stop". */
   readonly yes: string;
   /** The key must be held for a second. */

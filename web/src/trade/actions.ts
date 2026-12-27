@@ -4,6 +4,7 @@
  * They resolve with whether the server accepted.
  */
 
+import { computed } from "@preact/signals";
 import { moneyText, priceText } from "../format.ts";
 import { server } from "../net/api.ts";
 import type {
@@ -208,15 +209,25 @@ async function mayMove(line: OrderLine, price: number): Promise<boolean> {
   if (!isLooser(line.side, line.price, price)) return true;
   return await askTrader({
     title: "Move the stop further away?",
-    text: moreRiskText(line, price, shown.instrument),
+    text: computed(() => moreRiskText(line, price, shown.instrument)),
     yes: "Move the stop",
     isHeld: false,
   });
 }
 
+/** What a yes would do now: the stop can trail while the question is open. */
 function moreRiskText(line: OrderLine, price: number, instrument: InstrumentInfo): string {
-  const more = Math.abs(price - (line.price ?? price)) * line.quantity * instrument.tickValue;
-  return `From ${priceText(line.price ?? price, instrument)} to ${priceText(price, instrument)}. That risks ${moneyText(more)} more.`;
+  const stops = ordersNow(line);
+  const from = [...new Set(stops.map((stop) => priceText(stop.price, instrument)))].join(" and ");
+  const more = stops.reduce((sum, stop) => sum + Math.abs(price - stop.price) * stop.quantity, 0) * instrument.tickValue;
+  return `From ${from} to ${priceText(price, instrument)}. That risks ${moneyText(more)} more.`;
+}
+
+/** Where the orders of a line are now; when they are gone, where the line has shown them. */
+function ordersNow({ orderIds, price, quantity }: OrderLine): readonly { price: number; quantity: number }[] {
+  const legs = trade.value?.groups.flatMap((group) => group.legs.filter(({ orderId }) => orderIds.includes(orderId))) ?? [];
+  const living = legs.flatMap((leg) => (leg.price === null ? [] : [{ price: leg.price, quantity: leg.quantity - leg.filled }]));
+  return living.length > 0 || price === null ? living : [{ price, quantity }];
 }
 
 async function send(command: Command): Promise<boolean> {

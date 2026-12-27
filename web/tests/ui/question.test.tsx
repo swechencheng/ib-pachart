@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
+import { signal } from "@preact/signals";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { askTrader, question } from "../../src/state.ts";
+import { askTrader, type Question, question } from "../../src/state.ts";
 import { QuestionDialog } from "../../src/ui/question.tsx";
 import { react, show, type Shown } from "./render.ts";
 
@@ -19,7 +20,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function ask(change: Partial<typeof ASKED> = {}): Promise<boolean> {
+function ask(change: Partial<Question> = {}): Promise<boolean> {
   let answer: Promise<boolean> = Promise.resolve(false);
   react(() => (answer = askTrader({ ...ASKED, ...change })));
   return answer;
@@ -61,6 +62,18 @@ test("a question opens a modal dialog; the first key is the harmless one", async
   expect(dialog().getAttribute("aria-labelledby")).toBe(page.get("h2").id);
   expect(document.activeElement?.textContent).toBe("Cancel");
   showModal.mockRestore();
+});
+
+test("the text can follow what happens while the question is open; the dialog stays the same", () => {
+  const text = signal("That risks $5.00 more.");
+  void ask({ text });
+  const before = dialog();
+
+  react(() => (text.value = "That risks $10.00 more."));
+
+  expect(page.text("p")).toBe("That risks $10.00 more.");
+  expect(dialog()).toBe(before);
+  expect(document.activeElement?.textContent).toBe("Cancel");
 });
 
 test("yes and no", async () => {
