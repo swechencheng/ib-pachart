@@ -5,6 +5,6 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.{ts,tsx}"],
     environment: "node",
-    coverage: { provider: "v8", include: ["src/**"], exclude: ["src/main.ts", "src/**/*.d.ts"], reporter: ["text-summary"] },
+    coverage: { provider: "v8", include: ["src/**"], exclude: ["src/main.tsx", "src/**/*.d.ts"], reporter: ["text-summary"] },
   },
 });
