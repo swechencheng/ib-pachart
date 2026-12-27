@@ -317,10 +317,11 @@ have the colours of the lines, so they are the legend too.
 
 ### 5.3 Layout
 
-- 1024 px and more: left third 15m over 1h, middle the five-minute chart, right the panel (300 px).
+- 1024 px and more: left third 15m over 1h, middle the five-minute chart, right the panel (304 px).
 - 768 to 1023 px: five-minute chart and panel.
-- Below 768 px: the five-minute chart alone, with symbol, price, countdown and status in one slim line. Side charts,
-  panel, drawing tools and orders are not even created.
+- Below 768 px, and on every touch screen whose short side is below 500 px: the five-minute chart alone, with symbol, price,
+  countdown and status in one slim line. A phone held sideways is a phone too. Side charts, panel, drawing tools and orders
+  are not even created. A tap on the line opens a sheet with the symbols and the switches of the header.
 
 ### 5.4 Countdown
 
@@ -338,11 +339,16 @@ Orders are never drawings: they have their own layer, and a click that belongs t
 
 ### 5.6 Panel
 
-From top to bottom: countdown and account; the **signal pad**, two rows (buy, sell) by two columns (at close: the running
-bar, now: the last final bar), every button with its entry price, stop and risk in dollars; quantity, stop mode, target; market
-buttons; orders at a price and the breakout pair; the position card; working orders; the day.
+From top to bottom: countdown; the **signal pad**, two rows (buy above, sell below) by two columns ("Last bar": a stop entry one
+tick beyond the bar that has just ended; "This bar": the same for the running bar, sent when it closes), every key with its entry
+price and the risk in dollars and the bar itself between them; one line that says why a key is off; quantity, stop mode, target;
+market keys; orders at a price and the breakout pair; the position card; working orders; at the foot warnings, open trades of the
+other account and the day. The account is chosen in the header.
 
-Hovering a button shows its entry, stop and target on the chart before anything is sent. No key ever sends an order.
+Hovering a key shows its entry, stop and target on the chart before anything is sent. No key of the keyboard sends an order.
+
+What can be clicked does not move by itself: pad and ticket have fixed heights, everything that comes and goes is below them. A key
+that has just appeared, moved or changed its meaning ignores the pointer for 300 ms, and so does a second press within 500 ms.
 
 ## 6. Who may do what
 
