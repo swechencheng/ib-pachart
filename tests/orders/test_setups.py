@@ -197,6 +197,31 @@ def test_the_swing_trail_waits_for_the_close_beyond_b():
     assert swing_trail(path, Side.BUY, offset=3) is None
 
 
+@pytest.mark.parametrize(
+    ("c", "next_bar", "stop"),
+    [
+        ((103.5, 104, 101, 102), (102, 104, 101, 103.5), ticks(101) - 3),
+        ((103.5, 107, 101, 102), (102, 104, 101.5, 103.5), None),
+    ],
+    ids=["a double bottom is one low", "the bar of C itself has the high B"],
+)
+def test_the_swing_trail_with_an_odd_c(c, next_bar, stop):
+    path = bars(
+        (103, 104, 101, 102),
+        (102, 103, 100, 101),
+        (101, 102, 99, 101),
+        (101, 104, 100.5, 103),
+        (103, 106, 102, 105),
+        (105, 105.5, 103, 103.5),
+        c,
+        next_bar,
+        (103.5, 105.5, 103, 105),
+        (105, 107, 104.5, 106.5),
+    )
+
+    assert swing_trail(path, Side.BUY, offset=3) == stop
+
+
 def test_the_swing_trail_needs_a_higher_low():
     path = bars(
         (103, 104, 101, 102),

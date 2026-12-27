@@ -179,9 +179,14 @@ def test_an_opposite_limit_is_refused(reverse):
 
 
 def test_a_reversal_is_refused_when_a_stop_would_end_the_position_before():
-    code, _ = refusal(decide, scene(LONG), at(SELL, OrderType.STOP, 975, position=1, reverse=True))
+    looser = opened(bracket(stop=970, group_id="g2", first_id=21))
 
-    assert code == "not_possible"
+    for trades in ((LONG,), (LONG, looser)):
+        reversal = at(SELL, OrderType.STOP, 975, position=len(trades), reverse=True)
+        assert refusal(decide, scene(*trades), reversal) == (
+            "not_possible",
+            "a stop of the position is nearer: it would be flat before the reversal",
+        )
 
 
 def test_a_reversal_where_the_stop_already_is_moves_nothing():
