@@ -349,6 +349,23 @@ def test_a_sample_repeats_any_of_the_prices_before_the_newest_one(warm):
     assert moves(warm, fast(BAR + 10, 103, after=0.61))
 
 
+def test_a_price_that_came_too_early_to_be_shown_is_known_all_the_same(warm):
+    """A second after a boundary a sample can still repeat a trade from before that moment."""
+    warm.judge(untimed(NEXT + 0.95, 101))
+    assert moves(warm, untimed(NEXT + 1.05, 102))
+
+    assert not moves(warm, fast(NEXT, 101, after=1.1))
+    assert moves(warm, fast(NEXT + 1, 102, after=0.3))
+
+
+def test_prices_that_were_not_shown_do_not_hold_up_the_samples(warm):
+    warm.judge(untimed(NEXT + 0.1, 101))
+    warm.judge(untimed(NEXT + 0.2, 102))
+
+    assert moves(warm, fast(NEXT, 101, after=0.25))
+    assert moves(warm, fast(NEXT, 102, after=0.5))
+
+
 def test_an_old_price_without_a_time_does_not_block_a_sample_of_the_same_price(warm):
     warm.judge(untimed(BAR + 10.1, 101))
     warm.judge(untimed(BAR + 10.2, 102))

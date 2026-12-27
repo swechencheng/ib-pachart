@@ -130,9 +130,11 @@ class StreamRace:
         the streams were opened repeats a trade of unknown age."""
         self._fast.arrived = trade.arrived
         is_repeated, self._is_first_untimed = self._is_first_untimed, False
-        if is_repeated or self._leader is Stream.EXACT or _is_unplaced(trade):
+        if is_repeated or self._leader is Stream.EXACT:
             return None
         self._untimed.append(trade)
+        if _is_unplaced(trade):
+            return None
         bar, self._untimed_until = bar_start(trade.arrived), int(trade.arrived)
         self._newest_bar = max(self._newest_bar, bar)
         self._sampled(bar, self._untimed_until)
@@ -164,7 +166,7 @@ class StreamRace:
         return trade.arrived >= bar + BAR_SECONDS or bar < self._newest_bar
 
     def _is_echo(self, trade: Print) -> bool:
-        """Whether RTVolume has already told of this trade, and of a newer one after it."""
+        """Whether RTVolume has already told of this trade, and the candle shows a newer one after it."""
         told = self._untimed
         while told and trade.arrived - told[0].arrived > ECHO:
             told.popleft()
@@ -172,7 +174,7 @@ class StreamRace:
             return False
         while told.popleft().ticks != trade.ticks:
             pass
-        return len(told) > 0
+        return not all(_is_unplaced(newer) for newer in told)
 
     # --- the measurement --------------------------------------------------------------------------------
 
