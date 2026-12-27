@@ -51,7 +51,11 @@ def _unknown(group: Group, leg: Leg, state: State, outlook: Outlook) -> str:
     name = words.name(outlook.instruments[group.symbol], leg)
     if leg.missing:
         return f"the broker says that {name} was filled, but the execution is missing"
-    return f"the broker does not know {name} any more{_holding(group.contract, state)}"
+    holding = _holding(group.contract, state)
+    if leg.filled:
+        known = f"{leg.filled} of {leg.terms.quantity} filled"
+        return f"{name}: {known}, the broker does not know the rest any more{holding}"
+    return f"the broker does not know {name} any more{holding}"
 
 
 def _holding(contract: FuturesContract, state: State) -> str:

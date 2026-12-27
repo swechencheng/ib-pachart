@@ -357,8 +357,8 @@ beyond the market is still refused, because that is a slip of the hand.
   its exits, has ended without a fill, and nobody is asked, as long as the account holds what the other trades make. That is
   decided three minutes after the connection was made: the first lists after a restart of the gateway can lack something.
 - "It was filled" is about the contracts that the broker has called filled, when their executions are what is missing; only
-  without such a word from the broker it is about the whole order. If the broker lists the order as open later, with
-  fewer contracts, the word of the trader is taken back.
+  without such a word from the broker it is about all that has not been booked yet, and the warning names the part that has.
+  If the broker lists the order as open later, with fewer contracts, the word of the trader is taken back.
 - As long as that is not settled, Close, exit and reverse are refused with this reason: the order may have closed the trade
   already, and one more would open the opposite position. Flatten closes the other trades and names the one it leaves. An
   entry can always be taken back, and the desk does so by itself when it is the stop of the entry that nobody knows.

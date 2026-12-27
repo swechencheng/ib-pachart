@@ -105,6 +105,16 @@ def test_an_order_nobody_knows_is_told_with_the_position_of_the_account(outlook)
     )
 
 
+def test_an_order_filled_in_part_says_how_much_of_it_is_known(outlook):
+    """Whoever sees that fill in TWS and answers "It was filled" books the rest as well."""
+    partly = changed(opened(bracket(quantity=3), quantity=1), ENTRY_ID, state=LegState.UNKNOWN)
+
+    assert text(state_of(partly, account={MES.con_id: 1}), outlook) == (
+        "MES buy stop 250.00: 1 of 3 filled, the broker does not know the rest any more; "
+        "the account holds 1 MESH7"
+    )
+
+
 def test_a_missing_execution_is_told_when_no_reading_explains_it(outlook):
     missing = changed(LONG, STOP_ID, state=LegState.FILLED, reported=1)
     unexplained = changed(missing, STOP_ID, is_unexplained=True)
