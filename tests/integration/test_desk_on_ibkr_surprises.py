@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from pachart.orders.commands import Cancel
+from pachart.orders.commands import Cancel, ClosedElsewhere, Settle
 from pachart.orders.model import Role
 from tests.integration.ibkr_book import CANCELLED
 from tests.orders.samples import MES
 
-ENTRY, TARGET, STOP = Role.ENTRY, Role.TARGET, Role.STOP
+ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
 
 
 @pytest.mark.parametrize(
@@ -92,3 +92,46 @@ async def test_the_orders_of_a_lost_ledger_can_be_cancelled(stand):
     await stand.do(Cancel(alert.order_ids))
     await stand.check()
     assert (alert.kind, stand.orders(), stand.alerts) == ("stranger", [], {})
+
+
+@pytest.mark.parametrize("quantity", [2, 1], ids=["all of it", "a part"])
+async def test_the_word_of_the_trader_ends_the_orders_for_what_was_closed_in_tws(stand, quantity):
+    await stand.open(quantity=2)
+    stand.ibkr.trade_elsewhere(MES.con_id, -quantity)
+    await stand.wait(6)
+    assert stand.alerts["mismatch"].endswith(
+        "the stop and the target still work and would open a new position"
+    )
+
+    await stand.do(ClosedElsewhere(MES.con_id, quantity, 1015))
+    await stand.restart()  # IBKR repeats the executions of the week
+    await stand.until_ready()
+    await stand.wait(30)
+
+    assert (stand.position, stand.alerts, stand.sent(STOP)) == (2 - quantity, {}, 1)
+    assert [order.left for order in stand.orders()] == ([] if quantity == 2 else [1, 1])
+
+
+@pytest.mark.parametrize("while_", ["pachart runs", "pachart is down", "the gateway is restarted too"])
+async def test_a_trade_whose_orders_were_cancelled_in_tws_too_is_left_alone(stand, while_):
+    """Whoever closes a trade while nobody looks after it has to do that."""
+    await stand.open(quantity=2)
+    await stand.wait(5)
+    if while_ != "pachart runs":
+        await stand.kill()
+    stand.ibkr.trade_elsewhere(MES.con_id, -2)
+    stand.ibkr.book.cancel(stand.order(STOP), "by hand")  # IBKR ends the target with it
+    if while_ == "the gateway is restarted too":
+        stand.ibkr.restart(5)
+    if while_ != "pachart runs":
+        await stand.start()
+        await stand.until_ready()
+    await stand.wait(30)
+    if while_ == "the gateway is restarted too":
+        assert "the account holds 0 MESH7" in stand.alerts["unknown"]
+        await stand.do(Settle(stand.groups[0].group_id))
+    await stand.wait(30)
+
+    assert (stand.sent(STOP), stand.sent(EXIT), stand.orders(), stand.position) == (1, 0, [], 2)
+    await stand.do(ClosedElsewhere(MES.con_id, 2, 1015))
+    assert (stand.position, stand.groups, stand.alerts) == (0, (), {})
