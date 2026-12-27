@@ -35,7 +35,7 @@ const waiting = (side: Side, price: number, values: Partial<Leg> = {}): Group =>
   trade([leg("entry", price, { side, ...values })], { side, open: 0 });
 
 test("no third trade beside two that are open against each other, but every way out", () => {
-  const why = "Two trades are open against each other. Close them first.";
+  const why = "Two opposite trades are open. Close them first.";
   const groups = [trade([]), trade([], { side: -1 })];
 
   expect([opposedObjection(plan("open", 1), groups), opposedObjection(plan("open", -1), groups)]).toEqual([why, why]);
@@ -45,10 +45,10 @@ test("no third trade beside two that are open against each other, but every way 
 
 test("a stop entry needs half of the way to its target", () => {
   const why = (last: number | null, target: number | null, side: Side = 1): string => wayObjection(plan("open", side, 100), last, target, String);
-  const late = "The market has gone more than half of the way to the target 112.";
+  const late = "Half of the way to the target 112 is gone.";
 
   expect([why(99, 112), why(106, 112), why(107, 112), why(112, 112), why(114, 112)]).toEqual(["", "", late, late, late]);
-  expect([why(94, 88, -1), why(93, 88, -1)]).toEqual(["", "The market has gone more than half of the way to the target 88."]);
+  expect([why(94, 88, -1), why(93, 88, -1)]).toEqual(["", "Half of the way to the target 88 is gone."]);
   expect([why(114, null), why(null, 112)]).toEqual(["", ""]);
 });
 
@@ -167,7 +167,7 @@ describe("the size", () => {
     const groups = [trade([], { open: 2 }), other(1, 2), other(-1, 1)];
 
     expect(sizeObjection(plan("add", 1), "MES", groups, 5)).toBe("");
-    expect(sizeObjection(plan("add", 1, 100, 2), "MES", groups, 5)).toBe("That would be 6 contracts in all symbols, the limit is 5.");
+    expect(sizeObjection(plan("add", 1, 100, 2), "MES", groups, 5)).toBe("6 contracts in all symbols, the limit is 5.");
     expect(sizeObjection(plan("reverse", -1, 100, 3), "MES", groups, 5)).toBe("");
     expect(sizeObjection(plan("open", -1, 100, 2), "MNQ", groups, 5)).toBe("");
   });
@@ -195,4 +195,26 @@ describe("a reversal", () => {
   test("is in the way of nothing else", () => {
     expect(why("exit", [long, waiting(-1, 90)])).toBe("");
   });
+});
+
+test("every reason fits into its line of the panel, a tablet shows nobody what is cut off", () => {
+  const LINE = 48;
+  const textOf = (): string => "25401.25";
+  const long = [trade([leg("stop", 90), leg("target", 120)])];
+  const opposed = [trade([]), trade([], { side: -1 })];
+  const elsewhere = [trade([], { symbol: "MNQ", open: 10 })];
+  const reasons = [
+    opposedObjection(plan("open", 1), opposed),
+    sizeObjection(plan("open", 1), "MES", [trade([], { open: 10 })], 10),
+    sizeObjection(plan("open", 1), "MES", elsewhere, 10),
+    reversalObjection(plan("reverse", -1), [trade([leg("stop", 90)]), waiting(-1, 90)]),
+    reversalObjection(plan("reverse", -1), [trade([leg("stop", 90, { status: "unknown" })])]),
+    limitObjection(plan("open", 1), 80, 4, textOf),
+    wayObjection(plan("open", 1), 112, 112, textOf),
+    exitsObjection(plan("add", 1, 80), long, textOf),
+    exitsObjection(plan("add", 1, 120), long, textOf),
+    exitsObjection(plan("exit", -1, 90), long, textOf),
+  ];
+
+  expect(reasons.filter((reason) => reason === "" || reason.length > LINE)).toEqual([]);
 });

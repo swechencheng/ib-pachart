@@ -346,7 +346,7 @@ test("after a small bar a key is off as soon as more than half of the way to its
   expect(faceOf("now", 1).obstacle.value).toBe("");
 
   goes(27655);
-  expect(faceOf("now", 1).obstacle.value).toBe("The market has gone more than half of the way to the target 6915.00.");
+  expect(faceOf("now", 1).obstacle.value).toBe("Half of the way to the target 6915.00 is gone.");
   expect(faceOf("now", 1).preview.value).toBeNull();
 });
 
@@ -485,7 +485,7 @@ test("more than the account may hold is not offered: open and ordered contracts 
 
   stage.frame(() => (chosenQuantity.value = 2));
 
-  const why = "That would be 6 contracts in all symbols, the limit is 5.";
+  const why = "6 contracts in all symbols, the limit is 5.";
   for (const kind of ["now", "close", "market", "price"] as const) expect(faceOf(kind, 1).obstacle.value).toBe(why);
   expect(reason.value).toBe(why);
   expect(faceOf("market", -1).obstacle.value).toBe("");

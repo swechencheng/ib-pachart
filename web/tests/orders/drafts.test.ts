@@ -228,7 +228,7 @@ describe("a price that is chosen while a position is open", () => {
     state.trade.value = longTrade({ groups: [openGroup(), { ...more, contractId: 7 }] });
     expect(obstacle()).toBe("That would be 6 contracts, the limit is 5.");
     state.trade.value = longTrade({ groups: [openGroup(), { ...more, symbol: "MBT", contractId: 7 }] });
-    expect(obstacle()).toBe("That would be 6 contracts in all symbols, the limit is 5.");
+    expect(obstacle()).toBe("6 contracts in all symbols, the limit is 5.");
   });
 
   test("the limits of the day bar new trades, never the way out", () => {

@@ -1,6 +1,6 @@
 /**
  * Why the server would refuse an entry: sentences that are empty when it would not. It says so itself, but only after
- * the press.
+ * the press. The panel has one line for them, about 48 characters.
  */
 
 import type { Group, Leg, Side } from "../protocol.ts";
@@ -35,7 +35,9 @@ export function sizeObjection(
   const elsewhere = [...others].reduce((sum, other) => sum + Math.max(contractsOf(groups, other, 1), contractsOf(groups, other, -1)), 0);
   const here = Math.max(contractsOf(groups, symbol, side) + quantity, contractsOf(groups, symbol, side === 1 ? -1 : 1));
   const total = here + elsewhere;
-  return total > most ? `That would be ${total} contracts${elsewhere > 0 ? " in all symbols" : ""}, the limit is ${most}.` : "";
+  if (total <= most) return "";
+  const contracts = elsewhere > 0 ? `${total} contracts in all symbols` : `That would be ${total} contracts`;
+  return `${contracts}, the limit is ${most}.`;
 }
 
 function contractsOf(groups: readonly Group[], symbol: string, side: Side): number {
@@ -47,7 +49,7 @@ function contractsOf(groups: readonly Group[], symbol: string, side: Side): numb
 export function opposedObjection({ side, intent }: Omit<Plan, "price">, groups: readonly Group[]): string {
   const isNew = intent === "open" || intent === "add";
   const isOpposed = isNew && groups.some((group) => group.open > 0 && group.side !== side);
-  return isOpposed ? "Two trades are open against each other. Close them first." : "";
+  return isOpposed ? "Two opposite trades are open. Close them first." : "";
 }
 
 /** One entry turns a position around. The server keeps it where the last stop of the position is. */
@@ -68,7 +70,7 @@ export function limitObjection({ side, price }: Plan, quote: number | null, most
 /** A stop entry that the market has passed gets in late. With less than half of the way to its target left it risks more than it can win. */
 export function wayObjection({ side, price }: Plan, last: number | null, target: number | null, textOf: TextOf): string {
   const isLate = last !== null && target !== null && 2 * excessOf("STP", side, price, last) > (target - price) * side;
-  return isLate ? `The market has gone more than half of the way to the target ${textOf(target)}.` : "";
+  return isLate ? `Half of the way to the target ${textOf(target)} is gone.` : "";
 }
 
 /** What the position has on the way to the price takes effect before the order would. */
