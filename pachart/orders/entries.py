@@ -29,7 +29,7 @@ from pachart.orders.gate import (
 from pachart.orders.model import OrderType, Role, Side, Tif, Trail
 from pachart.orders.position import check_known, close_all, ends_at, exit_at, involved, shared_exits
 from pachart.orders.scene import Scene, Sequel
-from pachart.orders.sense import check_bracket, check_entry, is_passed
+from pachart.orders.sense import check_bracket, check_entry, check_way, is_passed
 from pachart.orders.setups import Exits, Setup, exits_for, stop_entry, target_price
 from pachart.orders.view import Level, Note
 from pachart.orders.wishes import tighten
@@ -226,6 +226,7 @@ def _pair(scene: Scene, command: EnterPair) -> Decision:
     ):
         check_entry(OrderType.STOP, side, entry, scene.facts, max_chase=scene.max_chase)
         exits = Exits(stop, entry + side * size)
+        check_way(side, entry, exits.target, scene.facts)
         draft = Draft(active(scene), side, OrderType.STOP, entry, command.quantity, exits, "pair")
         drafts.append(replace(draft, is_paired=True))
     return Decision(drafts=tuple(drafts))
@@ -247,6 +248,8 @@ def _draft(scene: Scene, command: SidedEntry, *, is_exact: bool) -> Draft:
         _check_button(scene, command, is_exact=is_exact)
     exits = _exits(scene, command, entry, trades)
     check_bracket(scene.facts.instrument, side, entry, exits)
+    if type is OrderType.STOP:
+        check_way(side, entry, exits.target, scene.facts)
     trail = max(trades, key=lambda group: group.created).trail if trades else Trail.OFF
     return Draft(active(scene), side, type, price, command.quantity, exits, _origin(command), trail=trail)
 

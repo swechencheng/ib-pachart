@@ -65,6 +65,12 @@ export function limitObjection({ side, price }: Plan, quote: number | null, most
   return excess > most ? `The limit lies ${textOf(excess)} beyond the market.` : "";
 }
 
+/** A stop entry that the market has passed gets in late. With less than half of the way to its target left it risks more than it can win. */
+export function wayObjection({ side, price }: Plan, last: number | null, target: number | null, textOf: TextOf): string {
+  const isLate = last !== null && target !== null && 2 * excessOf("STP", side, price, last) > (target - price) * side;
+  return isLate ? `The market has gone more than half of the way to the target ${textOf(target)}.` : "";
+}
+
 /** What the position has on the way to the price takes effect before the order would. */
 export function exitsObjection(plan: Plan, groups: readonly Group[], textOf: TextOf): string {
   const { side, intent, price } = plan;

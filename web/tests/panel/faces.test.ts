@@ -337,6 +337,19 @@ test("in the Nasdaq the desk follows the market further, as it moves faster", ()
   expect(faceOf("now", 1).obstacle.value).toBe("The market is already 4.25 above 6912.00.");
 });
 
+// Engine and page know the same rule: test_a_stop_entry_needs_half_of_the_way_to_its_target in tests/orders/test_flow_entries.py.
+test("after a small bar a key is off as soon as more than half of the way to its target is gone", () => {
+  const goes = (price: number): void => stage.frame(() => (lastPrice.value = price));
+  stage.frame(() => (market.value = NASDAQ));
+  stage.frame(() => (pad.value = { ...PAD, now: { ...SIGNAL_BAR, buy: [27648, 27636, 27660] } }));
+  goes(27654);
+  expect(faceOf("now", 1).obstacle.value).toBe("");
+
+  goes(27655);
+  expect(faceOf("now", 1).obstacle.value).toBe("The market has gone more than half of the way to the target 6915.00.");
+  expect(faceOf("now", 1).preview.value).toBeNull();
+});
+
 test("a stop that ends the position is too late as soon as the market is there, also when it opens the opposite one", () => {
   desk(longTrade());
   stage.frame(() => (lastPrice.value = 27632));

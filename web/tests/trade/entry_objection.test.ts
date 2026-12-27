@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Group, Leg, Role, Side } from "../../src/protocol.ts";
-import { exitsObjection, limitObjection, opposedObjection, type Plan, reversalObjection, sizeObjection } from "../../src/trade/entry_objection.ts";
+import { exitsObjection, limitObjection, opposedObjection, type Plan, reversalObjection, sizeObjection, wayObjection } from "../../src/trade/entry_objection.ts";
 
 const leg = (role: Role, price: number | null, values: Partial<Leg> = {}): Leg => ({
   orderId: 1,
@@ -41,6 +41,15 @@ test("no third trade beside two that are open against each other, but every way 
   expect([opposedObjection(plan("open", 1), groups), opposedObjection(plan("open", -1), groups)]).toEqual([why, why]);
   expect(opposedObjection(plan("exit", -1), groups)).toBe("");
   expect(opposedObjection(plan("add", 1), [trade([]), waiting(-1, 90)])).toBe("");
+});
+
+test("a stop entry needs half of the way to its target", () => {
+  const why = (last: number | null, target: number | null, side: Side = 1): string => wayObjection(plan("open", side, 100), last, target, String);
+  const late = "The market has gone more than half of the way to the target 112.";
+
+  expect([why(99, 112), why(106, 112), why(107, 112), why(112, 112), why(114, 112)]).toEqual(["", "", late, late, late]);
+  expect([why(94, 88, -1), why(93, 88, -1)]).toEqual(["", "The market has gone more than half of the way to the target 88."]);
+  expect([why(114, null), why(null, 112)]).toEqual(["", ""]);
 });
 
 describe("the exits of the position", () => {

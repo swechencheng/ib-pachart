@@ -13,7 +13,7 @@ from pachart.orders.book import Closing, Fill, Group, Leg, LegState, Repair, Way
 from pachart.orders.facts import Facts
 from pachart.orders.model import OrderType, Role
 from pachart.orders.news import without_dead_exits
-from pachart.orders.sense import check_bracket, check_entry, check_exit
+from pachart.orders.sense import check_bracket, check_entry, check_exit, check_way
 from pachart.orders.setups import Exits
 
 
@@ -26,6 +26,8 @@ def move(group: Group, leg: Leg, price: int, facts: Facts, *, max_chase: int) ->
         raise _impossible("the exits are being replaced, try again in a moment")
     if leg.role is Role.ENTRY:
         check_entry(leg.type, leg.side, price, facts, max_chase=max_chase)
+        if leg.type is OrderType.STOP:
+            check_way(leg.side, price, next((item.aim for item in group.living(Role.TARGET)), None), facts)
     elif group.held:
         check_exit(leg.role, leg.side, price, facts)
     if not group.entry.is_over:

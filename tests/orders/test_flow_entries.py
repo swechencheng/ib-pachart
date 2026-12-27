@@ -9,11 +9,21 @@ from pachart.errors import CommandRejected
 from pachart.market.bars import BAR_SECONDS
 from pachart.market.ports import LinkState
 from pachart.orders.broker import Request
-from pachart.orders.commands import Cancel, Disarm, EnterMarket, Flatten, Move, SetTrail, ToMarket, When
+from pachart.orders.commands import (
+    Cancel,
+    Disarm,
+    EnterAt,
+    EnterMarket,
+    Flatten,
+    Move,
+    SetTrail,
+    ToMarket,
+    When,
+)
 from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.setups import ExitRule
 from pachart.orders.view import Level
-from tests.orders.samples import MES, MES_OLD
+from tests.orders.samples import MES, MES_OLD, MNQ
 from tests.orders.stage import Stage, at, now, pair, signal
 
 BUY, SELL = Side.BUY, Side.SELL
@@ -560,3 +570,58 @@ def test_the_same_press_from_two_browsers_is_one_entry(stage, command):
 
     assert code == ("stale_position" if isinstance(command, EnterMarket) else "duplicate")
     assert len(stage.groups) == count
+
+
+# --- an entry that the market has passed ----------------------------------------------------------------
+
+
+def nasdaq(price: int, stop: int, target: int | None) -> EnterAt:
+    """MNQ allows 16 ticks beyond the price."""
+    rule = ExitRule(StopMode.BAR, 20, 0)
+    return at(price, symbol="MNQ", con_id=MNQ.con_id, stop=stop, target=target, rule=rule)
+
+
+@pytest.mark.parametrize(
+    ("last", "target", "is_taken"),
+    [(1017, 1023, True), (1018, 1023, False), (1023, 1023, False), (1025, 1023, False), (1025, None, True)],
+    ids=[
+        "half of the way is left",
+        "less than half",
+        "at the target",
+        "beyond the target",
+        "without a target",
+    ],
+)
+def test_a_stop_entry_needs_half_of_the_way_to_its_target(stage, last, target, is_taken):
+    stage.price(last, "MNQ")
+
+    if is_taken:
+        stage.do(nasdaq(1011, 999, target))
+        return
+    code, text = refusal(stage, nasdaq(1011, 999, target))
+
+    assert code == "not_possible"
+    assert text == (
+        f"MNQ buy stop 252.75: the market is at {last / 4:.2f} already, more than half of the way to the "
+        "target 255.75"
+    )
+    assert stage.broker.sent == []
+
+
+def test_a_pair_needs_half_of_the_way_to_its_targets_too(stage):
+    """The range is 10 ticks, and the market is 6 above it."""
+    stage.price(1016, "MNQ")
+
+    code, text = refusal(stage, pair(1010, 1000, symbol="MNQ", con_id=MNQ.con_id))
+
+    assert (code, "more than half of the way to the target 255.00" in text) == ("not_possible", True)
+
+
+def test_a_waiting_entry_is_not_moved_to_where_its_target_is_behind_it(stage):
+    stage.price(1018, "MNQ")
+    stage.do(nasdaq(1021, 990, 1025))
+
+    code, text = refusal(stage, Move((stage.leg(ENTRY).order_id,), 1010))
+
+    assert (code, "more than half of the way to the target 256.25" in text) == ("not_possible", True)
+    stage.do(Move((stage.leg(ENTRY).order_id,), 1011))  # 7 of 14 ticks are left

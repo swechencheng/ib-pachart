@@ -34,6 +34,19 @@ def check_entry(type: OrderType, side: Side, price: int, facts: Facts, *, max_ch
         raise CommandRejected("not_possible", f"{what}: {text.format(distance)}")
 
 
+def check_way(side: Side, price: int, target: int | None, facts: Facts) -> None:
+    """A stop entry that the market has passed gets in late. When less than half of the way to its target is
+    left, it is not the trade any more that the trader has seen: it risks more than it can win."""
+    last = facts.last()
+    if last is None or target is None or 2 * (last - price) * side <= (target - price) * side:
+        return
+    instrument = facts.instrument
+    here, there = words.price(instrument, last), words.price(instrument, target)
+    what = f"{instrument.symbol} {side.word} {words.kind(OrderType.STOP)} {words.price(instrument, price)}"
+    text = f"the market is at {here} already, more than half of the way to the target {there}"
+    raise CommandRejected("not_possible", f"{what}: {text}")
+
+
 def is_passed(side: Side, price: int, facts: Facts) -> bool:
     """Whether the market is at or beyond a stop on `side`: it would be filled at once."""
     last = facts.last()

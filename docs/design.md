@@ -246,8 +246,8 @@ prices on the button are no longer the server's prices, and after an interruptio
 because the last final bar is an older one until then.
 
 If the market is already beyond a stop entry, it is sent as long as the distance is at most `max_chase_ticks` (4 for ES
-and MES, 16 for NQ and MNQ); otherwise it is refused with a notice. The key on the page is off as long as that is so, and
-says why.
+and MES, 16 for NQ and MNQ) and at least half of the way to its target is left; otherwise it is refused with a notice, because
+it would risk more than it can win. The key on the page is off as long as that is so, and says why.
 
 A breakout pair is allowed only when flat. The first fill cancels the other entry, and cancelling one side cancels both.
 

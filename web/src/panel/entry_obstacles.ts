@@ -2,7 +2,15 @@
 
 import { computed } from "@preact/signals";
 import type { Side } from "../protocol.ts";
-import { exitsObjection, limitObjection, opposedObjection, type Plan, reversalObjection, sizeObjection } from "../trade/entry_objection.ts";
+import {
+  exitsObjection,
+  limitObjection,
+  opposedObjection,
+  type Plan,
+  reversalObjection,
+  sizeObjection,
+  wayObjection,
+} from "../trade/entry_objection.ts";
 import { excessOf, type Intent } from "../trade/intent.ts";
 import type { KeyKind, Way } from "./names.ts";
 import { closingObstacle, newTradeObstacle } from "./obstacles.ts";
@@ -39,7 +47,7 @@ export function objectionTo(kind: KeyKind, way: Way, side: Side, intent: Intent,
   if (objection !== "") return objection;
   if (setup === null) return MISSING[kind];
   if (way === "limit" && isAgainstPosition(intent)) return "To take profit there, move the target.";
-  return kind === "now" || kind === "price" ? objectionToPrice(way, { ...plan, price: setup.entry }) : "";
+  return kind === "now" || kind === "price" ? objectionToPrice(way, { ...plan, price: setup.entry }, setup.target) : "";
 }
 
 /** What counts wherever the entry gets in. */
@@ -50,10 +58,12 @@ function objectionToPlan(plan: Omit<Plan, "price">): string {
   return ofTrades || sizeObjection(plan, symbol, desk?.groups ?? [], most);
 }
 
-function objectionToPrice(way: Way, plan: Plan): string {
+function objectionToPrice(way: Way, plan: Plan, target: number | null): string {
   const quote = plan.side === 1 ? painted.ask.value : painted.bid.value;
   const most = painted.trade.value?.limits.symbols[painted.market.value?.symbol ?? ""]?.maxChaseTicks ?? Infinity;
-  const ofMarket = way === "limit" ? limitObjection(plan, quote, most, shownPrice) : stopObjection(plan, painted.lastPrice.value, most);
+  const last = painted.lastPrice.value;
+  const ofStop = (): string => stopObjection(plan, last, most) || wayObjection(plan, last, target, shownPrice);
+  const ofMarket = way === "limit" ? limitObjection(plan, quote, most, shownPrice) : ofStop();
   return ofMarket || exitsObjection(plan, shownGroups.value, shownPrice);
 }
 
