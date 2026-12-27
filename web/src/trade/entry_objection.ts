@@ -18,7 +18,7 @@ export interface Plan {
 /** Ticks as the trader reads them. */
 type TextOf = (ticks: number) => string;
 
-const IN_DOUBT = "It is not known what became of its orders.";
+const IN_DOUBT = "It is not known what became of an order.";
 
 /** What is open and what is ordered count together. `groups` are all trades of the symbol, those of an older contract as well. */
 export function sizeObjection({ side, intent, quantity }: Omit<Plan, "price">, groups: readonly Group[], most: number): string {

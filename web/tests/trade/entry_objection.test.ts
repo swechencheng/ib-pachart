@@ -102,7 +102,7 @@ describe("the exits of the position", () => {
 
 describe("a position with an order that the broker has lost", () => {
   const lost = trade([leg("stop", 90, { status: "unknown" }), leg("target", 120)]);
-  const why = "It is not known what became of its orders.";
+  const why = "It is not known what became of an order.";
   const exitAt = (price: number, groups: readonly Group[]): string => exitsObjection(plan("exit", -1, price), groups, String);
 
   test("is neither turned around nor given another stop before that is settled", () => {
