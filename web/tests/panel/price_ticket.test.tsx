@@ -208,6 +208,8 @@ test("a press on both orders right after another symbol has come was meant for t
   const stage = open();
 
   stage.frame(() => batch(() => ([draftPair.value, market.value] = [null, NASDAQ])));
+  stage.frame(); // now with a range of its own
+  expect(stage.key("Set both").disabled).toBe(false);
   click(stage.key("Set both"));
   expect(stage.server.commands).toEqual([]);
 
@@ -306,6 +308,18 @@ test("with a position or a waiting entry there is no breakout, and no lines of o
 
   expect(draftPair.value).toBeNull();
   expect(hints(stage)[1]).toBe("Only possible while no other entry waits.");
+});
+
+test.each([
+  ["a trade", longTrade()],
+  ["a waiting entry", tradeOf([waitingGroup()])],
+])("after a symbol with %s the next one gets the lines of its breakout as well", (_, before) => {
+  const stage = open(() => (trade.value = before));
+  expect(draftPair.value).toBeNull();
+
+  stage.frame(() => (market.value = NASDAQ));
+
+  expect(draftPair.value).toEqual(HOUR);
 });
 
 test("an entry that waits for the close of its bar stands in the way of a breakout, in another symbol it does not", () => {

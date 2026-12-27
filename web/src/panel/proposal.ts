@@ -1,8 +1,12 @@
 import { computed, effect, untracked } from "@preact/signals";
 import { useLayoutEffect } from "preact/hooks";
-import { lastPrice, market } from "../state.ts";
+import { painted } from "./painted.ts";
 
-const contractId = computed(() => (lastPrice.value === null ? null : (market.value?.contract.id ?? null)));
+/**
+ * The contract that is painted, because what stands in the way of a proposal is painted too: for a moment after a
+ * change of the symbol it is still that of the one before.
+ */
+const contractId = computed(() => (painted.lastPrice.value === null ? null : (painted.market.value?.contract.id ?? null)));
 
 /**
  * A ticket that opens puts its first prices on the chart, once for each contract: what the trader clears afterwards
