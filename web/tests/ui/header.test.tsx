@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { isGreeted, isMisfit } from "../../src/net/line.ts";
 import type { Hello, Trade } from "../../src/protocol.ts";
 import { hours, shownLevels, watchedSymbol } from "../../src/settings.ts";
@@ -24,6 +24,7 @@ beforeEach(() => {
 
 afterEach(() => {
   page.remove();
+  vi.useRealTimers();
   hours.value = "all";
   shownLevels.value = Object.fromEntries(Object.keys(shownLevels.value).map((name) => [name, true])) as never;
 });
@@ -131,6 +132,25 @@ test("to the real account only through the dialog, back to paper at once", async
   react(() => desk({ account: "real" }));
   press("Real account");
   expect(server.calls).toEqual(["account real true", "account paper false"]);
+});
+
+test("a double press leaves the real account and does not ask for it again: the key has just changed its meaning", () => {
+  vi.useFakeTimers();
+  react(() => desk({ account: "real" }));
+  const click = (): void => react(() => void page.get(".account-key").dispatchEvent(new MouseEvent("click", { detail: 1, bubbles: true })));
+  vi.advanceTimersByTime(400);
+
+  click();
+  react(() => desk({ account: "paper" }));
+  click();
+
+  expect(server.calls).toEqual(["account paper false"]);
+  expect(question.value).toBeNull();
+
+  vi.advanceTimersByTime(400);
+  click();
+  expect(question.value).not.toBeNull();
+  answerQuestion(false);
 });
 
 test("open trades of the other account are not forgotten", () => {

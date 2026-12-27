@@ -1,9 +1,11 @@
 /** Whose money is at stake. */
 
 import type { JSX } from "preact";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import type { AccountKind } from "../protocol.ts";
 import { hello, trade } from "../state.ts";
 import { switchAccount } from "../trade/actions.ts";
+import { isAimed } from "./aim.ts";
 import { Short } from "./short.tsx";
 
 const NAMES: Readonly<Record<AccountKind, { readonly full: string; readonly short: string }>> = {
@@ -13,6 +15,12 @@ const NAMES: Readonly<Record<AccountKind, { readonly full: string; readonly shor
 
 /** Shows the active account; pressing it changes to the other one. The real one asks first. */
 export function AccountKey(): JSX.Element | null {
+  const active = trade.value?.account;
+  /** Since when the key stands for this account. The second press of a double click would lead back to the one just left. */
+  const since = useRef(0);
+  useLayoutEffect(() => {
+    since.current = performance.now();
+  }, [active]);
   if (trade.value === null) return null;
   const { account, other } = trade.value;
   const next = account === "real" ? "paper" : "real";
@@ -25,7 +33,9 @@ export function AccountKey(): JSX.Element | null {
       aria-label={full}
       title={other === null ? change : `${NAMES[other.account].full}: ${other.text}. Press to change to it`}
       data-other={other !== null}
-      onClick={() => void switchAccount(next)}
+      onClick={(event) => {
+        if (isAimed(event, since.current)) void switchAccount(next);
+      }}
     >
       <Short text={full} rest={short} />
     </button>
