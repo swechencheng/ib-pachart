@@ -20,10 +20,10 @@ WIRE_CONTRACT = Contract(secType="FUT", conId=730283094, symbol="MES", localSymb
 NOON = dt.datetime(2026, 12, 23, 12, 0, tzinfo=dt.UTC)
 
 
-def built(spec: OrderSpec, *, instrument=MES, transmit: bool = True, **ids) -> Order:
+def built(spec: OrderSpec, *, instrument=MES, transmit: bool = True, is_manual: bool = False, **ids) -> Order:
     terms = order_wire.terms_of(spec, instrument)
     ids = {"client_id": 8772} | ids
-    return order_wire.ibkr_order(spec, terms, instrument, transmit=transmit, **ids)
+    return order_wire.ibkr_order(spec, terms, instrument, transmit=transmit, is_manual=is_manual, **ids)
 
 
 def trade_of(order: Order, *, word: str = "Submitted", **status) -> Trade:
@@ -114,6 +114,11 @@ def test_a_child_never_gets_a_group_because_ibkr_links_it_itself():
     order = built(replace(STOP, oca="pachart_g1_2"))
 
     assert (order.ocaGroup, order.ocaType) == ("", 0)
+
+
+def test_an_order_says_that_a_person_sent_it_only_when_it_is_told_to():
+    assert built(ENTRY).manualOrderIndicator is None
+    assert built(ENTRY, is_manual=True).manualOrderIndicator == 1
 
 
 def test_an_order_names_no_account():

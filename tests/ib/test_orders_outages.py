@@ -74,7 +74,7 @@ async def test_a_pending_order_is_found_again_and_can_be_cancelled(
     await clock.advance(5)
 
     assert states(pictures(heard)[0].open) == [(11, CANCELLING), (12, HELD), (13, HELD)]
-    assert desk.cancels == [11]
+    assert desk.cancels == [(11, 0)]
 
 
 # --- IBKR is lost ----------------------------------------------------------------------------------------

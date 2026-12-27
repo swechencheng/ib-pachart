@@ -37,7 +37,9 @@ class Table(OrderTable):
             known = self.get(spec.order_id)
             now = self.clock.monotonic()
             self.put(known.asked_for(terms, now) if known else OrderRecord.sent(spec, terms, now))
-            order = order_wire.ibkr_order(spec, terms, MES, client_id=CLIENT_ID, transmit=True)
+            order = order_wire.ibkr_order(
+                spec, terms, MES, client_id=CLIENT_ID, transmit=True, is_manual=False
+            )
             self.ib.placeOrder(ibkr_contract(spec.contract, MES), order)
         await self.clock.settle()
 

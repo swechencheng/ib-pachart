@@ -47,7 +47,9 @@ def send(desk_ib, clock):
     async def sent(*specs: OrderSpec) -> None:
         for spec in specs:
             terms = order_wire.terms_of(spec, MES)
-            order = order_wire.ibkr_order(spec, terms, MES, client_id=CLIENT_ID, transmit=True)
+            order = order_wire.ibkr_order(
+                spec, terms, MES, client_id=CLIENT_ID, transmit=True, is_manual=False
+            )
             desk_ib.placeOrder(ibkr_contract(spec.contract, MES), order)
         await clock.settle()
 

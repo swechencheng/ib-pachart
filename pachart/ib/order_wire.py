@@ -33,6 +33,7 @@ _TYPES: Final[Mapping[str, OrderType]] = MappingProxyType(
 _SIDES: Final[Mapping[str, Side]] = MappingProxyType({"BOT": Side.BUY, "SLD": Side.SELL})
 _OCA_CANCEL_REST: Final = 1  # any fill of one order of the group cancels the others
 _OCA_REDUCE_REST: Final = 3  # it makes them smaller, as IBKR does with the children of a bracket
+_MANUAL: Final = 1  # CME: a person sent this order
 
 _FILLED: Final = "Filled"
 # What the library writes into the history of an order without having heard it from IBKR.
@@ -96,6 +97,7 @@ def ibkr_order(
     client_id: int,
     perm_id: int = 0,
     transmit: bool,
+    is_manual: bool,
 ) -> Order:
     """The order as IBKR wants it. A change sends the same order again with other terms and its permanent id.
     It is built from the spec as well: what IBKR echoes has fields filled in that it refuses to take back.
@@ -120,6 +122,7 @@ def ibkr_order(
         parentId=spec.parent_id,
         ocaGroup=group,
         ocaType=_group_type(spec.ref) if group else 0,
+        manualOrderIndicator=_MANUAL if is_manual else None,
         transmit=transmit,
     )
 
