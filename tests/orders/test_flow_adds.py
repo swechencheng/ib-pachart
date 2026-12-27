@@ -79,10 +79,28 @@ def test_an_add_that_is_filled_after_a_reversal_was_placed_is_reversed_too(addin
     assert [group.side for group in adding.groups] == [SELL]
 
 
+def test_a_reversal_stays_for_an_add_that_is_open_longer_than_the_first_trade(adding):
+    adding.do(at(1012, SELL, position=1, stop=1030, target=960, reverse=True))
+    adding.price(1045)
+    adding.do(Move((adding.leg(TARGET, 0).order_id,), 1046))
+    adding.price(1046)
+    adding.wait(3)
+    assert (adding.position, adding.prices(ENTRY)) == (1, [1012])
+
+    adding.price(1012)
+    adding.wait(3)
+
+    assert adding.position == -1
+
+
 @pytest.mark.parametrize(
     "tighten",
-    [lambda stage: stage.do(BreakEven("MES")), lambda stage: drag(stage, 1012)],
-    ids=["break even", "a drag"],
+    [
+        lambda stage: stage.do(BreakEven("MES")),
+        lambda stage: drag(stage, 1012),
+        lambda stage: drag(stage, 1010),
+    ],
+    ids=["break even", "a drag", "a drag to its price"],
 )
 def test_an_add_is_taken_back_when_the_stop_of_the_position_reaches_it(stage, tighten):
     stage.open(target=1100)
@@ -94,7 +112,7 @@ def test_an_add_is_taken_back_when_the_stop_of_the_position_reaches_it(stage, ti
 
     assert len(stage.groups) == 1
     assert "MES buy limit 252.50 is cancelled: the stop of the position has reached it" in stage.said
-    assert not any(text.startswith("change stop") and "1010" in text for text in stage.broker.sent)
+    assert sum(text.startswith("change stop") for text in stage.broker.sent) == 1
 
 
 # --- the end of the position ----------------------------------------------------------------------------
@@ -173,6 +191,21 @@ def test_the_market_order_in_place_of_an_add_does_not_come_when_the_position_has
     assert is_empty(adding)
     text = "MES buy at market is not sent: the position it was to join is closed"
     assert text in adding.said
+
+
+def test_the_market_order_in_place_of_an_add_does_not_stay_when_the_position_ends_before_its_fill(adding):
+    adding.do(Move((adding.leg(TARGET, 0).order_id,), 1036))
+    adding.broker.holds_requests = True
+    adding.do(ToMarket(adding.leg(ENTRY).order_id))
+    adding.broker.arrive(1)  # the entry is cancelled, and the market order is on its way
+    adding.price(1036)  # the position ends at its target
+    adding.broker.arrive(1)  # the market order is filled before its cancel arrives
+    assert adding.position == 1
+    adding.broker.holds_requests = False
+    adding.broker.arrive()
+    adding.wait(12)
+
+    assert is_empty(adding)
 
 
 def test_an_add_is_remembered_as_one_over_a_restart(adding):
