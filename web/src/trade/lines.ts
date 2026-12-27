@@ -24,6 +24,9 @@ export interface OrderLine {
   readonly entry: number | null;
 }
 
+/** These can last for hours, and in them less can be done with an order: it must not hold up the others at its price. */
+const LASTING: readonly Leg["status"][] = ["held", "pending", "unknown"];
+
 /** The living orders of one contract as lines, in the order of the groups. */
 export function orderLines(groups: readonly Group[], contractId: number): readonly OrderLine[] {
   const lines = new Map<string, OrderLine>();
@@ -32,7 +35,8 @@ export function orderLines(groups: readonly Group[], contractId: number): readon
     const entry = group.legs.find((leg) => leg.role === "entry");
     for (const leg of group.legs) {
       const isWaiting = leg !== entry && entry !== undefined && group.open === 0;
-      const id = [leg.role, leg.side, leg.type, leg.price, leg.asked, leg.status === "held", isWaiting].join(":");
+      const state = LASTING.includes(leg.status) ? leg.status : "";
+      const id = [leg.role, leg.side, leg.type, leg.price, leg.asked, state, isWaiting].join(":");
       const known = lines.get(id);
       lines.set(id, known === undefined ? firstOf(group, leg, { entry: entry?.price ?? null, isWaiting }) : joined(known, group, leg));
     }

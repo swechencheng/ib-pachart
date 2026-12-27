@@ -44,10 +44,17 @@ test("a stop that is being moved leaves the line of the others", () => {
   expect(lines.map((line) => line.orderIds)).toEqual([[1], [2]]);
 });
 
-test("exits that wait for their entry are not mixed with working ones", () => {
-  const lines = orderLines([group("a", [leg(1, { status: "held" })]), group("b", [leg(2, {})])], 7);
+test.each([
+  ["waits for its entry", "held"],
+  ["is not at the exchange yet", "pending"],
+  ["has an unknown outcome", "unknown"],
+] as const)("an order that %s is not mixed with one that works", (_, status) => {
+  const lines = orderLines([group("a", [leg(1, { status })]), group("b", [leg(2, {})])], 7);
 
-  expect(lines).toHaveLength(2);
+  expect(lines.map((line) => [line.orderIds, line.status])).toEqual([
+    [[1], status],
+    [[2], "working"],
+  ]);
 });
 
 test.each([
