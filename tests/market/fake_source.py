@@ -256,7 +256,7 @@ class FakeMarket:
         end = asked if until is None else min(asked, until)
         sessions = self.calendar.sessions_between(end - (days + 10) * _DAY, end - 1)[-days:]
         found = self.bars(contract, sessions[0].open, min(end, asked - HISTORY_MISSES))
-        known = (bar for bar in found if not end - self.late_by < bar.end <= end)
+        known = (bar for bar in found if not asked - self.late_by < bar.end <= asked)
         return tuple(self.corrections.get((contract.con_id, bar.time), bar) for bar in known)
 
     def open_streams(self, contract: FuturesContract) -> None:
