@@ -23,6 +23,8 @@ export interface Feed {
 export function createFeed({ bars, writer, glide, pace: paceOf, onReset }: FeedOptions): Feed {
   /** The first bar that has changed since the last write. */
   let changed: number | null = null;
+  /** Other bars have come while nobody saw the chart. */
+  let missed: { readonly keepView: boolean } | null = null;
 
   const write = (now: number): void => {
     const newest = bars.bars.at(-1);
@@ -35,13 +37,20 @@ export function createFeed({ bars, writer, glide, pace: paceOf, onReset }: FeedO
   };
   const pace = paceOf(write);
 
+  const reset = (keepView: boolean): void => {
+    pace.cancel();
+    glide.jump(bars.bars.at(-1));
+    changed = null;
+    missed = null;
+    writer.reset(keepView);
+    onReset(keepView);
+  };
+
   const unsubscribe = bars.subscribe({
+    // The library scrolls only when it paints. In a hidden page the next change would find the picture at its old place.
     onReset(keepView) {
-      pace.cancel();
-      glide.jump(bars.bars.at(-1));
-      changed = null;
-      writer.reset(keepView);
-      onReset(keepView);
+      if (document.hidden) missed = { keepView: keepView && missed?.keepView !== false };
+      else reset(keepView);
     },
     onBars(from) {
       changed = Math.min(changed ?? from, from);
@@ -52,9 +61,14 @@ export function createFeed({ bars, writer, glide, pace: paceOf, onReset }: FeedO
     },
   });
   const onVisibility = (): void => {
-    if (document.hidden || changed === null) return;
-    glide.jump(bars.bars.at(-1));
-    write(performance.now());
+    if (document.hidden) {
+      pace.cancel();
+    } else if (missed !== null) {
+      reset(missed.keepView);
+    } else {
+      glide.jump(bars.bars.at(-1));
+      write(performance.now());
+    }
   };
   document.addEventListener("visibilitychange", onVisibility);
   glide.jump(bars.bars.at(-1));

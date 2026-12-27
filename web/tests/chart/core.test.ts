@@ -11,7 +11,11 @@ let scene: Scene;
 beforeEach(() => {
   scene = openScene();
 });
-afterEach(closeStage);
+afterEach(() => {
+  // A chart that is left behind would go on listening to the page of the next test.
+  if (scene.stage.root.children.length > 0) scene.dispose();
+  closeStage();
+});
 
 const drawn = (): readonly CandlestickData<Time>[] => scene.candles.data() as readonly CandlestickData<Time>[];
 const newest = (): Pick<Bar, "time" | "open" | "high" | "low" | "close"> => {
@@ -205,6 +209,57 @@ test("a hidden page does nothing and jumps to the present when it is shown", () 
   expect(drawn()).toHaveLength(130);
   expect(drawn()[99]?.close).toBe(last.low * TICK);
   expect(newest().close).toBe(28_040);
+});
+
+const flat = (index: number): Bar => bar(at(index), 28_000, 28_000, 28_000, 28_000);
+
+test("another contract that comes while the page is hidden is shown from its end", () => {
+  lookBack(40);
+  scene.settle();
+
+  scene.stage.hide(true);
+  scene.store.reset(closes(OPEN, prices(200, 3)), false);
+  scene.store.put([flat(200)]);
+  scene.store.reset([...closes(OPEN, prices(200, 3)), flat(200), flat(201)], true);
+  scene.stage.hide(false);
+  scene.settle();
+
+  expect(newest()).toEqual(flat(201));
+  expect(scene.chart.timeScale().scrollPosition()).toBe(8);
+});
+
+test("a reconnect while the page is hidden leaves the picture where it was", () => {
+  const all = closes(OPEN, prices(200));
+  scene.store.reset(all.filter((_, index) => index < 105 || index > 109), false);
+  lookBack(40);
+  scene.settle();
+  const view = picture();
+
+  scene.stage.hide(true);
+  scene.store.reset(all, true);
+  scene.store.put([flat(200)]);
+  scene.stage.hide(false);
+  scene.settle();
+
+  expect(newest()).toEqual(flat(200));
+  expect(picture()).toEqual(view);
+});
+
+test("a write that was planned before the page was hidden waits until it is seen again", () => {
+  scene.dispose();
+  scene = openScene({ isMain: false });
+  const last = scene.last();
+  for (const close of [last.high, last.low]) scene.store.put([{ ...last, close }]);
+  const setData = vi.spyOn(scene.candles, "setData");
+
+  scene.stage.hide(true);
+  scene.store.reset(closes(OPEN, prices(230)), true);
+  scene.stage.frame(1000);
+  expect(setData).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+
+  scene.stage.hide(false);
+  expect(newest()).toEqual(scene.store.bars.at(-1));
 });
 
 test("near the left end older bars come by themselves, one portion after the other", () => {
