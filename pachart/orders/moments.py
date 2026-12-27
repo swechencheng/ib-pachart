@@ -62,6 +62,8 @@ def _fired(state: State, outlook: Outlook, *, armed: Armed, bar_time: int) -> Ou
     command = armed.command
     state = replace(state, armed=tuple(item for item in state.armed if item != armed))
     reason = "its bar has passed" if command.bar_time < bar_time else _vain(armed, state, outlook)
+    if not reason and command.con_id in lacking(state, outlook):
+        reason = "the account does not hold the position"
     if reason:
         return Outcome(state, notes=(_dropped(armed, reason),))
     scene = outlook.scene(state, command.symbol)
@@ -74,11 +76,12 @@ def _fired(state: State, outlook: Outlook, *, armed: Armed, bar_time: int) -> Ou
 
 def _trailed(state: State, outlook: Outlook, *, symbol: str, bars: Sequence[Bar]) -> Outcome:
     """The trailing stops after this bar. One that the market has reached already would be filled at once, so
-    the position is closed instead."""
+    the position is closed instead. When the account does not hold all of it, the stop stays where it is."""
     scene = outlook.scene(state, symbol)
     offset = outlook.config.orders.trail_swing_ticks.of(scene.facts.instrument.family)
     groups, reached = follow(scene.here, bars, scene.facts, offset=offset)
-    if reached is None:
+    lacks = lacking(state, outlook)
+    if reached is None or any(group.contract.con_id in lacks for group in scene.here):
         return Outcome(state.with_groups(groups))
     try:
         return decided(state, out_at(scene, reached))

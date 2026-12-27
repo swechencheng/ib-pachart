@@ -38,7 +38,7 @@ def _of_group(group: Group, state: State, outlook: Outlook) -> Iterator[Alert]:
     unknown = next((leg for leg in group.legs if leg.is_unknown), None)
     if unknown is not None:
         yield Alert("unknown", group.group_id, Level.BAD, _unknown(group, unknown, state, outlook))
-    if group.is_overdue and group.held:
+    if group.is_overdue and group.held and not _are_gone((group,), state, outlook):
         yield Alert("overdue", group.group_id, Level.BAD, _overdue(group, outlook))
     since = group.bare_since
     if since is not None and outlook.now - since >= PATIENCE_SECONDS and unknown is None:

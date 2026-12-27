@@ -10,6 +10,7 @@ from pachart.errors import CommandRejected
 from pachart.orders import words
 from pachart.orders.acts import Outcome, decided
 from pachart.orders.book import Group
+from pachart.orders.elsewhere import by_trade, lacking
 from pachart.orders.entries import Draft
 from pachart.orders.links import link
 from pachart.orders.model import OrderType, Side
@@ -33,8 +34,9 @@ def settled(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
     notes = (*expired, *vain)
     for _ in range(_ROUNDS):
         before = state
+        lacks = by_trade(state, lacking(state, outlook))
         for group in state.living:
-            after, heard = _watched(group, outlook)
+            after, heard = _watched(group, outlook, lacks.get(group.group_id, 0))
             state, notes = state.with_groups([after]), (*notes, *heard)
         linked, heard = _linked(state, outlook)
         state, notes = state.with_groups(linked), (*notes, *heard)
@@ -45,9 +47,9 @@ def settled(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
     return state, notes
 
 
-def _watched(group: Group, outlook: Outlook) -> tuple[Group, tuple[Note, ...]]:
+def _watched(group: Group, outlook: Outlook, lacks: int) -> tuple[Group, tuple[Note, ...]]:
     try:
-        return watch(group, outlook.facts_of(group))
+        return watch(group, replace(outlook.facts_of(group), lacks=lacks))
     except Exception:
         outlook.failures.log(f"watch {group.group_id}", "cannot look after the trade %s", group.group_id)
         return group, ()

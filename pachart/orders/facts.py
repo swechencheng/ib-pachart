@@ -21,6 +21,7 @@ class Facts:
     is_ready: bool = True  # whether the broker takes orders and tells what happens to them
     is_open: bool = True  # whether the market trades
     quote: Quote | None = None
+    lacks: int = 0  # so many contracts of the group the account does not hold: somebody else has closed them
 
     def fresh(self, seconds: float = QUOTE_SECONDS) -> Quote | None:
         """The quote when it is at most `seconds` old."""

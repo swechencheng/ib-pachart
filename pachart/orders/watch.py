@@ -3,7 +3,8 @@
 `watch` looks at a group at every event and twice a second. It never sends anything: it measures how long
 something has been wrong, and when that has lasted, it wishes what a careful trader would wish. `plan` works
 the wishes off. While an order is in doubt or the link is down it only measures; an entry whose stop is gone
-or cannot work is taken back in doubt too.
+or cannot work is taken back in doubt too. What the account does not hold it neither protects nor closes: with
+both the desk would open a position the other way after somebody has closed the trade by hand.
 """
 
 from __future__ import annotations
@@ -92,13 +93,15 @@ def _finish_close(group: Group, _: Facts) -> tuple[Group, Note | None]:
 
 def _undo_oversell(group: Group, facts: Facts) -> tuple[Group, Note | None]:
     """Two exits were filled at the same moment, before the broker could end one of them."""
-    is_closed_twice = group.held > 0 and group.direction is not group.side
+    more = group.held - facts.lacks
+    is_closed_twice = more > 0 and group.direction is not group.side
     is_given_up = group.repair in (Repair.BACK, Repair.SPENT)
     if not is_closed_twice or group.closing is not None or is_given_up:
         return group, None
     sold, back = ("sold", "bought back") if group.side is Side.BUY else ("bought", "sold again")
-    text = f"{group.symbol}: {group.held} more was {sold} than was open, it is {back} at market"
-    return replace(group, closing=Closing(way=Way.MARKET, since=facts.now)), Note(Level.BAD, text)
+    text = f"{group.symbol}: {more} more was {sold} than was open, it is {back} at market"
+    closing = replace(_own_close(facts), way=Way.MARKET)
+    return replace(group, closing=closing), Note(Level.BAD, text)
 
 
 # --- entries --------------------------------------------------------------------------------------------
@@ -151,9 +154,10 @@ def _end_overdue(group: Group, facts: Facts) -> tuple[Group, Note | None]:
     if _is_waiting(group.entry):
         text = f"{words.name(facts.instrument, group.entry)} is cancelled: the market jumped over it"
         return group.with_leg(group.entry.unwanted()), Note(Level.WARN, text)
-    if not group.entry.is_over or group.held == 0 or group.is_overdue or group.closing is not None:
+    is_gone = group.held <= facts.lacks
+    if not group.entry.is_over or is_gone or group.is_overdue or group.closing is not None:
         return group, None
-    return replace(group, is_overdue=True, closing=Closing(since=facts.now)), None
+    return replace(group, is_overdue=True, closing=_own_close(facts)), None
 
 
 def _close_instead(group: Group, facts: Facts) -> tuple[Group, Note | None]:
@@ -164,9 +168,11 @@ def _close_instead(group: Group, facts: Facts) -> tuple[Group, Note | None]:
         return group, None
     if group.held == 0 or (last - group.mend.stop) * group.exit_side < 0:
         return group, None
+    if group.held <= facts.lacks:
+        return replace(group, mend=None), None
     name = f"{group.symbol} stop {words.price(facts.instrument, group.mend.stop)}"
     text = f"the market has reached {name} while it was being replaced, the trade is being closed"
-    return replace(group, closing=Closing(since=facts.now), mend=None), Note(Level.BAD, text)
+    return replace(group, closing=_own_close(facts), mend=None), Note(Level.BAD, text)
 
 
 def _repair(group: Group, facts: Facts) -> tuple[Group, Note | None]:
@@ -175,7 +181,7 @@ def _repair(group: Group, facts: Facts) -> tuple[Group, Note | None]:
         is_known = group.repair in (Repair.READY, Repair.SPENT)
         return (group if is_known else replace(group, repair=Repair.READY)), None
     is_settled = group.is_waived or group.closing is not None or group.mend is not None
-    if group.held == 0 or not group.entry.is_over or is_settled:
+    if group.held == 0 or not group.entry.is_over or is_settled or facts.lacks:
         return group, None
     match group.repair:
         case Repair.READY:
@@ -212,6 +218,11 @@ def _with_new_stop(group: Group, facts: Facts) -> tuple[Group, Note | None]:
 
 
 # --- closing --------------------------------------------------------------------------------------------
+
+
+def _own_close(facts: Facts) -> Closing:
+    """A close that the trader has not asked for, of what the account holds."""
+    return Closing(keep=facts.lacks, way=Way.MARKET if facts.lacks else Way.TARGET, since=facts.now)
 
 
 def _choose_way(group: Group, facts: Facts) -> tuple[Group, Note | None]:
