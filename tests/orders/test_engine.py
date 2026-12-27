@@ -363,6 +363,20 @@ def test_an_armed_entry_is_not_sent_when_it_cannot_be_saved(stage, broken):
     assert stage.said == ["MES buy stop is not sent: the disk is full"]
 
 
+def test_an_armed_entry_is_not_sent_when_the_broker_gives_no_numbers(stage):
+    bar = stage.market.running["MES"]
+    stage.do(signal(bar.time, when=When.CLOSE, entry=1, stop=1))
+    stage.broker.quirks.has_told_start = False
+
+    stage.clock.pass_by(bar.time + 300 - stage.clock.now())
+    stage.market.finish(bar)
+    stage.market.touch()
+    stage.desk.on_final_bar("MES")
+
+    assert (stage.broker.sent, stage.view.armed) == ([], ())
+    assert stage.said == ["MES buy stop is not sent: no numbers yet"]
+
+
 def test_what_was_sent_is_saved_later_when_it_could_not_be_saved_at_once(stage, monkeypatch, broken):
     """The bracket was saved, the line broke, and then the disk was full."""
 

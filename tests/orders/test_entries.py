@@ -118,6 +118,12 @@ def test_a_market_entry_uses_the_opposite_quote_while_there_is_no_last_price():
     assert drafted(known, market()).exits == Exits(989, 1007 + 36)
 
 
+def test_a_market_entry_needs_a_price():
+    known = with_facts(scene(), quote=Quote(arrived=NOW))
+
+    assert refusal(decide, known, market()) == ("not_ready", "there is no price yet")
+
+
 def test_an_entry_at_a_price_follows_the_rule():
     assert drafted(scene(), at()) == Draft(MES, BUY, OrderType.LIMIT, 1000, 1, Exits(989, 1022), "limit")
     assert drafted(scene(), at(type=OrderType.STOP, price=1020)).origin == "stop"

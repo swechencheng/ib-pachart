@@ -97,6 +97,10 @@ def test_an_entry_becomes_a_draft(outlook):
     assert outcome.state == State()
 
 
+def test_an_unknown_command_is_a_bad_request(outlook):
+    assert refusal(State(), "sell everything", outlook) == "bad_request"
+
+
 def test_an_entry_in_an_unknown_symbol_is_a_bad_request(outlook):
     assert refusal(State(), replace(MARKET, symbol="CL"), outlook) == "bad_request"
 

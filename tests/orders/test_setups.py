@@ -174,6 +174,24 @@ def test_the_swing_trail_waits_for_the_close_beyond_b():
     assert swing_trail(path, Side.BUY, offset=3) is None
 
 
+def test_the_swing_trail_needs_a_higher_low():
+    path = bars(
+        (103, 104, 101, 102),
+        (102, 103, 100, 101),
+        (101, 102, 99, 101),
+        (101, 104, 100.5, 103),
+        (103, 106, 102, 105),
+        (105, 105.5, 100, 100.5),
+        (100.5, 101, 98, 99),
+        (99, 104, 98.5, 103.5),
+        (103.5, 105.5, 103, 105),
+        (105, 107, 104.5, 106.5),
+    )
+
+    assert swing_trail(path, Side.BUY, offset=3) is None  # 98 is lower than 99
+    assert swing_trail(path[:6], Side.BUY, offset=3) is None  # and here is only one low
+
+
 def test_the_swing_trail_is_mirrored_for_a_short():
     up = bars(
         (103, 104, 101, 102),

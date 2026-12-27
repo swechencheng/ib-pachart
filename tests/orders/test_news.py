@@ -431,6 +431,14 @@ def test_a_market_exit_the_broker_cancels_counts_as_refused():
     assert after.closing.refusals == 1
 
 
+def test_a_market_exit_that_dies_after_the_close_is_over_changes_nothing_else():
+    group = with_exit(opened(bracket()))
+
+    after = news.refused(group, Refused(EXIT_ID, Request.PLACE, 201, "margin"), NOW)
+
+    assert (after.leg(EXIT_ID).state, after.closing, after.repair) == (LegState.REJECTED, None, Repair.READY)
+
+
 def test_a_market_exit_that_is_reported_dead_twice_counts_once():
     group = with_exit(replace(opened(bracket()), closing=Closing(way=Way.MARKET)))
 
@@ -543,6 +551,14 @@ def test_an_order_that_never_was_acknowledged_and_is_nowhere_has_to_be_withdrawn
     after = news.read(group, reading(is_new_link=is_new_link), now)
 
     assert {leg.state for leg in after.legs} == {LegState.ABSENT}
+
+
+def test_an_order_that_has_to_be_withdrawn_stays_so_in_the_next_reading():
+    group = changed(opened(bracket()), STOP_ID, state=LegState.ABSENT)
+
+    after = news.read(group, reading([report_of(group, TARGET_ID, OrderState.WORKING)]), LATE)
+
+    assert after.leg(STOP_ID).state is LegState.ABSENT
 
 
 @pytest.mark.parametrize(("is_new_link", "repair"), [(True, Repair.READY), (False, Repair.SPENT)])

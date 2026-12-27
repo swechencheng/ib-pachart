@@ -91,8 +91,9 @@ def test_exits_of_a_short_trade_stay_on_their_side_too():
     assert moved(group, TARGET_ID, 1009).leg(TARGET_ID).wanted == 1009
 
 
-def test_without_a_quote_only_the_broker_can_judge_a_price():
-    group = moved(opened(bracket()), STOP_ID, 1100, facts(quote=None))
+@pytest.mark.parametrize("quote", [None, Quote(arrived=NOW)], ids=["no quote", "no price in it"])
+def test_without_a_price_only_the_broker_can_judge(quote):
+    group = moved(opened(bracket()), STOP_ID, 1100, facts(quote=quote))
 
     assert group.leg(STOP_ID).wanted == 1100
 
