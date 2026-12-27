@@ -15,6 +15,7 @@ from tests.ib.order_news import states
 from tests.ib.order_samples import BRACKET, ENTRY, STOP, TARGET
 from tests.ib.order_table.scene import (
     CANCELLED,
+    CANCELLING,
     FILLED,
     HELD,
     MOVED,
@@ -255,6 +256,17 @@ async def test_an_order_that_cannot_be_read_is_logged_once_and_stops_nothing(des
         "order 11 cannot be read: MES is no instrument of ours",
         "order 12 cannot be read: MES is no instrument of ours",
     ]
+
+
+async def test_the_target_of_a_trade_that_its_stop_has_closed_ends_without_a_complaint(trade, desk, caplog):
+    """IBKR takes the size of the stop off the target, says that nothing is left of it, and cancels it."""
+    desk.echo(12, totalQuantity="0")
+    desk.status(12, "PendingCancel")
+    desk.status(12, "Cancelled")
+
+    assert trade.states == [(12, CANCELLING), (12, CANCELLED)]
+    assert trade.get(12).terms.quantity == 2
+    assert [record for record in caplog.records if record.name == "pachart.ib"] == []
 
 
 @pytest.mark.parametrize("word", ["LMT", "TRAIL"])

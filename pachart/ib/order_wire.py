@@ -160,6 +160,12 @@ def read_echo(trade: Trade, instrument: Instrument) -> Echo:
     )
 
 
+def is_used_up(trade: Trade) -> bool:
+    """IBKR takes what the stop of a trade has filled off its target, and the other way round. It cancels the
+    order next of which nothing is left."""
+    return whole((trade.serverOrder or trade.order).totalQuantity) == 0
+
+
 def other_type(trade: Trade, kind: OrderType) -> str:
     """IBKR's name for the type that the order has there, empty when it is still of this kind."""
     word = (trade.serverOrder or trade.order).orderType

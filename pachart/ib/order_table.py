@@ -163,7 +163,7 @@ class OrderTable:
         return None if echo is None else _found(trade, echo)
 
     def _echo(self, trade: Trade) -> Echo | None:
-        """IBKR's copy of an order of ours. None for all others, and when it makes no sense."""
+        """IBKR's copy of an order of ours. None for all others, and when it says nothing that can be used."""
         if not self._is_ours(trade):
             return None
         number, ref = trade.order.orderId, trade.order.orderRef
@@ -178,7 +178,7 @@ class OrderTable:
             instrument = self._instruments.get(trade.contract.symbol)
             if instrument is None:
                 raise ValueError(f"{trade.contract.symbol} is no instrument of ours")
-            return order_wire.read_echo(trade, instrument)
+            return None if order_wire.is_used_up(trade) else order_wire.read_echo(trade, instrument)
         except ValueError as error:
             self._log_once(f"order {number} cannot be read: {error}")
             return None
