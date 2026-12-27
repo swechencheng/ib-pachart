@@ -11,7 +11,7 @@ import { armedName, entryName, type Way } from "./names.ts";
 import { isDayOver, newTradeObstacle, serverObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
 import { riskOfSetup, type Setup, type SetupFacts, setupOf, setupOfArmed } from "./setups.ts";
-import { isClosing, shownGroups, shownInstrument } from "./shown_contract.ts";
+import { contractsOn, isClosing, shownGroups, shownInstrument } from "./shown_contract.ts";
 
 /** Behind the last bar, behind the running one, at the market, or at the price in the ticket. */
 export type KeyKind = "now" | "close" | "market" | "price";
@@ -144,6 +144,8 @@ function commonObstacle(intent: Intent): string {
 function objectionTo(kind: KeyKind, way: Way, side: Side, intent: Intent, setup: Setup | null): string {
   if (kind === "price" && painted.priceProblem.value !== "") return painted.priceProblem.value;
   if (way === "limit" && isAgainstPosition(intent)) return "To take profit there, move the target.";
+  const [total, most] = [contractsOn(side) + painted.quantity.value, painted.trade.value?.limits.maxContracts ?? Infinity];
+  if (intent !== "exit" && total > most) return `That would be ${total} contracts, the limit is ${most}.`;
   if (setup !== null) return kind === "now" || kind === "price" ? objectionToPlace(way, side, intent, setup.entry) : "";
   switch (kind) {
     case "now":

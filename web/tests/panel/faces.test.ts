@@ -7,7 +7,7 @@ import { server } from "../../src/net/api.ts";
 import { chosenQuantity, exitRule, isReversing } from "../../src/settings.ts";
 import { ask, connection, draftPrice, lastPrice, market, pad, status, trade } from "../../src/state.ts";
 import { EMPTY_TRADE, positionOf, SIGNAL_BAR } from "../fake_page.ts";
-import { longTrade, openGroup, tradeOf } from "../orders/build.ts";
+import { leg, longTrade, openGroup, tradeOf, waitingGroup } from "../orders/build.ts";
 import { openStage, type Stage } from "./stage.ts";
 
 let stage: Stage;
@@ -335,6 +335,24 @@ test("a limit far on the other side of the quote is a mistake too", () => {
 
   stage.frame(() => (ask.value = 27645));
   expect(faceOf("price", 1).obstacle.value).toBe("The limit lies 1.25 beyond the market.");
+});
+
+test("more than the account may hold is not offered: open and ordered contracts of the symbol count, whatever contract they are in", () => {
+  const partly = { ...waitingGroup("w", 21, 3), contractId: 10, legs: [leg(21, "entry", 27660, { quantity: 3, filled: 1 })] };
+  const elsewhere = { ...openGroup("n", 31, 5), symbol: "MNQ" };
+  const short = { ...waitingGroup("s", 41, 5), side: -1 } as const;
+  desk(tradeOf([openGroup(), partly, elsewhere, short], { positions: [positionOf(2)] }));
+  expect(faceOf("now", 1).obstacle.value).toBe("");
+
+  stage.frame(() => (chosenQuantity.value = 2));
+
+  const why = "That would be 6 contracts, the limit is 5.";
+  for (const kind of ["now", "close", "market", "price"] as const) expect(faceOf(kind, 1).obstacle.value).toBe(why);
+  expect(reason.value).toBe(why);
+  expect(faceOf("market", -1).obstacle.value).toBe("");
+
+  stage.frame(() => (trade.value = null)); // then nobody knows the limit
+  expect(faceOf("price", 1).objection.value).toBe("Choose a price first.");
 });
 
 test("without a quote there is no order at market, without a price none at a price", () => {
