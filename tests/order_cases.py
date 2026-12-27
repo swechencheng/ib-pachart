@@ -53,6 +53,12 @@ def _two_trades(stage: Stage) -> None:
     stage.price(1030)
 
 
+def _partly_filled(stage: Stage) -> None:
+    """The exits of what is open are held as long as the entry waits for its rest."""
+    stage.buy(quantity=2, stop=1005)
+    stage.price(1020, size=1)
+
+
 def _waiting(stage: Stage) -> None:
     stage.buy(quantity=2)
 
@@ -87,6 +93,7 @@ SITUATIONS: Final[dict[str, Callable[[Stage], None]]] = {
     "short": _short,
     "long without a target": _without_target,
     "two trades with different exits": _two_trades,
+    "long, and the entry waits for its rest": _partly_filled,
     "long, and a limit order waits to add": _waiting_to_add,
     "long, and a reversal waits at the stop": _reversal,
     "long, and long in another symbol": _long_in_two_symbols,
@@ -128,8 +135,17 @@ def _entries(stage: Stage, side: Side, quantity: int, reverse: bool) -> dict[str
         "quantity": quantity,
         "reverse": reverse,
         "market": _is_taken(stage, EnterMarket(**known)),
+        "exits": _shared_exits(stage, EnterMarket(**known)),
         "prices": _stretches(stage, order),
     }
+
+
+def _shared_exits(stage: Stage, command: EnterMarket) -> list[int | None] | None:
+    """The stop and the target an added trade gets."""
+    if stage.position * command.side <= 0 or not _is_taken(stage, command):
+        return None
+    (draft,) = act(stage.desk._state, command, stage.desk._outlook()).drafts
+    return [draft.exits.stop, draft.exits.target]
 
 
 def _order(stage: Stage, group: GroupView, leg: LegView) -> dict[str, Any]:

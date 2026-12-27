@@ -28,7 +28,15 @@ interface Situation {
   readonly contractId: number;
   readonly last: number;
   readonly trade: Trade;
-  readonly entries: readonly { side: Side; quantity: number; reverse: boolean; market: boolean; prices: Stretches }[];
+  readonly entries: readonly {
+    side: Side;
+    quantity: number;
+    reverse: boolean;
+    market: boolean;
+    /** Stop and target of an added trade. */
+    exits: readonly [number, number | null] | null;
+    prices: Stretches;
+  }[];
   readonly orders: readonly { id: number; prices: Stretches; cancel: boolean }[];
   readonly position: { readonly close: boolean; readonly half: boolean; readonly breakEven: boolean } | null;
 }
@@ -68,7 +76,9 @@ describe.each(situations)("$name", (situation) => {
     };
 
     expect(prices.filter(isOffered)).toEqual(taken(desk.prices));
-    expect(faceOf("market", side).obstacle.value === "").toBe(desk.market);
+    const market = faceOf("market", side);
+    expect(market.obstacle.value === "").toBe(desk.market);
+    if (desk.exits !== null) expect([market.preview.value?.stop, market.preview.value?.target]).toEqual(desk.exits);
   });
 
   test("an order goes nowhere the desk would refuse, and is only kept from being filled at once", () => {

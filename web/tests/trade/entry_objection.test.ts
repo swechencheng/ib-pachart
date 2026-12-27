@@ -86,8 +86,12 @@ describe("the exits of the position", () => {
     expect(why(plan("add", 1, 93), [trade([leg("stop", 90, { asked: 95 })])])).toBe("The stop at 95 comes first.");
   });
 
-  test.each(["held", "pending", "cancelling", "unknown"] as const)("an exit that may not take effect stands in no way: %s", (status) => {
+  test.each(["cancelling", "unknown"] as const)("an exit that may not take effect stands in no way: %s", (status) => {
     expect(why(plan("add", 1, 80), [trade([leg("stop", 90, { status })])])).toBe("");
+  });
+
+  test.each(["held", "pending"] as const)("an exit that is going to work counts as it does on the desk: %s", (status) => {
+    expect(why(plan("add", 1, 80), [trade([leg("stop", 90, { status })])])).toBe("The stop at 90 comes first.");
   });
 
   test("the exits of an entry that waits are none of the position", () => {
