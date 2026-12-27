@@ -226,6 +226,8 @@ def _answers(floor: IbkrFloor, alert: Alert) -> tuple[Command, ...]:
     ibkr.log.append(f"the trader reads: {alert.text}")
     if alert.kind == "unprotected":
         return (Protect(alert.subject, ExitRule(StopMode.BAR, 20, 0)),)
+    if alert.kind == "opposed":
+        return (Flatten(alert.subject),)
     if alert.kind != "unknown":
         return ()
     group = next(group for group in floor.desk.view().groups if group.group_id == alert.subject)
