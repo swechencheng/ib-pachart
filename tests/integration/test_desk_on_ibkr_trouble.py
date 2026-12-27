@@ -93,6 +93,23 @@ async def test_a_close_whose_change_is_refused_goes_to_the_market(stand, code, h
     assert (stand.position, stand.orders()) == (0, [])
 
 
+@pytest.mark.parametrize("answer", ["none", "nameless", "a code that has no rule"])
+async def test_a_close_does_not_wait_long_for_a_change_that_ibkr_never_confirms(stand, answer):
+    await stand.open(quantity=2)
+    for _ in range(9):
+        if answer == "none":
+            stand.ibkr.ignore("change")
+        else:
+            code, how = (355, "nameless") if answer == "nameless" else (135, "alone")
+            stand.ibkr.refuse("change", code, "no change", how=how)
+
+    await stand.shut()
+    await stand.wait(3)
+
+    assert stand.position == 0
+    await stand.check()
+
+
 async def test_a_trade_that_cannot_be_closed_gets_its_stop_back(stand):
     await stand.open(quantity=2, target=None, rule=NO_TARGET)
     for _ in range(9):

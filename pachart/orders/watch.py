@@ -21,6 +21,7 @@ from pachart.orders.view import Level, Note
 
 PATIENCE_SECONDS: Final = 3.0  # an entry that is filled in part holds its exits back
 OVERDUE_SECONDS: Final = 3.0  # how long the market may be beyond a stop without filling it
+ANSWER_SECONDS: Final = 3.0  # how long a close waits for the broker to confirm the new price of its target
 _PASSED_QUOTE_SECONDS: Final = 3.0
 
 _Rule = Callable[[Group, Facts], tuple[Group, Note | None]]
@@ -197,6 +198,8 @@ def _choose_way(group: Group, facts: Facts) -> tuple[Group, Note | None]:
 
 def _can_close(group: Group, closing: Closing, target: Leg, facts: Facts) -> bool:
     if target.cancel_wanted or target.cancel_sent:
+        return False
+    if target.asked is not None and facts.now - target.since >= ANSWER_SECONDS:
         return False
     was_just_moved = facts.now - closing.chased < CHASE_SECONDS
     is_price_known = was_just_moved or facts.through(target.side) is not None

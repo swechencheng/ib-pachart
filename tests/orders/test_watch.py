@@ -380,6 +380,15 @@ def test_a_target_that_was_moved_gets_a_moment_when_the_prices_stop():
     assert watch(closing(group, chased=NOW - 2), facts(age=10.1))[0].closing.way is Way.MARKET
 
 
+def test_a_close_does_not_wait_long_for_the_answer_about_its_target():
+    asked = {"asked": Terms(1, 995)}
+    group = closing(changed(opened(bracket()), TARGET_ID, since=NOW - 2.9, **asked), chased=NOW - 2.9)
+    late = changed(group, TARGET_ID, since=NOW - 3)
+
+    assert watch(group, facts())[0].closing.way is Way.TARGET
+    assert watch(late, facts())[0].closing.way is Way.MARKET
+
+
 def test_a_close_waits_for_the_end_of_the_entry_before_it_chooses_its_way():
     group = bracket(quantity=3, target=None)
     group = closing(group.with_fill(fill_of(group, ENTRY_ID)))

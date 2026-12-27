@@ -275,9 +275,10 @@ wish. A reconciler (`orders/plan.py`) looks at a group after every event and ret
 - no answer within 10 s: the desk reads all lists of the broker again, later once a minute.
 
 **Close** turns the target into a marketable limit (`max_slippage` through the market). IBKR cancels the stop
-with the fill, so a close can never open a new position. Without a target the stop is cancelled first, and when
-IBKR has confirmed that, a market order for exactly the open quantity goes out. **Close part** first reduces the
-exits, waits for the confirmation, then sells the difference.
+with the fill, so a close can never open a new position. Without a target, or when IBKR has not confirmed the new
+price of the target within 3 s, the exits are cancelled first, and when IBKR has confirmed that, a market order for
+exactly the open quantity goes out. **Close part** first reduces the exits, waits for the confirmation, then sells the
+difference.
 
 **Break-even** moves the stops to the average entry price, one tick on the winning side. **Trail**: off, bar (one
 tick behind every final bar), swing (`trail_swing_ticks` behind the newest confirmed higher low, 3 for ES and MES, 10
