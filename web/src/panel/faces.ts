@@ -1,21 +1,16 @@
 /** What each key of the entries says and whether it is on. All of it follows from what is painted. */
 
 import { computed, type ReadonlySignal } from "@preact/signals";
-import { priceText } from "../format.ts";
-import { CLOSING } from "../orders/objection.ts";
 import type { Armed, Side } from "../protocol.ts";
 import type { Preview } from "../state.ts";
-import { excessOf, type Intent, intentOf, orderTypeAt } from "../trade/intent.ts";
+import { type Intent, intentOf, orderTypeAt } from "../trade/intent.ts";
 import { shortMoney } from "./amounts.ts";
-import { aimsOf } from "./exits.ts";
-import { armedName, entryName, type Way } from "./names.ts";
-import { isDayOver, newTradeObstacle, serverObstacle } from "./obstacles.ts";
+import { commonObstacle, objectionTo } from "./entry_obstacles.ts";
+import { armedName, entryName, type KeyKind, type Way } from "./names.ts";
+import { isDayOver, serverObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
 import { riskOfSetup, type Setup, type SetupFacts, setupOf, setupOfArmed } from "./setups.ts";
-import { contractsOn, isClosing, shownGroups, shownInstrument } from "./shown_contract.ts";
-
-/** Behind the last bar, behind the running one, at the market, or at the price in the ticket. */
-export type KeyKind = "now" | "close" | "market" | "price";
+import { shownGroups, shownInstrument, shownPrice } from "./shown_contract.ts";
 
 export interface Face {
   readonly name: ReadonlySignal<string>;
@@ -33,7 +28,6 @@ export interface Face {
   readonly armed: ReadonlySignal<readonly Armed[]>;
 }
 
-const NOTHING = "–";
 const NONE: readonly Armed[] = [];
 
 const FACES: Readonly<Record<KeyKind, Readonly<Record<Side, Face>>>> = {
@@ -92,10 +86,7 @@ function createFace(kind: KeyKind, side: Side): Face {
       if (newest !== undefined) return armedName(side, newest.quantity, painted.quantity.value);
       return entryName(way.value, side, intent.value);
     }),
-    price: computed(() => {
-      const instrument = shownInstrument.value;
-      return setup.value === null || instrument === null ? NOTHING : priceText(setup.value.entry, instrument);
-    }),
+    price: computed(() => shownPrice(setup.value?.entry ?? null)),
     risk: computed(() => (armed.value.length > 0 ? "Cancel" : riskText(setup.value, side))),
     preview: computed(() => (obstacle.value !== "" || setup.value === null ? null : { side, ...setup.value })),
   };
@@ -133,73 +124,4 @@ function riskText(setup: Setup | null, side: Side): string {
   if (setup === null || instrument === null) return "";
   const risk = riskOfSetup(setup, side, painted.quantity.value, instrument.tickValue);
   return risk === null ? "" : shortMoney(risk);
-}
-
-// --- why a key is off -----------------------------------------------------------------------------------
-
-/** What keeps every entry of this kind away. Neither the limits of the day nor the ticket may bar the way out. */
-function commonObstacle(intent: Intent): string {
-  const closing = isClosing.value ? CLOSING : "";
-  if (intent === "exit") return painted.exitObstacle.value || closing;
-  return newTradeObstacle.value || closing || painted.inputProblem.value;
-}
-
-function objectionTo(kind: KeyKind, way: Way, side: Side, intent: Intent, setup: Setup | null): string {
-  if (kind === "price" && painted.priceProblem.value !== "") return painted.priceProblem.value;
-  if (way === "limit" && isAgainstPosition(intent)) return "To take profit there, move the target.";
-  const [total, most] = [contractsOn(side) + painted.quantity.value, painted.trade.value?.limits.maxContracts ?? Infinity];
-  if (intent !== "exit" && total > most) return `That would be ${total} contracts, the limit is ${most}.`;
-  if (setup !== null) {
-    const hasPrice = kind === "now" || kind === "price";
-    return hasPrice ? objectionToPlace(way, side, intent, setup.entry) || objectionToExits(side, intent, setup) : "";
-  }
-  switch (kind) {
-    case "now":
-      return "There is no finished bar yet.";
-    case "close":
-      return "The next bar has no trade yet.";
-    case "market":
-      return "There is no quote right now.";
-    case "price":
-      return "Choose a price first.";
-  }
-}
-
-function isAgainstPosition(intent: Intent): boolean {
-  return intent === "exit" || intent === "reverse";
-}
-
-/** The market moves on while a key shows its price. An entry may follow it for some ticks, the stop of a position may not. */
-function objectionToPlace(way: Way, side: Side, intent: Intent, price: number): string {
-  const [instrument, limits] = [shownInstrument.value, painted.trade.value?.limits];
-  const type = way === "limit" ? "LMT" : "STP";
-  const market = type === "STP" ? painted.lastPrice.value : side === 1 ? painted.ask.value : painted.bid.value;
-  if (market === null || instrument === null || limits === undefined) return "";
-  const excess = excessOf(type, side, price, market);
-  const place = `${market === price ? "at" : market > price ? "above" : "below"} ${priceText(price, instrument)}`;
-  if (isAgainstPosition(intent)) return excess < 0 ? "" : `The market is already ${place}.`;
-  if (excess <= limits.maxChaseTicks) return "";
-  const distance = priceText(excess, instrument);
-  return type === "STP" ? `The market is already ${distance} ${place}.` : `The limit lies ${distance} beyond the market.`;
-}
-
-/** What the position has on the way to this price takes effect before the order would. */
-function objectionToExits(side: Side, intent: Intent, { entry, stop, target }: Setup): string {
-  if (stop !== null && (entry - stop) * side <= 0) return `The stop at ${textOf(stop)} comes first.`;
-  if (target !== null && (target - entry) * side <= 0) return `The target at ${textOf(target)} comes first.`;
-  if (!isAgainstPosition(intent)) return "";
-  // Below zero a stop is nearer to the market than this price, and above zero it is further away.
-  const groups = shownGroups.value.filter(({ open }) => open > 0);
-  const places = aimsOf(groups, "stop").map((aim) => (aim - entry) * side);
-  if (intent === "reverse") {
-    const nearest = Math.min(...places);
-    return nearest < 0 ? `The stop at ${textOf(entry + nearest * side)} comes first.` : "";
-  }
-  const [farthest, isBare] = [Math.max(...places), groups.some((group) => aimsOf([group], "stop").length === 0)];
-  return isBare || places.length === 0 || farthest > 0 ? "" : `The stop is already at ${textOf(entry + farthest * side)}.`;
-}
-
-function textOf(price: number): string {
-  const instrument = shownInstrument.value;
-  return instrument === null ? NOTHING : priceText(price, instrument);
 }

@@ -3,6 +3,9 @@
 import type { Side } from "../protocol.ts";
 import type { Intent } from "../trade/intent.ts";
 
+/** The keys for entries: behind the last bar, behind the running one, at the market, or at the price in the ticket. */
+export type KeyKind = "now" | "close" | "market" | "price";
+
 /**
  * How an entry gets in: a stop behind the last bar at once (`now`) or behind the running one when it has closed
  * (`close`), at the market, or at a price of the trader as a stop or a limit.

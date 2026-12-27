@@ -1,6 +1,7 @@
 /** What the desk has in the contract on the charts, as painted. */
 
 import { computed } from "@preact/signals";
+import { priceText } from "../format.ts";
 import type { Group, InstrumentInfo, Side } from "../protocol.ts";
 import { hello } from "../state.ts";
 import { painted } from "./painted.ts";
@@ -10,6 +11,12 @@ export function instrumentOf(symbol: string): InstrumentInfo | null {
 }
 
 export const shownInstrument = computed<InstrumentInfo | null>(() => painted.market.value?.instrument ?? null);
+
+/** A price as text, or a dash. */
+export function shownPrice(ticks: number | null): string {
+  const instrument = shownInstrument.value;
+  return ticks === null || instrument === null ? "–" : priceText(ticks, instrument);
+}
 
 /** A trade of the desk in whatever symbol. */
 export function groupOf(id: string): Group | null {
