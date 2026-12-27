@@ -295,6 +295,18 @@ test("when another page has moved the drawings over the roll already, its versio
   expect(saved()).toEqual(documentOf("202703", line("one", 27_860)));
 });
 
+test("a roll before the very first save leaves the drawings at their old prices, and the trader is told", async () => {
+  server.month = "202612";
+  const store = await loaded();
+  add(store, line("one", 27_640));
+
+  server.month = "202703";
+  await pass(2000);
+
+  expect(saved()).toEqual(documentOf("202703", line("one", 27_640)));
+  expect(said()).toEqual([expect.stringMatching(/^warn: .*rolled/)]);
+});
+
 test("a server that keeps saying the contract has changed is not asked without a pause", async () => {
   const store = await loaded();
   const refuse = status(409);

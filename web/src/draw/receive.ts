@@ -35,17 +35,18 @@ export function receive(book: Book, stored: StoredDrawings, options: ReceiveOpti
   const shift = stored.shift ?? 0;
   const drawings = shifted(stored.drawings, shift);
   const hasRolled = options.before !== null && options.before.month !== month;
-  const isMoved = hasRolled && options.isUnsaved && stored.shift === 0 && drawings.length > 0;
+  // The server has nothing with the old prices, so nobody knows by how much those of an unsaved change are off.
+  const isOff = hasRolled && options.isUnsaved && stored.shift === 0;
   if (options.before === null) openFirst(book, month, drawings, options);
-  else if (hasRolled && !isMoved) book.shift(shift);
-  // The newest change of the trader wins, but not when nobody knows any more by how much its prices are off.
-  if (options.before !== null && (!options.isUnsaved || isMoved)) book.open(drawings);
+  else if (hasRolled) book.shift(shift);
+  // The newest change of the trader wins, but not with wrong prices over drawings with right ones.
+  if (options.before !== null && (!options.isUnsaved || (isOff && drawings.length > 0))) book.open(drawings);
   const isUnshifted = stored.shift === null && options.before?.month !== month;
   return {
     known: { month, drawings, isDue: shift !== 0 },
     warnings: [
       ...(isUnshifted ? [UNSHIFTED] : []),
-      ...(isMoved ? [MOVED_BY_OTHERS] : []),
+      ...(isOff ? [ROLLED_BEFORE_SAVED] : []),
       ...(damaged > 0 ? [damagedText(damaged)] : []),
     ],
   };
@@ -61,7 +62,7 @@ function openFirst(book: Book, month: string, drawings: readonly Drawing[], { fa
 }
 
 const UNSHIFTED = "The contract has rolled, but nobody knows the price difference. The drawings stay at their old prices.";
-const MOVED_BY_OTHERS = "The contract rolled before your last change was saved. Check the drawings.";
+const ROLLED_BEFORE_SAVED = "The contract rolled before your last change was saved. Check the drawings.";
 
 const damagedText = (count: number): string =>
   count === 1
