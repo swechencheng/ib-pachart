@@ -100,6 +100,31 @@ describe("the exits of the position", () => {
   });
 });
 
+describe("a position with an order that the broker has lost", () => {
+  const lost = trade([leg("stop", 90, { status: "unknown" }), leg("target", 120)]);
+  const why = "It is not known what became of its orders.";
+  const exitAt = (price: number, groups: readonly Group[]): string => exitsObjection(plan("exit", -1, price), groups, String);
+
+  test("is neither turned around nor given another stop before that is settled", () => {
+    expect(reversalObjection(plan("reverse", -1), [lost])).toBe(why);
+    expect(exitAt(95, [lost])).toBe(why);
+  });
+
+  test("has other trades, whose stops can be moved", () => {
+    const other = trade([leg("stop", 90)]);
+
+    expect([exitAt(91, [lost, other]), exitAt(90, [lost, other])]).toEqual(["", why]);
+    expect(exitAt(90, [lost, trade([])])).toBe("");
+  });
+
+  test("a lost entry is none of its orders", () => {
+    const groups = [trade([leg("stop", 90)]), waiting(1, 105, { status: "unknown" })];
+
+    expect(reversalObjection(plan("reverse", -1), groups)).toBe("");
+    expect(exitAt(90, groups)).toBe("The stop is already at 90.");
+  });
+});
+
 test("a limit may lie some ticks beyond the quote, not more", () => {
   const why = (side: Side, quote: number | null): string => limitObjection(plan("open", side), quote, 4, String);
 

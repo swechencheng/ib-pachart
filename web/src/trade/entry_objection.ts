@@ -4,7 +4,7 @@
  */
 
 import type { Group, Leg, Side } from "../protocol.ts";
-import { aimsOf, type ExitRole } from "./exits.ts";
+import { aimsOf, type ExitRole, isInDoubt } from "./exits.ts";
 import { excessOf, type Intent } from "./intent.ts";
 
 /** An entry that has not been sent. */
@@ -18,6 +18,8 @@ export interface Plan {
 /** Ticks as the trader reads them. */
 type TextOf = (ticks: number) => string;
 
+const IN_DOUBT = "It is not known what became of its orders.";
+
 /** What is open and what is ordered count together. `groups` are all trades of the symbol, those of an older contract as well. */
 export function sizeObjection({ side, intent, quantity }: Omit<Plan, "price">, groups: readonly Group[], most: number): string {
   if (intent === "exit") return "";
@@ -29,6 +31,7 @@ export function sizeObjection({ side, intent, quantity }: Omit<Plan, "price">, g
 /** One entry turns a position around. The server keeps it where the last stop of the position is. */
 export function reversalObjection({ side, intent }: Omit<Plan, "price">, groups: readonly Group[]): string {
   if (intent !== "reverse") return "";
+  if (groups.some((group) => group.open > 0 && isInDoubt(group))) return IN_DOUBT;
   const lastStop = Math.max(...aimsOf(groups, "stop").map((aim) => aim * side)) * side;
   const isReversal = (leg: Leg): boolean => leg.role === "entry" && leg.side === side && (leg.asked ?? leg.price) === lastStop;
   return groups.some(({ legs }) => legs.some(isReversal)) ? "A reversal is already waiting." : "";
@@ -50,8 +53,11 @@ export function exitsObjection(plan: Plan, groups: readonly Group[], textOf: Tex
   const stops = leadsOf("stop");
   if (intent === "exit") {
     const last = Math.min(...stops);
-    const isBare = groups.some((group) => group.open > 0 && aimsOf([group], "stop").length === 0);
-    return stops.length === 0 || isBare || last < 0 ? "" : `The stop is already at ${at(last)}.`;
+    const open = groups.filter((group) => group.open > 0);
+    const canGetOne = open.some((group) => !isInDoubt(group) && aimsOf([group], "stop").length === 0);
+    if (canGetOne || last < 0) return "";
+    if (open.some(isInDoubt)) return IN_DOUBT;
+    return stops.length === 0 ? "" : `The stop is already at ${at(last)}.`;
   }
   const first = Math.max(...stops);
   if (first > 0 || (first === 0 && intent === "add")) return `The stop at ${at(first)} comes first.`;
