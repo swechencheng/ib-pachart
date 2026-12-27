@@ -80,12 +80,9 @@ def test_only_common_bars_before_the_roll_count():
     assert spread_ticks(front, following, until=600) == 250
 
 
-def test_without_common_bars_the_last_closes_are_compared():
-    assert spread_ticks(closes(0, 100), closes(300, 340), until=1200) == 240
-
-
-def test_without_any_bars_there_is_no_spread():
-    assert spread_ticks([], closes(0, 100), until=1200) is None
+@pytest.mark.parametrize("front", [[], closes(300, 100)])
+def test_without_common_bars_there_is_no_spread(front):
+    assert spread_ticks(front, closes(0, 340), until=1200) is None
 
 
 # --- the continuous series ------------------------------------------------------------------------------

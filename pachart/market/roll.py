@@ -57,16 +57,12 @@ def spread_ticks(
     """How many ticks the next contract trades above the old one just before `until`.
 
     The median over the last common bars, because single closes of a thin contract can be stale. None when
-    one of them has no bars at all.
+    there are no common bars: prices of different times say nothing about the difference.
     """
     old = {bar.time: bar.close for bar in front if bar.time < until}
     new = {bar.time: bar.close for bar in following if bar.time < until}
-    if not old or not new:
-        return None
     common = sorted(old.keys() & new.keys())[-samples:]
-    if not common:
-        return new[max(new)] - old[max(old)]
-    return median_low(new[time] - old[time] for time in common)
+    return median_low(new[time] - old[time] for time in common) if common else None
 
 
 def continuous(segments: Iterable[Segment], bars: Mapping[int, Sequence[Bar]]) -> tuple[Bar, ...]:

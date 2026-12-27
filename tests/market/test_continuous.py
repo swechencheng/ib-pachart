@@ -166,6 +166,23 @@ def test_a_roll_from_a_contract_without_bars_begins_a_new_chart(table):
     assert table.store.rolls("MES") == ()
 
 
+def test_prices_of_different_days_are_not_compared(table, caplog):
+    """IBKR can say that nothing was traded although it was, and the difference is kept for good."""
+    early = at("2026-12-09 12:00")
+    table.chart.learn(MES)
+    table.chart.begin_with(Z6, early)
+    table.chart.absorb(Z6, table.answer(Piece(Z6, Span(START, early))), early)
+    table.chart.begin_with(H7, NOW)
+    newest = table.chart.newest_piece(NOW)
+    table.chart.absorb(H7, table.answer(newest).since(newest.span.start), NOW)
+
+    table.chart.absorb(Z6, Answer((), table.chart.older_piece(NOW).span), NOW)
+
+    assert table.store.rolls("MES") == ()
+    assert times(table.chart)[0] == JUNCTION
+    assert "no bars to compare MESZ6 with MESH7" in caplog.text
+
+
 def test_a_roll_from_a_contract_the_store_has_lost_only_shortens_the_chart(table):
     table.store.save_roll(RollRecord("MES", 99, H7.con_id, dt.date(2026, 12, 14), JUNCTION, 260))
     table.store.save_contracts([H7])
