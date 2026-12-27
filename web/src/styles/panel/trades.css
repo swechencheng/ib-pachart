@@ -1,0 +1,236 @@
+/* Position, orders, day. */
+
+/* The widest amounts may reach into the padding, but they never widen the keys. */
+.position {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--key);
+}
+
+.position-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.position-line > b {
+  font-weight: 600;
+}
+
+.position-result {
+  font: 24px/1 var(--figures);
+}
+
+/* No new price for a while: this is what it was. */
+.position-result[data-old="true"] {
+  opacity: 0.45;
+}
+
+.position-exits {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink-soft);
+  font-family: var(--figures);
+  white-space: nowrap;
+}
+
+.position-exits > span[data-missing="true"] {
+  color: var(--stop);
+}
+
+.position-keys {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 6px;
+}
+
+.position-opposite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ink-soft);
+}
+
+.position-account {
+  margin: 0;
+  color: var(--warn);
+  font-size: 12px;
+}
+
+.position .plain-key {
+  padding: 0 6px;
+}
+
+:is(.position, .older) .plain-key {
+  background: var(--raised);
+}
+
+:is(.position, .older) .plain-key:hover:not(:disabled) {
+  background: var(--raised-over);
+}
+
+.position .plain-key[data-weight="main"]:not(:disabled) {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.position .plain-key[data-weight="main"] {
+  font-weight: 600;
+}
+
+.position .plain-key[data-weight="main"]:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+.position .choice > button {
+  background: var(--raised);
+}
+
+.position .choice > button[aria-pressed="true"] {
+  background: var(--raised-on);
+}
+
+.orders {
+  display: grid;
+  gap: 2px;
+}
+
+.order-row {
+  display: grid;
+  grid-template-columns: 4px minmax(0, 1fr) auto 76px 24px;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+}
+
+.order-row::before {
+  content: "";
+  height: 18px;
+  border-radius: 2px;
+  background: var(--role);
+}
+
+.order-row[data-role="entry"] {
+  --role: var(--entry);
+}
+
+.order-row[data-role="stop"] {
+  --role: var(--stop);
+}
+
+.order-row[data-role="target"] {
+  --role: var(--target);
+}
+
+.order-row[data-role="exit"] {
+  --role: var(--ink);
+}
+
+.order-row[data-status="held"] {
+  color: var(--ink-soft);
+}
+
+/* The state follows the name on the same line, so that nothing jumps when it comes and goes. The longest ones go below it. */
+.order-words {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  overflow: hidden;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.order-state {
+  overflow: hidden;
+  color: var(--ink-faint);
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+
+.order-row[data-status="unknown"] .order-state {
+  color: var(--warn);
+}
+
+.order-fill {
+  grid-column: 3;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--key);
+  font-size: 12px;
+}
+
+.order-fill:hover:not(:disabled) {
+  background: var(--key-over);
+}
+
+.order-row > .field,
+.order-market {
+  grid-column: 4;
+}
+
+.order-market {
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+.row-key {
+  grid-column: 5;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--ink-soft);
+  font-size: 16px;
+  line-height: 1;
+  text-align: center;
+}
+
+.row-key:hover:not(:disabled) {
+  background: var(--key-over);
+  color: var(--ink);
+}
+
+.row-key:disabled,
+.order-fill:disabled {
+  color: var(--ink-faint);
+  opacity: 0.6;
+}
+
+/* What is left in the contract before the roll. */
+.older {
+  display: grid;
+  gap: 2px;
+  padding: 10px 10px 4px;
+  border-radius: 8px;
+  background: var(--key);
+}
+
+.older-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.older-name {
+  display: grid;
+}
+
+.older-name > b {
+  font-weight: 600;
+}
+
+.older-name > small {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.older-row > .order-market {
+  font: 16px/1 var(--figures);
+}

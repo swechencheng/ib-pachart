@@ -1,0 +1,78 @@
+/* The clock: five blocks, one per minute, the running one drains. */
+
+.clock {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: end;
+  gap: 6px 12px;
+}
+
+.clock-digits {
+  font: 56px/0.86 var(--figures);
+  letter-spacing: -0.01em;
+}
+
+.clock-words {
+  justify-self: end;
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+.clock-words > b {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.clock-minutes {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+}
+
+.clock-minutes > i {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  background: var(--key-over);
+}
+
+.clock-minutes > i:first-child {
+  border-radius: 3px 0 0 3px;
+}
+
+.clock-minutes > i:last-child {
+  border-radius: 0 3px 3px 0;
+}
+
+.clock-minutes > i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  transform: scaleX(var(--left, 0));
+  transform-origin: left;
+}
+
+/* The page says once a second where the block will be a second later. */
+.clock-minutes > i[data-moving="true"]::after {
+  transition: transform 1s linear;
+}
+
+.clock[data-phase="unknown"] {
+  color: var(--ink-faint);
+}
+
+.clock[data-phase="soon"] {
+  color: var(--warn);
+}
+
+.clock[data-phase="last"] {
+  color: var(--alarm);
+}
+
+.clock[data-phase="closed"] .clock-digits {
+  font-size: 30px;
+  line-height: 1.1;
+}

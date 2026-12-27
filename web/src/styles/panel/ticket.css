@@ -1,0 +1,141 @@
+/* The ticket: what every entry uses, and the entries that need no signal bar. */
+
+.ticket {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.ticket > span {
+  color: var(--ink-soft);
+}
+
+/* Equal parts: another number of ticks, or the field to type it into, moves no key. */
+.ticket > .choice {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+.ticket > .choice > button {
+  padding: 0;
+}
+
+.ticket > .key-pair,
+.ticket-hint,
+.breakout-line {
+  grid-column: 1 / -1;
+}
+
+.ticket-hint {
+  height: 16px;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.breakout-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 84px;
+  align-items: center;
+  gap: 8px;
+}
+
+.breakout-line > .ticket-hint {
+  grid-column: auto;
+  height: 32px;
+  white-space: normal;
+}
+
+.fold-key {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  color: var(--ink-soft);
+}
+
+.fold-key:hover {
+  color: var(--ink);
+}
+
+.fold-key::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.fold-key[aria-expanded="true"]::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.stepper > button {
+  width: 34px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--key);
+  font-size: 17px;
+  line-height: 1;
+  text-align: center;
+}
+
+.stepper > button:hover {
+  background: var(--key-over);
+}
+
+.field {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--ground);
+  font: 16px/1 var(--figures);
+  text-align: right;
+}
+
+.field:focus {
+  border-color: var(--focus);
+  outline: none;
+}
+
+.field[aria-invalid="true"] {
+  border-color: var(--alarm);
+}
+
+.field:disabled {
+  color: var(--ink-faint);
+}
+
+.stepper > .field {
+  width: 52px;
+  text-align: center;
+}
+
+.key-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px 8px;
+}

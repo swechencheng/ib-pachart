@@ -1,0 +1,165 @@
+/* The signal pad: buy above the bar, sell below it. */
+
+.pad {
+  display: grid;
+  grid-template: auto auto 96px auto / 1fr 1fr;
+  gap: 5px 8px;
+}
+
+/* The stop has been changed or a new bar has begun, and these are still the prices from before. */
+.pad[data-old="true"] .order-key-price,
+.pad[data-old="true"] .order-key-risk {
+  opacity: 0.4;
+}
+
+.pad-name {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ink-soft);
+}
+
+.pad-name > b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.pad-name > span {
+  font-family: var(--figures);
+}
+
+.pad-bars {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 100%;
+}
+
+.pad-bars > g {
+  --bar: var(--up);
+  stroke: var(--bar);
+  stroke-width: 2;
+}
+
+.pad-bars > g[data-direction="down"] {
+  --bar: var(--down);
+}
+
+.pad-bars rect {
+  fill: var(--bar);
+}
+
+/* The running bar is not finished yet. */
+.pad-bars > g[data-state="running"] rect {
+  fill: var(--ground);
+}
+
+.pad-bars text {
+  fill: var(--ink-soft);
+  stroke: none;
+  font: 13px var(--figures);
+}
+
+.order-key {
+  display: grid;
+  grid-template: auto auto / 1fr auto;
+  align-items: baseline;
+  height: 52px;
+  padding: 6px 9px 5px;
+  border-radius: 8px;
+  background: var(--fill);
+  user-select: none;
+  touch-action: manipulation;
+}
+
+/* The key says something else than a moment ago, so it waits a moment for a new press. */
+.order-key[data-fresh="true"] > span {
+  opacity: 0.5;
+}
+
+.order-key:hover:not(:disabled) {
+  background: var(--fill-over);
+}
+
+.order-key:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.order-key[data-side="buy"] {
+  --hue: var(--target);
+  --fill: var(--up-key);
+  --fill-over: var(--up-key-over);
+}
+
+.order-key[data-side="sell"] {
+  --hue: var(--sell-name);
+  --fill: var(--down-key);
+  --fill-over: var(--down-key-over);
+}
+
+.order-key-name {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--hue);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-key-price {
+  font: 21px/1 var(--figures);
+}
+
+.order-key-risk {
+  color: var(--ink-soft);
+  font: 13px/1 var(--figures);
+}
+
+/* The price of the running bar still moves: it is shown, not promised. */
+.order-key[data-when="close"] .order-key-price {
+  opacity: 0.72;
+}
+
+.order-key[aria-pressed="true"] {
+  --hue: var(--ground);
+  background: var(--warn);
+  color: var(--ground);
+}
+
+.order-key[aria-pressed="true"]:hover {
+  background: var(--warn-over);
+}
+
+.order-key[aria-pressed="true"] .order-key-risk,
+.order-key[aria-pressed="true"] .order-key-price {
+  color: var(--ground);
+  opacity: 1;
+}
+
+.order-key:disabled {
+  --hue: var(--ink-faint);
+  background: var(--key);
+  color: var(--ink-faint);
+}
+
+.order-key:disabled .order-key-risk {
+  color: inherit;
+}
+
+.order-key[data-size="slim"] {
+  grid-template: 1fr / 1fr auto;
+  align-items: center;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+
+.order-key[data-size="slim"] .order-key-name {
+  grid-column: auto;
+}
+
+.order-key[data-size="slim"] .order-key-price {
+  font-size: 16px;
+}
+
+/* The end of its line, where a price would stand, belongs to the name. */
+.order-key[data-size="slim"] .order-key-name:last-child {
+  grid-column: 1 / -1;
+}

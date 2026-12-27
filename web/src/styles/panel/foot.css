@@ -1,0 +1,157 @@
+/* The foot: it never scrolls away, and it grows upwards. */
+
+.panel-foot {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid var(--edge);
+}
+
+.panel-foot:empty {
+  display: none;
+}
+
+.alerts {
+  display: grid;
+  gap: 4px;
+  max-height: 45dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The text and its keys stand side by side as long as there is room. */
+.alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 10px;
+  padding: 7px 7px 7px 10px;
+  border-radius: 8px;
+  background: var(--key);
+}
+
+.alert[data-level="warn"] {
+  background: var(--warn-ground);
+  color: var(--warn-ink);
+}
+
+.alert[data-level="bad"] {
+  background: var(--alarm);
+  color: var(--ground);
+  font-weight: 600;
+}
+
+.alert > p {
+  flex: 1 1 130px;
+  margin: 0;
+}
+
+.alert-keys {
+  display: flex;
+  gap: 6px;
+}
+
+/* For a long text, which would be narrow and high beside its key. */
+.alert-keys.below-text {
+  flex: 1 0 100%;
+  justify-content: flex-end;
+}
+
+.alert .plain-key,
+.alert .choice > button {
+  height: 26px;
+  background: var(--ground);
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.alert .plain-key:hover:not(:disabled),
+.alert .choice > button:hover {
+  background: var(--key-over);
+}
+
+.alert .plain-key:disabled {
+  color: var(--ink-faint);
+}
+
+.alert .choice > button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+/* Which order was filled, and at what price. */
+.fill-form {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.fill-form > .choice {
+  grid-column: 1 / -1;
+}
+
+.fill-form > .field {
+  color: var(--ink);
+}
+
+.elsewhere {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.elsewhere > button {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--key);
+  color: var(--ink);
+}
+
+.elsewhere > button:hover {
+  background: var(--key-over);
+}
+
+.day-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  color: var(--ink-soft);
+}
+
+.day-result {
+  font: 18px/1 var(--figures);
+}
+
+.fills {
+  max-height: 152px;
+  padding-bottom: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ink-soft);
+}
+
+.fill-row {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto 44px;
+  align-items: baseline;
+  gap: 8px;
+  height: 20px;
+  white-space: nowrap;
+}
+
+.fill-row > :nth-child(odd) {
+  font-family: var(--figures);
+}
+
+.fill-row > :nth-child(3) {
+  color: var(--ink);
+}

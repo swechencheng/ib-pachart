@@ -1,0 +1,109 @@
+/*
+ * The trading panel. The pad and the ticket have fixed heights: nothing that can be clicked moves by itself. What comes and
+ * goes stands below them, and warnings have their own place at the lower edge, outside of the part that scrolls.
+ */
+.panel {
+  /* Shades that only the panel needs, besides the tokens: keys on a card, warnings, names on a red key. */
+  --raised: #2b323b;
+  --raised-over: #38414c;
+  --raised-on: #4a5562;
+  --warn-over: #ffc14d;
+  --warn-ground: #3a2a07;
+  --warn-ink: #ffd58a;
+  --sell-name: #ff8f8a;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 10px var(--gap) var(--gap);
+  overflow: hidden;
+  border-top: 1px solid var(--edge);
+  border-left: 1px solid var(--edge);
+}
+
+/* Its digits are smaller while the market is closed, and the keys below it stay where they are. */
+.panel > .clock {
+  flex: none;
+  min-height: 60.2px;
+}
+
+.panel-parts,
+.panel-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panel-body {
+  gap: 14px;
+  /* Room for the ring around a key that has the focus. */
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  /* While there is more below, the lower edge fades. Without anything to scroll nothing runs. */
+  animation: more-below linear;
+  animation-timeline: scroll(self);
+}
+
+.panel-body > * {
+  flex: none;
+}
+
+@keyframes more-below {
+  0%,
+  98% {
+    mask-image: linear-gradient(to top, transparent, #000000 32px);
+  }
+
+  100% {
+    mask-image: none;
+  }
+}
+
+/* Why nothing can be sent. The line keeps its place when there is nothing to say. */
+.panel-reason {
+  height: 16px;
+  margin: -8px 0;
+  overflow: hidden;
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-reason[data-minor="true"] {
+  color: var(--ink-soft);
+}
+
+/* Keys that stand close together would cover a part of the ring around the one that has the focus. */
+.panel :is(.choice, .stepper) > button:focus-visible {
+  position: relative;
+}
+
+/* A command is on its way and the answer is late. */
+.panel button[aria-busy="true"] {
+  position: relative;
+  overflow: hidden;
+}
+
+.panel button[aria-busy="true"]::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: currentColor;
+  transform-origin: left;
+  animation: panel-busy 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes panel-busy {
+  from {
+    transform: scaleX(0.1);
+  }
+}
