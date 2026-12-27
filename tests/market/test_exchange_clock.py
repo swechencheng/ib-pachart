@@ -75,11 +75,32 @@ def test_a_right_clock_is_left_alone_in_a_quiet_market(pause):
         assert market.clock.now() == market.computer.now()
 
 
-@pytest.mark.parametrize("ahead", [-9.0, -2.0, -0.5, 1.0, 2.0, 9.0])
-def test_twenty_seconds_with_trades_set_a_wrong_clock_right(ahead):
+@pytest.mark.parametrize("pause", [4, 12, 20])
+@pytest.mark.parametrize("seed", range(4))
+def test_a_trade_that_is_heard_twice_is_one_witness(seed, pause, caplog):
+    """IBKR's quick stream tells it first, the exact one half a second later. On 2026-12-27 fourteen trades in
+    five minutes made a right clock wrong."""
+    market = Market()
+    rng = random.Random(seed)
+
+    for _ in range(3000):
+        market.exchange.skip(rng.expovariate(1 / pause))
+        second = int(market.exchange.now() - rng.uniform(0.06, 0.4))
+        market.clock.hear(second)
+        market.exchange.skip(rng.uniform(0.4, 0.9))
+        market.clock.hear(second)
+        assert market.clock.now() == market.computer.now()
+
+    assert caplog.messages == []
+
+
+@pytest.mark.parametrize(
+    ("ahead", "seconds"), [(-9.0, 30), (-2.0, 30), (-0.5, 30), (1.0, 40), (2.0, 40), (9.0, 40)]
+)
+def test_less_than_a_minute_with_trades_sets_a_wrong_clock_right(ahead, seconds):
     market = Market(ahead)
 
-    market.trade(30)
+    market.trade(seconds)
 
     for _ in range(300):
         market.trade(1)
