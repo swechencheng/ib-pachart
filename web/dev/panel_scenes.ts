@@ -11,6 +11,7 @@ import { EMPTY_TRADE, MES } from "./world.ts";
 
 const ELSEWHERE = { symbol: "MNQ", contractId: 41, contract: "MNQH7" } as const;
 const OLD_CONTRACT = { contractId: 10, contract: "MESZ6" } as const;
+const OTHERS = "the account holds 3 MESH7, this desk 1: the rest was traded by hand or by another program";
 
 const now = (): number => state.lastPrice.value ?? 0;
 const runningBar = (): number => live.store.bars.at(-1)?.time ?? 0;
@@ -122,6 +123,13 @@ const armed = (side: Side, quantity = 1): Trade["armed"][number] => ({
 
 export const SCENES: Readonly<Record<string, () => void>> = {
   flat: () => set({}),
+  "left behind": () => {
+    const beyond = (state.pad.value?.now?.buy[0] ?? now()) + 19;
+    batch(() => {
+      set({});
+      [state.lastPrice.value, state.bid.value, state.ask.value] = [beyond, beyond, beyond + 1];
+    });
+  },
   armed: () => set({ armed: [armed(1)] }),
   "armed 3": () => set({ armed: [armed(1, 3), armed(-1, 3)] }),
   waiting: () => set({ groups: [waiting("w", 21, 1, 9)] }),
@@ -156,7 +164,7 @@ export const SCENES: Readonly<Record<string, () => void>> = {
     set({
       positions: [position(1, now() - 3)],
       groups: [groupOf("u", 1, [], { quantity: 1, open: 1 })],
-      alerts: [alert("unprotected", "u", "bad", "MES long 1 has no stop")],
+      alerts: [alert("unprotected", "u", "bad", "1 MESH7 is open without a stop")],
     }),
   unknown: () => {
     const group = open("x", 11, 1, 1, { stop: 19, target: 38 });
@@ -164,14 +172,14 @@ export const SCENES: Readonly<Record<string, () => void>> = {
     set({
       positions: [position(1, now() - 3)],
       groups: [{ ...group, legs }],
-      alerts: [alert("unknown", "x", "bad", "MES stop 6903.50: the broker does not know what became of it")],
+      alerts: [alert("unknown", "x", "bad", "the broker does not know MES stop 6431.00 any more; the account holds 1 MESH7")],
     });
   },
   overdue: () =>
     set({
       positions: [position(1, now() + 24)],
       groups: [{ ...open("o", 11, 1, 1, { stop: -4, target: 60 }), isClosing: true }],
-      alerts: [alert("overdue", "o", "bad", "The market is beyond the stop and nothing was filled. The trade is being closed.")],
+      alerts: [alert("overdue", "o", "bad", "the market went beyond MES stop 6436.75 and it was not filled: the desk is closing the trade")],
     }),
   blocked: () => change({ day: { ...EMPTY_TRADE.day, realized: -512.44, losers: 3, blocked: "3 losing trades today, no more entries" } }),
   "blocked real": () => {
@@ -183,7 +191,7 @@ export const SCENES: Readonly<Record<string, () => void>> = {
       positions: [position(1, now() - 12)],
       groups: [open("l", 11, 1, 1, { stop: 19, target: 38 })],
       flatten: { at: Math.floor(server().nowMs() / 1000) + 600, isKept: false },
-      alerts: [alert("flatten", "MES", "warn", "MES long 1 will be closed at 22:50, before the break")],
+      alerts: [alert("flatten", "MES", "warn", "MES is closed at 22:55, before the break at 23:00")],
     }),
   "kept open": () =>
     set({
@@ -195,12 +203,13 @@ export const SCENES: Readonly<Record<string, () => void>> = {
     set({
       positions: [position(1, now() - 12, { atBroker: 3 })],
       groups: [open("l", 11, 1, 1, { stop: 19, target: 38 })],
-      alerts: [alert("mismatch", "MES", "warn", "MESH7: the account holds 3, our own trades make 1")],
+      alerts: [alert("mismatch", "MES", "warn", OTHERS)],
     }),
   rolled: () => {
     set({
       positions: [position(2, now() - 40, OLD_CONTRACT)],
       groups: [{ ...open("old", 51, 1, 2, { stop: 60, target: 90 }), contractId: OLD_CONTRACT.contractId }],
+      alerts: [alert("roll", "MES", "warn", "MESZ6 is not traded here any more: close what is left of it")],
     });
   },
   "three alerts": () =>
@@ -209,9 +218,9 @@ export const SCENES: Readonly<Record<string, () => void>> = {
       groups: [groupOf("u", 1, [], { quantity: 1, open: 1 })],
       day: { ...EMPTY_TRADE.day, blocked: "3 losing trades today, no more entries" },
       alerts: [
-        alert("mismatch", "MES", "warn", "MESH7: the account holds 3, our own trades make 1"),
-        alert("roll", "MES", "warn", "MES would have rolled to MESM7, but a trade is still open"),
-        alert("unprotected", "u", "bad", "MES long 1 has no stop"),
+        alert("unprotected", "u", "bad", "1 MESH7 is open without a stop"),
+        alert("mismatch", "MES", "warn", OTHERS),
+        alert("roll", "MES", "warn", "MESH7 expires soon: the roll waits until your trades in it are closed"),
       ],
     }),
   "link down": () => change({ link: "down", reason: "no gateway on port 4002" }),
