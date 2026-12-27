@@ -122,6 +122,28 @@ def test_a_close_is_the_last_word_after_a_reversal(stage, command):
     assert "MES sell at market is not sent any more" in stage.said
 
 
+def test_a_reversal_is_the_last_word_after_fill_now(stage):
+    stage.open()
+    stage.buy(1010, type=OrderType.LIMIT, stop=None, target=None)
+    stage.broker.holds_requests = True
+    stage.do(ToMarket(stage.leg(ENTRY).order_id))
+
+    stage.do(REVERSE)
+    settle(stage)
+
+    assert (stage.position, [group.side for group in stage.groups]) == (-1, [SELL])
+    assert "MES buy at market is not sent any more" in stage.said
+
+
+def test_a_second_reversal_is_refused_while_the_first_one_waits_for_its_turn(stage):
+    stage.open()
+    stage.broker.holds_requests = True
+    stage.do(REVERSE)
+    stage.wait(1)
+
+    assert refusal(stage, REVERSE) == ("duplicate", "a reversal is already waiting")
+
+
 def test_a_cancel_after_fill_now_ends_the_market_order_too(stage):
     stage.buy(1000, type=OrderType.LIMIT)
     entry = stage.leg(ENTRY).order_id

@@ -202,7 +202,8 @@ def _reverse(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     check_known(scene.here, scene.facts.instrument)
     if any(group.is_in_doubt for group in scene.trades):
         raise _impossible("first it has to be settled what became of the orders of the position")
-    if scene.sequels or any(group.tied_to and not group.entry.is_over for group in scene.here):
+    is_turning = any(item.exits is None for item in scene.sequels)  # the others are entries of the trader
+    if is_turning or any(group.tied_to and not group.entry.is_over for group in scene.here):
         raise CommandRejected("duplicate", "a reversal is already waiting")
     if isinstance(command, EnterMarket):
         return _turned(scene, command)
@@ -218,14 +219,15 @@ def _reverse(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
 
 
 def _turned(scene: Scene, command: SidedEntry) -> Decision:
-    """Close the position, and get in on the other side at market as soon as it is flat."""
+    """Close the position, and get in on the other side at market as soon as it is flat. Like `way_out` it is
+    the last word: no market order that waits joins the old position any more."""
     trades, now = involved(scene.here), scene.facts.now
     # An add that is being taken back can still be filled, and then it has to be closed first too.
     names = tuple(group.group_id for group in scene.here if group in trades or group.is_joining)
     sequel = Sequel(
         command.symbol, active(scene), command.side, command.quantity, command.rule, None, names, now
     )
-    return Decision(groups=close_all(trades, now), sequel=sequel)
+    return Decision(groups=close_all(trades, now), sequel=sequel, dropped=scene.sequels)
 
 
 def _pair(scene: Scene, command: EnterPair) -> Decision:

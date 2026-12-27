@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from pachart.market.bars import Bar
-from pachart.orders.commands import Cancel, Close, Command, Move, SetTrail, When
+from pachart.orders.commands import Cancel, Close, Command, Move, SetTrail, ToMarket, When
 from pachart.orders.model import OrderType, Role, Side, Trail
 from tests.orders.stage import Stage, at, is_empty, now, refusal, signal
 
@@ -55,6 +55,25 @@ def test_a_reversal_at_the_close_that_the_market_has_just_reached_turns_round_at
     assert stage.position == -2
     assert stage.leg(STOP).price > 1006 > stage.leg(TARGET).price
     assert "MES is reversed at market: 252.25 was reached already when the bar ended" in stage.said
+
+
+@pytest.mark.parametrize(("last", "position"), [(1012, 2), (1006, -1)], ids=["it waits", "it is reached"])
+def test_a_reversal_at_the_close_also_comes_while_an_add_is_on_its_way_to_the_market(stage, last, position):
+    stage.buy(1045, stop=None, target=None)
+    stage.wait(1)
+    arm(stage, reverse=True)
+    stage.broker.holds_news = True
+    stage.do(ToMarket(stage.leg(Role.ENTRY).order_id))
+
+    end_bar(stage, last)
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(12)
+    assert stage.position == position
+
+    stage.price(1005)
+    stage.wait(5)
+    assert (stage.position, [group.side for group in stage.groups]) == (-1, [SELL])
 
 
 def test_a_reversal_at_the_close_that_comes_too_late_only_ends_the_position(stage):

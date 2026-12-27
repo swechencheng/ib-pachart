@@ -224,6 +224,21 @@ def test_the_market_order_in_place_of_an_add_keeps_a_stop_of_its_own(adding):
     assert (adding.position, adding.prices(STOP)) == (2, [1015, 1025])
 
 
+def test_a_reversal_at_a_stop_turns_round_the_market_order_in_place_of_an_add_as_well(adding):
+    adding.broker.holds_news = True
+    adding.do(ToMarket(adding.leg(ENTRY).order_id))
+
+    adding.do(at(1012, SELL, position=1, stop=1030, target=960, reverse=True))
+    adding.broker.holds_news = False
+    adding.broker.deliver()
+    adding.wait(5)
+    assert (adding.position, sorted(adding.prices(STOP))) == (2, [1012, 1012, 1030])
+
+    adding.price(1012)
+    adding.wait(5)
+    assert (adding.position, [group.side for group in adding.groups]) == (-1, [SELL])
+
+
 def test_the_market_order_in_place_of_an_add_does_not_come_when_the_position_has_ended(adding):
     adding.broker.holds_requests = True
     adding.do(ToMarket(adding.leg(ENTRY).order_id))
