@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
-import { cancelObstacle, listed, stateWords } from "../../src/panel/order_list.ts";
+import { listed, stateWords } from "../../src/panel/order_list.ts";
 import type { Leg } from "../../src/protocol.ts";
 import { type OrderLine, orderLines } from "../../src/trade/lines.ts";
 import { CONTRACT } from "../fake_page.ts";
 import { group, leg, openGroup, waitingGroup } from "../orders/build.ts";
 
-const lineWith = (values: Partial<Leg>, role: Leg["role"] = "stop"): OrderLine => {
-  const [line] = orderLines([group("a", [leg(1, role, 27614, values)])], CONTRACT.id);
+const lineWith = (values: Partial<Leg>): OrderLine => {
+  const [line] = orderLines([group("a", [leg(1, "stop", 27614, values)])], CONTRACT.id);
   if (line === undefined) throw new Error("no line");
   return line;
 };
@@ -57,16 +57,4 @@ test.each<[Partial<Leg>, string]>([
 test("a price that was just typed counts as a change before the server says so", () => {
   expect(stateWords(lineWith({}), true)).toBe("changing");
   expect(stateWords(lineWith({ status: "unknown" }), true)).toBe("outcome unknown");
-});
-
-test.each<[Partial<Leg>, Leg["role"], string]>([
-  [{}, "stop", ""],
-  [{ status: "sending" }, "entry", ""],
-  [{ status: "held" }, "target", ""],
-  [{ status: "held" }, "stop", "An entry never waits without a stop. Cancel the entry."],
-  [{ status: "cancelling" }, "target", "It is being cancelled already."],
-  [{ status: "unknown" }, "stop", "It is not known what became of this order."],
-  [{ type: "MKT" }, "exit", "The order that closes the position cannot be cancelled."],
-])("cancelling an order with %o as %s: %s", (values, role, obstacle) => {
-  expect(cancelObstacle(lineWith(values, role))).toBe(obstacle);
 });

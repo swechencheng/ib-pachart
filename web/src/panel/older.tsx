@@ -6,13 +6,14 @@
 import { computed } from "@preact/signals";
 import type { JSX } from "preact";
 import { priceText } from "../format.ts";
+import { cancelObstacle, CLOSING } from "../orders/objection.ts";
 import type { Group, InstrumentInfo, Position } from "../protocol.ts";
 import { cancelLine, flatten } from "../trade/actions.ts";
 import { lineName, type OrderLine, orderLines } from "../trade/lines.ts";
 import { CommandKey } from "./command_key.tsx";
 import { positionName } from "./names.ts";
-import { CLOSING, linkObstacle } from "./obstacles.ts";
-import { cancelObstacle, listed, stateWords } from "./order_list.ts";
+import { linkObstacle } from "./obstacles.ts";
+import { listed, stateWords } from "./order_list.ts";
 import { painted } from "./painted.ts";
 import { shownGroups, shownInstrument } from "./shown_contract.ts";
 

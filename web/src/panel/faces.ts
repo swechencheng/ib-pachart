@@ -2,12 +2,13 @@
 
 import { computed, type ReadonlySignal } from "@preact/signals";
 import { priceText } from "../format.ts";
+import { CLOSING } from "../orders/objection.ts";
 import type { Armed, Side } from "../protocol.ts";
 import type { Preview } from "../state.ts";
 import { type Intent, intentOf, orderTypeAt } from "../trade/intent.ts";
 import { shortMoney } from "./amounts.ts";
 import { armedName, entryName, type Way } from "./names.ts";
-import { CLOSING, dayObstacle, marketObstacle, serverObstacle } from "./obstacles.ts";
+import { dayObstacle, marketObstacle, serverObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
 import { riskOfSetup, type Setup, setupOf } from "./setups.ts";
 import { isClosing, shownGroups, shownInstrument } from "./shown_contract.ts";

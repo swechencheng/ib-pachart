@@ -24,11 +24,3 @@ export function stateWords({ status, asked }: OrderLine, isWished: boolean): str
       return isWished ? "changing" : "";
   }
 }
-
-/** Why this order cannot be cancelled, as a sentence; empty when it can. */
-export function cancelObstacle({ role, status }: OrderLine): string {
-  if (status === "cancelling") return "It is being cancelled already.";
-  if (status === "unknown") return "It is not known what became of this order.";
-  if (role === "exit") return "The order that closes the position cannot be cancelled.";
-  return role === "stop" && status === "held" ? "An entry never waits without a stop. Cancel the entry." : "";
-}
