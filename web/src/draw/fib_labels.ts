@@ -1,7 +1,8 @@
-/** The prices of the fib levels, as far as there is room for them, in the font of the numbers. */
+/** The prices of the fib levels, as far as there is room for them. */
 
 import type { Scene, SceneItem } from "lightweight-charts-drawing";
-import { FIGURES } from "../theme.ts";
+import { theme } from "../theme.ts";
+import { numberLabel } from "./number_label.ts";
 
 /** Nearer to each other two lines of numbers cannot be read, in pixels. */
 const LINE_HEIGHT = 13;
@@ -21,14 +22,13 @@ export function withClearLabels(scene: Scene): Scene {
   }
   return scene.flatMap((item): Scene => {
     if (!isLabel(item)) return [item];
-    return shown.includes(item) ? [inFigures(item)] : [];
+    return shown.includes(item) ? item.items.map(onGround) : [];
   });
 }
 
-const inFigures = (label: Label): Label => ({
-  ...label,
-  items: label.items.map((item) => (item.t === "text" ? { ...item, family: FIGURES } : item)),
-});
+/** The library lets them end shortly before their line. */
+const onGround = (item: SceneItem): SceneItem =>
+  item.t === "text" ? numberLabel({ text: item.text, fill: item.fill ?? theme.ink, x: item.x, y: item.y, anchor: "end" }) : item;
 
 const isLabel = (item: SceneItem): item is Label => item.t === "group" && item.items[0]?.t === "text";
 

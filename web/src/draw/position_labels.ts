@@ -2,10 +2,10 @@
 
 import type { Scene, SceneItem } from "lightweight-charts-drawing";
 import { changeText, priceText } from "../format.ts";
-import { FIGURES, theme } from "../theme.ts";
+import { theme } from "../theme.ts";
 import type { Drawing } from "./drawing.ts";
 import type { Grid } from "./labels.ts";
-import { figuresWidth } from "./measure.ts";
+import { LABEL_HEIGHT, labelWidth, numberLabel } from "./number_label.ts";
 
 /** Where the box of the position lies in the pane, in pixels. */
 export interface PositionPlace {
@@ -17,9 +17,6 @@ export interface PositionPlace {
   readonly paneWidth: number;
 }
 
-const SIZE = 12;
-const PADDING = 4;
-const HEIGHT = SIZE + 4;
 /** Room for a handle between a label and the end of its line. */
 const GAP = 9;
 
@@ -30,11 +27,12 @@ export function positionLabels({ kind, points, exits }: Drawing, place: Position
   const side = kind === "short-position" ? -1 : 1;
   const { stop, target } = exits;
   const { left, yEntry, yStop, yTarget } = place;
-  const beyond = (y: number): number => y + (y < yEntry ? -1 : 1) * (HEIGHT / 2 + 2);
+  const beyond = (y: number): number => y + (y < yEntry ? -1 : 1) * (LABEL_HEIGHT / 2 + 2);
+  const x = left + GAP;
   return [
-    label(numbers(entry + side * target, target, grid), theme.target, left + GAP, beyond(yTarget)),
+    numberLabel({ text: numbers(entry + side * target, target, grid), fill: theme.target, x, y: beyond(yTarget) }),
     entryLabel(`${priceText(entry, grid)}  ${ratioText(target / stop)}`, place),
-    label(numbers(entry - side * stop, -stop, grid), theme.stop, left + GAP, beyond(yStop)),
+    numberLabel({ text: numbers(entry - side * stop, -stop, grid), fill: theme.stop, x, y: beyond(yStop) }),
   ];
 }
 
@@ -44,25 +42,8 @@ const numbers = (price: number, points: number, grid: Grid): string => `${priceT
 const ratioText = (ratio: number): string => `${Math.round(ratio * 100) / 100}R`;
 
 function entryLabel(text: string, { right, yEntry, paneWidth }: PositionPlace): SceneItem {
-  const width = widthOf(text);
-  if (right + GAP + width <= paneWidth) return label(text, theme.ink, right + GAP, yEntry);
-  return label(text, theme.ink, Math.min(right, paneWidth) - GAP - width, yEntry - HEIGHT / 2 - 2);
-}
-
-const widthOf = (text: string): number => figuresWidth(text, SIZE) + 2 * PADDING;
-
-/** `x` is its left edge, `y` its middle. */
-function label(text: string, fill: string, x: number, y: number): SceneItem {
-  const backdrop: SceneItem = {
-    t: "rect",
-    x: x - PADDING,
-    y: y - HEIGHT / 2,
-    w: widthOf(text),
-    h: HEIGHT,
-    rx: 3,
-    fill: theme.ground,
-    fillOpacity: 0.7,
-  };
-  const words: SceneItem = { t: "text", x, y, text, size: SIZE, fill, family: FIGURES, anchor: "start", baseline: "central", pre: true };
-  return { t: "group", inert: true, items: [backdrop, words] };
+  const width = labelWidth(text);
+  if (right + GAP + width <= paneWidth) return numberLabel({ text, fill: theme.ink, x: right + GAP, y: yEntry });
+  const x = Math.min(right, paneWidth) - GAP - width;
+  return numberLabel({ text, fill: theme.ink, x, y: yEntry - LABEL_HEIGHT / 2 - 2 });
 }

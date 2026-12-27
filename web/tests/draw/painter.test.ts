@@ -94,6 +94,20 @@ test.each([
   expect(items.every((item) => item.t !== "text" || item.family === FIGURES)).toBe(true);
 });
 
+test("the prices of fib levels stand on a ground, so that no candle and no line runs through them", () => {
+  const { scene } = paint([drawingOf("fib-retracement", [at(0, 27_600), at(10, 27_640)])]);
+  const labels = scene.flatMap((item) => (item.t === "group" ? [item.items] : []));
+
+  expect(labels).toHaveLength(5);
+  for (const [ground, text] of labels) {
+    if (ground?.t !== "rect" || text?.t !== "text") throw new Error("a label is a text on a ground");
+    expect(ground.fill).toBe(theme.ground);
+    expect(text.anchor).toBe("end");
+    expect(ground.x + ground.w).toBeGreaterThan(text.x);
+    expect(ground.x).toBeLessThan(text.x - text.text.length * 4);
+  }
+});
+
 test("while a planned trade is dragged its numbers are on the tick where it would land", () => {
   const trade = toLibrary(drawingOf("short-position", [at(2, 27_640), at(20, 27_640)], { exits: { stop: 8, target: 8 } }), TICK);
   const dragged = { ...trade, style: { ...trade.style, profitLevel: 4.13 } };
