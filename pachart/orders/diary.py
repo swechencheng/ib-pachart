@@ -13,7 +13,7 @@ _LEVELS: Final[Mapping[Level, int]] = {
     Level.GOOD: logging.INFO,
     Level.INFO: logging.INFO,
     Level.WARN: logging.WARNING,
-    Level.BAD: logging.ERROR,
+    Level.BAD: logging.WARNING,  # an error in the log is one of the program
 }
 
 _log = logging.getLogger("pachart.orders")

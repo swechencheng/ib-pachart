@@ -27,7 +27,7 @@ def lines(caplog):
     return taken
 
 
-def test_a_note_is_written_with_its_account_and_how_bad_it_is(lines):
+def test_a_note_is_written_with_its_account_and_whether_it_warns(lines):
     diary = Diary(AccountKind.REAL)
 
     diary.notes(
@@ -43,7 +43,7 @@ def test_a_note_is_written_with_its_account_and_how_bad_it_is(lines):
         "INFO real: MES target filled at 6912.25",
         "INFO real: MES is closed before the break",
         "WARNING real: MES stop was gone, a new one is on its way",
-        "ERROR real: the market has reached MES stop 6890.00",
+        "WARNING real: the market has reached MES stop 6890.00",
     ]
 
 
@@ -54,7 +54,7 @@ def test_a_warning_is_written_when_it_comes_and_when_it_goes(lines):
     diary.warnings((BARE,))
     diary.warnings((BARE, ENDING))
     assert lines() == [
-        "ERROR paper: MES long 1 is open without a stop",
+        "WARNING paper: MES long 1 is open without a stop",
         "WARNING paper: MES is closed in 5 minutes",
     ]
 
@@ -83,4 +83,4 @@ def test_a_warning_that_gets_worse_is_written_again(lines):
 
     diary.warnings((Alert("mismatch", "MES", Level.BAD, "the account holds 0, pachart 1"),))
 
-    assert lines() == ["ERROR paper: the account holds 0, pachart 1"]
+    assert lines() == ["WARNING paper: the account holds 0, pachart 1"]

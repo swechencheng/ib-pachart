@@ -127,8 +127,8 @@ def test_what_the_desk_tells_the_pages_can_be_read_in_the_log_later_on(stage, ca
     assert [(record.levelname, record.getMessage()) for record in caplog.records] == [
         ("INFO", "paper: MES buy stop 255.00 filled at 255.00"),
         ("WARNING", "paper: MES stop 250.00 was gone, a new one is on its way"),
-        ("ERROR", "paper: MES stop 250.00 refused: no"),
-        ("ERROR", "paper: 1 MESH7 is open without a stop"),
+        ("WARNING", "paper: MES stop 250.00 refused: no"),
+        ("WARNING", "paper: 1 MESH7 is open without a stop"),
         ("INFO", "paper: MES closed at 255.00"),
         ("INFO", "paper: over: 1 MESH7 is open without a stop"),
     ]
