@@ -115,6 +115,17 @@ describe("a key on a chip", () => {
     expect(pressed).toEqual(["Buy limit 1"]);
   });
 
+  test("does nothing when it was off as the pointer went down", () => {
+    show([row({ keys: [chipKey("Buy limit 1", { obstacle: "The market is closed." })] })]);
+
+    // Chrome tells a key that is off about the pointer, and about the click when it is on by then.
+    button().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    show([row({ keys: [chipKey("Buy limit 1")] })]);
+    button().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    expect(pressed).toEqual([]);
+  });
+
   test("means what it says now when the keyboard presses it, whatever the mouse did before", () => {
     show([row({ keys: [chipKey("Buy limit 1")] })]);
     button().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));

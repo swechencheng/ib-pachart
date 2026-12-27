@@ -55,10 +55,13 @@ function Result({ amount }: { readonly amount: ReadonlySignal<string> }): JSX.El
 
 /** Does what it said when the pointer went down, even if the market has changed its words before the release. */
 function Key({ shown }: { readonly shown: ChipKey }): JSX.Element {
-  const pressed = useRef(shown);
+  /** Null while no press has begun that counts. */
+  const pressed = useRef<ChipKey | null>(null);
   const press = ({ detail }: MouseEvent): void => {
     const isFromKeyboard = detail === 0;
-    (isFromKeyboard ? shown : pressed.current).press();
+    const meant = isFromKeyboard ? shown : pressed.current;
+    pressed.current = null;
+    meant?.press();
   };
   return (
     <button
@@ -68,7 +71,8 @@ function Key({ shown }: { readonly shown: ChipKey }): JSX.Element {
       title={shown.obstacle || shown.title}
       aria-label={shown.look === "close" ? shown.title : undefined}
       disabled={shown.obstacle !== ""}
-      onPointerDown={() => void (pressed.current = shown)}
+      // The browser reports it even while the key is off, and the click if it is on by then.
+      onPointerDown={() => void (pressed.current = shown.obstacle === "" ? shown : null)}
       // A space that is typed later must not press it again.
       onMouseDown={(event) => event.preventDefault()}
       onClick={press}
