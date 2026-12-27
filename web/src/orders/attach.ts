@@ -55,9 +55,9 @@ export function attachOrders(chart: PriceChart): () => void {
   );
   const stopPlacing = chart.onPaint(() => {
     pointer.refresh();
-    const before = places;
-    places = placeNow(chart, { rows: scene.rows.peek(), before, pointer, isTouched: touch.matches });
-    memory.note(before, places);
+    const rows = scene.rows.peek();
+    places = placeNow(chart, { rows, before: places, pointer, isTouched: touch.matches });
+    memory.note(rows, places);
     moveChips(layer.element, places, { height: chipHeight(touch.matches), ratio: devicePixelRatio, strong: pointer.strong.peek() });
     fit(layer.element, chart, touch.matches);
   });
