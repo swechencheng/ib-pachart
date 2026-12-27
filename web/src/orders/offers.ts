@@ -6,7 +6,14 @@ import type { Side } from "../protocol.ts";
 import { isReversing } from "../settings.ts";
 import { ask, bid, draftPrice, lastPrice, market, position, trade } from "../state.ts";
 import { quantityNow } from "../trade/actions.ts";
-import { exitsObjection, limitObjection, type Plan, reversalObjection, sizeObjection } from "../trade/entry_objection.ts";
+import {
+  exitsObjection,
+  limitObjection,
+  opposedObjection,
+  type Plan,
+  reversalObjection,
+  sizeObjection,
+} from "../trade/entry_objection.ts";
 import { intentOf, orderTypeAt } from "../trade/intent.ts";
 import type { Offer } from "./draft_rows.ts";
 import { CLOSING } from "./objection.ts";
@@ -54,6 +61,7 @@ function objectionAt(side: Side, { intent, type }: Pick<Offer, "intent" | "type"
   const quote = side === 1 ? ask.value : bid.value;
   const textOf = (ticks: number): string => priceText(ticks, shown.instrument);
   return (
+    opposedObjection(plan, shownGroups.value) ||
     reversalObjection(plan, shownGroups.value) ||
     sizeObjection(plan, shown.symbol, groups.value, limits.maxContracts) ||
     (type === "LMT" ? limitObjection(plan, quote, limits.symbols[shown.symbol]?.maxChaseTicks ?? Infinity, textOf) : "") ||

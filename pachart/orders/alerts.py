@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pachart.market.contracts import FuturesContract
 from pachart.orders import words
 from pachart.orders.book import Group, Leg, LegState
-from pachart.orders.model import Role
+from pachart.orders.model import Role, Side
 from pachart.orders.moments import ODD_SECONDS
 from pachart.orders.outlook import Ending, Outlook
 from pachart.orders.position import opened
@@ -20,6 +20,7 @@ def alerts(state: State, outlook: Outlook) -> tuple[Alert, ...]:
     """The worst ones first."""
     found = [
         *(alert for group in state.living for alert in _of_group(group, state, outlook)),
+        *_opposed(state, outlook),
         *_strangers(state, outlook),
         *_mismatches(state, outlook),
         *_endings(state, outlook),
@@ -64,6 +65,19 @@ def _overdue(group: Group, outlook: Outlook) -> str:
     name = "its stop" if stop is None else words.name(outlook.instruments[group.symbol], stop)
     what = "close it by hand" if group.closing is None else "the desk is closing the trade"
     return f"the market went beyond {name} and it was not filled: {what}"
+
+
+def _opposed(state: State, outlook: Outlook) -> Iterator[Alert]:
+    """Two trades against each other, whose sum looks like a smaller position or like none. The stop of a
+    position and the entry that reverses it are filled one after the other, so that is given some time."""
+    groups = [group for group in state.living if group.held and group.closing is None]
+    for contract in sorted({group.contract for group in groups}, key=lambda item: item.con_id):
+        here = [group for group in groups if group.contract == contract]
+        long, short = (sum(group.held for group in here if group.direction is side) for side in Side)
+        newest = max(fill.moment for group in here for fill in group.fills)
+        if long and short and outlook.now - newest >= PATIENCE_SECONDS:
+            text = f"two trades in {contract.symbol} are open against each other: long {long}, short {short}"
+            yield Alert("opposed", contract.symbol, Level.BAD, text)
 
 
 # --- orders that the ledger does not know ---------------------------------------------------------------

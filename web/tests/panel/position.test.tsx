@@ -35,6 +35,17 @@ test("without a position there is no card, and it appears with the first fill", 
   expect(stage.text(".position-line > b")).toBe("Long 2 at 6908.25");
 });
 
+test("two trades against each other do not look like no position", () => {
+  const short = group("b", [leg(3, "stop", 27655, { side: 1, quantity: 2 })], { side: -1, quantity: 2, open: 2 });
+  const stage = open(tradeOf([openGroup(), short], { positions: [] }));
+
+  expect(stage.text(".position-line > b")).toBe("Long 2, short 2");
+
+  stage.frame(() => (trade.value = EMPTY_TRADE));
+
+  expect(stage.all(".position")).toHaveLength(0);
+});
+
 test("the result is that of the exact price and follows it without building anything anew", () => {
   const stage = open(longTrade());
   const nodes = stage.all("*");

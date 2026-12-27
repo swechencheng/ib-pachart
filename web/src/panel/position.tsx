@@ -25,7 +25,20 @@ const reverseHint = computed(() => `Closes the position and ${side.value > 0 ? "
 
 /** Another position gets keys of its own: they do not take a press that was meant for the one before. */
 export function PositionCard(): JSX.Element | null {
-  return open.isOpen.value ? <Card key={open.identity.value} /> : null;
+  if (open.isOpen.value) return <Card key={open.identity.value} />;
+  return open.opposedWords.value === "" ? null : <OpposedCard />;
+}
+
+/** The warning beside it has the key that closes them. */
+function OpposedCard(): JSX.Element {
+  return (
+    <section class="position" aria-label="Position">
+      <div class="position-line">
+        <b>{open.opposedWords}</b>
+        <span>against each other</span>
+      </div>
+    </section>
+  );
 }
 
 /** Its keys are always there and in the same places. */

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { Group, Leg, Role, Side } from "../../src/protocol.ts";
-import { exitsObjection, limitObjection, type Plan, reversalObjection, sizeObjection } from "../../src/trade/entry_objection.ts";
+import { exitsObjection, limitObjection, opposedObjection, type Plan, reversalObjection, sizeObjection } from "../../src/trade/entry_objection.ts";
 
 const leg = (role: Role, price: number | null, values: Partial<Leg> = {}): Leg => ({
   orderId: 1,
@@ -33,6 +33,15 @@ const trade = (legs: readonly Leg[], values: Partial<Group> = {}): Group => ({
 const plan = (intent: Plan["intent"], side: Side, price = 100, quantity = 1): Plan => ({ intent, side, price, quantity });
 const waiting = (side: Side, price: number, values: Partial<Leg> = {}): Group =>
   trade([leg("entry", price, { side, ...values })], { side, open: 0 });
+
+test("no third trade beside two that are open against each other, but every way out", () => {
+  const why = "Two trades are open against each other. Close them first.";
+  const groups = [trade([]), trade([], { side: -1 })];
+
+  expect([opposedObjection(plan("open", 1), groups), opposedObjection(plan("open", -1), groups)]).toEqual([why, why]);
+  expect(opposedObjection(plan("exit", -1), groups)).toBe("");
+  expect(opposedObjection(plan("add", 1), [trade([]), waiting(-1, 90)])).toBe("");
+});
 
 describe("the exits of the position", () => {
   const why = (what: Plan, groups: readonly Group[]): string => exitsObjection(what, groups, String);

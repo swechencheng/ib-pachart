@@ -43,6 +43,13 @@ function contractsOf(groups: readonly Group[], symbol: string, side: Side): numb
   return own.reduce((sum, group) => sum + group.open + orderedIn(group), 0);
 }
 
+/** Two trades against each other add up to no position at all. One more entry would only hide them. */
+export function opposedObjection({ side, intent }: Omit<Plan, "price">, groups: readonly Group[]): string {
+  const isNew = intent === "open" || intent === "add";
+  const isOpposed = isNew && groups.some((group) => group.open > 0 && group.side !== side);
+  return isOpposed ? "Two trades are open against each other. Close them first." : "";
+}
+
 /** One entry turns a position around. The server keeps it where the last stop of the position is. */
 export function reversalObjection({ side, intent }: Omit<Plan, "price">, groups: readonly Group[]): string {
   if (intent !== "reverse") return "";

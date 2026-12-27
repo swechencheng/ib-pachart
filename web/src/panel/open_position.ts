@@ -2,7 +2,7 @@
 
 import { computed } from "@preact/signals";
 import { priceText, resultText } from "../format.ts";
-import type { Group, InstrumentInfo, Position, Trail } from "../protocol.ts";
+import type { Group, InstrumentInfo, Position, Side, Trail } from "../protocol.ts";
 import { type ExitRole, workingExits } from "../trade/exits.ts";
 import { resultAt } from "../trade/lines.ts";
 import { breakEvenPrice, exitText, isProtected } from "./exits.ts";
@@ -30,6 +30,13 @@ export const isOpen = computed(() => facts.value !== null);
 /** The same contract in another account is another position. */
 export const identity = textOf(({ position: { contractId } }) => `${painted.trade.value?.account} ${contractId}`);
 export const title = textOf(({ position, instrument }) => `${positionName(position.quantity)} at ${priceText(position.average, instrument)}`);
+
+/** Trades against each other whose sum is no position: "Long 1, short 1". Otherwise empty. */
+export const opposedWords = computed(() => {
+  const openOn = (side: Side): number => shownGroups.value.reduce((sum, group) => sum + (group.side === side ? group.open : 0), 0);
+  const [long, short] = [openOn(1), openOn(-1)];
+  return isOpen.value || long === 0 || short === 0 ? "" : `${positionName(long)}, ${positionName(-short).toLowerCase()}`;
+});
 
 // --- what it brings -------------------------------------------------------------------------------------
 

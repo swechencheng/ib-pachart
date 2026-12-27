@@ -2,7 +2,7 @@
 
 import { computed } from "@preact/signals";
 import type { Side } from "../protocol.ts";
-import { exitsObjection, limitObjection, type Plan, reversalObjection, sizeObjection } from "../trade/entry_objection.ts";
+import { exitsObjection, limitObjection, opposedObjection, type Plan, reversalObjection, sizeObjection } from "../trade/entry_objection.ts";
 import { excessOf, type Intent } from "../trade/intent.ts";
 import type { KeyKind, Way } from "./names.ts";
 import { closingObstacle, newTradeObstacle } from "./obstacles.ts";
@@ -46,7 +46,8 @@ export function objectionTo(kind: KeyKind, way: Way, side: Side, intent: Intent,
 function objectionToPlan(plan: Omit<Plan, "price">): string {
   const [desk, symbol] = [painted.trade.value, painted.market.value?.symbol ?? ""];
   const most = desk?.limits.maxContracts ?? Infinity;
-  return reversalObjection(plan, shownGroups.value) || sizeObjection(plan, symbol, desk?.groups ?? [], most);
+  const ofTrades = opposedObjection(plan, shownGroups.value) || reversalObjection(plan, shownGroups.value);
+  return ofTrades || sizeObjection(plan, symbol, desk?.groups ?? [], most);
 }
 
 function objectionToPrice(way: Way, plan: Plan): string {

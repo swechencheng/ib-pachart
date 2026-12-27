@@ -73,6 +73,18 @@ def _waiting_to_add(stage: Stage) -> None:
     stage.do(at(1010, type=OrderType.LIMIT, position=1, stop=None, target=None))
 
 
+def _against_each_other(stage: Stage) -> None:
+    """Both entries were filled before one could take the other back: the position is none."""
+    stage.do(at(1011, stop=979, target=1060))
+    stage.do(at(989, Side.SELL, stop=1011, target=940))
+    stage.broker.holds_requests = True
+    stage.price(1011)
+    stage.price(989)
+    stage.broker.holds_requests = False
+    stage.broker.arrive()
+    stage.wait(5)
+
+
 def _long_in_two_symbols(stage: Stage) -> None:
     """The limit counts the contracts of all symbols together."""
     _long(stage)
@@ -97,6 +109,7 @@ SITUATIONS: Final[dict[str, Callable[[Stage], None]]] = {
     "long, and a limit order waits to add": _waiting_to_add,
     "long, and a reversal waits at the stop": _reversal,
     "long, and long in another symbol": _long_in_two_symbols,
+    "long and short at the same time": _against_each_other,
 }
 
 

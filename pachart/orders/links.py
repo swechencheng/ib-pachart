@@ -1,5 +1,5 @@
-"""What groups owe each other: the two entries of a breakout pair, an entry that is added to a position, and
-one that reverses it."""
+"""What groups owe each other: the two entries of a breakout pair, an entry that is added to a position, one
+that reverses it, and one that would only open a second trade against it."""
 
 from __future__ import annotations
 
@@ -41,9 +41,12 @@ def _linked(group: Group, groups: Sequence[Group], now: float) -> tuple[Group, s
         return _joined(group, groups, now)
     if group.entry.cancel_wanted:
         return group, ""
-    if group.pair:
-        return _paired(group, groups), ""
-    return _followed(group, groups) if group.tied_to else (group, "")
+    if group.tied_to:
+        return _followed(group, groups)
+    after = _paired(group, groups) if group.pair else group
+    if after == group and any(_is_against(item, group) for item in groups):
+        return group.with_leg(group.entry.unwanted()), "a trade on the other side is open now"
+    return after, ""
 
 
 # --- pairs ----------------------------------------------------------------------------------------------
@@ -120,7 +123,7 @@ def _followed(group: Group, groups: Sequence[Group]) -> tuple[Group, str]:
 
 
 def _is_against(item: Group, group: Group) -> bool:
-    return item.contract == group.contract and item.side is not group.side and item.held > 0
+    return item.contract == group.contract and item.side is not group.side and item.is_in
 
 
 def _has_ended_at(position: Group, price: int | None) -> bool:

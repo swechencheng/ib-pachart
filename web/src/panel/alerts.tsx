@@ -36,6 +36,7 @@ function Answers({ kind, subject, orderIds }: Warning): JSX.Element | null {
       );
     case "overdue":
       return <CloseKey symbol={groupOf(subject)?.symbol} />;
+    case "opposed":
     case "retired":
       return <CloseKey symbol={subject} />;
     case "unknown":

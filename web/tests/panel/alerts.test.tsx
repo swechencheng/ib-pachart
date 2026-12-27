@@ -52,6 +52,12 @@ test("a trade in a symbol that is not set up any more can be closed from its war
   expect(await send(stage, "Close")).toEqual({ c: "flatten", symbol: "NQ" });
 });
 
+test("two trades against each other can be closed from their warning", async () => {
+  const stage = open(tradeOf([], { alerts: [alert("opposed", "MES")] }));
+
+  expect(await send(stage, "Close")).toEqual({ c: "flatten", symbol: "MES" });
+});
+
 test("a warning about a trade that is no longer there has nothing to close", () => {
   expect(keys(open(tradeOf([], { alerts: [alert("overdue", "gone")] })))).toEqual([]);
 });

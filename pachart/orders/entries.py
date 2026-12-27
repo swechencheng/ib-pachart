@@ -132,6 +132,8 @@ def _enter(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     check_double_click(scene, is_fired)
     if any(group.closing is not None for group in scene.trades):
         raise _impossible("the position is being closed")
+    if any(group.held and group.side is not command.side for group in scene.here):
+        raise _impossible("two trades are open against each other: close them first")
     if _waits_for_its_bar(scene, command, is_fired):
         return Decision(is_armed=True)
     is_added = bool(scene.trades)
