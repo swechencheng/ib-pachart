@@ -108,6 +108,7 @@ const SCENES: Readonly<Record<string, () => void>> = {
       groupOf("s3", 1, [legOf(83, "target", -1, now() + 26, { status: "unknown", note: "The broker does not know this order any more." })], { open: 1 }),
       groupOf("s4", 1, [legOf(84, "stop", -1, now() - 24, { status: "changing", asked: now() - 18 })], { open: 1 }),
       groupOf("s5", 1, [legOf(85, "exit", -1, now() + 34)], { open: 1 }),
+      groupOf("s6", 1, [legOf(86, "entry", 1, now() + 20, { status: "pending" }), legOf(87, "stop", -1, now() + 2, { status: "held" })]),
     ),
   closing: () => {
     // As after "Close": the target goes through the market.
