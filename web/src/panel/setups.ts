@@ -5,7 +5,7 @@
 
 import type { Armed, ExitRule, Group, Side, Signal } from "../protocol.ts";
 import { type Intent, riskOf } from "../trade/intent.ts";
-import { type ExitRole, workingExits } from "./exits.ts";
+import { aimsOf, type ExitRole } from "./exits.ts";
 import type { Way } from "./names.ts";
 
 export interface Setup {
@@ -86,11 +86,7 @@ function withExits(setup: Setup, side: Side, { intent, open }: SetupFacts): Setu
 
 /** New contracts leave together with those that are there, at the tightest stop and the nearest target. */
 function withExitsOfPosition(byRule: Setup, side: Side, open: readonly Group[]): Setup {
-  const pricesOf = (role: ExitRole): readonly number[] =>
-    workingExits(open, role).flatMap(({ asked, price }) => {
-      const aim = asked ?? price;
-      return aim === null ? [] : [aim * side];
-    });
+  const pricesOf = (role: ExitRole): readonly number[] => aimsOf(open, role).map((aim) => aim * side);
   const [stops, targets] = [pricesOf("stop"), pricesOf("target")];
   const stop = stops.length === 0 ? byRule.stop : Math.max(...stops) * side;
   if (targets.length > 0) return { ...byRule, stop, target: Math.min(...targets) * side };

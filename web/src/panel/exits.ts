@@ -16,6 +16,14 @@ export function workingExits(groups: readonly Group[], role: ExitRole): readonly
   return groups.filter((group) => group.open > 0).flatMap((group) => group.legs.filter(works));
 }
 
+/** Where these orders are going to be: the price somebody has asked for counts before the one that still works. */
+export function aimsOf(groups: readonly Group[], role: ExitRole): readonly number[] {
+  return workingExits(groups, role).flatMap(({ asked, price }) => {
+    const aim = asked ?? price;
+    return aim === null ? [] : [aim];
+  });
+}
+
 /** Whether every contract of the position has a stop. */
 export function isProtected({ quantity }: Position, groups: readonly Group[]): boolean {
   return pricedExits(workingExits(groups, "stop")).reduce((sum, exit) => sum + exit.quantity, 0) >= Math.abs(quantity);

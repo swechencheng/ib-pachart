@@ -315,6 +315,58 @@ test("a stop that ends the position is too late as soon as the market is there, 
   expect(faceOf("now", -1).obstacle.value).toBe("The market is already below 6907.75.");
 });
 
+/** The last bar moves its two prices there. The long trade of the samples has its stop at 27614 and its target at 27671. */
+const lastBar = (buyAt: number, sellAt: number): void =>
+  stage.frame(() => (pad.value = { now: { ...SIGNAL_BAR, buy: [buyAt, sellAt, null], sell: [sellAt, buyAt, null] }, close: null }));
+
+test("nothing is added where an exit of the position comes first, the desk refuses it", () => {
+  desk(longTrade());
+  lastBar(27670, 27631);
+  expect(faceOf("now", 1).obstacle.value).toBe("");
+
+  lastBar(27671, 27631);
+  expect(faceOf("now", 1).obstacle.value).toBe("The target at 6917.75 comes first.");
+
+  stage.frame(() => (draftPrice.value = 27614));
+  expect(faceOf("price", 1).name.value).toBe("Add at limit");
+  expect(faceOf("price", 1).obstacle.value).toBe("The stop at 6903.50 comes first.");
+});
+
+test("the stop is not sent where it is already, nor further away; one trade without a stop is reason enough to send it", () => {
+  desk(longTrade());
+  lastBar(27648, 27615);
+  expect(faceOf("now", -1).obstacle.value).toBe("");
+
+  for (const price of [27614, 27613]) {
+    lastBar(27648, price);
+    expect(faceOf("now", -1).obstacle.value).toBe("The stop is already at 6903.50.");
+  }
+
+  desk(tradeOf([openGroup(), { ...openGroup("bare", 21), legs: [leg(21, "stop", 27614, { status: "cancelling" })] }], { positions: [positionOf(4)] }));
+  expect(faceOf("now", -1).obstacle.value).toBe("");
+});
+
+test("a position is not turned around where a nearer stop would have ended it before", () => {
+  stage.frame(() => (isReversing.value = true));
+  desk(longTrade());
+  lastBar(27648, 27614);
+  expect(faceOf("now", -1).obstacle.value).toBe("");
+
+  lastBar(27648, 27613);
+
+  expect(faceOf("now", -1).obstacle.value).toBe("The stop at 6903.50 comes first.");
+});
+
+test("why the key that leaves is off is told before why the one that adds is", () => {
+  desk(longTrade());
+
+  lastBar(27671, 27614);
+  expect(reason.value).toBe("The stop is already at 6903.50.");
+
+  lastBar(27671, 27615);
+  expect(reason.value).toBe("The target at 6917.75 comes first.");
+});
+
 test("why one key alone is off comes first, and it is no warning: it comes and goes with the price", () => {
   desk(longTrade({ day: { ...EMPTY_TRADE.day, blocked: "2 losing trades today, no more entries" } }));
   expect([reason.value, isReasonMinor.value]).toEqual(["No more entries today.", false]);

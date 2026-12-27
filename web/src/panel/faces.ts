@@ -7,6 +7,7 @@ import type { Armed, Side } from "../protocol.ts";
 import type { Preview } from "../state.ts";
 import { excessOf, type Intent, intentOf, orderTypeAt } from "../trade/intent.ts";
 import { shortMoney } from "./amounts.ts";
+import { aimsOf } from "./exits.ts";
 import { armedName, entryName, type Way } from "./names.ts";
 import { isDayOver, newTradeObstacle, serverObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
@@ -51,7 +52,9 @@ export const entryObstacle = computed<string>(() => commonObstacle("open"));
 
 /** Why one key of the signal pad is off while others are on. */
 const singleReason = computed<string>(() => {
-  const pad = [FACES.now[1], FACES.now[-1], FACES.close[1], FACES.close[-1]];
+  const wayOut: Side = (painted.position.value?.quantity ?? 0) > 0 ? -1 : 1;
+  const wayIn: Side = wayOut === 1 ? -1 : 1;
+  const pad = [FACES.now[wayOut], FACES.now[wayIn], FACES.close[wayOut], FACES.close[wayIn]];
   const single = pad.find(({ obstacle, objection }) => objection.value !== "" && obstacle.value === objection.value);
   return single?.objection.value ?? "";
 });
@@ -146,7 +149,10 @@ function objectionTo(kind: KeyKind, way: Way, side: Side, intent: Intent, setup:
   if (way === "limit" && isAgainstPosition(intent)) return "To take profit there, move the target.";
   const [total, most] = [contractsOn(side) + painted.quantity.value, painted.trade.value?.limits.maxContracts ?? Infinity];
   if (intent !== "exit" && total > most) return `That would be ${total} contracts, the limit is ${most}.`;
-  if (setup !== null) return kind === "now" || kind === "price" ? objectionToPlace(way, side, intent, setup.entry) : "";
+  if (setup !== null) {
+    const hasPrice = kind === "now" || kind === "price";
+    return hasPrice ? objectionToPlace(way, side, intent, setup.entry) || objectionToExits(side, intent, setup) : "";
+  }
   switch (kind) {
     case "now":
       return "There is no finished bar yet.";
@@ -175,4 +181,25 @@ function objectionToPlace(way: Way, side: Side, intent: Intent, price: number): 
   if (excess <= limits.maxChaseTicks) return "";
   const distance = priceText(excess, instrument);
   return type === "STP" ? `The market is already ${distance} ${place}.` : `The limit lies ${distance} beyond the market.`;
+}
+
+/** What the position has on the way to this price takes effect before the order would. */
+function objectionToExits(side: Side, intent: Intent, { entry, stop, target }: Setup): string {
+  if (stop !== null && (entry - stop) * side <= 0) return `The stop at ${textOf(stop)} comes first.`;
+  if (target !== null && (target - entry) * side <= 0) return `The target at ${textOf(target)} comes first.`;
+  if (!isAgainstPosition(intent)) return "";
+  // Below zero a stop is nearer to the market than this price, and above zero it is further away.
+  const groups = shownGroups.value.filter(({ open }) => open > 0);
+  const places = aimsOf(groups, "stop").map((aim) => (aim - entry) * side);
+  if (intent === "reverse") {
+    const nearest = Math.min(...places);
+    return nearest < 0 ? `The stop at ${textOf(entry + nearest * side)} comes first.` : "";
+  }
+  const [farthest, isBare] = [Math.max(...places), groups.some((group) => aimsOf([group], "stop").length === 0)];
+  return isBare || places.length === 0 || farthest > 0 ? "" : `The stop is already at ${textOf(entry + farthest * side)}.`;
+}
+
+function textOf(price: number): string {
+  const instrument = shownInstrument.value;
+  return instrument === null ? NOTHING : priceText(price, instrument);
 }
