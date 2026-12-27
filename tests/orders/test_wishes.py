@@ -182,6 +182,12 @@ def test_a_cancel_that_is_asked_for_twice_is_the_same_as_once():
     assert wishes.cancel(group, group.leg(TARGET_ID), facts(), is_sure=False) == group
 
 
+def test_a_target_that_is_taken_away_does_not_come_back_with_the_new_exits():
+    group = replace(opened(bracket()), mend=Exits(985, 1040))
+
+    assert wishes.cancel(group, group.leg(TARGET_ID), facts(), is_sure=False).mend == Exits(985, None)
+
+
 # --- closing --------------------------------------------------------------------------------------------
 
 

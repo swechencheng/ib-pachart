@@ -67,7 +67,8 @@ def cancel(group: Group, leg: Leg, facts: Facts, *, is_sure: bool) -> Group:
         raise _impossible("the order that closes the trade cannot be cancelled")
     if leg.role is Role.TARGET:  # the broker ends the stop with it, so the desk must be free to replace that
         _check_replaceable(group, facts)
-        group = replace(group, repair=Repair.READY)
+        mend = None if group.mend is None else replace(group.mend, target=None)
+        group = replace(group, mend=mend, repair=Repair.READY)
     if leg.role is not Role.STOP:
         return group.with_leg(leg.unwanted())
     if group.held == 0:
