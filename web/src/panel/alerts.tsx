@@ -2,6 +2,7 @@
 
 import type { JSX } from "preact";
 import { cancelStrangers, flatten, keepPosition, overrideLimits, protect } from "../trade/actions.ts";
+import { ClosedElsewhere } from "./closed_elsewhere.tsx";
 import { CommandKey } from "./command_key.tsx";
 import { linkObstacle, serverObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
@@ -14,7 +15,7 @@ export function Alerts(): JSX.Element | null {
   return (
     <section class="alerts" aria-label="Warnings">
       {warnings.value.map((warning) => (
-        <div key={`${warning.kind}-${warning.subject}`} class="alert" data-level={warning.level}>
+        <div key={`${warning.kind}-${warning.subject}-${warning.missing?.contractId ?? ""}`} class="alert" data-level={warning.level}>
           <p role="alert">{warning.text}</p>
           <Answers {...warning} />
         </div>
@@ -23,7 +24,7 @@ export function Alerts(): JSX.Element | null {
   );
 }
 
-function Answers({ kind, subject, orderIds }: Warning): JSX.Element | null {
+function Answers({ kind, subject, orderIds, missing }: Warning): JSX.Element | null {
   switch (kind) {
     case "unprotected":
       return (
@@ -49,7 +50,8 @@ function Answers({ kind, subject, orderIds }: Warning): JSX.Element | null {
       return <KeepKey keep={false} />;
     case "blocked":
       return <OverrideKey />;
-    case "mismatch":
+    case "mismatch": // what the account holds besides our trades is the business of whoever has bought it
+      return missing === null ? null : <ClosedElsewhere missing={missing} />;
     case "roll": // the header has the key for it, which works as soon as the trades of this warning are closed
       return null;
   }

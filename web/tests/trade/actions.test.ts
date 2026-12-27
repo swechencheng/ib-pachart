@@ -234,6 +234,7 @@ test("the smaller commands", async () => {
   await actions.setTrail("bar");
   await actions.protect("g");
   await actions.settle("g", 4, null);
+  await actions.closedElsewhere({ contractId: 11, quantity: 1 }, 27640);
   await actions.keepPosition(true);
   await actions.overrideLimits();
   await actions.rollNow("MES");
@@ -246,6 +247,7 @@ test("the smaller commands", async () => {
     "trail",
     "protect",
     "settle",
+    "closedElsewhere",
     "keepPosition",
     "override",
   ]);

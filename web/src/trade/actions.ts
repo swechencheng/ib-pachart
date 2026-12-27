@@ -13,6 +13,7 @@ import type {
   Command,
   ExitRule,
   InstrumentInfo,
+  Missing,
   Position,
   Side,
   Signal,
@@ -175,6 +176,11 @@ export async function protect(groupId: string): Promise<boolean> {
 /** Tell the server what became of an order the broker no longer knows: filled at `price`, or gone (null). */
 export async function settle(groupId: string, orderId: number | null, price: number | null): Promise<boolean> {
   return await send({ c: "settle", groupId, orderId, price });
+}
+
+/** Tell the server that these contracts of a position were closed in another program, at `price`. */
+export async function closedElsewhere({ contractId, quantity }: Missing, price: number): Promise<boolean> {
+  return await send({ c: "closedElsewhere", contractId, quantity, price });
 }
 
 export async function keepPosition(keep: boolean): Promise<boolean> {

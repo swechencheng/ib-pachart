@@ -81,7 +81,7 @@
   color: var(--ground);
 }
 
-/* Which order was filled, and at what price. */
+/* Which order was filled, or how much was closed in another program, and at what price. */
 .fill-form {
   display: grid;
   flex: 1 0 100%;
@@ -96,6 +96,15 @@
 
 .fill-form > .field {
   color: var(--ink);
+}
+
+/* With a key whose name is as long as the line. */
+.fill-form.in-lines {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.fill-form.in-lines > .plain-key {
+  grid-column: 1 / -1;
 }
 
 .elsewhere {

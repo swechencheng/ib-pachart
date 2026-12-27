@@ -218,6 +218,14 @@ export const SCENES: Readonly<Record<string, () => void>> = {
       groups: [open("l", 11, 1, 1, { stop: 19, target: 38 })],
       alerts: [alert("mismatch", "MES", "warn", OTHERS)],
     }),
+  "closed elsewhere": () => {
+    const text = "the account holds 0 MESH7, this desk 1: the stop and the target still work and would open a new position";
+    set({
+      positions: [position(1, now() - 12, { atBroker: 0 })],
+      groups: [open("l", 11, 1, 1, { stop: 19, target: 38 })],
+      alerts: [{ ...alert("mismatch", "MES", "bad", text), missing: { contractId: shown().contractId, quantity: 1 } }],
+    });
+  },
   rolled: () => {
     set({
       positions: [position(2, now() - 40, OLD_CONTRACT)],
