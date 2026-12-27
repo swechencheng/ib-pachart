@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 
 import pytest
 
@@ -12,6 +12,14 @@ from pachart.market.contracts import FuturesContract
 from tests.ib.fake_gateway import CONFIG
 from tests.ib.market_data.scene import INSTRUMENTS, Diary
 from tests.ib.market_wire import MarketWire
+
+
+@pytest.fixture(autouse=True)
+def no_hidden_error(caplog) -> Iterator[None]:
+    """An error in a handler or a callback fails the test: the library and asyncio only log it."""
+    yield
+    records = [*caplog.get_records("setup"), *caplog.get_records("call")]
+    assert [record.getMessage() for record in records if record.name in ("eventkit.event", "asyncio")] == []
 
 
 @pytest.fixture
