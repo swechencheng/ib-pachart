@@ -89,6 +89,23 @@ def test_a_reversal_that_is_filled_before_its_new_price_arrives_risks_what_was_s
     assert "MES sell stop 253.00 filled at 253.00" in stage.said
 
 
+@pytest.mark.parametrize("fill_news", ["frpc", "rpfc", "prfc"])
+@pytest.mark.parametrize("wishes", [(1016, 1004), (1004, 1000)], ids=["there and back", "always further"])
+def test_so_does_one_that_was_to_move_twice(stage, wishes, fill_news):
+    """The second wish waits here for the answer to the first. The desk takes the entry back, because the stop
+    was not to be hit there any more, but its fill is faster."""
+    reversing(stage)
+    stage.broker.quirks.fill_news = fill_news
+    stage.broker.holds_requests = stage.broker.holds_news = True
+    for price in wishes:
+        drag(stage, stage.leg(STOP, 0), price)
+
+    stage.price(1012)
+    settle(stage)
+
+    assert (stage.position, stage.prices(STOP), stage.prices(TARGET)) == (-1, [1040], [960])
+
+
 def test_a_reversal_that_is_filled_at_its_new_price_keeps_its_new_exits(stage):
     """Also when its fill is told before the broker has confirmed the new price."""
     reversing(stage)

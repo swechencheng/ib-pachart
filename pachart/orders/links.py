@@ -155,10 +155,10 @@ def _followed(group: Group, groups: Sequence[Group], now: float) -> tuple[Group,
     if left and not staying:
         # Its fill can be faster than the cancel, and whoever closes his position does not want the next one.
         is_left = any(item is not None and _was_left(item) for item in left)
-        after = close(group, now) if is_left else group.with_leg(entry.unwanted())
+        after = close(group, now) if is_left else _given_up(group)
         return after, _ENDS_ANOTHER_WAY
     if any(item.is_waived for item in staying):
-        return group.with_leg(entry.unwanted()), _ENDS_ANOTHER_WAY
+        return _given_up(group), _ENDS_ANOTHER_WAY
     if entry.cancel_wanted:
         return group, ""
     group = replace(group, tied_to=tuple(item.group_id for item in staying))
@@ -171,12 +171,18 @@ def _carried(group: Group, distance: int) -> tuple[Group, str]:
     """The whole bracket so many ticks further: it risks what the trader has seen, or it goes."""
     reason = _hold_up(group, distance)
     if reason:
-        return group.with_leg(group.entry.unwanted()), reason
+        return _given_up(group), reason
     if distance == 0:
         return group, ""
     legs = [leg for leg in group.living(Role.ENTRY, Role.STOP, Role.TARGET) if not is_ending(leg)]
     moved = (leg.meant_for(leg.aim + distance, is_led=True) for leg in legs if leg.aim is not None)
     return group.with_legs(moved), ""
+
+
+def _given_up(group: Group) -> Group:
+    """Its entry has to go. Where that was to be is not forgotten: its fill can be faster than the cancel, and
+    its exits have gone ahead."""
+    return group.with_leg(replace(group.entry, cancel_wanted=True))
 
 
 def _placed_at_fill(group: Group) -> Group:
