@@ -139,14 +139,14 @@ are repaired silently; the page shows them in the status light only.
 `SessionCalendar` knows CME's equity sessions, holidays and halts by rule and prefers IBKR's `tradingHours` where
 they speak. A session belongs to the trade date it closes on; a holiday halt belongs to the next one.
 
-The toggle **ETH/RTH** decides what is on the chart: all bars, or only 09:30 to 16:15 New York. Candles, EMAs and
-levels follow it together. ETH is the default; the time outside RTH is shaded a little.
+The switch **All hours / Regular hours** decides what is on the chart: all bars, or only 09:30 to 16:15 New York.
+Candles, EMAs and levels follow it together. All hours is the default; the time outside the regular hours is shaded a little.
 
 Levels come from the shown bars: "today" is the newest session with a bar, "yesterday" the session with bars
-before it. High and low are extremes of the bars, close is the last bar's close, open the first bar's open. In
-RTH mode before 09:30 "today" does not exist yet, so its levels are absent. Yesterday's close is therefore the last
-trade, as the chart shows it, and not the settlement price in the daily bars of IBKR and TradingView. On 23 December
-2026 the two were 12 points apart in MES.
+before it. High and low are extremes of the bars, close is the last bar's close, open the first bar's open. With
+regular hours only, "today" does not exist before 09:30, so its levels are absent. Yesterday's close is therefore the
+last trade, as the chart shows it, and not the settlement price in the daily bars of IBKR and TradingView. On 23
+December 2026 the two were 12 points apart in MES.
 
 ### 3.6 Roll
 
