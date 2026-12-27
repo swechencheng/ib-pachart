@@ -44,11 +44,14 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
-def setup_in(folder: Path, *, is_simulated: bool = False, clock: Clock | None = None) -> Setup:
-    """The program with everything it writes in `folder`, on a port of its own."""
+def setup_in(
+    folder: Path, *, is_simulated: bool = False, clock: Clock | None = None, account: object = None
+) -> Setup:
+    """The program with everything it writes in `folder`, on a port of its own. `account` is what the files
+    of both accounts say."""
     paths = PathsConfig(str(folder / "data"), str(folder / "log"), str(folder / "locks"))
     app = AppConfig(server=ServerConfig("127.0.0.1", free_port()), paths=paths)
-    trading = {kind: trading_config({}, kind) for kind in AccountKind}
+    trading = {kind: trading_config(account or {}, kind) for kind in AccountKind}
     return Setup(Config(app, trading), clock or SystemClock(), is_simulated=is_simulated)
 
 
@@ -154,7 +157,9 @@ class StageBroker:
         clock: object,
         *,
         guard: object,
+        manual_indicator: bool = False,
     ) -> None:
+        self.manual_indicator = manual_indicator
         self.gateway = gateway
         self.instruments = instruments
         self.clock = clock

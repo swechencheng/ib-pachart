@@ -84,6 +84,7 @@ Everything has a default; unknown keys and impossible values stop the start with
 | `orders.target_r` | 2 | 2 | target in multiples of the risk, 0 for none |
 | `orders.max_chase_ticks` | ES 4, NQ 16 | ES 4, NQ 16 | a stop entry is still sent when the market is at most this far beyond it and half of the way to its target is left |
 | `orders.trail_swing_ticks` | ES 3, NQ 10 | ES 3, NQ 10 | room behind the swing for the trailing stop |
+| `orders.manual_indicator` | no | no | whether every order tells CME that a person has sent it; IBKR takes orders without that |
 | `flatten.enabled`, `flatten.minutes_before_close`, `flatten.warn_minutes` | yes, 5, 5 | yes, 5, 5 | close positions before the daily break |
 
 NQ moves four to five times as many ticks as ES, so the three distances are written by family: `{"ES": 20, "NQ": 80}`. MES goes with ES

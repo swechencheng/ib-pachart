@@ -198,8 +198,14 @@ class _Gateways:
         from pachart.ib.orders import IbBroker
 
         setup = self._setup
-        guard = demo_account_only if kind is AccountKind.PAPER else no_demo_account
-        return IbBroker(setup.config.trading[kind].gateway, setup.catalogue, self.clock, guard=guard)
+        config = setup.config.trading[kind]
+        return IbBroker(
+            config.gateway,
+            setup.catalogue,
+            self.clock,
+            guard=demo_account_only if kind is AccountKind.PAPER else no_demo_account,
+            manual_indicator=config.orders.manual_indicator,
+        )
 
 
 class _Desks:

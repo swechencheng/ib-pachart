@@ -152,6 +152,16 @@ async def test_prices_and_paper_orders_have_a_connection_each(stage, tmp_path):
     assert len(stage.sources) == len(stage.brokers) == 1
 
 
+@pytest.mark.parametrize("orders", [{}, {"manual_indicator": True}], ids=["usually", "when the file says so"])
+async def test_orders_are_marked_as_sent_by_hand_only_when_the_file_of_the_account_says_so(
+    stage, tmp_path, orders
+):
+    async with running(setup_in(tmp_path, account={"orders": orders})):
+        pass
+
+    assert stage.brokers[0].manual_indicator is bool(orders)
+
+
 @pytest.mark.parametrize("is_simulated", [False, True], ids=["live", "simulated"])
 async def test_orders_are_known_in_every_symbol_and_prices_in_the_configured_ones(
     stage, tmp_path, is_simulated

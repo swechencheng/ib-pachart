@@ -19,7 +19,8 @@
     "stop_ticks": {"ES": 20, "NQ": 80},
     "target_r": 2.0,
     "max_chase_ticks": {"ES": 4, "NQ": 16},
-    "trail_swing_ticks": {"ES": 3, "NQ": 10}
+    "trail_swing_ticks": {"ES": 3, "NQ": 10},
+    "manual_indicator": false
   },
   "flatten": {
     "enabled": true,
