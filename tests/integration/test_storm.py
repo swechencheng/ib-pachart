@@ -125,7 +125,7 @@ def _assert_sound(floor: Floor) -> None:
         left = exits.get(group.group_id, {})
         stop = left.get(Role.STOP, 0)
         in_doubt = {(kind, group.group_id) for kind in ("unprotected", "unknown", "overdue")} & alerts
-        if group.open and not in_doubt and not group.is_closing:
+        if group.open and not (in_doubt or group.is_closing or group.is_shrinking):
             assert stop == group.open, f"{group.group_id}: {group.open} open, but a stop for {stop}"
         if group.open:
             assert left.get(Role.TARGET, 0) <= group.open, f"{group.group_id}: the target is too large"

@@ -244,7 +244,7 @@ def test_a_part_is_sold_after_the_exits_have_been_reduced(stage):
         (TARGET, 2, "working"),
         (STOP, 2, "working"),
     ]
-    assert not stage.groups[0].is_closing
+    assert not stage.groups[0].is_shrinking
 
 
 def test_the_note_about_a_close_tells_its_size_as_long_as_something_is_open(stage):
@@ -269,7 +269,7 @@ def test_a_part_is_not_sold_while_the_exits_still_have_their_old_size(stage):
 
     assert stage.position == 3
     assert "place exit: sell 1 at market" not in stage.broker.sent[sent:]
-    assert not stage.groups[0].is_closing
+    assert not stage.groups[0].is_shrinking
     assert stage.leg(STOP).quantity == 3
 
 
