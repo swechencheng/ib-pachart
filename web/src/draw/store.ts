@@ -46,7 +46,7 @@ export function createStore({ family, tickSize, contractMonth }: StoreOptions): 
   const isUnsaved = (): boolean => {
     const drawings = book.drawings.peek();
     if (known === null || consent.isRefused() || drawings === refused) return false;
-    return known.drawings === null || !areSameDrawings(known.drawings, drawings);
+    return known.isDue || !areSameDrawings(known.drawings, drawings);
   };
   const send = (month: string, drawings: readonly Drawing[]) =>
     saveDocument(family, writeDocument(month, drawings, tickSize));
@@ -57,7 +57,7 @@ export function createStore({ family, tickSize, contractMonth }: StoreOptions): 
     isStale = false;
     const stored = readDocument(answer.raw, tickSize);
     if (stored === null) {
-      known ??= { month: contractMonth(), drawings: book.drawings.peek() };
+      known ??= { month: contractMonth(), drawings: book.drawings.peek(), isDue: false };
       consent.demand();
       return true;
     }
@@ -68,16 +68,17 @@ export function createStore({ family, tickSize, contractMonth }: StoreOptions): 
   };
   const save = async (): Promise<boolean> => {
     if (known === null) return true;
-    const { month } = known;
+    const before = known;
     // No await without need: a page that is going away has no time for it.
     if (consent.isMissing() && !(await consent.obtain())) return true;
     const drawings = book.drawings.peek();
     sending = drawings;
-    const result = await send(month, drawings);
+    const result = await send(before.month, drawings);
     sending = null;
-    if (result === "saved") known = { month, drawings };
+    if (result === "saved") known = { month: before.month, drawings, isDue: false };
     else if (result === "moved") isStale = true;
-    else if (result !== "failed") {
+    else if (result === "failed") known = { ...before, isDue: true }; // it may have arrived nevertheless
+    else {
       refused = drawings;
       notify("bad", result === "tooLarge" ? TOO_LARGE : REFUSED);
     }

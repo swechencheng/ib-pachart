@@ -17,7 +17,7 @@ function steps(): Steps {
   return book.steps(20);
 }
 
-const carry = (saved: readonly Drawing[] | null = NOW): void =>
+const carry = (saved: readonly Drawing[] = NOW): void =>
   carrySteps("ES", { month: "202703", steps: steps(), saved }, TICK);
 
 beforeEach(() => sessionStorage.clear());
@@ -49,14 +49,6 @@ test.each([
   carry();
 
   expect(takeSteps(family, month, present, TICK)).toBeNull();
-});
-
-test("a page that does not know what the server has goes by its own drawings only", () => {
-  carry(null);
-  expect(takeSteps("ES", "202703", [], TICK)).toBeNull();
-
-  carry(null);
-  expect(takeSteps("ES", "202703", NOW, TICK)).toEqual(steps());
 });
 
 test("a page that stays needs them no more", () => {

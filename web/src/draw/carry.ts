@@ -9,8 +9,8 @@ type List = readonly Drawing[];
 export interface Carried {
   readonly month: string;
   readonly steps: Steps;
-  /** What the server had when the page went away, in the prices of the steps; null when nobody knows. */
-  readonly saved: List | null;
+  /** What the server had when it answered last, in the prices of the steps. */
+  readonly saved: List;
 }
 
 const keyOf = (family: string): string => `pachart.drawing-steps.${family}`;
@@ -24,7 +24,7 @@ export function carrySteps(family: string, { month, steps, saved }: Carried, tic
     past: past.map(write),
     present: write(present),
     future: future.map(write),
-    saved: saved === null ? null : write(saved),
+    saved: write(saved),
   };
   try {
     storage.setItem(keyOf(family), JSON.stringify(carried));
@@ -35,7 +35,7 @@ export function carrySteps(family: string, { month, steps, saved }: Carried, tic
 
 /**
  * Null unless nobody else has changed the drawings since. `onServer` is what the server has now: what the page had
- * when it went away, or what the server had then. In that case the last change of the page got lost on its way.
+ * when it went away, or what the server had before. In that case the last change of the page got lost on its way.
  */
 export function takeSteps(family: string, month: string, onServer: List, tickSize: number, storage = sessionStorage): Steps | null {
   try {
@@ -43,7 +43,7 @@ export function takeSteps(family: string, month: string, onServer: List, tickSiz
     dropSteps(family, storage);
     if (!isFields(raw) || raw["month"] !== month) return null;
     const { steps, saved } = readCarried(raw, month, tickSize);
-    const isUnchanged = areSameDrawings(steps.present, onServer) || (saved !== null && areSameDrawings(saved, onServer));
+    const isUnchanged = areSameDrawings(steps.present, onServer) || areSameDrawings(saved, onServer);
     return isUnchanged ? steps : null;
   } catch {
     return null; // damaged or blocked: undo starts anew
@@ -68,5 +68,5 @@ function readCarried({ past, present, future, saved }: Fields, month: string, ti
   };
   if (!Array.isArray(past) || !Array.isArray(future)) throw new TypeError("the steps are damaged");
   const steps = { past: past.map(read), present: read(present), future: future.map(read) };
-  return { month, steps, saved: saved === null ? null : read(saved) };
+  return { month, steps, saved: read(saved) };
 }

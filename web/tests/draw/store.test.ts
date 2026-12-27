@@ -156,6 +156,25 @@ test("a short failure is not worth a word", async () => {
   expect(said()).toEqual([]);
 });
 
+test("what is taken back while the answer to its save gets lost does not come back", async () => {
+  const store = await loaded();
+  server.fail = () => {
+    put("202703", line("one")); // it has arrived
+    return offline();
+  };
+  add(store, line("one"));
+  await pass(400);
+  server.fail = null;
+
+  store.book.undo();
+  await pass(3000);
+  store.refresh();
+  await pass(1000);
+
+  expect(store.book.drawings.value).toEqual([]);
+  expect(saved()).toEqual(documentOf("202703"));
+});
+
 test("a new change does not wait for the end of a long pause", async () => {
   const store = await loaded();
   server.fail = offline;

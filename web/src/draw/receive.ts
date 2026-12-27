@@ -9,8 +9,10 @@ import { type Drawing, shifted } from "./drawing.ts";
 export interface Known {
   /** The prices of the book belong to the contract of this delivery month. */
   readonly month: string;
-  /** What the server has, in these prices; null when it has to be written again in any case. */
-  readonly drawings: readonly Drawing[] | null;
+  /** What the server had when it answered last, in these prices. */
+  readonly drawings: readonly Drawing[];
+  /** It has to be written again in any case: with other prices, or because nobody knows whether the last save arrived. */
+  readonly isDue: boolean;
 }
 
 export interface Received {
@@ -40,7 +42,7 @@ export function receive(book: Book, stored: StoredDrawings, options: ReceiveOpti
   if (options.before !== null && (!options.isUnsaved || isMoved)) book.open(drawings);
   const isUnshifted = stored.shift === null && options.before?.month !== month;
   return {
-    known: { month, drawings: shift === 0 ? drawings : null },
+    known: { month, drawings, isDue: shift !== 0 },
     warnings: [
       ...(isUnshifted ? [UNSHIFTED] : []),
       ...(isMoved ? [MOVED_BY_OTHERS] : []),
