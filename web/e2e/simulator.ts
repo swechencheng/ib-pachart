@@ -8,6 +8,11 @@ import { test as base } from "@playwright/test";
 const ROOT = resolve(import.meta.dirname, "../..");
 const START_MS = 20_000;
 const STOP_MS = 10_000;
+/**
+ * The simulated prices depend on nothing but the time, so every run meets the same ones. This is one minute into a bar
+ * that stays inside the one before it: for two minutes its stop entries can be sent on both sides.
+ */
+const QUIET = "2027-01-13T16:16:00Z";
 
 export interface AppConfig {
   readonly server: Readonly<Record<string, unknown>>;
@@ -114,7 +119,7 @@ export class Simulator {
 
 /** Every test gets a simulator of its own; `simulatorOptions` changes how it is started. */
 export const test = base.extend<{ simulatorOptions: SimulatorOptions; simulator: Simulator }>({
-  simulatorOptions: [{}, { option: true }],
+  simulatorOptions: [{ startAt: QUIET }, { option: true }],
   simulator: async ({ simulatorOptions }, use) => {
     const simulator = await Simulator.start(simulatorOptions);
     await use(simulator);

@@ -121,7 +121,8 @@ test("two pages show the same trade, and each of them can close it", async ({ co
 });
 
 test.describe("at the end of a bar", () => {
-  test.use({ simulatorOptions: { nextBarIn: 25 } });
+  // 25 seconds before it. The next bar begins with a rise, so it does not reach a stop right behind the low at once.
+  test.use({ simulatorOptions: { startAt: "2027-01-13T16:19:35Z" } });
 
   test("a trailing stop goes behind the bar that has just ended", async ({ page, simulator }) => {
     const desk = await Desk.open(page, simulator.url);
