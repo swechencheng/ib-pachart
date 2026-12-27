@@ -81,6 +81,49 @@ async def test_a_part_that_just_returns_is_started_again_too(caplog):
     await stop_tasks([task], 1)
 
 
+async def test_a_part_that_was_only_cancelled_from_within_is_started_again(caplog):
+    """A library can cancel something that a part waits for. Nobody wanted the part itself to end."""
+    clock = FakeClock()
+    starts = []
+
+    async def work() -> None:
+        starts.append(clock.monotonic())
+        answer = asyncio.get_running_loop().create_future()
+        answer.cancel()
+        await answer
+
+    task = asyncio.create_task(keep_running("the desk", work, clock))
+    await clock.advance(1.5)
+
+    assert starts == [0.0, 1.0]
+    assert "the desk failed" in caplog.text
+    await stop_tasks([task], 1)
+    assert task.cancelled()
+
+
+async def test_a_part_that_fails_while_it_stops_is_not_started_again(caplog):
+    clock = FakeClock()
+    starts = []
+
+    async def work() -> None:
+        starts.append(clock.monotonic())
+        try:
+            await asyncio.Event().wait()
+        finally:
+            raise RuntimeError("cannot say goodbye")
+
+    task = asyncio.create_task(keep_running("the desk", work, clock), name="the desk")
+    await clock.settle()
+
+    await stop_tasks([task], 0.05)
+    await clock.advance(5)
+
+    assert task.done()
+    assert starts == [0.0]
+    assert "the desk failed while it stopped" in caplog.text
+    assert "cannot say goodbye" in caplog.text
+
+
 async def test_cancelling_ends_it():
     clock = FakeClock()
     task = asyncio.create_task(keep_running("the desk", Work(clock, 0), clock))

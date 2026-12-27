@@ -25,13 +25,21 @@ async def keep_running(name: str, work: Callable[[], Awaitable[None]], clock: Cl
         try:
             await work()
             _log.error("%s has ended, which it should not", name)
-        except Exception:
+        except (Exception, asyncio.CancelledError):  # what `work` waits for can be cancelled as well
+            if _is_cancelled():
+                raise
             _log.exception("%s failed", name)
         if clock.monotonic() - started >= STABLE_SECONDS:
             pause = FIRST_PAUSE
         _log.warning("%s starts again in %g s", name, pause)
         await clock.sleep(pause)
         pause = min(pause * 2, LONGEST_PAUSE)
+
+
+def _is_cancelled() -> bool:
+    """Whether somebody wants the running task to end, also when that made it fail."""
+    task = asyncio.current_task()
+    return task is not None and task.cancelling() > 0
 
 
 async def stop_tasks(tasks: Iterable[asyncio.Task[None]], seconds: float) -> None:
