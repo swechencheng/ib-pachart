@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from pachart.config import AccountKind, StopMode, TradingConfig
+from pachart.errors import CommandRejected
 from pachart.market.instruments import CATALOGUE
 from pachart.orders.commands import Close, Command, EnterAt, EnterMarket, EnterPair, EnterSignal, When
 from pachart.orders.engine import TradingDesk
@@ -168,3 +171,24 @@ def signal(bar_time: int, side: Side = Side.BUY, when: When = When.NOW, **change
 def pair(upper: int = 1020, lower: int = 990, **changes) -> EnterPair:
     known = {"symbol": "MES", "con_id": MES.con_id, "position": 0, "quantity": 1}
     return EnterPair(upper=upper, lower=lower, **{**known, **changes})
+
+
+# --- what a test asks -----------------------------------------------------------------------------------
+
+
+def refusal(stage: Stage, command: Command) -> tuple[str, str]:
+    """The code and the words with which the desk refuses a command."""
+    with pytest.raises(CommandRejected) as error:
+        stage.do(command)
+    return error.value.code, str(error.value)
+
+
+def alive(stage: Stage) -> list[Role]:
+    """The orders that live at the broker."""
+    return [order.role for order in stage.broker.orders.values() if order.is_alive]
+
+
+def is_empty(stage: Stage) -> bool:
+    """Nothing is open and nothing lives at the broker."""
+    is_flat = stage.position == 0 and not any(stage.broker.positions.values())
+    return is_flat and stage.groups == () and not alive(stage)

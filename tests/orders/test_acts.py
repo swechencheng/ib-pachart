@@ -41,9 +41,11 @@ from tests.orders.samples import (
     STOP_ID,
     TARGET_ID,
     bracket,
+    changed,
     failures,
     fill_of,
     opened,
+    state_of,
 )
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
@@ -63,19 +65,11 @@ def outlook(market):
     return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), failures(), is_ready=True)
 
 
-def state_of(*groups: Group, **changes) -> State:
-    return replace(State().with_groups(groups), **changes)
-
-
 def refusal(state: State, command, outlook: Outlook) -> str:
     with pytest.raises(CommandRejected) as caught:
         act(state, command, outlook)
     assert str(caught.value)
     return caught.value.code
-
-
-def changed(group: Group, order_id: int, /, **changes) -> Group:
-    return group.with_leg(replace(group.leg(order_id), **changes))
 
 
 def second(group: Group | None = None, **options) -> Group:

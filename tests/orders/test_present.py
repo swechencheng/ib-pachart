@@ -26,7 +26,19 @@ from pachart.orders.view import (
 )
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, TARGET_ID, bracket, failures, fill_of, opened
+from tests.orders.samples import (
+    ENTRY_ID,
+    MES,
+    START,
+    STOP_ID,
+    TARGET_ID,
+    bracket,
+    changed,
+    failures,
+    fill_of,
+    opened,
+    state_of,
+)
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
 CLOSE_AT = START + 17 * 3600 + 33 * 60 + 20  # 17:00 in New York
@@ -39,10 +51,6 @@ def outlook():
     return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), failures(), is_ready=True)
 
 
-def state_of(*groups: Group, **changes) -> State:
-    return replace(State().with_groups(groups), **changes)
-
-
 def shown(state: State, outlook: Outlook) -> DeskView:
     return present(state, outlook, LinkState.READY, "")
 
@@ -50,10 +58,6 @@ def shown(state: State, outlook: Outlook) -> DeskView:
 def leg(group: Group, order_id: int, outlook: Outlook) -> LegView:
     (view,) = shown(state_of(group), outlook).groups
     return next(item for item in view.legs if item.order_id == order_id)
-
-
-def changed(group: Group, order_id: int, /, **changes) -> Group:
-    return group.with_leg(replace(group.leg(order_id), **changes))
 
 
 def test_an_idle_desk(outlook):

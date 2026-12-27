@@ -4,7 +4,7 @@ import pytest
 
 from pachart.config import AccountKind, StopMode, TradingConfig
 from pachart.market.instruments import CATALOGUE
-from pachart.orders.book import Closing, Group, LegState
+from pachart.orders.book import Closing, LegState
 from pachart.orders.model import OrderType, Side
 from pachart.orders.outlook import Books, Outlook
 from pachart.orders.reconcile import resumed, settled
@@ -13,7 +13,18 @@ from pachart.orders.setups import ExitRule, Exits
 from pachart.orders.state import State
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, bracket, failures, fill_of, opened
+from tests.orders.samples import (
+    ENTRY_ID,
+    MES,
+    START,
+    STOP_ID,
+    bracket,
+    changed,
+    failures,
+    fill_of,
+    opened,
+    state_of,
+)
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
 RULE = ExitRule(StopMode.BAR, 20, 2.0)
@@ -26,14 +37,6 @@ def outlook():
     """Five seconds after the samples were made, with the last price at 1006."""
     config, market = TradingConfig(AccountKind.PAPER), FakeMarket(FakeClock(START + 5))
     return Outlook(START + 5, config, INSTRUMENTS, market, Books(INSTRUMENTS), failures(), is_ready=True)
-
-
-def state_of(*groups: Group, **changes) -> State:
-    return replace(State().with_groups(groups), **changes)
-
-
-def changed(group: Group, order_id: int, /, **changes) -> Group:
-    return group.with_leg(replace(group.leg(order_id), **changes))
 
 
 # --- settling -------------------------------------------------------------------------------------------

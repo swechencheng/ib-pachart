@@ -33,6 +33,7 @@ from tests.orders.samples import (
     STOP_ID,
     TARGET_ID,
     bracket,
+    changed,
     fill_of,
     opened,
     with_exit,
@@ -45,10 +46,6 @@ URGENT, FAST, SLOW = Ask(URGENT_SECONDS), Ask(news.CONFIRM_SECONDS), Ask(SLOW_SE
 def facts(*, now: float = NOW, bid: int | None = 1010, ask: int | None = 1011, **changes) -> Facts:
     known = Facts(now=now, instrument=instrument("MES"), quote=Quote(bid, ask, bid, arrived=now))
     return replace(known, **changes)
-
-
-def changed(group: Group, order_id: int, /, **changes) -> Group:
-    return group.with_leg(replace(group.leg(order_id), **changes))
 
 
 def closing(group: Group, **changes) -> Group:

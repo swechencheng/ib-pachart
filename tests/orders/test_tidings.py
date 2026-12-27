@@ -16,6 +16,7 @@ from tests.orders.samples import (
     STOP_ID,
     TARGET_ID,
     bracket,
+    changed,
     fill_of,
     opened,
     with_exit,
@@ -23,10 +24,6 @@ from tests.orders.samples import (
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"]}
 LONG = opened(bracket())  # 1 at 1000, stop 980, target 1040
-
-
-def changed(group: Group, order_id: int, /, **changes) -> Group:
-    return group.with_leg(replace(group.leg(order_id), **changes))
 
 
 def told(before: Group, after: Group, *more: Group) -> list[tuple[Level, str]]:

@@ -5,7 +5,7 @@ import pytest
 from pachart.config import AccountKind, StopMode, TradingConfig
 from pachart.market.instruments import CATALOGUE
 from pachart.orders.alerts import alerts
-from pachart.orders.book import Closing, Group, LegState, Terms
+from pachart.orders.book import Closing, LegState, Terms
 from pachart.orders.commands import EnterSignal, When
 from pachart.orders.model import Role, Side
 from pachart.orders.moments import ODD_SECONDS
@@ -17,7 +17,19 @@ from pachart.orders.view import Alert, Level
 from pachart.orders.watch import PATIENCE_SECONDS
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import ENTRY_ID, MES, MES_OLD, START, STOP_ID, bracket, failures, fill_of, opened
+from tests.orders.samples import (
+    ENTRY_ID,
+    MES,
+    MES_OLD,
+    START,
+    STOP_ID,
+    bracket,
+    changed,
+    failures,
+    fill_of,
+    opened,
+    state_of,
+)
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
 CLOSE_AT = START + 17 * 3600 + 33 * 60 + 20  # 17:00 in New York
@@ -33,14 +45,6 @@ def market():
 def outlook(market):
     config = TradingConfig(AccountKind.PAPER)
     return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), failures(), is_ready=True)
-
-
-def state_of(*groups: Group, **changes) -> State:
-    return replace(State().with_groups(groups), **changes)
-
-
-def changed(group: Group, order_id: int, /, **changes) -> Group:
-    return group.with_leg(replace(group.leg(order_id), **changes))
 
 
 def told(state: State, outlook: Outlook) -> list[tuple[str, str, Level]]:

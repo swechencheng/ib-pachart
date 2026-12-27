@@ -5,7 +5,7 @@ import pytest
 from pachart.config import AccountKind, StopMode, TradingConfig
 from pachart.market.bars import Bar
 from pachart.market.instruments import CATALOGUE
-from pachart.orders.book import Closing, Group, Repair
+from pachart.orders.book import Closing, Repair
 from pachart.orders.commands import EnterSignal, When
 from pachart.orders.model import Side, Trail
 from pachart.orders.moments import ODD_SECONDS, at_final_bar, at_tick
@@ -15,7 +15,18 @@ from pachart.orders.state import Armed, State
 from pachart.orders.view import Level
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import MES, MES_OLD, MNQ, START, STOP_ID, bracket, failures, fill_of, opened
+from tests.orders.samples import (
+    MES,
+    MES_OLD,
+    MNQ,
+    START,
+    STOP_ID,
+    bracket,
+    failures,
+    fill_of,
+    opened,
+    state_of,
+)
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
 RULE = ExitRule(StopMode.BAR, 20, 2.0)
@@ -43,10 +54,6 @@ def bar(market) -> int:
 def armed(bar: int, side: Side = BUY, **changes) -> Armed:
     command = EnterSignal("MES", MES.con_id, 0, side, 1, When.CLOSE, bar, 1, 1, RULE)
     return Armed(replace(command, **changes))
-
-
-def state_of(*groups: Group, **changes) -> State:
-    return replace(State().with_groups(groups), **changes)
 
 
 def texts(outcome) -> list[str]:

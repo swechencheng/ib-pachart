@@ -6,11 +6,7 @@ from pachart.market.instruments import CATALOGUE
 from pachart.orders.book import Closing, Group, LegState, Way
 from pachart.orders.links import link
 from pachart.orders.model import Side
-from tests.orders.samples import ENTRY_ID, STOP_ID, TARGET_ID, bracket, fill_of, opened
-
-
-def changed(group: Group, order_id: int, /, **changes) -> Group:
-    return group.with_leg(replace(group.leg(order_id), **changes))
+from tests.orders.samples import ENTRY_ID, STOP_ID, TARGET_ID, bracket, changed, fill_of, opened
 
 
 def linked(*groups: Group) -> dict[str, Group]:

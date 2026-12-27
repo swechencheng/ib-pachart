@@ -17,6 +17,7 @@ from tests.orders.samples import (
     STOP_ID,
     TARGET_ID,
     bracket,
+    changed,
     fill_of,
     opened,
     with_exit,
@@ -28,10 +29,6 @@ NOW = START + 100
 def facts(*, now: float = NOW, last: int | None = 1010, age: float = 0.0, **changes) -> Facts:
     quote = Quote(last, last, last, arrived=now - age)
     return replace(Facts(now=now, instrument=instrument("MES"), quote=quote), **changes)
-
-
-def changed(group: Group, order_id: int, /, **changes) -> Group:
-    return group.with_leg(replace(group.leg(order_id), **changes))
 
 
 def over_time(group: Group, *moments: Facts) -> tuple[Group, list[str]]:

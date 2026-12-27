@@ -6,7 +6,7 @@ from pachart.config import AccountKind, TradingConfig
 from pachart.errors import NotConnected
 from pachart.market.instruments import CATALOGUE
 from pachart.market.ports import Quote
-from pachart.orders.book import Closing, Group, LegState, Terms, Way
+from pachart.orders.book import Closing, LegState, Terms, Way
 from pachart.orders.dispatch import new_bracket, packed, prepared
 from pachart.orders.facts import Facts
 from pachart.orders.model import Role, Tif, order_ref
@@ -16,7 +16,7 @@ from pachart.orders.setups import Exits
 from pachart.orders.state import State
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, TARGET_ID, bracket, failures, opened
+from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, TARGET_ID, bracket, changed, failures, opened
 
 NOW = START + 5
 LONG = opened(bracket())
@@ -45,10 +45,6 @@ def facts(**changes) -> Facts:
 
 def numbers(count: int) -> tuple[int, ...]:
     return tuple(range(50, 50 + count))
-
-
-def changed(group: Group, order_id: int, /, **changes) -> Group:
-    return group.with_leg(replace(group.leg(order_id), **changes))
 
 
 def sent(messages) -> list:

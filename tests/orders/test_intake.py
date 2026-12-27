@@ -21,7 +21,7 @@ from pachart.orders.broker import (
 from pachart.orders.intake import take
 from pachart.orders.model import Role, Side, order_ref
 from pachart.orders.state import State, Stranger
-from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, TARGET_ID, bracket, fill_of, opened
+from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, TARGET_ID, bracket, fill_of, opened, state_of
 
 NOW = START + 5
 NOTHING = Restored(open=(), finished=(), fills=(), commissions=(), positions=())
@@ -38,10 +38,6 @@ class Archive:
 
     def is_new(self, exec_id: str) -> bool:
         return all(fill.exec_id != exec_id for group in self._groups.values() for fill in group.fills)
-
-
-def state_of(*groups: Group) -> State:
-    return State().with_groups(groups)
 
 
 def filled(group: Group, order_id: int, /, *, quantity: int = 1, price: int = 1000, **changes) -> Filled:

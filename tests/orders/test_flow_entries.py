@@ -20,13 +20,6 @@ BUY, SELL = Side.BUY, Side.SELL
 ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
 
 
-@pytest.fixture
-def stage(tmp_path):
-    stage = Stage(tmp_path)
-    yield stage
-    stage.close()
-
-
 def refusal(stage: Stage, command) -> tuple[str, str]:
     """The answer to a button that is pressed at the same moment as the last one."""
     with pytest.raises(CommandRejected) as error:

@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import datetime as dt
 import logging
+from collections.abc import Callable
 from dataclasses import replace
 
+import pytest
+
+from pachart.errors import CommandRejected
 from pachart.logs import Failures
 from pachart.market.contracts import FuturesContract
 from pachart.orders.book import Fill, Group, Leg, LegState, Terms
-from pachart.orders.model import OrderType, Role, Side, Tif
+from pachart.orders.broker import OrderReport, OrderState
+from pachart.orders.model import OrderType, Role, Side, Tif, order_ref
+from pachart.orders.state import State
 from tests.fakes import FakeClock
 
 MES = FuturesContract(101, "MES", "MESH7", dt.date(2027, 3, 19))
@@ -95,3 +101,38 @@ def with_exit(
         order_id, Role.EXIT, group.exit_side, OrderType.MARKET, Tif.DAY, Terms(quantity, None), state=state
     )
     return group.with_leg(replace(way_out, since=START))
+
+
+def changed(group: Group, order_id: int, /, **changes) -> Group:
+    """`group` with something else about one of its orders."""
+    leg = group.leg(order_id)
+    assert leg is not None
+    return group.with_leg(replace(leg, **changes))
+
+
+def report_of(group: Group, order_id: int, state: OrderState, /, **changes) -> OrderReport:
+    """What the broker says about an order that has the terms we know."""
+    leg = group.leg(order_id)
+    report = OrderReport(
+        order_id=order_id,
+        perm_id=9000 + order_id,
+        ref=order_ref(group.group_id, leg.role),
+        con_id=group.contract.con_id,
+        state=state,
+        quantity=leg.terms.quantity,
+        filled=leg.filled,
+        price=leg.terms.price,
+    )
+    return replace(report, **changes)
+
+
+def state_of(*groups: Group, **changes) -> State:
+    """What a desk with these groups remembers."""
+    return replace(State().with_groups(groups), **changes)
+
+
+def refusal(call: Callable[..., object], *args, **options) -> tuple[str, str]:
+    """The code and the words with which a command is refused."""
+    with pytest.raises(CommandRejected) as caught:
+        call(*args, **options)
+    return caught.value.code, str(caught.value)

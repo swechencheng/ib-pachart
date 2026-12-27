@@ -3,35 +3,19 @@
 from dataclasses import replace
 from decimal import Decimal
 
-import pytest
-
 from pachart.config import AccountKind, FlattenConfig, RiskConfig, StopMode, TradingConfig
-from pachart.errors import CommandRejected
 from pachart.orders.broker import Request
 from pachart.orders.commands import EnterMarket, Flatten, KeepPosition, Move, Override, When
 from pachart.orders.model import Role, Side
 from pachart.orders.setups import ExitRule
 from pachart.orders.view import Level
 from tests.orders.samples import MES, MNQ, START
-from tests.orders.stage import Stage, at, now, signal
+from tests.orders.stage import Stage, at, now, refusal, signal
 
 BUY, SELL = Side.BUY, Side.SELL
 ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
 BREAK = START + 17 * 3600 + 33 * 60 + 20  # 17:00 in New York
 NEXT = replace(MES, con_id=102, local_symbol="MESM7")
-
-
-@pytest.fixture
-def stage(tmp_path):
-    stage = Stage(tmp_path)
-    yield stage
-    stage.close()
-
-
-def refusal(stage: Stage, command) -> tuple[str, str]:
-    with pytest.raises(CommandRejected) as error:
-        stage.do(command)
-    return error.value.code, str(error.value)
 
 
 def go_to(stage: Stage, moment: float) -> None:

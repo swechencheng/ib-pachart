@@ -2,7 +2,6 @@ from dataclasses import replace
 
 import pytest
 
-from pachart.errors import CommandRejected
 from pachart.market.bars import Bar
 from pachart.market.instruments import instrument
 from pachart.market.ports import Quote
@@ -11,7 +10,17 @@ from pachart.orders.book import Closing, Group, LegState, Way
 from pachart.orders.facts import Facts
 from pachart.orders.model import Side, Trail
 from pachart.orders.setups import Exits
-from tests.orders.samples import ENTRY_ID, START, STOP_ID, TARGET_ID, bracket, fill_of, opened
+from tests.orders.samples import (
+    ENTRY_ID,
+    START,
+    STOP_ID,
+    TARGET_ID,
+    bracket,
+    changed,
+    fill_of,
+    opened,
+    refusal,
+)
 
 NOW = START + 100
 
@@ -19,10 +28,6 @@ NOW = START + 100
 def facts(last: int | None = 1010, **changes) -> Facts:
     known = Facts(now=NOW, instrument=instrument("MES"), quote=Quote(last, last, last, arrived=NOW))
     return replace(known, **changes)
-
-
-def changed(group: Group, order_id: int, /, **changes) -> Group:
-    return group.with_leg(replace(group.leg(order_id), **changes))
 
 
 def trades(*sizes: int, **options) -> tuple[Group, ...]:
@@ -34,12 +39,6 @@ def trades(*sizes: int, **options) -> tuple[Group, ...]:
         )
         for number, size in enumerate(sizes, 1)
     )
-
-
-def refusal(call, *args, **options) -> tuple[str, str]:
-    with pytest.raises(CommandRejected) as caught:
-        call(*args, **options)
-    return caught.value.code, str(caught.value)
 
 
 def keeps(groups: tuple[Group, ...]) -> dict[str, int]:

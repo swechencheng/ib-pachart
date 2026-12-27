@@ -21,7 +21,7 @@ from pachart.orders.commands import (
 )
 from pachart.orders.model import OrderType, Role, Side
 from tests.orders.samples import MES
-from tests.orders.stage import Stage, at, now, pair
+from tests.orders.stage import Stage, at, is_empty, now, pair
 
 BUY, SELL = Side.BUY, Side.SELL
 ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
@@ -35,11 +35,6 @@ def stage(request, tmp_path):
     stage.broker.quirks.fill_news, stage.broker.quirks.tells_twice = request.param
     yield stage
     stage.close()
-
-
-def is_empty(stage: Stage) -> bool:
-    alive = [order for order in stage.broker.orders.values() if order.is_alive]
-    return (stage.position, stage.groups, alive) == (0, (), [])
 
 
 def is_covered(stage: Stage, quantity: int) -> bool:

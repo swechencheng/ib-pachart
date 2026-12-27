@@ -2,7 +2,6 @@ from dataclasses import replace
 
 import pytest
 
-from pachart.errors import CommandRejected
 from pachart.market.instruments import instrument
 from pachart.market.ports import Quote
 from pachart.orders import wishes
@@ -17,8 +16,10 @@ from tests.orders.samples import (
     STOP_ID,
     TARGET_ID,
     bracket,
+    changed,
     fill_of,
     opened,
+    refusal,
     with_exit,
 )
 
@@ -31,18 +32,8 @@ def facts(bid: int | None = 1010, ask: int | None = 1011, **changes) -> Facts:
     return replace(known, **changes)
 
 
-def changed(group: Group, order_id: int, /, **changes) -> Group:
-    return group.with_leg(replace(group.leg(order_id), **changes))
-
-
 def moved(group: Group, order_id: int, price: int, known: Facts | None = None) -> Group:
     return wishes.move(group, group.leg(order_id), price, known or facts(), max_chase=CHASE)
-
-
-def refusal(call, *args, **options) -> tuple[str, str]:
-    with pytest.raises(CommandRejected) as caught:
-        call(*args, **options)
-    return caught.value.code, str(caught.value)
 
 
 # --- moving ---------------------------------------------------------------------------------------------
