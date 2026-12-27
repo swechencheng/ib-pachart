@@ -128,7 +128,10 @@ def test_a_lock_that_cannot_be_taken_is_explained_and_leaves_no_file_open(
     before = len(os.listdir("/dev/fd"))
     monkeypatch.setattr(f"pachart.lock.{call}", fail)
 
-    with pytest.raises(StartError, match=f"cannot use {lock.path}: {os.strerror(number)}"), hold_locks([lock]):
+    with (
+        pytest.raises(StartError, match=f"cannot use {lock.path}: {os.strerror(number)}"),
+        hold_locks([lock]),
+    ):
         pass
 
     monkeypatch.undo()
