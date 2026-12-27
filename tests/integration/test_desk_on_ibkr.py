@@ -289,6 +289,23 @@ async def test_a_stop_that_goes_with_the_target_without_a_word_comes_back_within
     await stand.check()
 
 
+async def test_a_stop_that_goes_without_a_word_is_found_although_the_lists_were_read_too_early(stand):
+    """An entry that was taken back just before has them read while IBKR still has the stop."""
+    habits = stand.ibkr.habits
+    habits.partners, habits.orphans, habits.links_after = "silent", "silent", 1.0
+    await stand.open(quantity=2)
+    await stand.buy(1030)
+    target, entry = stand.leg(TARGET, 0).order_id, stand.leg(ENTRY).order_id
+
+    stand.press(Cancel((entry,)))
+    await stand.wait(1.5)
+    stand.press(Cancel((target,)))
+    await stand.check()
+
+    assert (stand.position, stand.prices(STOP)) == (2, [1000])
+    assert stand.naked < 5
+
+
 async def test_a_target_can_be_taken_away_when_the_stop_was_replaced_before(stand):
     """The first stop is refused, and the desk replaces a stop once."""
     stand.ibkr.refuse("place", 201, "no", role=STOP)

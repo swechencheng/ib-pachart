@@ -342,13 +342,31 @@ async def test_a_stop_is_looked_after_when_its_target_is_cancelled(trade, desk):
     assert not trade.is_unclear
 
 
-async def test_a_stop_that_outlives_its_target_is_looked_after_once(trade, desk):
+async def test_a_stop_that_is_still_listed_after_its_target_is_looked_after_again(trade, desk):
+    """The lists may have been read for another reason, before IBKR has ended it."""
     desk.finish(12, "Cancelled")
     desk.status(12, "Cancelled")
 
     await trade.read()
+    assert trade.looks == [ORPHAN_SECONDS, ORPHAN_SECONDS]
+    assert trade.is_unclear
+
+    desk.finish(13, "Cancelled")
+    opened, _finished = await trade.read()
+
+    assert opened == ()
+    assert not trade.is_unclear
+
+
+async def test_a_stop_that_outlives_its_target_is_looked_after_twice(trade, desk):
+    desk.finish(12, "Cancelled")
+    desk.status(12, "Cancelled")
+
+    await trade.read()
+    await trade.read()
 
     assert trade.states == [(12, CANCELLED)]
+    assert trade.looks == [ORPHAN_SECONDS, ORPHAN_SECONDS]
     assert not trade.is_unclear
 
 

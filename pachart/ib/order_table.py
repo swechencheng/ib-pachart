@@ -30,6 +30,8 @@ logger = logging.getLogger("pachart.ib")
 REASON_SECONDS: Final = 0.5
 ORPHAN_SECONDS: Final = 2.0
 
+_LOOKS: Final = 2  # at an order that is to end with another one: the first may have come before its end
+
 _ASLEEP: Final = "this stop does not work outside of the regular trading hours"
 
 
@@ -54,7 +56,7 @@ class OrderTable:
         self._alive: set[int] = set()  # listed by the last reading, or heard of since it began
         self._doubted: set[int] = set()  # in doubt since the last reading began
         self._unexplained: set[int] = set()  # numbers that only the lists can say something about
-        self._left: set[int] = set()  # linked with an order that was cancelled since the last reading began
+        self._left: dict[int, int] = {}  # linked with a cancelled order, and how many looks are to follow
         self._awaited: set[int] = set()  # not known here, but IBKR may still answer about them
         self._asleep: set[int] = set()  # stops of which it was told that they sleep
         self._remade: set[int] = set()  # orders of which it was told that they are of another type now
@@ -225,7 +227,7 @@ class OrderTable:
         others = (one for one in self._orders.values() if one.oca == record.oca and one is not record)
         left = {one.order_id for one in others if record.oca and one.end is None}
         if left:
-            self._left |= left
+            self._left |= dict.fromkeys(left, _LOOKS)
             self._look(ORPHAN_SECONDS)
 
     def _announce(self, record: OrderRecord, *, always: bool = False) -> None:
@@ -281,7 +283,9 @@ class OrderTable:
         self._alive = set()
         self._doubted = set()
         self._unexplained = set()
-        self._left = set()
+        self._left = {order_id: looks - 1 for order_id, looks in self._left.items() if looks > 1}
+        if self._left:
+            self._look(ORPHAN_SECONDS)
 
     def take_open(self, rows: Iterable[Trade], *, sent_before: float) -> None:
         """IBKR's open orders. What was sent before the given time shows in them, if it has arrived."""
