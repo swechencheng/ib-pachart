@@ -125,10 +125,13 @@ function useLastPress(chart: PriceChart): Signal<number> {
 }
 
 const MARGIN = 4;
-/** The orders have their chips at the right edge. Nothing of ours may cover them. */
-const CHIPS_WIDTH = 160;
 
-const roomAtRight = ({ root }: PriceChart): number => (root.querySelector(".order-chip") === null ? MARGIN : CHIPS_WIDTH);
+/** The orders have their chips at the right edge, as wide as their words. Nothing of ours may cover them. */
+function roomAtRight({ root, chart }: PriceChart): number {
+  const { width } = chart.paneSize();
+  const chips = [...root.querySelectorAll<HTMLElement>(".order-chip:not([hidden])")];
+  return MARGIN + width - Math.min(width, ...chips.map((chip) => chip.offsetLeft));
+}
 
 interface PlaceOptions {
   readonly chart: PriceChart;

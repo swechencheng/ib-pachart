@@ -162,16 +162,21 @@ test("it never covers the chips of the orders at the right edge", () => {
       press(desk.chart, PANE.width - 10, desk.y(27_640));
       lift(desk.chart, PANE.width - 10, desk.y(27_640));
     });
-  const chip = document.createElement("div");
-  chip.className = "order-chip";
+  const chipFrom = (left: number, isHidden = false): void => {
+    const chip = Object.assign(document.createElement("div"), { className: "order-chip", hidden: isHidden });
+    Object.defineProperty(chip, "offsetLeft", { value: left });
+    desk.chart.root.append(chip);
+  };
   react(() => desk.book.open([level]));
   pressAtEdge();
   expect(placeOf("--x") + SIZE.width).toBe(PANE.width - 4);
 
-  desk.chart.root.append(chip);
+  chipFrom(680);
+  chipFrom(590);
+  chipFrom(0, true); // its line is of another contract, so it has no place
   desk.chart.repaint();
 
-  expect(placeOf("--x") + SIZE.width).toBe(PANE.width - 160);
+  expect(placeOf("--x") + SIZE.width).toBe(590 - 4);
 });
 
 test("at a line across the chart it stands where the trader has pressed", () => {
