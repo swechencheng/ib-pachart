@@ -35,6 +35,18 @@ def move(group: Group, leg: Leg, price: int, facts: Facts, *, max_chase: int) ->
     return group
 
 
+def shift(group: Group, role: Role, old: int, new: int | None) -> Group:
+    """An exit that is meant to be at `old` goes to `new`, one that is still to come as well. None takes a
+    target away."""
+    mend = group.mend
+    if mend is not None and role is Role.STOP and mend.stop == old and new is not None:
+        group = replace(group, mend=replace(mend, stop=new))
+    if mend is not None and role is Role.TARGET and mend.target == old:
+        group = replace(group, mend=replace(mend, target=new))
+    legs = (leg for leg in group.living(role) if leg.aim == old and not is_ending(leg))
+    return group.with_legs(leg.unwanted() if new is None else leg.meant_for(new) for leg in legs)
+
+
 def check_order(group: Group, facts: Facts) -> None:
     """An entry that waits stays between its own stop and target."""
     prices = {leg.role: leg.aim for leg in group.living() if leg.type is not OrderType.MARKET}

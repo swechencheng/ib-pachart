@@ -52,7 +52,7 @@ from pachart.orders.sequels import convert
 from pachart.orders.setups import Exits, exits_for, target_price
 from pachart.orders.state import Armed, State
 from pachart.orders.view import Level, Note
-from pachart.orders.wishes import cancel, check_order, is_ending, move, protect, settle
+from pachart.orders.wishes import cancel, check_order, is_ending, move, protect, settle, shift
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,11 +149,11 @@ def _move(state: State, command: Move, outlook: Outlook) -> State:
     if not living:
         raise _gone()
     order_ids = _with_stops(state, living)
-    joining = _adds_with(state, order_ids)
+    along = _along_with(state, order_ids, command.price)
     for order_id in order_ids:
-        if order_id in joining:
-            continue
         group, leg = _find(state, order_id)
+        if group.group_id in along:
+            continue
         facts = outlook.facts_of(group)
         other = partner(group, state.groups.values()) if leg.role is Role.ENTRY else None
         if other is not None:
@@ -162,8 +162,7 @@ def _move(state: State, command: Move, outlook: Outlook) -> State:
             state = state.with_groups([other])
         moved = move(group, leg, command.price, facts, max_chase=chase.of(facts.instrument.family))
         state = state.with_groups([moved])
-    along = [group.with_leg(leg.meant_for(command.price)) for group, leg in joining.values()]
-    return state.with_groups(along)
+    return state.with_groups(along.values())
 
 
 def _with_stops(state: State, order_ids: tuple[int, ...]) -> tuple[int, ...]:
@@ -178,20 +177,30 @@ def _with_stops(state: State, order_ids: tuple[int, ...]) -> tuple[int, ...]:
     return tuple(dict.fromkeys((*order_ids, *stops)))
 
 
-def _adds_with(state: State, order_ids: Iterable[int]) -> dict[int, tuple[Group, Leg]]:
-    """The stops of adds that wait where one of these stops of their position is. They go along wherever their
-    own entry is: an add that this makes senseless is taken back."""
-    found = {}
-    for order_id in order_ids:
-        position, moved = _find(state, order_id)
-        if moved.role is not Role.STOP or not position.held:
+def _along_with(state: State, order_ids: tuple[int, ...], price: int | None) -> dict[str, Group]:
+    """The trades whose exit goes along with one of these exits of their position, to this price or away,
+    because the trader sees one line. For a moment the page may show an exit apart: one that the broker still
+    holds back after a fill, one that is being replaced, or one whose last change is on its way. The stop of
+    an add that waits goes along wherever its own entry is: an add that this makes senseless is taken back."""
+    named = [_find(state, order_id) for order_id in order_ids]
+    themselves = {group.group_id for group, _ in named if group.is_in}
+    along = {}
+    for position, leg in named:
+        if leg.role is Role.ENTRY or leg.aim is None or not position.held:
             continue
         for group in members(state.of(position.symbol), position.direction):
-            if group.is_in or group.contract != position.contract:
+            if group.contract != position.contract or group.group_id in themselves:
                 continue
-            stops = (leg for leg in group.living(Role.STOP) if leg.aim == moved.aim and not is_ending(leg))
-            found |= {leg.order_id: (group, leg) for leg in stops}
-    return found
+            after = shift(group, leg.role, leg.aim, price) if _shares(group, leg.role) else group
+            if after != group:
+                along[group.group_id] = after
+    return along
+
+
+def _shares(group: Group, role: Role) -> bool:
+    """Whether an exit of this trade belongs to the line of its position. The target of an add that waits for
+    its price is one of its own."""
+    return role is Role.STOP or group.is_in or group.entry.type is OrderType.MARKET
 
 
 def _tied_to(state: State, order_id: int) -> tuple[str, ...]:
@@ -206,10 +215,12 @@ def _cancel(state: State, command: Cancel, outlook: Outlook) -> Outcome:
     if not living and not strays:
         raise _gone()
     dropped = [item for order_id in living for item in _instead_of(state, order_id)]
+    targets = tuple(order_id for order_id in living if _find(state, order_id)[1].role is Role.TARGET)
+    along = _along_with(state, targets, None)
     for order_id in living:
         group, leg = _find(state, order_id)
         state = state.with_groups([cancel(group, leg, outlook.facts_of(group), is_sure=command.force)])
-    state, notes = _without(state, dropped)
+    state, notes = _without(state.with_groups(along.values()), dropped)
     return Outcome(state, notes=notes, strays=strays)
 
 

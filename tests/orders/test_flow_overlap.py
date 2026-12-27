@@ -3,12 +3,15 @@ the broker does, while the messages of each are still on their way."""
 
 import pytest
 
-from pachart.orders.commands import Close, Move
-from pachart.orders.model import Role, Side
+from pachart.config import StopMode
+from pachart.orders.commands import Cancel, Close, Move
+from pachart.orders.model import OrderType, Role, Side
+from pachart.orders.setups import ExitRule
 from tests.orders.stage import at, is_empty, now
 
 BUY, SELL = Side.BUY, Side.SELL
 ENTRY, TARGET, STOP = Role.ENTRY, Role.TARGET, Role.STOP
+BARE = ExitRule(StopMode.BAR, 20, 0)  # no target
 
 
 def reversing(stage) -> None:
@@ -73,3 +76,113 @@ def test_a_reversal_that_is_filled_at_its_new_price_keeps_its_new_exits(stage):
     settle(stage)
 
     assert (stage.position, stage.prices(STOP), stage.prices(TARGET)) == (-1, [1044], [964])
+
+
+# --- one line for the trader, one price for all of it ----------------------------------------------------
+
+
+def drag(stage, leg, price: int) -> None:
+    """The page sends the orders of the line that was grabbed, and no other one."""
+    stage.do(Move((leg.order_id,), price))
+
+
+def two_trades(stage, stop: int = 1000, **changes) -> None:
+    """Long from 1020 with a stop at 1000, and from 1031 with one at `stop`."""
+    stage.open(rule=BARE, **changes)
+    stage.buy(1031, stop=stop, target=1070)
+    stage.price(1031)
+    assert (stage.position, stage.prices(STOP)) == (2, [1000, stop])
+
+
+def test_a_dragged_stop_takes_along_the_one_of_an_add_that_was_filled_a_moment_ago(stage):
+    """The broker holds that stop back until the entry has ended, so for the page it is another line."""
+    stage.open()
+    stage.buy(1045, stop=None, target=None)
+    stage.broker.holds_news = True
+    stage.price(1045)
+    stage.broker.deliver(1)
+    assert (stage.position, [group.legs[-1].status for group in stage.groups]) == (2, ["working", "held"])
+
+    drag(stage, stage.leg(STOP, 0), 1015)
+    settle(stage)
+
+    assert stage.prices(STOP) == [1015, 1015]
+
+
+def test_a_dragged_stop_takes_along_one_that_is_just_being_replaced(stage):
+    """The first trade gets a target, and its stop has to come anew with it."""
+    two_trades(stage, target=None)
+    stage.broker.holds_news = True
+    stage.do(at(1070, SELL, OrderType.LIMIT, position=2, stop=None, target=None))
+
+    drag(stage, stage.leg(STOP, 1), 1010)
+    settle(stage)
+
+    assert (stage.prices(STOP), stage.prices(TARGET)) == ([1010, 1010], [1070, 1070])
+
+
+def test_a_dragged_stop_takes_along_one_that_is_still_on_its_way_to_the_same_price(stage):
+    two_trades(stage)
+    stage.broker.holds_requests = True
+    stage.do(Move(tuple(group.legs[-1].order_id for group in stage.groups), 1005))
+    stage.broker.arrive(1)
+    stops = [stage.leg(STOP, 0), stage.leg(STOP, 1)]
+    assert [(stop.price, stop.asked) for stop in stops] == [(1005, None), (1000, 1005)]
+
+    drag(stage, stops[0], 1010)
+    settle(stage)
+
+    assert stage.prices(STOP) == [1010, 1010]
+
+
+def test_stops_at_two_prices_stay_two(stage):
+    two_trades(stage, stop=1010)
+
+    drag(stage, stage.leg(STOP, 0), 1005)
+
+    assert stage.prices(STOP) == [1005, 1010]
+
+
+def test_a_dragged_target_takes_along_the_one_of_a_market_order_that_is_on_its_way(stage):
+    stage.open()
+    stage.broker.holds_news = True
+    stage.do(now(BUY, position=1))
+
+    drag(stage, stage.leg(TARGET, 0), 1050)
+    settle(stage)
+
+    assert (stage.position, stage.prices(TARGET)) == (2, [1050, 1050])
+
+
+def test_the_target_of_an_add_that_waits_for_its_price_is_a_line_of_its_own(stage):
+    stage.open()
+    stage.buy(1045, stop=None, target=None)
+
+    drag(stage, stage.leg(TARGET, 0), 1050)
+    assert stage.prices(TARGET) == [1050, 1060]
+
+    stage.do(Cancel((stage.leg(TARGET, 0).order_id,)))
+    stage.wait(6)
+    assert stage.prices(TARGET) == [1060]
+
+
+def test_a_target_that_is_taken_away_is_not_left_to_a_market_order_that_is_on_its_way(stage):
+    stage.open()
+    stage.broker.holds_news = True
+    stage.do(now(BUY, position=1))
+
+    stage.do(Cancel((stage.leg(TARGET, 0).order_id,)))
+    settle(stage)
+
+    assert (stage.position, stage.prices(STOP), stage.prices(TARGET)) == (2, [1000, 1000], [])
+
+
+def test_a_target_that_is_taken_away_does_not_come_for_a_trade_that_is_still_to_get_it(stage):
+    two_trades(stage, target=None)
+    stage.broker.holds_news = True
+    stage.do(at(1070, SELL, OrderType.LIMIT, position=2, stop=None, target=None))
+
+    stage.do(Cancel((stage.leg(TARGET, 1).order_id,)))
+    settle(stage)
+
+    assert (stage.prices(STOP), stage.prices(TARGET)) == ([1000, 1000], [])

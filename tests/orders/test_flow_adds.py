@@ -89,6 +89,7 @@ def test_an_add_that_is_filled_after_a_reversal_was_placed_is_reversed_too(addin
 
 
 def test_a_reversal_stays_for_an_add_that_is_open_longer_than_the_first_trade(adding):
+    adding.do(Move((adding.leg(TARGET, 1).order_id,), 1070))
     adding.do(at(1012, SELL, position=1, stop=1030, target=960, reverse=True))
     adding.price(1045)
     adding.do(Move((adding.leg(TARGET, 0).order_id,), 1046))
