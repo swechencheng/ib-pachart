@@ -18,7 +18,7 @@ from aiohttp import ClientSession
 from pachart import cli
 from pachart.app import Setup
 from pachart.config import CONFIG_DIR, ROOT
-from pachart.errors import LockHeld
+from pachart.errors import LockHeld, StoreError
 from tests.server.stage import Stage, answer, free_port, stop_by
 
 BAR = 300
@@ -194,6 +194,20 @@ def test_a_program_that_cannot_run_says_why_in_one_line(monkeypatch, capsys):
     assert cli.main(["run"]) == 1
 
     assert "process 7" in assert_one_line(capsys.readouterr().err)
+
+
+def test_a_reason_of_several_lines_is_told_in_one(monkeypatch, capsys):
+    """SQLite describes a damaged file in a small table."""
+
+    async def run(_setup: Setup) -> None:
+        raise StoreError("paper.db is damaged: *** in database main ***\nTree 9 page 9: error code 11")
+
+    monkeypatch.setattr(cli, "run", run)
+
+    assert cli.main(["run"]) == 1
+
+    said = assert_one_line(capsys.readouterr().err)
+    assert said == "pachart: paper.db is damaged: *** in database main *** Tree 9 page 9: error code 11\n"
 
 
 def test_ctrl_c_before_the_program_listens_to_it_leaves_no_traceback(monkeypatch, capsys):

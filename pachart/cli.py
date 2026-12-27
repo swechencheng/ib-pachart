@@ -51,7 +51,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
 
 
 def _complain(what: str, code: int) -> int:
-    print(f"pachart: {what}", file=sys.stderr)
+    print("pachart:", " ".join(what.splitlines()), file=sys.stderr)
     return code
 
 
