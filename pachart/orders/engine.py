@@ -66,7 +66,7 @@ class TradingDesk:
         self._around = Surroundings(market, instruments)
         self._books = Books(self._around.instruments)
         self._keeper = Keeper(ledger, self._around, clock)
-        self._numbering = Numbering(broker.next_order_ids, lambda name: self._keeper.group(name) is not None)
+        self._numbering = Numbering(self._next_ids, lambda name: self._keeper.group(name) is not None)
         self._failures = Failures(_log, clock)
         self._listeners: tuple[DeskListener, ...] = ()
         self._link = LinkChanged(LinkState.DOWN, "not started")
@@ -234,7 +234,7 @@ class TradingDesk:
     ) -> tuple[Parcel, tuple[Note, ...]]:
         """The calls that are due and the news in the change, after all of it is on the disk. StoreError when
         it is not; then nothing has changed here either."""
-        parcel = packed(state, new, outlook, self._broker.next_order_ids)
+        parcel = packed(state, new, outlook, self._next_ids)
         told = self._tidings(parcel.state)
         self._keeper.save(parcel.state)
         self._state = parcel.state
@@ -268,6 +268,14 @@ class TradingDesk:
             self._state = state.tidied()
 
     # --- the broker -------------------------------------------------------------------------------------
+
+    def _next_ids(self, count: int) -> tuple[int, ...]:
+        """Numbers for new orders. Those that were saved before a crash and never sent are unknown to the
+        broker, and it gives them out again: two orders would share one."""
+        ids = self._broker.next_order_ids(count)
+        while ids[0] <= self._state.last_id:
+            ids = self._broker.next_order_ids(count)
+        return ids
 
     def _send(self, message: Message) -> PachartError | None:
         """Make a call, and return why it was not made."""

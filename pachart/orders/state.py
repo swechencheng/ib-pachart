@@ -44,6 +44,11 @@ class State:
         """The groups that are not over."""
         return tuple(group for group in self.groups.values() if not group.is_over)
 
+    @property
+    def last_id(self) -> int:
+        """The highest number of all orders."""
+        return max((leg.order_id for group in self.groups.values() for leg in group.legs), default=0)
+
     def of(self, symbol: str) -> tuple[Group, ...]:
         """The groups of a symbol."""
         return tuple(group for group in self.groups.values() if group.symbol == symbol)

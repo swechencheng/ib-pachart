@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from pachart.config import StopMode
-from pachart.errors import CommandRejected
+from pachart.errors import CommandRejected, NotConnected
 from pachart.market.ports import LinkState
 from pachart.orders.broker import OrderReport, OrderState, Refused, Request
 from pachart.orders.commands import Cancel, Close, Flatten, Move, Settle, ToMarket
@@ -300,6 +300,42 @@ def test_a_reversal_at_the_stop_is_still_tied_after_a_restart(stage):
     stage.wait(3)
 
     assert (stage.position, stage.groups, alive(stage)) == (0, (), [])
+
+
+def test_a_stop_that_could_not_be_sent_gets_another_number_after_a_restart(stage, monkeypatch):
+    """The broker has never seen the first number, so it gives it out again."""
+
+    def fail(specs):
+        raise NotConnected("the line broke")
+
+    stage.open()
+    stage.wait(3)
+    with monkeypatch.context() as patch:
+        patch.setattr(stage.broker, "place", fail)
+        stage.broker.end(stage.leg(STOP).order_id)
+        assert stage.prices(STOP) == []
+
+    stage.restart()
+    stage.wait(3)
+
+    assert (stage.prices(STOP), stage.prices(TARGET), stage.alerts) == ([1000], [1060], {})
+    assert alive(stage) == [STOP, TARGET]
+
+
+def test_a_bracket_that_never_arrived_does_not_take_the_new_stop_of_another_trade_with_it(stage):
+    """Both have the same number at the broker, if we let it."""
+    stage.open(target=None, rule=ExitRule(StopMode.BAR, 20, 0))
+    stage.broker.holds_requests = True
+    stage.buy(1050)
+    stage.broker.holds_requests = False
+    stop = stage.leg(STOP, 0).order_id
+    stage.restart(is_connected=False)
+    stage.broker.end(stop)
+
+    stage.broker.connect()
+
+    assert (stage.position, stage.prices(STOP), stage.leg(STOP).status) == (1, [1000], "working")
+    assert "cancel stop" not in stage.broker.sent
 
 
 def test_the_order_numbers_of_a_new_trade_do_not_clash_after_a_restart(stage):

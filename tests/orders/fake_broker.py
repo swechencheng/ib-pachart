@@ -116,14 +116,18 @@ class FakeBroker:
     _refusals: list[_Refusal] = field(default_factory=list)
     _to_lose: int = 0
     _next_id: int = 11
-    _highest: int = 0
+    _last_sent: int = 0
+    _highest: int = 10  # the highest number that has reached the broker
     _numbers: Iterable[int] = field(default_factory=lambda: itertools.count(1))
     _listener: BrokerListener = lambda event: None
 
     # --- the port ---------------------------------------------------------------------------------------
 
     def listen(self, listener: BrokerListener) -> None:
+        """A new program begins after the highest number that has reached the broker. So those that the old
+        one had taken and not used come again."""
         self._listener = listener
+        self._next_id, self._last_sent = self._highest + 1, self._highest
 
     async def run(self) -> None:
         self.connect()
@@ -139,8 +143,8 @@ class FakeBroker:
         self._check_link()
         ids = [spec.order_id for spec in specs]
         assert ids == sorted(set(ids))
-        assert ids[0] > self._highest, "a lower number would be dropped without a word"
-        self._highest = ids[-1]
+        assert ids[0] > self._last_sent, "a lower number would be dropped without a word"
+        self._last_sent = ids[-1]
         for spec in specs:
             self.sent.append(f"place {_words(spec)}")
         self._ask(Request.PLACE, lambda: self._place(specs))
@@ -152,6 +156,7 @@ class FakeBroker:
 
     def cancel(self, order_id: int) -> None:
         self._check_link()
+        self._next_id = max(self._next_id, order_id + 1)
         order = self.orders.get(order_id)
         self.sent.append(f"cancel {order_id if order is None else order.role}")
         self._ask(Request.CANCEL, lambda: self._cancel(order_id))
@@ -260,6 +265,7 @@ class FakeBroker:
             state = OrderState.WORKING if parent is None else OrderState.HELD
             order = FakeOrder(spec, spec.quantity, spec.price, state)
             self.orders[spec.order_id] = order
+            self._highest = spec.order_id
             text = self._refusal(Request.PLACE, order.role)
             if parent is not None and not parent.is_alive:
                 text = text or "its parent is over"
