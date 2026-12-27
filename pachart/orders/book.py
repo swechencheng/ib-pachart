@@ -330,12 +330,13 @@ class Group:
 
     @property
     def lasting_target(self) -> int | None:
-        """The price of the target that lives, or that vanished together with the stop."""
-        target = self.newest(Role.TARGET)
+        """The price of the target that lives, or that vanished together with the stop. A stop that was placed
+        without one has none, whatever there was before."""
+        stop, target = self.newest(Role.STOP), self.newest(Role.TARGET)
         is_gone_for_good = {LegState.FILLED, LegState.REJECTED}
         if target is None or target.cancel_wanted or target.state in is_gone_for_good:
             return None
-        return target.aim
+        return target.aim if stop is None or stop.is_linked_to(target) else None
 
     @property
     def covered(self) -> int:

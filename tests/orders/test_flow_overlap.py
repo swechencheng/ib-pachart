@@ -338,6 +338,28 @@ def test_a_target_that_is_about_to_come_back_goes_along_too(stage):
     assert stage.prices(TARGET) == [1080, 1080]
 
 
+def test_a_target_that_was_taken_away_meanwhile_does_not_come_back_with_a_later_stop(stage):
+    """The old target makes way for new exits when the trader takes away the line, and only a stop comes. When
+    that one is lost some day, the last target of the trade is still the old one."""
+    two_trades(stage, target=1070)
+    stage.broker.holds_requests = True
+    stage.broker.end(stage.leg(STOP, 1).order_id)
+    stage.wait(6)
+    stage.broker.arrive()  # the desk knows now that the stop is gone
+    assert [leg.status.value for leg in stage.groups[1].legs] == ["cancelling"]
+
+    stage.do(Cancel((stage.leg(TARGET, 0).order_id,)))
+    settle(stage)
+    assert stage.prices(STOP, TARGET) == [1000, 1000]
+
+    stage.broker.disconnect()
+    stage.broker.connect()
+    stage.broker.end(stage.leg(STOP, 1).order_id)
+    stage.wait(6)
+
+    assert stage.prices(STOP, TARGET) == [1000, 1000]
+
+
 def test_an_add_shares_a_stop_that_is_about_to_come_back(stage):
     stage.open()
     lose_stop(stage)
