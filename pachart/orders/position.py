@@ -43,14 +43,15 @@ def recalled(groups: Iterable[Group]) -> Groups:
 
 def members(groups: Iterable[Group], position: int) -> Groups:
     """All that belongs to a position on this side, a positive or a negative number: its trades, also those
-    whose executions are missing, and the adds that wait to join it. They share one stop: whatever moves the
-    stop of the position moves it for all of them, but for those that are on their way out."""
+    whose executions are missing, the adds that wait to join it, and every market order on its way. They share
+    one stop: whatever moves the stop of the position moves it for all of them, but for those that are on
+    their way out."""
     staying = (group for group in groups if not group.is_closing)
     return tuple(group for group in staying if group.direction * position > 0 and _belongs(group))
 
 
 def _belongs(group: Group) -> bool:
-    return group.is_in or group.is_joining
+    return group.is_in or group.is_joining or _is_going_in(group.entry)
 
 
 def _is_going_in(entry: Leg) -> bool:
