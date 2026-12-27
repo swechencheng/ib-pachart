@@ -1,0 +1,88 @@
+/* Less room in the header: words become short at fixed widths, whatever the state on the right is. */
+
+.short {
+  display: none;
+}
+
+@media (max-width: 1439px) {
+  .header-end .long {
+    display: none;
+  }
+
+  .header-end .short {
+    display: inline;
+  }
+
+  .shell[data-layout="wide"] .simulation > .long {
+    display: inline;
+  }
+
+  .shell[data-layout="wide"] .simulation > .short {
+    display: none;
+  }
+
+  /* The warning about the other account needs the room more than the long word does. */
+  .shell[data-layout="wide"] .simulation:has(~ .note[data-level="bad"]) > .long {
+    display: none;
+  }
+
+  .shell[data-layout="wide"] .simulation:has(~ .note[data-level="bad"]) > .short {
+    display: inline;
+  }
+}
+
+@media (max-width: 1249px) {
+  .header .long {
+    display: none;
+  }
+
+  .header .short {
+    display: inline;
+  }
+}
+
+.shell[data-layout="middle"] .header {
+  gap: 9px;
+  padding: 0 8px;
+}
+
+.shell[data-layout="middle"] .header .choice > button {
+  padding: 0 6px;
+}
+
+.shell[data-layout="middle"] .symbols {
+  margin-left: -4px;
+}
+
+.shell[data-layout="middle"] .symbols > button {
+  padding: 0 6px;
+}
+
+.shell[data-layout="middle"] .ticker {
+  min-width: 142px;
+}
+
+.shell[data-layout="middle"] .ticker-price {
+  font-size: 22px;
+}
+
+.shell[data-layout="middle"] .levels {
+  gap: 8px;
+}
+
+.shell[data-layout="middle"] .level {
+  padding: 0 5px;
+}
+
+.shell[data-layout="middle"] .level::after {
+  right: 5px;
+  left: 5px;
+}
+
+.shell[data-layout="middle"] .header-end {
+  column-gap: 10px;
+}
+
+.shell[data-layout="middle"] .header-end::before {
+  margin-right: -10px;
+}

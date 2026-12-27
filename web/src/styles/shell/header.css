@@ -1,0 +1,301 @@
+/* The header: symbol, price, levels, clock, connection and account. */
+.header {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 var(--gap);
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.symbols {
+  display: flex;
+  gap: 2px;
+  margin-left: -8px;
+}
+
+.symbols > button {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--ink-faint);
+  font-weight: 600;
+}
+
+.symbols > button:hover {
+  color: var(--ink);
+}
+
+.symbols > button[aria-pressed="true"] {
+  background: var(--key);
+  color: var(--ink);
+}
+
+/* Asked for, but the chart still shows the other one. */
+.symbols > button[data-coming="true"] {
+  color: var(--ink);
+}
+
+/* Room for "25000.00 -312.25", so that nothing beside it moves with the price or the symbol. */
+.ticker {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 156px;
+}
+
+.ticker[data-old="true"] {
+  opacity: 0.45;
+}
+
+.ticker-price {
+  font: 24px/1 var(--figures);
+}
+
+.ticker-change {
+  font: 14px/1 var(--figures);
+}
+
+/* The switches are the legend: each has the colour and the dash of its line. */
+.levels {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.level-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.level-day {
+  margin-right: 4px;
+  color: var(--ink-faint);
+}
+
+.level {
+  --line: solid;
+  position: relative;
+  height: 28px;
+  padding: 0 7px;
+  color: var(--ink-faint);
+}
+
+.level[aria-pressed="true"] {
+  color: var(--hue);
+}
+
+.level::after {
+  content: "";
+  position: absolute;
+  right: 7px;
+  bottom: 3px;
+  left: 7px;
+  border-bottom: 2px var(--line) currentColor;
+  opacity: 0.25;
+}
+
+.level[aria-pressed="true"]::after {
+  opacity: 1;
+}
+
+/* A finger leaves its hover behind: the switch would stay white, whether it is on or off now. */
+@media (hover: hover) {
+  .level:hover {
+    color: var(--ink);
+  }
+}
+
+.level-group[data-day="yesterday"] {
+  --hue: var(--yesterday);
+}
+
+.level-group[data-day="today"] {
+  --hue: var(--today);
+}
+
+.level[data-line="dashed"] {
+  --line: dashed;
+}
+
+.level[data-line="dotted"] {
+  --line: dotted;
+}
+
+/*
+ * From the right edge to the left, the most important first. What finds no room goes to a second line, and that line is
+ * cut off: a note is there completely or not at all.
+ */
+.header-end {
+  display: flex;
+  flex: 1 1 0;
+  flex-flow: row-reverse wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 40px 14px;
+  min-width: 0;
+  height: var(--header);
+  margin-right: -4px;
+  padding-right: 4px;
+  overflow: clip;
+}
+
+/* Gives the first line the height of the header. */
+.header-end::before {
+  content: "";
+  height: var(--header);
+  margin-right: -14px;
+}
+
+.note {
+  flex: none;
+  max-width: 260px;
+  overflow: hidden;
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.note[data-weight="strong"] {
+  color: var(--warn);
+}
+
+/*
+ * A trade in the other account may have lost its stop. This one takes all the room that the accounts and the connection
+ * leave, in two lines. With a few letters it is still red, and the lamp needs its longest words just when it matters most.
+ */
+.note[data-level="bad"] {
+  display: -webkit-box;
+  flex: 1 1 44px;
+  max-width: max-content;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--alarm);
+  color: var(--ground);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 15px;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.note[data-level="bad"] ~ .note {
+  display: none;
+}
+
+/* Gets the room that the others leave, and says as much as fits into it. */
+.view-only {
+  display: grid;
+  flex: 1 1 60px;
+  justify-content: safe end;
+  max-width: none;
+  container-type: inline-size;
+}
+
+.view-only-hint {
+  display: none;
+  font-size: 12px;
+  line-height: 15px;
+}
+
+@container (min-width: 256px) {
+  .view-only-hint {
+    display: inline;
+  }
+
+  .view-only-mark {
+    display: none;
+  }
+}
+
+.note-key {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--key);
+  color: var(--warn);
+}
+
+.note-key:hover {
+  background: var(--key-over);
+}
+
+.simulation {
+  flex: none;
+  padding: 2px 8px;
+  border: 1px solid var(--warn);
+  border-radius: 6px;
+  color: var(--warn);
+}
+
+.link {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-soft);
+}
+
+.link::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--target);
+}
+
+.link[data-state="connecting"]::before,
+.link[data-state="degraded"]::before {
+  background: var(--warn);
+}
+
+.link[data-state="down"]::before {
+  background: var(--alarm);
+}
+
+.link[data-state="closed"]::before {
+  background: var(--ink-faint);
+}
+
+.account-key {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--key);
+  color: var(--ink-soft);
+}
+
+.account-key:hover {
+  background: var(--key-over);
+}
+
+/* The other account has open trades, also where there is no room to say which. */
+.account-key[data-other="true"] {
+  position: relative;
+}
+
+.account-key[data-other="true"]::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--ground);
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.shell[data-account="real"] .account-key {
+  background: var(--alarm);
+  color: #000000;
+  font-weight: 700;
+}

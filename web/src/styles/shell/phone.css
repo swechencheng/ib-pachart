@@ -1,0 +1,199 @@
+/* The phone: the five-minute chart and one line above it, the rest in a sheet. */
+
+/* The page itself neither moves nor zooms, and a long press on the chart marks no text. */
+.shell[data-layout="phone"] {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+
+.shell[data-layout="phone"] .header {
+  gap: 10px;
+  padding: 0 10px 0 6px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Without enough room the change goes to a second line that is cut off. */
+.shell[data-layout="phone"] .ticker {
+  flex-wrap: wrap;
+  align-content: flex-start;
+  min-width: 0;
+  height: 26px;
+  overflow: clip;
+}
+
+.shell[data-layout="phone"] .charts {
+  border-top: 0;
+}
+
+.symbol-key {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: var(--key);
+  font-weight: 600;
+}
+
+.phone-clock {
+  flex: none;
+  font: 26px/1 var(--figures);
+}
+
+.shell[data-layout="phone"] .phone-clock {
+  margin-left: auto;
+}
+
+.phone-clock[data-phase="soon"] {
+  color: var(--warn);
+}
+
+.phone-clock[data-phase="last"] {
+  color: var(--alarm);
+}
+
+.phone-clock[data-phase="closed"],
+.phone-clock[data-phase="unknown"] {
+  color: var(--ink-soft);
+}
+
+/* On the line above the chart only the dot; its words are for screen readers. */
+.shell[data-layout="phone"] .header .link {
+  position: relative;
+  width: 9px;
+  gap: 0;
+}
+
+.shell[data-layout="phone"] .header .link::before {
+  width: 9px;
+  height: 9px;
+}
+
+.shell[data-layout="phone"] .header .link > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.sheet {
+  --ink-faint: var(--ink-soft); /* the faint grey can only be read on black */
+
+  inset: auto 0 0;
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100dvh - var(--header));
+  margin: 0 auto;
+  padding: 18px 16px calc(14px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 14px 14px 0 0;
+  background: #1c2128;
+  color: var(--ink);
+  font-size: 15px;
+  touch-action: pan-y;
+  animation: sheet-rises 160ms ease-out;
+}
+
+@keyframes sheet-rises {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.sheet::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+/* It has the focus at first, or a ring around the first symbol would look like a choice. */
+.sheet h2 {
+  margin: 0;
+  outline: none;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.sheet .symbols {
+  gap: 6px;
+  margin: 0;
+}
+
+/* Large enough for a thumb. */
+.sheet .symbols > button,
+.sheet .choice > button,
+.sheet > .note-key,
+.sheet > .plain-key {
+  flex: 1 1 0;
+  height: 46px;
+  background: var(--key-over);
+  text-align: center;
+}
+
+.sheet .symbols > button[aria-pressed="true"],
+.sheet .choice > button[aria-pressed="true"] {
+  background: #39424e;
+}
+
+.sheet .levels {
+  display: grid;
+  gap: 4px;
+}
+
+.sheet .level-group {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr 1fr;
+}
+
+.sheet .level {
+  height: 44px;
+  text-align: center;
+}
+
+.sheet .level::after {
+  right: 22%;
+  bottom: 9px;
+  left: 22%;
+}
+
+.sheet .link,
+.sheet .note {
+  color: var(--ink);
+}
+
+.sheet-reason {
+  margin: -8px 0 0 13px;
+  color: var(--ink-soft);
+}
+
+/* A phone held sideways has no height for a row with nothing but Done, nor for one row per day. */
+@media (min-width: 560px) and (max-height: 480px) {
+  .sheet {
+    grid-template-columns: 1fr auto;
+  }
+
+  .sheet > * {
+    grid-column: 1 / -1;
+  }
+
+  .sheet > h2 {
+    grid-column: 1;
+    align-self: center;
+  }
+
+  .sheet > .plain-key {
+    grid-area: 1 / 2;
+    height: 36px;
+    padding: 0 18px;
+  }
+
+  .sheet .levels {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+}

@@ -1,0 +1,213 @@
+/* The place of the charts, and what lies on it. */
+.charts {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 2fr);
+  gap: 1px;
+  min-width: 0;
+  min-height: 0;
+  border-top: 1px solid var(--edge);
+  background: var(--edge);
+}
+
+.charts[data-alone="true"] {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.charts[data-empty="true"] {
+  background: var(--ground);
+}
+
+/* Lies where the charts will be, or over empty ones. */
+.waiting {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  gap: 4px;
+  place-content: center;
+  margin: 0;
+  padding: 24px;
+  color: var(--ink-soft);
+  text-align: center;
+  pointer-events: none;
+}
+
+.waiting > b {
+  color: var(--ink);
+  font-size: 16px;
+}
+
+/* Lies unseen for a moment where a message or a dialog has just been, see aim.ts. */
+.cover {
+  position: fixed;
+  z-index: 10;
+  top: var(--top);
+  left: var(--left);
+  width: var(--width);
+  height: var(--height);
+}
+
+.chart {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--ground);
+}
+
+.chart[data-frame="5m"] {
+  grid-row: 1 / -1;
+  grid-column: -2 / -1;
+}
+
+.chart-canvas {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+/* Name of the timeframe and the bar under the pointer. It never reaches the price axis, and a line behind it stays dark. */
+.readout {
+  position: absolute;
+  z-index: 3;
+  top: 8px;
+  right: 76px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  pointer-events: none;
+  color: var(--ink-soft);
+  text-shadow: 0 0 2px var(--ground), 0 0 2px var(--ground), 0 0 4px var(--ground);
+  white-space: nowrap;
+}
+
+.readout > strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.readout dl {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--figures);
+}
+
+.readout dt {
+  display: inline;
+  color: var(--ink-faint);
+}
+
+.readout dd {
+  display: inline;
+  margin: 0 0 0 3px;
+}
+
+/* Its place stays when a bar has no number, so that the prices do not move to and fro with the pointer. */
+.bar-number {
+  min-width: 38px;
+}
+
+.averages {
+  display: flex;
+  gap: 8px;
+}
+
+.averages > span::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  margin-right: 4px;
+  border-bottom: 2px var(--line, solid) currentColor;
+  vertical-align: 3px;
+}
+
+.averages > [data-frame="5m"] {
+  color: var(--ema-5m);
+}
+
+.averages > [data-frame="15m"] {
+  color: var(--ema-15m);
+}
+
+.averages > [data-frame="1h"] {
+  --line: dashed;
+  color: var(--ema-1h);
+}
+
+.chart[data-frame="5m"][data-tools="true"] .readout {
+  left: 52px;
+}
+
+.readout[data-phone="true"] > dl {
+  gap: 6px;
+  font-size: 12px;
+}
+
+/* Under the price axis, where neither the chips of the orders nor messages lie. */
+.latest {
+  position: absolute;
+  z-index: 3;
+  right: 2px;
+  bottom: 2px;
+  width: 60px;
+  height: 24px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--ground);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.chart[data-frame="5m"] > .latest {
+  width: 64px;
+}
+
+.latest:hover {
+  background: #ffffff;
+}
+
+/* A finger needs more room than the key has. */
+@media (pointer: coarse) {
+  .latest::after {
+    position: absolute;
+    inset: -18px -2px -2px -12px;
+    content: "";
+  }
+}
+
+.stale-veil {
+  position: absolute;
+  z-index: 4;
+  top: 36px;
+  left: 50%;
+  padding: 5px 12px;
+  border-radius: 14px;
+  background: var(--warn);
+  color: #000000;
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+
+/* Stands where a part of the page has stopped working. */
+.failure {
+  margin: 0;
+  padding: 0 var(--gap);
+  color: var(--alarm);
+  font-weight: 600;
+}
+
+.shell > .failure {
+  grid-column: 1 / -1;
+  align-self: center;
+}
+
+.chart-notes > .failure {
+  position: absolute;
+  z-index: 4;
+  bottom: 40px;
+  left: 0;
+}

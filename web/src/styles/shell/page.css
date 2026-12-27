@@ -1,0 +1,23 @@
+/* The page: a header, the charts and, for a trader at a wide screen, the panel. */
+.shell {
+  display: grid;
+  grid-template: var(--header) minmax(0, 1fr) / minmax(0, 1fr);
+  height: 100dvh;
+  /* Two quick taps on a key are two taps and no zoom. */
+  touch-action: manipulation;
+}
+
+.shell[data-layout="wide"],
+.shell[data-layout="middle"] {
+  grid-template-columns: minmax(0, 1fr) var(--panel);
+}
+
+.shell[data-can-trade="false"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Real money looks different from every other state of the page. */
+.shell[data-account="real"] {
+  box-shadow: inset 0 0 0 3px var(--alarm);
+  padding: 3px;
+}
