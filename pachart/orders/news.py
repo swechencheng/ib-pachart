@@ -250,7 +250,9 @@ def _change_lost(group: Group, leg: Leg, *, is_explained: bool) -> Group:
 
 def _change_failed(group: Group, leg: Leg) -> Group:
     """The order lives on at its confirmed terms. A close that needed the change takes the other way. A
-    partial one ends without the smaller size, but another price of an exit is not its concern."""
+    partial one ends without the smaller size, but another price of an exit is not its concern. When that was
+    the desk's own close of an overdue trade, the trade is overdue anew: it must not stay open beyond its stop
+    because it seemed to be smaller for a moment."""
     asked = leg.asked
     assert asked is not None
     wanted = None if leg.wanted == asked.price else leg.wanted
@@ -260,7 +262,9 @@ def _change_failed(group: Group, leg: Leg) -> Group:
         return group
     if closing.keep == 0:
         return replace(group, closing=replace(closing, way=Way.MARKET))
-    return group if asked.quantity == leg.terms.quantity else replace(group, closing=None)
+    if asked.quantity == leg.terms.quantity:
+        return group
+    return replace(group, closing=None, is_overdue=False)
 
 
 def without_dead_exits(group: Group) -> Group:

@@ -329,6 +329,28 @@ def test_the_rest_of_an_overdue_trade_is_closed_when_the_account_holds_it_after_
     assert (account(stage), stage.position, stage.groups, stage.alerts) == (0, 0, (), {})
 
 
+@pytest.mark.parametrize("side", [BUY, SELL])
+@pytest.mark.parametrize("seconds", [1, 2.5, 4.5, 20])
+def test_the_rest_of_an_overdue_trade_is_closed_when_the_execution_of_its_stop_comes_after_the_position(
+    stage, side, seconds
+):
+    """Until then a contract seems to have been closed by hand. So the desk wants a smaller stop beside the
+    close, and the broker refuses one that is no larger than what it has filled already."""
+    enter(stage, side, quantity=2)
+    stop, news = stage.leg(STOP).order_id, stage.broker.quirks.fill_news
+    stage.price(979 if side is BUY else 1031)  # beyond the limit of the stop
+    stage.wait(2.5)
+    stage.broker.quirks.fill_news = "p"
+    stage.broker.fill(stop, 1)
+    stage.wait(seconds)
+
+    stage.broker.quirks.fill_news = news
+    stage.broker._tell(stage.broker.fills[-1], stage.broker.orders[stop].report())
+    stage.wait(6)
+
+    assert (account(stage), stage.position, stage.groups, stage.alerts) == (0, 0, (), {})
+
+
 def test_a_trade_that_was_closed_while_its_stop_is_being_replaced_is_not_closed_again(stage):
     """IBKR has ended the stop together with the target, and the market is where the stop was."""
     stage.broker.quirks.cancels_spread = True
