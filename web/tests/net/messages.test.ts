@@ -24,6 +24,22 @@ test("a field nobody knows yet does no harm", () => {
   expect(readMessage(text)).toMatchObject({ echoMs: 1, nowMs: 2 });
 });
 
+test("a moment inside a text is read as the time of day where the trader is", () => {
+  const [at, end] = [new Date(2027, 0, 5, 9, 55), new Date(2027, 0, 5, 23, 0)].map((day) => day.getTime() / 1000);
+  const alert = { kind: "flatten", subject: "MES", level: "warn", text: `MES is closed at {${at}}, before the break at {${end}}` } as const;
+  const note = { t: "note", level: "info", text: `MES is closed before the break at {${end}}`, nowMs: 1 };
+
+  const trade = readMessage(JSON.stringify(says.trade({ alerts: [alert] })));
+  expect(trade).toEqual(says.trade({ alerts: [{ ...alert, text: "MES is closed at 09:55, before the break at 23:00" }] }));
+  expect(readMessage(JSON.stringify(note))).toEqual({ ...note, text: "MES is closed before the break at 23:00" });
+});
+
+test("other braces in a text stay as they are", () => {
+  const ack = { t: "ack", id: "1", ok: false, code: "limit", text: "{} {MES} {12} {1798135800 {x}" };
+
+  expect(readMessage(JSON.stringify(ack))).toEqual(ack);
+});
+
 test.each([
   ["{", "not JSON"],
   ["7", "no message"],

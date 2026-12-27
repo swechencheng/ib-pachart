@@ -3,6 +3,7 @@
  * refused as a whole, before any part of it has reached the state.
  */
 
+import { timeText } from "../format.ts";
 import type { ServerMessage } from "../protocol.ts";
 
 type Check = (value: unknown) => boolean;
@@ -72,9 +73,12 @@ const SHAPES: Shapes = {
   pong: { echoMs: isNumber, nowMs: isNumber },
 };
 
-/** Throws an error that says what is wrong with the message. */
+/** A moment in a text for people, in epoch seconds. Outside of texts JSON has no brace with a number behind it. */
+const MOMENT = /\{(\d{10})\}/g;
+
+/** Moments in texts come out as the local time of day. Throws an error that says what is wrong with the message. */
 export function readMessage(text: string): ServerMessage {
-  const raw = parse(text);
+  const raw = parse(text.replace(MOMENT, (_, seconds: string) => timeText(Number(seconds))));
   check(raw);
   return raw;
 }
