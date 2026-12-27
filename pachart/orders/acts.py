@@ -34,7 +34,7 @@ from pachart.orders.facts import Facts
 from pachart.orders.gate import Entry
 from pachart.orders.links import partner, stretched
 from pachart.orders.model import OrderType, Role
-from pachart.orders.outlook import KEEP, OVERRIDE, Outlook
+from pachart.orders.outlook import OVERRIDE, Outlook, kept_over
 from pachart.orders.position import (
     break_even,
     check_known,
@@ -394,7 +394,10 @@ def _settle(state: State, command: Settle, outlook: Outlook) -> State:
 def _keep(state: State, command: KeepPosition, outlook: Outlook) -> State:
     if not outlook.config.flatten.enabled:
         raise _impossible("the desk does not close positions by itself")
-    marks = {(date.isoformat(), KEEP) for date in outlook.dates.values()}
+    endings = (outlook.ending(state, symbol) for symbol in outlook.instruments)
+    marks = {kept_over(ending.end) for ending in endings if ending is not None}
+    if not marks:
+        raise _impossible("no break is ahead")
     return replace(state, marks=state.marks | marks if command.keep else state.marks - marks)
 
 
