@@ -52,12 +52,16 @@ function followServer(store: Store): () => void {
     void month.value;
     if (connection.value === "live") untracked(store.refresh);
   });
+  const listening = new AbortController();
+  const { signal } = listening;
   const onVisibility = (): void => {
     if (!document.hidden) store.refresh();
   };
-  document.addEventListener("visibilitychange", onVisibility);
+  document.addEventListener("visibilitychange", onVisibility, { signal });
+  // A window that stands beside another one never goes out of sight.
+  window.addEventListener("focus", store.refresh, { signal });
   return () => {
     stopWatching();
-    document.removeEventListener("visibilitychange", onVisibility);
+    listening.abort();
   };
 }

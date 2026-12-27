@@ -200,6 +200,16 @@ test("another page may have drawn while this one was out of sight or without a s
   expect(strokes()).toBe(2);
 });
 
+test("nor does a window have to go out of sight when another one beside it draws", async () => {
+  await start();
+  save("ES", line("one"));
+
+  window.dispatchEvent(new Event("focus"));
+  await pass(0);
+
+  expect(strokes()).toBe(1);
+});
+
 test("the trader can draw before the server has answered", async () => {
   save("ES", line("one"));
   server.fail = offline;
