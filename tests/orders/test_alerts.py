@@ -219,6 +219,12 @@ def test_another_position_of_the_account_is_told_when_it_lasts(outlook, seconds,
         )
 
 
+def test_a_difference_that_the_last_execution_has_explained_is_not_told_until_the_next_look(outlook):
+    state = state_of(LONG, account={MES.con_id: 1}, odd_since={MES.con_id: START - 60})
+
+    assert told(state, outlook) == []
+
+
 def test_a_mismatch_in_a_contract_that_is_flat_here(outlook):
     flat = LONG.with_fill(fill_of(LONG, STOP_ID, price=980))
     state = replace(State(fills=flat.fills), account={MES.con_id: -1}, odd_since={MES.con_id: START - 60})

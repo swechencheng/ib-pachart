@@ -134,12 +134,15 @@ def _mismatches(state: State, outlook: Outlook) -> Iterator[Alert]:
         symbol, name = _names(con_id, state, outlook)
         if state.account is None or not symbol or con_id in told or outlook.now - since < ODD_SECONDS:
             continue
+        there, here = state.account.get(con_id, 0), ours.get(con_id, 0)
+        if there == here:
+            continue  # the execution has just come, and the next look forgets the difference
         if con_id in state.forgotten:
             rest = "may be from trades that its ledger does not know"
         else:
             rest = "was traded by hand or by another program"
-        held = f"the account holds {state.account.get(con_id, 0)} {name}, this desk {ours.get(con_id, 0)}"
-        yield Alert("mismatch", symbol, Level.WARN, f"{held}: the rest {rest}")
+        text = f"the account holds {there} {name}, this desk {here}: the rest {rest}"
+        yield Alert("mismatch", symbol, Level.WARN, text)
 
 
 def _names(con_id: int, state: State, outlook: Outlook) -> tuple[str, str]:
