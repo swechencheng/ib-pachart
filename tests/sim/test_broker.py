@@ -478,6 +478,16 @@ async def test_an_order_that_the_gateway_could_not_pass_on_never_arrives(account
     assert events[0] == NOTHING
 
 
+async def test_to_end_a_trouble_that_is_over_already_loses_nothing(account):
+    async with account.running():
+        spec = account.send(LIMIT, BUY, account.price - 50)
+        account.broker.degrade(0)
+
+        events = await account.events(5)
+
+    assert states(events) == [(spec.order_id, WORKING)]
+
+
 async def test_a_gateway_that_has_no_exchange_at_first_is_read_when_it_has_it(account):
     account.broker.degrade(5)
 

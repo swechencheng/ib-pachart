@@ -195,8 +195,9 @@ class SimBroker:
     def _interrupt(self, order: Callable[[float, float], None], seconds: float) -> None:
         """What is on its way to the exchange when the trouble begins never arrives, and nobody says so."""
         now = self._clock.now()
-        self._exchange.lose_requests()
-        self._save()
         order(now, seconds)
+        if self._link.at(now)[0] is not LinkState.READY:
+            self._exchange.lose_requests()
+            self._save()
         self._follow_link(now)
         self._alarm.ring()
