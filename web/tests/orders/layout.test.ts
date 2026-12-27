@@ -26,6 +26,12 @@ test("a chip touches its line from the side that is away from the market", () =>
   expect(places.get("target")).toMatchObject({ lineY: 100, y: 89, edge: null });
 });
 
+test("of two chips at one line the one above it is the upper one, whichever comes first", () => {
+  const places = placeChips([row("stop", 200, 1), row("entry", 200, -1)], pane(), NOTHING);
+
+  expect([yOf(places, "entry"), yOf(places, "stop")]).toEqual([189, 211]);
+});
+
 test("chips of equal prices line up away from their line", () => {
   const places = placeChips([row("a", 300), row("b", 300)], pane(), NOTHING);
 
@@ -141,6 +147,15 @@ test("chips on one side of the last price keep the order of their lines, whateve
   expect(rows.map(({ key }) => yOf(places, key))).toEqual([354 - 2 * NEXT, 354 - NEXT, 354]);
 });
 
+test("the same holds below the last price", () => {
+  const rows = [row("highest", 10, -1), row("upper", 16, 1), row("lower", 20, -1)];
+  const before = placeChips(rows, pane({ lastY: 2 }), NOTHING);
+
+  const places = placeChips(rows, pane({ lastY: 30 }), before);
+
+  expect(rows.map(({ key }) => yOf(places, key))).toEqual([46, 46 + NEXT, 46 + 2 * NEXT]);
+});
+
 test("when there is no room at all the chips are pressed together inside of the pane", () => {
   const rows = Array.from({ length: 8 }, (_, index) => row(`${index}`, 10 * index, 1));
 
@@ -175,6 +190,15 @@ test("the chip in the hand may cover the last price", () => {
   const after = placeChips([row("a", 190, 1)], pane({ lastY: 200, steady: "a" }), before);
 
   expect(yOf(after, "a")).toBeCloseTo(201, 0);
+});
+
+test("a chip that is let go on the last price moves to the side that is nearer", () => {
+  const above = placeChips([row("a", 100, 1)], pane({ lastY: 200 }), NOTHING);
+  const inHand = placeChips([row("a", 195, 1)], pane({ lastY: 200, steady: "a" }), above);
+
+  const after = placeChips([row("a", 195, 1)], pane({ lastY: 200 }), inHand);
+
+  expect([yOf(inHand, "a"), yOf(after, "a")]).toEqual([206, 216]);
 });
 
 test("a chip that is pulled from the edge comes to its line", () => {

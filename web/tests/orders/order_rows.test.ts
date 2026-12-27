@@ -213,6 +213,14 @@ test("lines that are split while one is in the hand stay one under the finger", 
   expect(rows[0]?.strokes.map((stroke) => stroke.price)).toEqual([27614, 27618, 27620]);
 });
 
+test("a line of several trades cannot be moved while one of them is being closed, also when it is in the hand", () => {
+  const groups = [group("a", [leg(1, "stop", 27614)]), group("b", [leg(2, "stop", 27618)], { isClosing: true })];
+
+  const rows = rowsOf(groups, { held: held({ orderIds: [1, 2] }) });
+
+  expect(rows.map((row) => [row.grip, obstacleOf(row)])).toEqual([[null, "The position is being closed."]]);
+});
+
 test("a part that falls out of the hand has a row and a key of its own", () => {
   // The first trade is over: its stop, which the server was trailing, is being cancelled.
   const ending = group("a", [leg(1, "stop", 27614, { asked: 27618, status: "cancelling" })]);

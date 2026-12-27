@@ -361,15 +361,19 @@ describe("the layer above the chart", () => {
     expect(layer().dataset["through"]).toBe("true");
   });
 
-  test("has larger chips for fingers", () => {
+  test("has larger chips for fingers, until a mouse is there", () => {
     detach();
-    vi.spyOn(window, "matchMedia").mockReturnValue(Object.assign(new EventTarget(), { matches: true }) as MediaQueryList);
+    const touch = Object.assign(new EventTarget(), { matches: true });
+    vi.spyOn(window, "matchMedia").mockReturnValue(touch as MediaQueryList);
     detach = attachOrders(chart);
 
     show(longTrade());
-
     expect(layer().style.getPropertyValue("--chip")).toBe("32px");
     expect(chipOf("stop-12").style.getPropertyValue("--y")).toBe("345px");
+
+    const wakes = chart.wakes();
+    touch.dispatchEvent(new Event("change"));
+    expect(chart.wakes()).toBe(wakes + 1);
   });
 });
 

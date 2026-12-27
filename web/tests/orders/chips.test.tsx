@@ -159,6 +159,15 @@ describe("a key on a chip", () => {
     expect(pressed).toEqual([]);
   });
 
+  test("counts a press once: a click without one does nothing", () => {
+    show([row({ keys: [chipKey("Buy")] })]);
+    click(1);
+
+    button().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    expect(pressed).toEqual(["Buy"]);
+  });
+
   test("means what it says now when the keyboard presses it, whatever the mouse did before", () => {
     vi.useFakeTimers();
     show([row({ keys: [chipKey("Buy limit 1")] })]);

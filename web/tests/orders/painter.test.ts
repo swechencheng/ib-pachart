@@ -23,6 +23,9 @@ function paint(picture: Partial<Picture>, ratio = 1): Painted {
   return chart.paint(ratio);
 }
 
+/** A stop that waits for its entry. */
+const waiting = row({ strokes: [stroke(27614, { dash: "dashed", isThin: true })] });
+
 const placed = (key: string, values: Partial<Place>): Places =>
   new Map([[key, { lineY: 344, y: 356, side: 1, edge: null, isApart: false, isAboveLast: false, ...values }]]);
 
@@ -81,7 +84,6 @@ describe("lines", () => {
   });
 
   const entry = row({ key: "entry-3", tone: "entry" });
-  const waiting = row({ strokes: [stroke(27614, { dash: "dashed", isThin: true })] });
 
   test.each([
     ["the entry", [entry, waiting]],
@@ -121,13 +123,15 @@ describe("prices on the axis", () => {
     expect(labels).toContainEqual({ text: "6905.00", y: 320, front: theme.stop, back: theme.key });
   });
 
-  test.each([
-    ["before it", (order: Row, wish: Row) => [wish, order]],
-    ["after it", (order: Row, wish: Row) => [order, wish]],
-  ])("a price is said once, and an order at the broker goes before a wish %s", (_, both) => {
-    const wish = row({ key: "draft", tone: "entry", strokes: [stroke(27614, { dash: "dashed", label: "hollow" })] });
+  const wish = row({ key: "draft", tone: "entry", strokes: [stroke(27614, { dash: "dashed", label: "hollow" })] });
 
-    const { labels } = paint({ rows: both(row(), wish) });
+  test.each([
+    ["one that works, before it", (): readonly Row[] => [wish, row()]],
+    ["one that works, after it", (): readonly Row[] => [row(), wish]],
+    ["one that waits, before it", (): readonly Row[] => [wish, waiting]],
+    ["one that waits, after it", (): readonly Row[] => [waiting, wish]],
+  ])("a price is said once, and an order at the broker goes before a wish: %s", (_, rows) => {
+    const { labels } = paint({ rows: rows() });
 
     expect(labels.map(({ text, back }) => [text, back])).toEqual([["6903.50", theme.stop]]);
   });

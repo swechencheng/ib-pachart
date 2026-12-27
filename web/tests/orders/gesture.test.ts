@@ -242,8 +242,8 @@ describe("a drag ends without a result", () => {
   });
 });
 
-describe("a second finger during a drag", () => {
-  test("changes nothing and never reaches the chart", () => {
+describe("during a drag", () => {
+  test("a second finger changes nothing and never reaches the chart", () => {
     const first = createHand({ pointerType: "touch" });
     const second = createHand({ pointerType: "touch", pointerId: 2, isPrimary: false });
     first.down(chart, 100, 200);
