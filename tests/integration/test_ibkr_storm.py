@@ -59,9 +59,17 @@ HABITS: Final = {
     "lists_numbers": (True, False),
     "news_after_outage": (True, False),
     "admits_limbo": (True, False),
+    "old_entries": ("known", "nameless", "named"),
 }
 PLACE_CODES: Final = ((201, "echo"), (201, "alone"), (110, "alone"), (10318, "alone"))
-CHANGE_CODES: Final = ((201, "echo"), (321, "alone"), (2102, "alone"), (10326, "alone"), (355, "nameless"))
+CHANGE_CODES: Final = (
+    (201, "echo"),
+    (321, "alone"),
+    (2102, "alone"),
+    (10326, "alone"),
+    (355, "nameless"),
+    (135, "alone"),
+)
 CANCEL_CODES: Final = ((161, "echo"), (161, "alone"))
 
 
