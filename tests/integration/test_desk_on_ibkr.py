@@ -124,6 +124,22 @@ async def test_the_first_fill_of_a_pair_ends_the_other_entry(stand):
     assert [group.side for group in stand.groups] == [BUY]
 
 
+async def test_a_pair_whose_entry_is_moved_is_still_one_at_ibkr(stand):
+    await stand.do(pair())
+    (group,) = {order.group for order in stand.orders(ENTRY)}
+    buy = next(order for order in stand.orders(ENTRY) if order.side is BUY)
+
+    await stand.do(Move((buy.number,), 1010))
+    await stand.wait(2)
+
+    assert sorted(order.trigger for order in stand.orders(ENTRY)) == [990, 1010]
+    assert sorted(order.trigger for order in stand.orders(STOP)) == [990, 1010]
+    assert {order.group for order in stand.orders(ENTRY)} == {group}
+    await stand.price(990)
+    await stand.check()
+    assert (stand.position, stand.prices(STOP), stand.prices(TARGET)) == (-1, [1010], [970])
+
+
 async def test_both_entries_of_a_pair_are_real_when_both_fill(stand):
     stand.ibkr.habits.links_after = 0.5
     await stand.do(pair())
