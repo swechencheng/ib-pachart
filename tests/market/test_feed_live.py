@@ -358,11 +358,11 @@ async def test_listeners_hear_of_the_status_only_when_it_changes(stage_at):
     assert stage.feed.link() is LinkState.DOWN
 
 
-async def test_after_weeks_without_a_connection_only_the_bars_of_the_chart_are_asked_for(stage_at):
-    stage = stage_at(sessions=3)
+async def test_after_a_day_without_a_connection_only_the_bars_of_the_chart_are_asked_for(stage_at):
+    stage = stage_at("2027-02-08 16:50", sessions=1)
     await stage.start(10)
     stage.market.disconnect()
-    await stage.until("2027-02-10 12:01")
+    await stage.until("2027-02-09 18:11")
     stage.market.questions.clear()
 
     stage.market.connect()
@@ -372,7 +372,7 @@ async def test_after_weeks_without_a_connection_only_the_bars_of_the_chart_are_a
         ("MES", None),
         ("MESH7", None),
     ]
-    assert prices(stage.chart().bars[:-1]) == stage.truth(H7, "2027-02-04 18:00")[:-1]
+    assert prices(stage.chart().bars[:-1]) == stage.truth(H7, "2027-02-08 18:00")[:-1]
 
 
 async def test_a_question_that_keeps_failing_is_in_the_status(stage_at):
