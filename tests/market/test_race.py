@@ -317,6 +317,14 @@ def test_a_sample_does_not_bring_back_a_price_that_is_already_history(warm):
     assert moves(warm, fast(BAR + 10, 101, after=0.80))
 
 
+def test_a_sample_repeats_any_of_the_prices_before_the_newest_one(warm):
+    for after, ticks in ((10.10, 101), (10.20, 102), (10.35, 103)):
+        warm.judge(untimed(BAR + after, ticks))
+
+    assert not moves(warm, fast(BAR + 10, 102, after=0.45))
+    assert moves(warm, fast(BAR + 10, 103, after=0.61))
+
+
 def test_an_old_price_without_a_time_does_not_block_a_sample_of_the_same_price(warm):
     warm.judge(untimed(BAR + 10.1, 101))
     warm.judge(untimed(BAR + 10.2, 102))

@@ -18,7 +18,7 @@ from typing import Final
 from pachart.market.bars import Bar, bar_start
 from pachart.market.history import Answer
 from pachart.market.ports import Print, Stream
-from pachart.market.race import FUTURE_LIMIT, StreamRace, is_plausible
+from pachart.market.race import FUTURE_LIMIT, StreamRace, Verdict, is_plausible
 from pachart.market.series import Update
 from pachart.market.tape import Tape
 
@@ -139,7 +139,7 @@ class LiveBars:
         if not is_plausible(trade):
             self._report_misplaced(trade)
             return NOTHING
-        verdict = self.feel(trade.arrived, opened).judge(trade)
+        verdict = self._judged(trade, opened)
         if verdict is None:
             return NOTHING
         news = self._keep(
@@ -223,6 +223,15 @@ class LiveBars:
         return self._keep(self.tape.series.with_print(last.second, last.ticks, moves_close=True))
 
     # --- small steps ------------------------------------------------------------------------------------
+
+    def _judged(self, trade: Print, opened: float) -> Verdict | None:
+        """What the race says. Whether its limits fit the real streams can only be read from the log."""
+        race = self.feel(trade.arrived, opened)
+        led = race.leader
+        verdict = race.judge(trade)
+        if race.leader is not led:
+            _log.info("%s: the %s stream leads now", self.tape.contract.local_symbol, race.leader)
+        return verdict
 
     def _keep(self, update: Update) -> News:
         if update.series is self.tape.series:

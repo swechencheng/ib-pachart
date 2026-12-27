@@ -132,6 +132,17 @@ def test_a_bar_is_announced_only_once(live):
     assert not corrected.is_final
 
 
+def test_a_trade_that_comes_after_the_bar_was_final_still_corrects_it(live):
+    play(live, exact(T0 + 10, 100), exact(T0 + 295, 100))
+    assert live.settle(T1 + 1.5).is_final
+    assert live.final_bars[-1].high == 100
+
+    news = live.on_print(Print(1, Stream.EXACT, 103, T0 + 299, T1 + 2.5))
+
+    assert news == News(changed=(Bar(T0, 100, 103, 100, 103),))
+    assert live.final_bars[-1] == news.changed[0]
+
+
 def test_late_exact_trades_give_the_ended_bar_its_true_range_and_close(live):
     play(live, exact(T0 + 10, 100), fast(T0 + 299, 100), fast(T1 + 0.05, 105))
 
@@ -151,6 +162,16 @@ def test_the_last_exact_trade_is_the_close_even_when_a_sample_of_the_same_second
     assert news.changed[-1].close == 102
     assert news.is_final
     assert live.final_bars[-1].close == 102
+
+
+def test_the_log_tells_when_another_stream_begins_to_lead(live, caplog):
+    """Whether the limits of the race fit can only be seen with real prices."""
+    caplog.set_level(logging.INFO, logger="pachart.market")
+
+    for second in range(T0 + 1, T0 + 40):
+        play(live, fast(second, 100), Print(1, Stream.EXACT, 100, second, second + 0.21))
+
+    assert caplog.messages == ["MESH7: the exact stream leads now"]
 
 
 def test_a_later_sample_is_newer_than_the_last_exact_trade(live):
