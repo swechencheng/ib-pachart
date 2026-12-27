@@ -24,14 +24,15 @@ from pachart.orders.broker import (
 from pachart.orders.model import Side
 from tests.ib.fake_gateway import REAL_ACCOUNT, REQ_OPEN_ORDERS
 from tests.ib.order_gateway import CLIENT_ID, CON_ID, REQ_COMPLETED_ORDERS, REQ_EXECUTIONS, REQ_POSITIONS
-from tests.ib.order_samples import BRACKET, EXIT, STOP
+from tests.ib.order_samples import BRACKET, ENTRY, EXIT, STOP
 
 MESH7 = Contract(secType="FUT", conId=CON_ID, symbol="MES", localSymbol="MESH7")
 LISTS = (REQ_OPEN_ORDERS, REQ_EXECUTIONS, REQ_POSITIONS, REQ_COMPLETED_ORDERS)
 MOVED = replace(STOP, price=27629)
 
 DOWN, CONNECTING, DEGRADED, READY = LinkState
-WORKING, UNSURE = OrderState.WORKING, OrderState.UNSURE
+PENDING, HELD, WORKING = OrderState.PENDING, OrderState.HELD, OrderState.WORKING
+CANCELLING, UNSURE = OrderState.CANCELLING, OrderState.UNSURE
 FILLED, CANCELLED = OrderState.FILLED, OrderState.CANCELLED
 
 EMPTY = Restored((), (), (), (), ())
@@ -392,6 +393,52 @@ async def test_after_the_cancel_of_an_unknown_order_the_lists_are_read(ready, de
     assert heard == [EMPTY]
 
 
+# --- the exchange is closed ------------------------------------------------------------------------------
+
+
+@pytest.fixture
+async def weekend(ready, desk, clock):
+    """A bracket as the paper gateway takes it on a Sunday: IBKR has all of it, the exchange nothing."""
+    ready.place(BRACKET)
+    await clock.settle()
+    desk.acknowledge(11, word="PendingSubmit")
+    desk.acknowledge(12, 13, word="PreSubmitted")
+    return ready
+
+
+async def test_an_order_is_pending_until_the_exchange_opens(weekend, desk, heard, clock):
+    assert states(heard) == [(11, PENDING), (12, HELD), (13, HELD)]
+    heard.clear()
+
+    weekend.refresh()
+    await clock.advance(3600)
+    (picture,) = pictures(heard)
+    assert states(picture.open) == [(11, PENDING), (12, HELD), (13, HELD)]
+
+    heard.clear()
+    desk.status(11, "Submitted")
+    assert states(heard) == [(11, WORKING)]
+
+
+async def test_a_pending_order_is_found_again_and_can_be_cancelled(
+    weekend, desk, make_broker, connect, heard, clock
+):
+    """IBKR does not say by itself that it is about to cancel it. The lists show it."""
+    heard.clear()
+    broker = make_broker()
+    await connect(broker)
+    assert states(pictures(heard)[0].open) == [(11, PENDING), (12, HELD), (13, HELD)]
+    heard.clear()
+
+    broker.cancel(11)
+    desk.status(11, "PendingCancel", is_told=False)
+    broker.refresh()
+    await clock.advance(5)
+
+    assert states(pictures(heard)[0].open) == [(11, CANCELLING), (12, HELD), (13, HELD)]
+    assert desk.cancels == [(11, 0)]
+
+
 # --- IBKR is lost ----------------------------------------------------------------------------------------
 
 
@@ -458,6 +505,28 @@ async def test_an_order_that_went_out_into_an_outage_is_unknown_and_never_sent_a
     (picture,) = pictures(heard)
     assert states((*picture.open, *picture.finished)) == [(12, WORKING), (13, WORKING), (11, FILLED)]
     assert len(desk.sent) == 1
+
+
+async def test_an_order_that_never_left_the_gateway_is_not_taken_for_one_that_ibkr_has(
+    ready, desk, heard, clock
+):
+    """Sent after the line to IBKR broke, before the gateway noticed. It gets no permanent id."""
+    ready.place([ENTRY])
+    await clock.settle()
+    desk.orders[11].order.permId = 0
+    desk.listed_words |= {"ApiPending"}
+
+    desk.acknowledge(11, word="ApiPending")
+    assert heard == []
+    await clock.advance(10)
+    ready.refresh()
+    await clock.advance(1)
+    assert states(pictures(heard)[0].open) == [(11, UNSURE)]
+
+    desk.words.clear()
+    desk.refuse(11, 10147, "OrderId 11 that needs to be cancelled is not found.")
+    await clock.advance(5)
+    assert states(pictures(heard)[1].finished) == [(11, CANCELLED)]
 
 
 async def test_a_new_reason_of_the_link_is_told(trade, desk, heard):

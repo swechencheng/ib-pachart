@@ -111,7 +111,7 @@ async def test_the_answer_to_an_order_is_an_event(ready, desk, heard, clock):
 
     desk.acknowledge(11)
 
-    assert [(event.order_id, event.state) for event in heard] == [(11, OrderState.WORKING)]
+    assert [event.state for event in heard] == [OrderState.PENDING, OrderState.WORKING]
 
 
 @pytest.mark.parametrize(
@@ -278,6 +278,15 @@ async def test_only_an_order_that_rests_can_be_changed(trade, desk, word):
 
     with pytest.raises(BrokerError, match=r"order 13: it is (cancelling|cancelled|unsure)"):
         trade.modify(MOVED)
+
+
+async def test_an_order_that_waits_for_the_exchange_cannot_be_changed(ready, desk, clock):
+    ready.place([ENTRY])
+    await clock.settle()
+    desk.acknowledge(11, word="PendingSubmit")
+
+    with pytest.raises(BrokerError, match="order 11: it is pending"):
+        ready.modify(replace(ENTRY, price=27650))
 
 
 async def test_a_change_that_did_not_go_out_is_not_remembered(trade, desk, monkeypatch, clock):

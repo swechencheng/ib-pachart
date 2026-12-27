@@ -12,7 +12,8 @@ from pachart.orders.broker import OrderReport, OrderSpec, OrderState
 from tests.ib.order_gateway import CLIENT_ID
 from tests.ib.order_samples import MES, STOP
 
-HELD, WORKING, UNSURE = OrderState.HELD, OrderState.WORKING, OrderState.UNSURE
+PENDING, HELD, WORKING = OrderState.PENDING, OrderState.HELD, OrderState.WORKING
+UNSURE = OrderState.UNSURE
 FILLED, CANCELLED, REJECTED = OrderState.FILLED, OrderState.CANCELLED, OrderState.REJECTED
 MOVED = replace(STOP, price=27629)
 LATE = 60.0  # seconds after which every request must show in a list

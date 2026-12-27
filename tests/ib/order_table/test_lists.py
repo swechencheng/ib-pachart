@@ -15,6 +15,7 @@ from tests.ib.order_table.scene import (
     HELD,
     LATE,
     MOVED,
+    PENDING,
     REJECTED,
     UNSURE,
     WORKING,
@@ -306,7 +307,7 @@ async def test_an_order_that_was_given_up_is_taken_back_by_its_status_alone(tabl
     assert table.told == [OrderReport(11, 911, "pachart_g1_entry", CON_ID, WORKING, 2, 0, 27649)]
 
 
-async def test_a_status_that_the_library_made_up_says_nothing_about_an_order_that_comes_back(trade, desk):
+async def test_a_status_that_the_library_made_up_is_not_the_end_of_an_order_that_comes_back(trade, desk):
     desk.status(13, "Cancelled", is_told=False)
     await trade.read()
     trade.told.clear()
@@ -314,7 +315,7 @@ async def test_a_status_that_the_library_made_up_says_nothing_about_an_order_tha
     desk.refuse(13, 10331, "Something new")
     desk.echo(13)
 
-    assert trade.told == []
+    assert (13, PENDING) in trade.states
 
 
 async def test_an_order_that_is_over_keeps_its_reason_when_it_is_listed_all_the_same(trade, desk):

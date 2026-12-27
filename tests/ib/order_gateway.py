@@ -135,8 +135,10 @@ class OrderGateway(FakeGateway):
         """IBKR has an order. It says nothing about it yet, and lists it only after its first status."""
         copy = OpenOrder(orderId=order_id, contract=contract, order=order, orderState=OrderState())
         copy.order.orderId = order_id
-        copy.order.permId = 900 + order_id
+        copy.order.permId = _perm_id(order_id)
         copy.order.account = DEMO_ACCOUNT
+        if order.parentId:  # IBKR links the children of one parent by itself
+            copy.order.ocaGroup, copy.order.ocaType = str(_perm_id(order.parentId)), 3
         self.orders[order_id] = copy
 
     def echo(self, order_id: int, **changes: object) -> None:
@@ -294,6 +296,10 @@ class OrderGateway(FakeGateway):
         for row in self.finished:
             line.say(_COMPLETED_ORDER, row)
         line.say(_COMPLETED_ORDERS_END, CompletedOrdersEnd())
+
+
+def _perm_id(order_id: int) -> int:
+    return 900 + order_id
 
 
 def _name(exec_id: str) -> str:

@@ -43,9 +43,9 @@ class Doubt(Enum):
 
 @dataclass(frozen=True, slots=True)
 class OrderRecord:
-    """`terms` are the confirmed ones, `asked` those of a change on its way. `word` is IBKR's last one about
-    the living order, empty as long as the order is not acknowledged. `sent_at` is when the last request about
-    it was sent."""
+    """`terms` are the confirmed ones, `asked` those of a change on its way. `perm_id` is 0 until IBKR has the
+    order. `word` is IBKR's last one about the living order, empty as long as it is only on its way to the
+    exchange. `sent_at` is when the last request about it was sent."""
 
     order_id: int
     ref: str
@@ -91,17 +91,25 @@ class OrderRecord:
 
     # --- what others may know ----------------------------------------------------------------------------
 
+    @property
+    def is_acknowledged(self) -> bool:
+        """IBKR has the order. One that was sent while the line to IBKR was cut never gets a permanent id,
+        even when the gateway calls it pending."""
+        return bool(self.word or self.perm_id)
+
     def state(self, parent: OrderRecord | None) -> OrderState | None:
         """None before IBKR has acknowledged the order. `parent` is its parent, when that is still known."""
         if self.end is not None:
             return self.end
         if self.doubt is not Doubt.NONE:
             return OrderState.UNSURE
-        if not self.word:
+        if not self.is_acknowledged:
             return None
         if self.word == _CANCELLING:
             return OrderState.CANCELLING
-        return OrderState.HELD if self._is_held(parent) else OrderState.WORKING
+        if self._is_held(parent):
+            return OrderState.HELD
+        return OrderState.WORKING if self.word or self.filled else OrderState.PENDING
 
     def _is_held(self, parent: OrderRecord | None) -> bool:
         """IBKR names a reason, but not at once and not always. A child must never be taken for a working
@@ -215,7 +223,7 @@ class OrderRecord:
         if self.end is not None:
             return self
         is_late = self.sent_at <= sent_before
-        if not self.word:
+        if not self.is_acknowledged:
             return replace(self, doubt=Doubt.SOME) if is_late else self
         return replace(self, doubt=Doubt.NONE, text="", asked=None if is_late else self.asked)
 

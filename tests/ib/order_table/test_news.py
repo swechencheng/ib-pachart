@@ -17,6 +17,7 @@ from tests.ib.order_table.scene import (
     FILLED,
     HELD,
     MOVED,
+    PENDING,
     REJECTED,
     UNSURE,
     WORKING,
@@ -29,14 +30,13 @@ from tests.ib.order_table.scene import (
 
 async def test_a_bracket_is_told_order_by_order_once_it_is_acknowledged(table, desk):
     await table.send(*BRACKET)
-    desk.echo(11)
     assert table.told == []
 
     desk.acknowledge(11)
     desk.acknowledge(12, 13, word="PreSubmitted", why_held="child")
 
-    assert table.told[0] == OrderReport(11, 911, "pachart_g1_entry", CON_ID, WORKING, 2, 0, 27649)
-    assert table.states == [(11, WORKING), (12, HELD), (13, HELD)]
+    assert table.told[1] == OrderReport(11, 911, "pachart_g1_entry", CON_ID, WORKING, 2, 0, 27649)
+    assert table.states == [(11, PENDING), (11, WORKING), (12, HELD), (13, HELD)]
 
 
 async def test_the_status_can_come_before_the_echo(table, desk):
@@ -78,7 +78,7 @@ async def test_the_exits_of_a_market_entry_work_although_nothing_was_said_about_
     desk.execute(11, 2, 6912.25)
     desk.acknowledge(12, 13, word="PreSubmitted")
 
-    assert table.states == [(11, FILLED), (12, WORKING), (13, WORKING)]
+    assert dict(table.states) == {11: FILLED, 12: WORKING, 13: WORKING}
 
 
 async def test_a_fill_of_another_order_with_the_same_number_does_not_count(trade, desk):
@@ -91,7 +91,7 @@ async def test_a_refused_order_is_told_with_its_reason(table, desk):
     await table.send(ENTRY)
 
     desk.acknowledge(11, word="Inactive")
-    assert table.states == [(11, UNSURE)]
+    assert table.states == [(11, PENDING), (11, UNSURE)]
     assert table.looks == [REASON_SECONDS]
     desk.refuse(11, 201, "Order rejected - reason:No margin")
 

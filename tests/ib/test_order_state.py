@@ -55,11 +55,20 @@ def state_of(record: OrderRecord, parent: OrderRecord | None = None) -> OrderSta
 # --- acknowledged, held, working -------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("word", ["", "PendingSubmit", "ApiPending"])
-def test_nothing_is_reported_before_ibkr_has_acknowledged_the_order(word):
-    record = sent(ENTRY).heard(said(word)) if word else sent(ENTRY)
+def test_nothing_is_reported_of_an_order_that_ibkr_does_not_have():
+    """What is sent while the line to IBKR is cut stays in the gateway, without a permanent id."""
+    in_the_gateway = replace(said("ApiPending"), perm_id=0)
 
-    assert record.report(None) is None
+    assert sent(ENTRY).report(None) is None
+    assert sent(ENTRY).heard(in_the_gateway).report(None) is None
+
+
+@pytest.mark.parametrize("word", ["PendingSubmit", "ApiPending"])
+def test_an_order_is_pending_from_the_first_sign_of_ibkr_until_the_exchange_has_confirmed_it(word):
+    for record in (sent(ENTRY).heard(said(word)), sent(ENTRY).echoed(echo_of(sent(ENTRY)))):
+        assert state_of(record) is OrderState.PENDING
+        assert state_of(record.heard(said("Submitted"))) is OrderState.WORKING
+        assert state_of(record.with_executions(1)) is OrderState.WORKING
 
 
 @pytest.mark.parametrize("word", ["PreSubmitted", "Submitted", "ApiUpdate"])
@@ -98,6 +107,7 @@ def test_a_child_waits_as_long_as_nothing_of_its_parent_is_filled():
     parent = working(ENTRY)
 
     assert state_of(working(STOP), parent) is OrderState.HELD
+    assert state_of(sent(STOP).heard(said("PendingSubmit")), parent) is OrderState.HELD
     assert state_of(working(STOP), parent.heard(said("Cancelled"))) is OrderState.HELD
 
 
@@ -220,10 +230,12 @@ def test_the_reason_can_come_before_the_status(word):
 
 @pytest.mark.parametrize("code", [109, 110, 163, 164, 200, 201, 203, 382, 383, 387, 392, 10006, 10318])
 def test_a_new_order_that_is_refused_is_over(code):
-    record, news = sent(ENTRY).answered(code, "no")
+    """IBKR refuses it at once, or the exchange does, as late as when it opens."""
+    for order in (sent(ENTRY), sent(ENTRY).heard(said("PendingSubmit"))):
+        record, news = order.answered(code, "no")
 
-    assert news == Refused(11, Request.PLACE, code, "no")
-    assert state_of(record) is OrderState.REJECTED
+        assert news == Refused(11, Request.PLACE, code, "no")
+        assert state_of(record) is OrderState.REJECTED
 
 
 def test_a_refusal_of_a_working_order_that_nobody_asked_for_leaves_doubt():
@@ -420,11 +432,18 @@ def test_a_change_that_the_list_should_show_is_lost():
     assert moving().listed(sent_before=LATER).asked is None
 
 
-def test_an_order_in_the_list_that_is_still_not_acknowledged_is_doubted_after_a_while():
-    record = sent(ENTRY).heard(said("PendingSubmit"))
+def test_an_order_that_only_the_gateway_lists_is_doubted_after_a_while():
+    record = sent(ENTRY)
 
     assert state_of(record.listed(sent_before=NOW - 1)) is None
     assert state_of(record.listed(sent_before=NOW)) is OrderState.UNSURE
+
+
+def test_an_order_can_be_listed_as_pending_for_as_long_as_the_exchange_is_closed():
+    doubted, _ = sent(ENTRY).heard(said("PendingSubmit")).answered(10331, "hm")
+    assert state_of(doubted) is OrderState.UNSURE
+
+    assert state_of(doubted.listed(sent_before=NOW)) is OrderState.PENDING
 
 
 def test_an_order_in_the_list_can_be_brought_back():
