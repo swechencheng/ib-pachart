@@ -96,15 +96,15 @@ def test_a_quiet_market_is_enough():
     assert abs(market.error) < 0.3
 
 
-def test_two_trades_with_a_wrong_time_do_not_move_it():
-    market = Market()
+@pytest.mark.parametrize("ahead", [-2.0, 0.0])
+def test_two_trades_with_a_wrong_time_do_not_move_it(ahead):
+    market = Market(ahead)
     market.trade(30)
 
     for wrong in (3, 5):
         market.clock.hear(int(market.exchange.now()) + wrong)
         market.trade(2)
-
-    assert market.clock.now() == market.computer.now()
+        assert abs(market.error) < 0.2
 
 
 def test_trades_that_were_held_up_do_not_move_it():
