@@ -82,6 +82,20 @@ def test_a_request_for_an_order_that_nobody_knows_is_not_forgotten():
     assert found.steps == [cancel], "it will be answered"
 
 
+def test_what_is_hurried_overtakes_what_happens_later():
+    found = books(
+        order(1), steps=[Step(5.0, What.LOOK, 1), Step(9.0, What.CHANGE, 1), Step(9.0, What.CANCEL, 1)]
+    )
+
+    found.hurry({What.CHANGE, What.CANCEL}, 3.0)
+
+    assert [(step.due, step.what) for step in found.steps] == [
+        (3.0, What.CHANGE),
+        (3.0, What.CANCEL),
+        (5.0, What.LOOK),
+    ]
+
+
 def test_with_an_earlier_clock_all_that_was_about_to_happen_happens_now():
     found = books(
         order(1, touched=499.0, paused_until=500.3),
