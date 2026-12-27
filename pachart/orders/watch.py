@@ -184,6 +184,8 @@ def _repair(group: Group, facts: Facts) -> tuple[Group, Note | None]:
     is_settled = group.is_waived or group.closing is not None or group.mend is not None
     if group.held == 0 or not group.entry.is_over or is_settled or facts.lacks:
         return group, None
+    if _may_be_closed(group, facts):
+        return group, None
     match group.repair:
         case Repair.READY:
             return replace(group, repair=Repair.ASKING), None
@@ -191,6 +193,12 @@ def _repair(group: Group, facts: Facts) -> tuple[Group, Note | None]:
             return _with_new_stop(group, facts)
         case _:
             return group, None
+
+
+def _may_be_closed(group: Group, facts: Facts) -> bool:
+    """The broker ends the stop with the fill of its target, and it tells that first. Until it tells the fill,
+    its lists do not know it either."""
+    return bool(group.living(Role.TARGET)) and facts.now - group.quiet_since < SETTLE_SECONDS
 
 
 def _with_new_stop(group: Group, facts: Facts) -> tuple[Group, Note | None]:

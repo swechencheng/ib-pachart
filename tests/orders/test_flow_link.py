@@ -102,14 +102,16 @@ def test_a_wish_that_was_not_sent_survives_the_restart(stage):
     assert stage.leg(STOP).price == 1008
 
 
-def test_a_stop_that_was_cancelled_during_an_outage_is_placed_again_at_once(stage):
+def test_exits_that_were_cancelled_during_an_outage_are_placed_again_at_once(stage):
     stage.open()
     stage.broker.disconnect()
-    stage.broker.end(stage.leg(STOP).order_id)
+    for role in (STOP, TARGET):
+        stage.broker.end(stage.leg(role).order_id)
 
     stage.broker.connect()
 
-    assert (stage.leg(STOP).price, stage.leg(STOP).status) == (1000, "working")
+    assert (stage.prices(STOP), stage.prices(TARGET)) == ([1000], [1060])
+    assert (stage.leg(STOP).status, stage.leg(TARGET).status) == ("working", "working")
 
 
 # --- no entry comes out of a restart --------------------------------------------------------------------
@@ -195,9 +197,9 @@ def test_a_new_stop_that_was_saved_but_perhaps_never_sent_is_there_after_a_resta
     stage.open()
     stage.wait(3)
     stage.broker.holds_requests = True
-    stage.broker.end(stage.leg(STOP).order_id)
-    stage.broker.arrive(1)  # the question whether it is really gone
-    stage.broker.arrive(1)  # the cancel of the target
+    for role in (STOP, TARGET):
+        stage.broker.end(stage.leg(role).order_id)
+    stage.broker.arrive(1)  # the question whether they are really gone
     assert stage.broker.sent[-2:] == ["place stop: sell 1 at 1000", "place target: sell 1 at 1060"]
 
     stage.broker.holds_requests = False

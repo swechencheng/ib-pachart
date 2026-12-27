@@ -207,6 +207,24 @@ async def test_a_trade_ends_at_its_stop_or_its_target(stand, price, news):
     assert (stand.position, stand.groups, stand.orders()) == (0, (), [])
 
 
+@pytest.mark.parametrize("sign_before", [0.08, 1.0])
+async def test_a_stop_that_ibkr_ends_before_it_tells_the_fill_of_the_target_is_not_missed(stand, sign_before):
+    """All lists are read in between, and they show neither the stop nor the fill."""
+    stand.ibkr.habits.latency, stand.ibkr.habits.sign_before = 0.01, sign_before
+    await stand.open()
+    stand.ibkr.log.clear()
+
+    stand.trade(1060)
+    await stand.wait(0.02)
+    stand.broker.refresh()
+    await stand.wait(5)
+    await stand.check()
+
+    assert (stand.position, stand.groups) == (0, ())
+    assert [line for line in stand.ibkr.log if "> " in line] == []
+    assert not any("gone" in text for text in stand.said)
+
+
 async def test_a_target_that_is_filled_in_part_leaves_a_stop_for_the_rest(stand):
     await stand.open(quantity=3)
 

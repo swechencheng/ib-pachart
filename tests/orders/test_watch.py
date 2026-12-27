@@ -9,6 +9,7 @@ from pachart.orders.book import Closing, Group, LegState, Repair, Terms, Way
 from pachart.orders.broker import OrderState
 from pachart.orders.facts import Facts
 from pachart.orders.model import OrderType, Role, Side
+from pachart.orders.plan import SETTLE_SECONDS
 from pachart.orders.setups import Exits
 from pachart.orders.view import Level
 from pachart.orders.watch import OVERDUE_SECONDS, PATIENCE_SECONDS, watch
@@ -249,6 +250,24 @@ def test_a_vanished_stop_is_asked_about_and_then_replaced_at_its_last_price():
     assert (asking.repair, asking.mend, silence) == (Repair.ASKING, None, [])
     assert (after.repair, after.mend) == (Repair.SPENT, Exits(980, 1040))
     assert said == ["MES stop 245.00 was gone, a new one is on its way"]
+
+
+@pytest.mark.parametrize("repair", [Repair.READY, Repair.DUE])
+def test_a_stop_that_ended_before_its_target_is_not_missed_until_a_fill_would_have_been_told(repair):
+    """IBKR ends the stop with the fill of the target, and tells the fill last."""
+    group = replace(without_stop(), repair=repair, quiet_since=NOW)
+
+    fresh, silence = over_time(group, facts(), facts(now=NOW + SETTLE_SECONDS - 0.1))
+    later, _ = over_time(fresh, facts(now=NOW + SETTLE_SECONDS))
+
+    assert (fresh.repair, fresh.mend, silence) == (repair, None, [])
+    assert later.repair is not repair
+
+
+def test_a_stop_that_ended_together_with_its_target_is_asked_about_at_once():
+    group = changed(replace(without_stop(), quiet_since=NOW), TARGET_ID, state=LegState.CANCELLED)
+
+    assert watch(group, facts())[0].repair is Repair.ASKING
 
 
 def test_a_target_that_vanished_with_the_stop_comes_back_with_it():
