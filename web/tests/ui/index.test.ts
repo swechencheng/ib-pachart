@@ -66,6 +66,11 @@ test("on a phone the page fills the screen and does not zoom", () => {
   expect(viewport).toContain("user-scalable=no");
 });
 
+test("no browser translates the page: it would send the texts away, and the prices would stand still in its own copies of them", () => {
+  expect(page.documentElement.getAttribute("translate")).toBe("no");
+  expect(page.querySelector('meta[name="google"]')?.getAttribute("content")).toBe("notranslate");
+});
+
 test("without JavaScript the page says so", () => {
   expect(page.querySelector("noscript")?.textContent).toContain("JavaScript");
 });
