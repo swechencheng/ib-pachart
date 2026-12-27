@@ -171,6 +171,16 @@ def test_prices_that_are_minutes_old_are_no_clock(caplog):
     assert caplog.messages == []
 
 
+@pytest.mark.parametrize("ahead", [-0.15, 0.55])
+def test_a_clock_at_the_limit_is_not_right_and_wrong_by_turns(ahead, caplog):
+    """The time would jump with every change of mind."""
+    caplog.set_level(logging.INFO, logger="pachart.market")
+
+    Market(ahead).trade(1200)
+
+    assert len(caplog.messages) == 1
+
+
 def test_the_log_tells_once_that_the_clock_is_wrong(caplog):
     caplog.set_level(logging.INFO, logger="pachart.market")
     market = Market(ahead=-2)
