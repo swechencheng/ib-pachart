@@ -20,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   page.remove();
   desk.layer.dispose();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 

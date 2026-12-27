@@ -2,17 +2,21 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { live } from "../../src/data/live.ts";
 import { wantedSymbol } from "../../src/net/line.ts";
+import { reportOnce } from "../../src/net/report.ts";
 import { chosenRule, watchedSymbol } from "../../src/settings.ts";
 import * as state from "../../src/state.ts";
 import { CONTRACT } from "../fake_page.ts";
 import { type OpenSession, openSession } from "./open_session.ts";
 import * as says from "./server_says.ts";
 
+vi.mock("../../src/net/report.ts", () => ({ reportOnce: vi.fn<() => void>() }));
+
 const NQ = { symbol: "NQ", contract: { ...CONTRACT, id: 22, name: "NQH7" } };
 let page: OpenSession;
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.mocked(reportOnce).mockClear();
   page = openSession();
   page.greet();
 });
@@ -106,14 +110,13 @@ test("while a snapshot is missing for longer than a moment the page does not cal
 });
 
 test("a damaged snapshot: what is on the screen is old from then on, and the page asks for another one", () => {
-  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
   const damaged = { t: [1, 1], o: [1], h: [1], l: [1], c: [1] };
 
   page.say(says.snap(2, { bars: damaged }), says.live(3, { bars: says.running(27_620), quote: [1, 2] }));
 
   expect([state.lastPrice.value, state.bid.value]).toEqual([27_610, 27_610]);
   expect(page.heard("watch").map((message) => message.fresh)).toEqual([true, true]);
-  expect(log).toHaveBeenCalledOnce();
+  expect(reportOnce).toHaveBeenCalledOnce();
   vi.advanceTimersByTime(1100);
   expect(state.connection.value).toBe("lost");
   page.say(says.snap(4), says.live(5, { quote: [3, 4] }));
@@ -122,7 +125,6 @@ test("a damaged snapshot: what is on the screen is old from then on, and the pag
 });
 
 test("snapshots that stay damaged are asked for once a second, not in a storm", () => {
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
   let seq = 1;
 
   for (let count = 0; count < 100; count += 1) {
