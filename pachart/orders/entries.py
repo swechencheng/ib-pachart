@@ -220,14 +220,24 @@ def _reverse(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
 
 def _turned(scene: Scene, command: SidedEntry) -> Decision:
     """Close the position, and get in on the other side at market as soon as it is flat. Like `way_out` it is
-    the last word: no market order that waits joins the old position any more."""
+    the last word: no market order that waits joins the old position any more. An entry on the old side goes
+    now and not only with the new trade: filled meanwhile it would keep that one from being opened."""
     trades, now = involved(scene.here), scene.facts.now
-    # An add that is being taken back can still be filled, and then it has to be closed first too.
-    names = tuple(group.group_id for group in scene.here if group in trades or group.is_joining)
+    waiting = [group for group in scene.here if group.side is not command.side and not group.entry.is_over]
+    apart = [group for group in waiting if group not in trades and not group.is_added]
+    # What is being taken back can still be filled, and then it has to be closed first too.
+    names = tuple(dict.fromkeys(group.group_id for group in (*trades, *waiting)))
     sequel = Sequel(
         command.symbol, active(scene), command.side, command.quantity, command.rule, None, names, now
     )
-    return Decision(groups=close_all(trades, now), sequel=sequel, dropped=scene.sequels)
+    notes = tuple(_taken_back(scene, group) for group in apart if not group.entry.cancel_wanted)
+    groups = close_all((*trades, *apart), now)
+    return Decision(groups=groups, sequel=sequel, dropped=scene.sequels, notes=notes)
+
+
+def _taken_back(scene: Scene, group: Group) -> Note:
+    text = f"{words.name(scene.facts.instrument, group.entry)} is cancelled: the position is reversed"
+    return Note(Level.WARN, text)
 
 
 def _pair(scene: Scene, command: EnterPair) -> Decision:

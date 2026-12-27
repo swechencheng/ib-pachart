@@ -271,3 +271,35 @@ def test_an_armed_entry_does_not_survive_a_trade_that_is_over_at_once(stage):
     stage.price(*stage.prices(STOP))
 
     assert (stage.position, stage.view.armed) == (0, ())
+
+
+# --- a reversal, while an entry on the old side still waits ----------------------------------------------
+
+
+@pytest.mark.parametrize("is_late", [False, True], ids=["while the position is closed", "before that"])
+def test_a_reversal_is_not_stopped_by_an_entry_that_is_filled_on_the_old_side_meanwhile(stage, is_late):
+    """Two entries were given while flat, the first one is filled, and the market runs on to the second."""
+    for price in (1000, 990):
+        stage.do(at(price, type=OrderType.LIMIT))
+    stage.price(1000)
+    assert stage.position == 1
+    stage.broker.holds_requests = stage.broker.holds_news = True
+
+    for step in (stage.price, stage.do) if is_late else (stage.do, stage.price):
+        step(990 if step == stage.price else now(SELL, position=1, reverse=True))
+    settle(stage)
+
+    assert (stage.position, len(stage.prices(ENTRY))) == (-1, 0)
+
+
+def test_a_reversal_takes_back_what_waits_on_the_old_side(stage):
+    for price in (1000, 990):
+        stage.do(at(price, type=OrderType.LIMIT))
+    stage.price(1000)
+    stage.broker.holds_requests = True
+
+    stage.do(now(SELL, position=1, reverse=True))
+
+    assert stage.said[-1] == "MES buy limit 247.50 is cancelled: the position is reversed"
+    settle(stage)
+    assert (stage.position, len(stage.groups)) == (-1, 1)

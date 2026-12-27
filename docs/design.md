@@ -278,9 +278,10 @@ independent of each other.
 
 **No two trades against each other.** Their sum looks like a smaller position or like none. So the first fill of an entry
 takes back every entry that waits on the other side of the same contract, with a note; only the one that reverses the position
-stays. Both sides of a bar may still wait as long as the position is flat. When both are filled in the same moment all the
-same, the alert `opposed` tells it after 3 s until they are closed, the page shows both sides instead of a position, and no
-third trade is taken.
+stays. A reversal at market does that when it is pressed: an entry on the old side that is filled while the position is being
+closed is closed as well, or the new trade could not be opened. Both sides of a bar may still wait as long as the position is
+flat. When both are filled in the same moment all the same, the alert `opposed` tells it after 3 s until they are closed, the
+page shows both sides instead of a position, and no third trade is taken.
 
 Moving a stop further away than it was asks for confirmation on the page. Messages appear at the lower left of the
 chart, where they cover neither the newest bar nor the orders beside it.
