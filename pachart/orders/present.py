@@ -63,8 +63,16 @@ def _group(group: Group) -> GroupView:
         trail=group.trail,
         is_closing=group.is_closing,
         is_shrinking=group.closing is not None and not group.is_closing,
-        legs=tuple(_leg(leg) for leg in group.legs if not leg.is_over or leg.missing),
+        legs=tuple(_leg(leg) for leg in group.legs if _is_shown(group, leg)),
     )
+
+
+def _is_shown(group: Group, leg: Leg) -> bool:
+    """Not the exits of an entry that was never filled: they cannot work any more, and IBKR may tell their end
+    late or never."""
+    if group.never_opened and leg.state is LegState.HELD:
+        return False
+    return not leg.is_over or leg.missing > 0
 
 
 def _leg(leg: Leg) -> LegView:

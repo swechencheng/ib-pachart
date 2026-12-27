@@ -291,7 +291,8 @@ together. The desk goes by the prices where they are meant to be: with the exit 
 position that is meant to be at its price, also one that the page shows apart or not at all for a moment, because its entry
 has just been filled, a new one is to replace it or its last change is still on its way. A market order that is on its way
 belongs to the position; the target of an add that waits for its price is a line of its own. A target that is taken away goes
-in the same way, but not a stop: nothing loses its stop unseen.
+in the same way, but not a stop: nothing loses its stop unseen. The exits of an entry that ended without a fill are not shown
+any more: IBKR ends them by itself, but may tell that late or never.
 
 ### 4.4 Changing, closing
 

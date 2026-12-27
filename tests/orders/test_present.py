@@ -91,6 +91,16 @@ def test_an_open_trade(outlook):
     )
 
 
+def test_exits_that_have_lost_their_entry_are_not_shown_until_the_broker_tells_their_end(outlook):
+    """They cannot work any more, but IBKR may tell that late. One that works all the same is shown."""
+    dead = changed(bracket(), ENTRY_ID, state=LegState.CANCELLED)
+    stray = changed(dead, STOP_ID, state=LegState.WORKING)
+
+    views = [shown(state_of(group), outlook).groups[0] for group in (dead, stray)]
+
+    assert [[item.order_id for item in view.legs] for view in views] == [[], [STOP_ID]]
+
+
 def test_a_trade_that_is_closing_says_so(outlook):
     (view,) = shown(state_of(replace(LONG, closing=Closing())), outlook).groups
 
