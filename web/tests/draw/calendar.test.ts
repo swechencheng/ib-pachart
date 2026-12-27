@@ -87,6 +87,51 @@ test("before and after the known sessions the weeks repeat, so that weekends sta
   expect(weekAhead).toBeGreaterThan(4 * 276);
 });
 
+test.each([
+  {
+    day: "Monday",
+    holiday: session("", "2027-01-17T23:00Z", "2027-01-19T22:00Z", ["2027-01-19T14:30Z", "2027-01-19T21:15Z"]),
+    last: "2027-01-18T17:55Z",
+    next: "2027-01-18T23:00Z",
+  },
+  {
+    day: "Friday",
+    holiday: session("", "2027-06-17T22:00Z", "2027-06-21T21:00Z", ["2027-06-21T13:30Z", "2027-06-21T20:15Z"]),
+    last: "2027-06-18T16:55Z",
+    next: "2027-06-20T22:00Z",
+  },
+  {
+    day: "Thursday",
+    holiday: session("", "2027-11-24T23:00Z", "2027-11-26T18:15Z", ["2027-11-26T14:30Z", "2027-11-26T18:15Z"]),
+    last: "2027-11-25T17:55Z",
+    next: "2027-11-25T23:00Z",
+  },
+])("a holiday on a $day belongs to the next session, but nothing is traded from 13:00 in New York to the evening", ({ holiday, last, next }) => {
+  const calendar = createCalendar([holiday], "all");
+
+  expect(barsBetween(calendar, last, next)).toBe(1);
+  expect(calendar.numberOf(at(last)) - calendar.numberOf(holiday.open)).toBe(19 * 12 - 1);
+});
+
+/** The sessions of a week from Monday to Friday, as many as wanted, in winter. */
+const week = (sunday: string, days: number): readonly Session[] =>
+  Array.from({ length: days }, (_, day) => {
+    const open = at(sunday) + day * 86_400;
+    return { date: "", open, close: open + 23 * 3600, rthOpen: open + 15.5 * 3600, rthClose: open + 22.25 * 3600 };
+  });
+
+test.each([
+  ["all", 5 * 276],
+  ["regular", 5 * 81],
+] as const)("a week with holidays is not what repeats around the known sessions, %s hours", (hours, bars) => {
+  const known = [...week("2026-12-20T23:00Z", 4), ...week("2027-01-03T23:00Z", 5), ...week("2027-01-10T23:00Z", 3)];
+  const calendar = createCalendar(known, hours);
+
+  expect(barsBetween(calendar, "2026-12-08T15:00Z", "2026-12-15T15:00Z")).toBe(bars);
+  expect(barsBetween(calendar, "2027-01-19T15:00Z", "2027-01-26T15:00Z")).toBe(bars);
+  expect(barsBetween(calendar, "2026-12-18T21:10Z", "2026-12-21T14:30Z")).toBe(hours === "all" ? 9 + 1 + 186 : 1);
+});
+
 test("a time far beyond everything known still has a bar, later ones a later one", () => {
   const early = allHours.numberOf(at("2020-01-01T00:00Z"));
   const late = allHours.numberOf(at("2031-01-01T00:00Z"));

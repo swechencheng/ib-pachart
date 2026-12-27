@@ -3,11 +3,15 @@
 import type { Hours } from "../data/sessions.ts";
 import { BAR_SECONDS, type Session } from "../data/types.ts";
 
-const WEEK = 7 * 24 * 3600;
+const HOUR = 3600;
+const WEEK = 7 * 24 * HOUR;
 /** Summer time moves the opening by an hour. Half a day of play keeps the same weekday from counting twice. */
-const PLAY = 12 * 3600;
-const WEEKS_BACK = 52;
-const WEEKS_AHEAD = 26;
+const PLAY = 12 * HOUR;
+const WEEKS_BACK = 60;
+const WEEKS_AHEAD = 30;
+/** From the opening at 18:00 New York time to the end at 13:00 on a holiday, and to the regular hours at 9:30. */
+const UNTIL_HOLIDAY_END = 19 * HOUR;
+const UNTIL_REGULAR_HOURS = 15.5 * HOUR;
 
 export interface BarCalendar {
   /** The number of the bar that holds `time`. A time in a break belongs to the nearest bar. */
@@ -54,32 +58,49 @@ export function createCalendar(sessions: readonly Session[], hours: Hours): BarC
 const barsIn = ({ from, to }: Stretch): number => Math.ceil((to - from) / BAR_SECONDS);
 
 function stretchesOf(sessions: readonly Session[], hours: Hours): readonly Stretch[] {
-  if (hours === "all") return sessions.map(({ open, close }) => ({ from: open, to: close }));
+  if (hours === "all") return sessions.flatMap(tradedIn);
   return sessions
     .filter((session) => session.rthOpen < session.rthClose)
     .map(({ rthOpen, rthClose }) => ({ from: rthOpen, to: rthClose }));
 }
 
+/** A holiday belongs to the next session, which then has two evenings and a halt before the second one. */
+function tradedIn({ open, close, rthOpen }: Session): readonly Stretch[] {
+  const halt: Stretch = { from: open + UNTIL_HOLIDAY_END, to: rthOpen - UNTIL_REGULAR_HOURS };
+  if (halt.to <= halt.from) return [{ from: open, to: close }];
+  return [
+    { from: open, to: halt.from },
+    { from: halt.to, to: close },
+  ];
+}
+
 /**
  * The server knows the hours of its bars and of some sessions to come. An old drawing can begin earlier and a long
- * one can end later: there the first and the last week repeat, and beyond that the clock counts.
+ * one can end later: there the nearest week without a holiday repeats, and beyond that the clock counts.
  */
 function withWeeksAround(known: readonly Stretch[]): readonly Stretch[] {
   const [first, last] = [known[0], known.at(-1)];
   if (first === undefined || last === undefined) return [{ from: 0, to: BAR_SECONDS }];
-  const firstWeek = known.filter(({ from }) => from < first.from + WEEK - PLAY);
-  const lastWeek = known.filter(({ from }) => from > last.from - WEEK + PLAY);
+  const weeks = known.map(({ from: start }) =>
+    known.filter(({ from }) => from > start - PLAY && from < start + WEEK - PLAY),
+  );
+  const mostBars = Math.max(...weeks.map(barsInAll));
+  const fullWeeks = weeks.filter((week) => barsInAll(week) === mostBars);
   return [
-    ...weeks(WEEKS_BACK).flatMap((count) => moved(firstWeek, (count - WEEKS_BACK) * WEEK)),
+    ...repeated(fullWeeks[0], -WEEKS_BACK, 0).filter(({ from }) => from < first.from - PLAY),
     ...known,
-    ...weeks(WEEKS_AHEAD).flatMap((count) => moved(lastWeek, (count + 1) * WEEK)),
+    ...repeated(fullWeeks.at(-1), 1, WEEKS_AHEAD).filter(({ from }) => from > last.from + PLAY),
   ];
 }
 
-const weeks = (count: number): readonly number[] => Array.from({ length: count }, (_, index) => index);
+const barsInAll = (stretches: readonly Stretch[]): number =>
+  stretches.reduce((sum, stretch) => sum + barsIn(stretch), 0);
 
-const moved = (stretches: readonly Stretch[], seconds: number): readonly Stretch[] =>
-  stretches.map(({ from, to }) => ({ from: from + seconds, to: to + seconds }));
+/** The same week again and again, `first` to `last` weeks later. */
+function repeated(week: readonly Stretch[] = [], first: number, last: number): readonly Stretch[] {
+  const weeks = Array.from({ length: last - first + 1 }, (_, index) => (first + index) * WEEK);
+  return weeks.flatMap((later) => week.map(({ from, to }) => ({ from: from + later, to: to + later })));
+}
 
 /** The index of the last value that is not above `limit`, -1 when there is none. `values` ascend. */
 function lastAtOrBefore(values: readonly number[], limit: number): number {
