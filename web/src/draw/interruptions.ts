@@ -5,6 +5,7 @@
 
 import { effect, untracked } from "@preact/signals";
 import { question } from "../state.ts";
+import { isMac } from "./tools.ts";
 
 export interface Gestures {
   /** The pointer that moves or places a drawing, null when there is none. */
@@ -29,6 +30,10 @@ export function watchInterruptions(root: HTMLElement, gestures: Gestures): () =>
 
   const onPointerDown = ({ pointerId }: PointerEvent): void => {
     if (pointerId !== gestures.heldBy()) cancelHeld();
+  };
+  // On a Mac the control key makes it the right button, but the library would set a point.
+  const hideRightButton = (event: PointerEvent): void => {
+    if (event.ctrlKey && isMac()) event.stopPropagation();
   };
   const onPointerMove = ({ pointerId, pointerType, buttons }: PointerEvent): void => {
     if (pointerType === "mouse" && buttons === 0 && pointerId === gestures.heldBy()) gestures.finish();
@@ -55,6 +60,7 @@ export function watchInterruptions(root: HTMLElement, gestures: Gestures): () =>
   window.addEventListener("mousedown", onMouseDown, options);
   // Not in the capture phase: a field that loses the focus through this very press would count as well.
   window.addEventListener("blur", cancelHeld, { signal: watching.signal });
+  root.addEventListener("pointerdown", hideRightButton, options);
   root.addEventListener("contextmenu", onContextMenu, options);
   document.addEventListener("visibilitychange", onVisibility, options);
   const stopWatchingDialogs = effect(() => {

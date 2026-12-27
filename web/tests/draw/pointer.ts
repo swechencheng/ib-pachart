@@ -2,7 +2,7 @@
 
 import type { FakeChart } from "./fake_chart.ts";
 
-type More = Partial<Pick<PointerEventInit, "shiftKey" | "altKey" | "metaKey" | "button" | "pointerId">>;
+type More = Partial<Pick<PointerEventInit, "shiftKey" | "altKey" | "metaKey" | "ctrlKey" | "button" | "pointerId">>;
 
 const mouse = (type: string, x: number, y: number, buttons: number, more: More): PointerEvent =>
   new PointerEvent(type, {

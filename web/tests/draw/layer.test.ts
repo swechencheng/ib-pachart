@@ -400,6 +400,18 @@ test("the right button puts a tool away and shows no menu then", () => {
   expect(menu()).toBe(true);
 });
 
+test("on a Mac a click with the control key is the right button and draws nothing", () => {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+  layer.arm("horizontal-line");
+
+  press(chart, x(5), y(27_640), { ctrlKey: true });
+  chart.root.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  lift(chart, x(5), y(27_640), { ctrlKey: true });
+
+  expect(drawings()).toEqual([]);
+  expect(activeTool.value).toBeNull();
+});
+
 test("a finger that rests on the glass is no right button: it goes on placing the line, without a menu", () => {
   const rest = (): boolean =>
     chart.root.dispatchEvent(new PointerEvent("contextmenu", { pointerType: "touch", bubbles: true, cancelable: true }));
