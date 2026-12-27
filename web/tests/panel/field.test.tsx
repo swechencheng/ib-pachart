@@ -90,6 +90,32 @@ test("Enter applies and selects again", async () => {
   expect([field.selectionStart, field.selectionEnd]).toEqual([0, 5]);
 });
 
+test("a click into a field that still has the focus after Enter selects everything too", () => {
+  const { field } = open();
+  field.focus();
+  typeInto(field, "105");
+  strike(field, "Enter");
+
+  field.setSelectionRange(3, 3); // where the mouse puts the caret
+  field.click();
+
+  expect([field.selectionStart, field.selectionEnd]).toEqual([0, 5]);
+});
+
+test("a click leaves alone what is being typed, and a part that the mouse has marked", () => {
+  const { field } = open();
+  field.focus();
+  field.setSelectionRange(4, 5);
+  field.click();
+  expect([field.selectionStart, field.selectionEnd]).toEqual([4, 5]);
+
+  typeInto(field, "10");
+  field.setSelectionRange(1, 1);
+  field.click();
+
+  expect([field.selectionStart, field.selectionEnd]).toEqual([1, 1]);
+});
+
 test("leaving applies, Escape turns back", () => {
   const { stage, field } = open();
   typeInto(field, "105");

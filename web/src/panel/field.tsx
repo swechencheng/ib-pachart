@@ -39,6 +39,7 @@ export function Field(props: FieldProps): JSX.Element {
       disabled={props.isOff}
       value={edit.text}
       onFocus={({ currentTarget }) => begin(currentTarget, edit, props)}
+      onClick={({ currentTarget }) => selectAgain(currentTarget, edit)}
       onInput={({ currentTarget }) => edit.type(currentTarget.value)}
       onKeyDown={(event) => onKey(event, edit, props)}
       onBlur={({ currentTarget }) => {
@@ -90,6 +91,15 @@ function selectSoon(field: HTMLInputElement, edit: Edit): void {
   setTimeout(() => {
     if (document.activeElement === field && !edit.isTyping.peek()) field.select();
   });
+}
+
+/**
+ * After Enter the field keeps the focus, so the next click does not begin anew: it would only put the caret into the
+ * number, and the next one would be typed into its middle. What the mouse has marked on purpose stays marked.
+ */
+function selectAgain(field: HTMLInputElement, edit: Edit): void {
+  const isCaret = field.selectionStart === field.selectionEnd;
+  if (isCaret && !edit.isTyping.peek()) field.select();
 }
 
 function onKey(event: TargetedKeyboardEvent<HTMLInputElement>, edit: Edit, { onDone }: FieldProps): void {

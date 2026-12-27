@@ -18,6 +18,12 @@ test("an order at a price is placed, moved and cancelled in the panel", async ({
   await field.press("Enter");
   await expect.poll(() => desk.entries()).toEqual([price - 4]);
 
+  // The field still has the focus. Another click into it begins a new price, not a figure in the middle of the old one.
+  await field.click();
+  await page.keyboard.type(written(price - 8));
+  await page.keyboard.press("Enter");
+  await expect.poll(() => desk.entries()).toEqual([price - 8]);
+
   await desk.press(/^Cancel Buy limit 1/);
   await desk.flatAndQuiet();
 });
