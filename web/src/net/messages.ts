@@ -77,8 +77,8 @@ const SHAPES: Shapes = {
 const MOMENT = /\{(\d{10})\}/g;
 
 /** Moments in texts come out as local times, for people. Throws an error that says what is wrong with the message. */
-export function readMessage(text: string): ServerMessage {
-  const raw = parse(text.replace(MOMENT, (_, seconds: string) => momentText(Number(seconds), Date.now())));
+export function readMessage(text: string, nowMs: number): ServerMessage {
+  const raw = parse(text.replace(MOMENT, (_, seconds: string) => momentText(Number(seconds), nowMs)));
   check(raw);
   return raw;
 }

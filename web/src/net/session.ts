@@ -82,7 +82,7 @@ export function createSession({ url, build, reload }: SessionOptions): Session {
 
   const hear = (text: string): void => {
     try {
-      take(readMessage(text));
+      take(readMessage(text, time.nowMs()));
     } catch (error: unknown) {
       reportOnce("a message of the server is ignored", error);
     }
