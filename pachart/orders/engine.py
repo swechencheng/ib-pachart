@@ -196,7 +196,9 @@ class TradingDesk:
     # --- what follows from it ---------------------------------------------------------------------------
 
     def _obey(self, outcome: Outcome, outlook: Outlook) -> None:
-        """Carry out a command. When this raises, nothing has been done."""
+        """Carry out a command. When this raises, nothing of ours has changed."""
+        for order_id in outcome.strays:
+            self._broker.cancel(order_id)
         before = self._state
         state, notes = settled(outcome.state, outlook)
         new = self._numbering.brackets(outcome.drafts, outlook.now)

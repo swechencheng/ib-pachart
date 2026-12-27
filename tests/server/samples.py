@@ -149,5 +149,8 @@ def busy_desk(kind: AccountKind = AccountKind.PAPER) -> DeskView:
             FillView("0000e0d5.01.01", "MES", CONTRACT.con_id, NOW - 100.2, Side.BUY, 2, 27_601, Role.ENTRY),
         ),
         flatten=FlattenView(at=1_798_063_000, is_kept=False),
-        alerts=(Alert("unprotected", "lq3k4a", Level.BAD, "2 MES without a stop"),),
+        alerts=(
+            Alert("unprotected", "lq3k4a", Level.BAD, "2 MES without a stop"),
+            Alert("stranger", "k9", Level.BAD, "MES target 6930.00 and stop 6902.25 are alive", (3, 4)),
+        ),
     )

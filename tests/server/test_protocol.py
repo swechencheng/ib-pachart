@@ -315,7 +315,22 @@ def test_a_busy_desk_is_complete():
     }
     assert message["fills"][0]["time"] == 1_797_999_899
     assert message["flatten"] == {"at": 1_798_063_000, "isKept": False}
-    assert message["alerts"][0]["kind"] == "unprotected"
+    assert message["alerts"] == [
+        {
+            "kind": "unprotected",
+            "subject": "lq3k4a",
+            "level": "bad",
+            "text": "2 MES without a stop",
+            "orderIds": [],
+        },
+        {
+            "kind": "stranger",
+            "subject": "k9",
+            "level": "bad",
+            "text": "MES target 6930.00 and stop 6902.25 are alive",
+            "orderIds": [3, 4],
+        },
+    ]
 
 
 @pytest.mark.parametrize(("at_broker", "shown"), [(None, None), (2, None), (0, 0), (3, 3)])

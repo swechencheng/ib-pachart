@@ -9,6 +9,7 @@ from decimal import Decimal
 from pachart.orders.book import Fill, Group
 from pachart.orders.commands import EnterSignal
 from pachart.orders.ledger import Mark
+from pachart.orders.model import Role
 from pachart.orders.scene import Sequel
 
 
@@ -25,6 +26,19 @@ class Armed:
 
 
 @dataclass(frozen=True, slots=True)
+class Stranger:
+    """A living order that carries our name although the ledger does not know it. Only the trader decides
+    about it."""
+
+    group_id: str
+    role: Role
+    con_id: int
+    price: int | None
+    filled: int = 0
+    is_ending: bool = False
+
+
+@dataclass(frozen=True, slots=True)
 class State:
     """`groups` are those that are not over, and those a sequel waits for. The ledger keeps `groups`, `fills`,
     `commissions` and `marks`; the rest is lost at a restart, and that is meant to be so."""
@@ -37,7 +51,7 @@ class State:
     sequels: tuple[Sequel, ...] = ()
     account: Mapping[int, int] | None = None  # its position per contract, None before the broker told it
     odd_since: Mapping[int, float] = field(default_factory=dict)  # contracts where the account differs
-    strangers: Mapping[str, str] = field(default_factory=dict)  # orders with our name that no ledger knows
+    strangers: Mapping[int, Stranger] = field(default_factory=dict)  # by the number of the order
 
     @property
     def living(self) -> tuple[Group, ...]:

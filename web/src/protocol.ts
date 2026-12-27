@@ -253,12 +253,20 @@ export interface Day {
 }
 
 export interface Alert {
-  /** `overdue`: the market is beyond a stop that was not filled, and the desk closes the group by itself. */
-  readonly kind: "unprotected" | "unknown" | "overdue" | "roll" | "mismatch" | "flatten";
+  /**
+   * `overdue`: the market is beyond a stop that was not filled, and the desk closes the group by itself.
+   * `stranger`: orders of a trade are alive at the broker, but the ledger does not know them. The desk leaves them alone.
+   */
+  readonly kind: "unprotected" | "unknown" | "stranger" | "overdue" | "roll" | "mismatch" | "flatten";
   /** A group id, or a symbol for `roll` and `mismatch`. */
   readonly subject: string;
   readonly level: NoteLevel;
   readonly text: string;
+  /**
+   * What `cancel` needs so that all orders of a `stranger` end: an entry that waits takes its exits with it. Empty when they are being
+   * cancelled already, and for every other kind.
+   */
+  readonly orderIds: readonly number[];
 }
 
 export interface Limits {

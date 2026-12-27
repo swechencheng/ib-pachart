@@ -4,14 +4,15 @@ import pytest
 
 from pachart.market.instruments import CATALOGUE
 from pachart.orders.book import Closing, Group, LegState, Terms
-from pachart.orders.broker import Notice
-from pachart.orders.model import OrderType, Side
-from pachart.orders.state import State
+from pachart.orders.broker import Notice, Refused, Request
+from pachart.orders.model import OrderType, Role, Side
+from pachart.orders.state import State, Stranger
 from pachart.orders.tidings import tidings, warnings
 from pachart.orders.view import Level
 from tests.orders.samples import (
     ENTRY_ID,
     EXIT_ID,
+    MES,
     STOP_ID,
     TARGET_ID,
     bracket,
@@ -239,3 +240,14 @@ def test_a_warning_of_our_own_adapter_is_told(notice, expected):
     notes = warnings(State().with_groups([LONG]), notice, INSTRUMENTS)
 
     assert [(note.level, note.text) for note in notes] == expected
+
+
+def test_a_refused_cancel_of_an_order_that_no_ledger_knows_is_told():
+    state = State(strangers={31: Stranger("zz", Role.STOP, MES.con_id, 980)}).with_groups([LONG])
+    told = {
+        refusal: [(note.level, note.text) for note in warnings(state, refusal, INSTRUMENTS)]
+        for refusal in (Refused(order_id, Request.CANCEL, 161, "not now") for order_id in (31, STOP_ID, 99))
+    }
+
+    text = "order 31, which the ledger does not know, could not be cancelled: not now"
+    assert list(told.values()) == [[(Level.WARN, text)], [], []]

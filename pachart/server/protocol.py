@@ -300,6 +300,7 @@ def _alert(item: Alert) -> Json:
         "subject": item.subject,
         "level": item.level,
         "text": mask_accounts(item.text),
+        "orderIds": list(item.order_ids),
     }
 
 

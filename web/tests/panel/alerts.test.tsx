@@ -7,7 +7,7 @@ import { EMPTY_TRADE, MES, positionOf } from "../fake_page.ts";
 import { group, leg, longTrade, openGroup, tradeOf } from "../orders/build.ts";
 import { click, openStage, type Stage, strike, typeInto } from "./stage.ts";
 
-const alert = (kind: Alert["kind"], subject: string, values: Partial<Alert> = {}): Alert => ({ kind, subject, level: "bad", text: "something is wrong", ...values });
+const alert = (kind: Alert["kind"], subject: string, values: Partial<Alert> = {}): Alert => ({ kind, subject, level: "bad", text: "something is wrong", orderIds: [], ...values });
 const open = (value: Trade): Stage => openStage(<Alerts />, () => (trade.value = value));
 const keys = (stage: Stage): readonly string[] => stage.all("button").map((key) => `${key.textContent}${key.hasAttribute("disabled") ? " (off)" : ""}`);
 const send = async (stage: Stage, name: string): Promise<unknown> => {

@@ -528,18 +528,86 @@ def test_a_cancel_the_broker_refuses_is_sent_again_while_the_order_lives(stage):
 # --- orders and positions of others ---------------------------------------------------------------------
 
 
-def test_an_order_with_our_name_that_the_ledger_does_not_know_is_never_touched(stage):
-    stranger = OrderReport(77, 9077, "pachart_zz_stop", MES.con_id, OrderState.WORKING, 1, 0, 900)
+def test_an_entry_that_the_ledger_has_lost_is_told_and_cancelled_with_its_exits(stage):
+    stage.buy()
+    stage.restart(forgets=True)
+
+    (alert,) = stage.view.alerts
+    stage.do(Cancel(alert.order_ids))
+
+    assert (alert.kind, alert.text) == (
+        "stranger",
+        "MES entry 255.00, target 265.00 and stop 250.00 are alive at the broker, but the ledger does not "
+        "know them; the account holds 0 MESH7",
+    )
+    assert (alive(stage), stage.alerts, stage.broker.sent[-1]) == ([], {}, "cancel entry")
+
+
+def test_the_exits_of_a_trade_that_the_ledger_has_lost_go_only_when_the_trader_says_so(stage):
+    stage.open()
+    stage.restart(forgets=True)
     sent = len(stage.broker.sent)
 
-    stage.broker._tell(stranger)
     stage.wait(20)
     stage.do(Flatten("MES"))
+    stage.wait(20)
 
-    assert "the ledger does not know it: look at it in TWS" in stage.alerts["unknown"]
     assert len(stage.broker.sent) == sent
-    stage.do(Settle("zz"))
-    assert stage.alerts == {}
+    assert stage.alerts["stranger"] == (
+        "MES target 265.00 and stop 250.00 are alive at the broker, but the ledger does not know them; the "
+        "account holds 1 MESH7"
+    )
+    stage.do(Cancel(stage.view.alerts[0].order_ids))
+    assert (alive(stage), stage.alerts) == ([], {})
+    assert stage.broker.sent[sent:] == ["cancel target", "cancel stop"]
+
+
+def test_a_new_trade_beside_orders_that_the_ledger_has_lost(stage):
+    stage.buy(quantity=2)
+    stage.restart(forgets=True)
+
+    stage.buy(1030)
+    stage.price(1030)
+
+    assert (stage.position, stage.broker.positions[MES.con_id]) == (1, 3)
+    stage.shut()
+    assert stage.broker.positions[MES.con_id] == 2
+    assert "target 265.00 and stop 250.00 are alive" in stage.alerts["stranger"]
+
+
+def test_an_order_that_the_ledger_has_lost_and_that_cannot_be_cancelled_stays_in_sight(stage):
+    stage.buy()
+    stage.restart(forgets=True)
+    stage.broker.refuse(Request.CANCEL, "not now")
+
+    stage.do(Cancel(stage.view.alerts[0].order_ids))
+
+    assert stage.said == ["order 11, which the ledger does not know, could not be cancelled: not now"]
+    assert list(stage.alerts) == ["stranger"]
+    stage.do(Cancel(stage.view.alerts[0].order_ids))
+    assert (alive(stage), stage.alerts) == ([], {})
+
+
+def test_the_cancel_of_an_entry_that_the_ledger_has_lost_waits_for_the_exchange(stage):
+    stage.broker.sleep()
+    stage.buy()
+    stage.restart(forgets=True)
+
+    stage.do(Cancel(stage.view.alerts[0].order_ids))
+
+    (alert,) = stage.view.alerts
+    assert alert.order_ids == ()
+    assert "stop 250.00, which the ledger does not know, are being cancelled" in alert.text
+    stage.broker.wake()
+    assert (alive(stage), stage.alerts) == ([], {})
+
+
+def test_an_order_that_the_ledger_has_lost_cannot_be_cancelled_without_a_connection(stage):
+    stage.buy()
+    stage.restart(forgets=True)
+    stage.broker.disconnect()
+
+    assert refusal(stage, Cancel((11,)))[0] == "not_ready"
 
 
 def test_a_position_of_others_is_told_after_a_while_and_never_traded(stage):

@@ -45,11 +45,13 @@ from pachart.orders.wishes import cancel, is_ending, move, protect, settle
 
 @dataclass(frozen=True, slots=True)
 class Outcome:
-    """The state after something happened, the brackets to send, and what the trader should hear."""
+    """The state after something happened, the brackets to send, and what the trader should hear. `strays`
+    are orders to cancel that the ledger does not know."""
 
     state: State
     drafts: tuple[Draft, ...] = ()
     notes: tuple[Note, ...] = ()
+    strays: tuple[int, ...] = ()
 
 
 def act(state: State, command: Command, outlook: Outlook, *, last_entry: float = -math.inf) -> Outcome:
@@ -59,6 +61,8 @@ def act(state: State, command: Command, outlook: Outlook, *, last_entry: float =
             return _enter(state, command, outlook, last_entry)
         case ToMarket():
             return _to_market(state, command, outlook)
+        case Cancel():
+            return _cancel(state, command, outlook)
         case Close():
             return _close(state, command, outlook)
         case Flatten():
@@ -72,8 +76,6 @@ def _wished(state: State, command: Command, outlook: Outlook) -> State:
     match command:
         case Move():
             return _move(state, command, outlook)
-        case Cancel():
-            return _cancel(state, command, outlook)
         case BreakEven():
             return _break_even(state, command, outlook)
         case SetTrail():
@@ -131,8 +133,10 @@ def _disarm(state: State, command: Disarm) -> State:
 def _move(state: State, command: Move, outlook: Outlook) -> State:
     _check_ready(outlook)
     _check_price(command.price)
-    chase = outlook.config.orders.max_chase_ticks
-    for order_id in _with_stops(state, _living(state, command.order_ids)):
+    living, chase = _living(state, command.order_ids), outlook.config.orders.max_chase_ticks
+    if not living:
+        raise _gone()
+    for order_id in _with_stops(state, living):
         group, leg = _find(state, order_id)
         moved = move(group, leg, command.price, outlook.facts_of(group), max_chase=chase)
         state = state.with_groups([moved])
@@ -156,21 +160,22 @@ def _tied_to(state: State, order_id: int) -> tuple[str, ...]:
     return group.tied_to if group.entry.order_id == order_id else ()
 
 
-def _cancel(state: State, command: Cancel, outlook: Outlook) -> State:
+def _cancel(state: State, command: Cancel, outlook: Outlook) -> Outcome:
     _check_ready(outlook)
-    for order_id in _living(state, command.order_ids):
+    living = _living(state, command.order_ids)
+    strays = tuple(order_id for order_id in dict.fromkeys(command.order_ids) if order_id in state.strangers)
+    if not living and not strays:
+        raise _gone()
+    for order_id in living:
         group, leg = _find(state, order_id)
         state = state.with_groups([cancel(group, leg, is_sure=command.force)])
-    return state
+    return Outcome(state, strays=strays)
 
 
 def _living(state: State, order_ids: Iterable[int]) -> tuple[int, ...]:
     """Those that are not over yet. A line on the chart can stand for an order that has just ended."""
     alive = {leg.order_id for group in state.groups.values() for leg in group.living()}
-    found = tuple(order_id for order_id in dict.fromkeys(order_ids) if order_id in alive)
-    if not found:
-        raise CommandRejected("not_found", "this order does not exist any more")
-    return found
+    return tuple(order_id for order_id in dict.fromkeys(order_ids) if order_id in alive)
 
 
 # --- the position ---------------------------------------------------------------------------------------
@@ -302,12 +307,9 @@ def _settle(state: State, command: Settle, outlook: Outlook) -> State:
     if command.price is not None:
         _check_price(command.price)
     group = state.groups.get(command.group_id)
-    if group is not None:
-        return state.with_groups([settle(group, command.order_id, command.price, outlook.now)])
-    if command.group_id not in state.strangers:
+    if group is None:
         raise CommandRejected("not_found", "this trade does not exist any more")
-    rest = {name: text for name, text in state.strangers.items() if name != command.group_id}
-    return replace(state, strangers=rest)
+    return state.with_groups([settle(group, command.order_id, command.price, outlook.now)])
 
 
 def _keep(state: State, command: KeepPosition, outlook: Outlook) -> State:
@@ -333,7 +335,7 @@ def _find(state: State, order_id: int) -> tuple[Group, Leg]:
     group = state.group_of(order_id)
     leg = None if group is None else group.leg(order_id)
     if group is None or leg is None:
-        raise CommandRejected("not_found", "this order does not exist any more")
+        raise _gone()
     return group, leg
 
 
@@ -355,6 +357,10 @@ def _check_open(outlook: Outlook, symbol: str) -> None:
 def _check_price(price: int) -> None:
     if price <= 0:
         raise CommandRejected("bad_request", "a price must be above zero")
+
+
+def _gone() -> CommandRejected:
+    return CommandRejected("not_found", "this order does not exist any more")
 
 
 def _impossible(reason: str) -> CommandRejected:

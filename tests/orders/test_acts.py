@@ -29,7 +29,7 @@ from pachart.orders.commands import (
 from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.outlook import KEEP, OVERRIDE, Books, Outlook
 from pachart.orders.setups import ExitRule, Exits
-from pachart.orders.state import Armed, State
+from pachart.orders.state import Armed, State, Stranger
 from pachart.orders.view import Level
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
@@ -212,6 +212,26 @@ def test_a_stop_goes_only_when_the_trader_insists(outlook):
     assert act(state_of(LONG), Cancel((STOP_ID,), force=True), outlook).state.groups["g1"].is_waived
 
 
+def lost(name: str, first_id: int) -> dict[int, Stranger]:
+    """The orders of a trade that the ledger does not know."""
+    roles = (Role.ENTRY, Role.TARGET, Role.STOP)
+    return {first_id + number: Stranger(name, role, MES.con_id, 1000) for number, role in enumerate(roles)}
+
+
+def test_orders_that_the_ledger_does_not_know_are_cancelled_too(outlook):
+    state = state_of(LONG, strangers={**lost("yy", 31), **lost("zz", 41)})
+
+    outcome = act(state, Cancel((TARGET_ID, 31, 31, 42, 99)), outlook)
+
+    assert outcome.state.groups["g1"].leg(TARGET_ID).cancel_wanted
+    assert outcome.strays == (31, 42)
+    assert act(state, Cancel((33,)), outlook).strays == (33,)
+
+
+def test_an_order_that_has_ended_cannot_be_cancelled(outlook):
+    assert refusal(state_of(LONG, strangers=lost("zz", 31)), Cancel((ENTRY_ID, 99)), outlook) == "not_found"
+
+
 # --- closing --------------------------------------------------------------------------------------------
 
 
@@ -377,11 +397,8 @@ def test_the_word_of_the_trader_settles_an_unknown_order(outlook):
     assert state.fills[-1].price == 981
 
 
-def test_the_trader_takes_note_of_an_order_without_a_ledger(outlook):
-    state = State(strangers={"zz": "an order"})
-
-    assert act(state, Settle("zz"), outlook).state.strangers == {}
-    assert refusal(State(), Settle("zz"), outlook) == "not_found"
+def test_an_order_that_lives_is_not_settled(outlook):
+    assert refusal(State(strangers=lost("zz", 31)), Settle("zz"), outlook) == "not_found"
 
 
 def test_a_fill_cannot_have_a_price_below_zero(outlook):
@@ -436,6 +453,7 @@ def test_an_override_can_be_forbidden_or_needless(outlook):
     [
         Move((STOP_ID,), 990),
         Cancel((TARGET_ID,)),
+        Cancel((31,)),
         Close("MES", 1),
         Flatten("MES"),
         BreakEven("MES"),
@@ -443,7 +461,9 @@ def test_an_override_can_be_forbidden_or_needless(outlook):
     ],
 )
 def test_orders_need_a_broker_that_is_ready(outlook, command):
-    assert refusal(state_of(LONG), command, replace(outlook, is_ready=False)) == "not_ready"
+    state = state_of(LONG, strangers=lost("zz", 31))
+
+    assert refusal(state, command, replace(outlook, is_ready=False)) == "not_ready"
 
 
 @pytest.mark.parametrize("command", [SetTrail("MES", Trail.BAR), KeepPosition(True)])

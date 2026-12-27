@@ -199,7 +199,7 @@ test("a roll that waits can be done now", () => {
 test("the reason for the wait comes from the desk when it has one for this symbol", () => {
   react(() => {
     roll("waiting");
-    const alert = { kind: "roll", level: "warn" } as const;
+    const alert = { kind: "roll", level: "warn", orderIds: [] } as const;
     desk({
       alerts: [
         { ...alert, subject: "NQ", text: "NQ waits." },

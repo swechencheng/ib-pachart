@@ -53,11 +53,13 @@ class Stage:
         self.desk = TradingDesk(*parts)
         self.desk.add_listener(self)
 
-    def restart(self, *, arrives: bool = False, is_connected: bool = True) -> None:
-        """What was on its way to the broker is lost or still arrives."""
+    def restart(self, *, arrives: bool = False, is_connected: bool = True, forgets: bool = False) -> None:
+        """What was on its way to the broker is lost or still arrives. `forgets`: the ledger is lost too."""
         self.broker.listen(lambda event: None)
         self.broker.disconnect(arrives=arrives)
         self.ledger.close()
+        if forgets:
+            self._path.unlink()
         self._open()
         if is_connected:
             self.broker.connect()

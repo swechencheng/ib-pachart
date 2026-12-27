@@ -18,7 +18,7 @@ const runningBar = (): number => live.store.bars.at(-1)?.time ?? 0;
 const set = (change: Partial<Trade>): void => void (state.trade.value = { ...EMPTY_TRADE, fills: fills(), ...change });
 /** What goes together with every other scene: `long 1,link down`. */
 const change = (values: Partial<Trade>): void => void (state.trade.value = { ...(state.trade.value ?? EMPTY_TRADE), ...values });
-const alert = (kind: Alert["kind"], subject: string, level: Alert["level"], text: string): Alert => ({ kind, subject, level, text });
+const alert = (kind: Alert["kind"], subject: string, level: Alert["level"], text: string): Alert => ({ kind, subject, level, text, orderIds: [] });
 
 /** The contract on the chart. */
 const shown = (): Pick<Position, "symbol" | "contractId" | "contract"> => {

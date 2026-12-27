@@ -312,7 +312,7 @@ test("the switch for opposite entries", () => {
 
 // --- the account ---
 
-const differs: Alert = { kind: "mismatch", subject: "MES", level: "warn", text: "the account holds something else" };
+const differs: Alert = { kind: "mismatch", subject: "MES", level: "warn", text: "the account holds something else", orderIds: [] };
 const holding = (atBroker: number, alerts: readonly Alert[] = [differs]): Trade => longTrade({ positions: [{ ...positionOf(2), atBroker }], alerts });
 
 test("another position in the account is said in one line below the keys", () => {

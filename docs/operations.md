@@ -83,6 +83,9 @@ hear of. Nothing is corrected by itself. Look at the account in TWS or the IBKR 
 **"The broker does not know ... any more".** After a long outage an order was neither among the open ones nor among the finished ones. Look it up at the broker, then press "It was filled" and give the price, or "It is gone". Until then
 that trade is left alone; new entries are possible.
 
+**"... alive at the broker, but the ledger does not know them".** Orders of pachart from a time that its data folder does not know, for example after a new installation. They work like all others and may still
+be filled, but pachart does nothing with them by itself. Press "Cancel them", unless they protect a position that the account still holds.
+
 **An entry was refused.** The note shows IBKR's own words. Frequent ones: the price is outside of the limits, not enough margin, the contract expires soon.
 
 **The price on the button has changed.** The bar has ended between your look and your click. Nothing was sent; look at the new price.

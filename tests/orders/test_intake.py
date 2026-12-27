@@ -20,7 +20,7 @@ from pachart.orders.broker import (
 )
 from pachart.orders.intake import take
 from pachart.orders.model import Role, Side, order_ref
-from pachart.orders.state import State
+from pachart.orders.state import State, Stranger
 from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, TARGET_ID, bracket, fill_of, opened
 
 NOW = START + 5
@@ -167,14 +167,20 @@ def test_an_order_that_was_believed_to_be_lost_brings_its_group_back():
     assert state.groups["g1"].entry.state is LegState.WORKING
 
 
-def test_an_order_without_a_ledger_is_named_until_it_is_over():
-    stranger = report(bracket(group_id="zz"), STOP_ID)
+def test_the_orders_of_a_trade_without_a_ledger_are_remembered_while_they_live():
+    lost = bracket(group_id="zz")
+    target, stop = report(lost, TARGET_ID), report(lost, STOP_ID)
+    state = State()
+    for event in (report(lost, ENTRY_ID, OrderState.CANCELLING, filled=1), target, stop, stop):
+        state = take(state, event, NOW, Archive())
 
-    state = take(State(), stranger, NOW, Archive())
-    assert "pachart_zz_stop" in state.strangers["zz"]
-
-    state = take(state, replace(stranger, state=OrderState.CANCELLED), NOW, Archive())
-    assert state.strangers == {}
+    assert state.strangers == {
+        ENTRY_ID: Stranger("zz", Role.ENTRY, MES.con_id, 1000, filled=1, is_ending=True),
+        TARGET_ID: Stranger("zz", Role.TARGET, MES.con_id, 1040),
+        STOP_ID: Stranger("zz", Role.STOP, MES.con_id, 980),
+    }
+    state = take(state, replace(target, state=OrderState.CANCELLED), NOW, Archive())
+    assert list(state.strangers) == [ENTRY_ID, STOP_ID]
 
 
 def test_an_unknown_order_in_a_known_group_is_a_stranger_too():
@@ -184,7 +190,7 @@ def test_an_unknown_order_in_a_known_group_is_a_stranger_too():
     state = take(state_of(group), extra, NOW, Archive())
 
     assert state.groups["g1"] == group
-    assert "99" in state.strangers["g1"]
+    assert state.strangers[99].group_id == "g1"
 
 
 def test_a_report_that_says_nothing_about_us_is_ignored():
@@ -312,11 +318,11 @@ def test_a_trade_that_cannot_be_read_is_in_doubt_and_the_others_go_on(monkeypatc
 
 def test_a_reading_replaces_the_list_of_strangers():
     stranger = report(bracket(group_id="zz"), STOP_ID)
-    old = State(strangers={"yy": "an order"})
+    old = State(strangers={7: Stranger("yy", Role.STOP, MES.con_id, 900)})
 
     state = take(old, replace(NOTHING, open=(stranger,)), NOW, Archive())
 
-    assert list(state.strangers) == ["zz"]
+    assert list(state.strangers) == [STOP_ID]
 
 
 def test_old_fills_in_a_reading_are_not_looked_up_again():

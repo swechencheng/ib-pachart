@@ -9,7 +9,7 @@ from decimal import Decimal
 from pachart.market.instruments import Instrument
 from pachart.orders import words
 from pachart.orders.book import Group, Leg, LegState
-from pachart.orders.broker import BrokerEvent, Notice
+from pachart.orders.broker import BrokerEvent, Notice, Refused, Request
 from pachart.orders.model import Role
 from pachart.orders.state import State
 from pachart.orders.view import Level, Note
@@ -38,7 +38,11 @@ def tidings(
 
 
 def warnings(state: State, event: BrokerEvent, instruments: Mapping[str, Instrument]) -> tuple[Note, ...]:
-    """What our own adapter warns of. Remarks of the broker itself are only shown at their order."""
+    """What our own adapter warns of, and what the broker says about an order that the ledger does not know.
+    Its remarks about others are shown at the order."""
+    if isinstance(event, Refused) and event.request is Request.CANCEL and event.order_id in state.strangers:
+        name = f"order {event.order_id}, which the ledger does not know,"
+        return (Note(Level.WARN, f"{name} could not be cancelled: {event.text}"),)
     if not isinstance(event, Notice) or not event.is_warning:
         return ()
     group = state.group_of(event.order_id)

@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 
+from pachart.market.contracts import FuturesContract
 from pachart.orders import words
 from pachart.orders.book import Group, Leg, LegState
-from pachart.orders.model import OrderType
+from pachart.orders.model import OrderType, Role
 from pachart.orders.moments import ODD_SECONDS
 from pachart.orders.outlook import Ending, Outlook
 from pachart.orders.position import opened
-from pachart.orders.state import State
+from pachart.orders.state import State, Stranger
 from pachart.orders.view import Alert, Level
 from pachart.orders.watch import PATIENCE_SECONDS
 
@@ -19,7 +20,7 @@ def alerts(state: State, outlook: Outlook) -> tuple[Alert, ...]:
     """The worst ones first."""
     found = [
         *(alert for group in state.living for alert in _of_group(group, state, outlook)),
-        *(Alert("unknown", name, Level.BAD, text) for name, text in state.strangers.items()),
+        *_strangers(state, outlook),
         *_mismatches(state, outlook),
         *_endings(state, outlook),
         *_rolls(state, outlook),
@@ -48,11 +49,14 @@ def _unknown(group: Group, leg: Leg, state: State, outlook: Outlook) -> str:
     name = words.name(outlook.instruments[group.symbol], leg)
     if leg.state is not LegState.UNKNOWN:
         return f"the broker says that {name} was filled, but the execution is missing"
-    text = f"the broker does not know {name} any more"
+    return f"the broker does not know {name} any more{_holding(group.contract, state)}"
+
+
+def _holding(contract: FuturesContract, state: State) -> str:
+    """'; the account holds 2 MESH7', empty before the broker has told it"""
     if state.account is None:
-        return text
-    quantity = state.account.get(group.contract.con_id, 0)
-    return f"{text}; the account holds {quantity} {group.contract.local_symbol}"
+        return ""
+    return f"; the account holds {state.account.get(contract.con_id, 0)} {contract.local_symbol}"
 
 
 def _overdue(group: Group, outlook: Outlook) -> str:
@@ -60,6 +64,49 @@ def _overdue(group: Group, outlook: Outlook) -> str:
     name = words.name(outlook.instruments[group.symbol], stop)
     what = "close it by hand" if group.closing is None else "the desk is closing the trade"
     return f"the market went beyond {name} and it was not filled: {what}"
+
+
+# --- orders that the ledger does not know ---------------------------------------------------------------
+
+
+def _strangers(state: State, outlook: Outlook) -> Iterator[Alert]:
+    """One alert for all orders of a trade."""
+    for name in sorted({item.group_id for item in state.strangers.values()}):
+        orders = {number: item for number, item in sorted(state.strangers.items()) if item.group_id == name}
+        due = _to_cancel(orders)
+        contract = _contract(next(iter(orders.values())).con_id, state, outlook)
+        be, them = ("is", "it") if len(orders) == 1 else ("are", "them")
+        text = _named(contract, orders.values(), outlook)
+        if due:
+            text += f" {be} alive at the broker, but the ledger does not know {them}"
+        else:
+            text += f", which the ledger does not know, {be} being cancelled"
+        if contract is not None:
+            text += _holding(contract, state)
+        yield Alert("stranger", name, Level.BAD if due else Level.WARN, text, due)
+
+
+def _to_cancel(orders: Mapping[int, Stranger]) -> tuple[int, ...]:
+    """What has to be cancelled so that all of these end. An entry that waits takes its exits with it."""
+    waiting = [number for number, item in orders.items() if item.role is Role.ENTRY and not item.filled]
+    return tuple(number for number in waiting or orders if not orders[number].is_ending)
+
+
+def _named(contract: FuturesContract | None, orders: Iterable[Stranger], outlook: Outlook) -> str:
+    """'MES entry 6912.25, target 6930.00 and stop 6902.25'"""
+    if contract is None:
+        return f"{_listed([item.role for item in orders])} in a contract that is not traded here"
+    instrument = outlook.instruments[contract.symbol]
+    names = [
+        item.role if item.price is None else f"{item.role} {words.price(instrument, item.price)}"
+        for item in orders
+    ]
+    return f"{contract.symbol} {_listed(names)}"
+
+
+def _listed(names: Sequence[str]) -> str:
+    """'entry, target and stop'"""
+    return " and ".join(part for part in (", ".join(names[:-1]), names[-1]) if part)
 
 
 # --- one symbol -----------------------------------------------------------------------------------------
@@ -70,7 +117,9 @@ def _mismatches(state: State, outlook: Outlook) -> Iterator[Alert]:
     for con_id, since in state.odd_since.items():
         if state.account is None or outlook.now - since < ODD_SECONDS:
             continue
-        symbol, name = _contract(con_id, state, outlook)
+        symbol = next(fill.symbol for fill in state.fills if fill.con_id == con_id)
+        contract = _contract(con_id, state, outlook)
+        name = symbol if contract is None else contract.local_symbol
         text = (
             f"the account holds {state.account.get(con_id, 0)} {name}, this desk {ours.get(con_id, 0)}: "
             "the rest was traded by hand or by another program"
@@ -78,13 +127,11 @@ def _mismatches(state: State, outlook: Outlook) -> Iterator[Alert]:
         yield Alert("mismatch", symbol, Level.WARN, text)
 
 
-def _contract(con_id: int, state: State, outlook: Outlook) -> tuple[str, str]:
-    """The symbol of a contract we have traded, and its name as far as it is known."""
-    symbol = next(fill.symbol for fill in state.fills if fill.con_id == con_id)
-    known = [group.contract for group in state.of(symbol)]
-    active = outlook.market.contract(symbol)
-    names = (item.local_symbol for item in (*known, active) if item is not None and item.con_id == con_id)
-    return symbol, next(names, symbol)
+def _contract(con_id: int, state: State, outlook: Outlook) -> FuturesContract | None:
+    """The contract with this number, when it is active or a trade in it is still there."""
+    active = (outlook.market.contract(symbol) for symbol in outlook.instruments)
+    known = (*(group.contract for group in state.groups.values()), *active)
+    return next((item for item in known if item is not None and item.con_id == con_id), None)
 
 
 def _endings(state: State, outlook: Outlook) -> Iterator[Alert]:

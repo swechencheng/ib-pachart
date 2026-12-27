@@ -129,12 +129,14 @@ class FlattenView:
 
 @dataclass(frozen=True, slots=True)
 class Alert:
-    """A warning that stays until its cause is gone. `subject` is a group id or a symbol to act on."""
+    """A warning that stays until its cause is gone. `subject` is a group id or a symbol to act on.
+    `order_ids`: what `Cancel` needs so that the orders of a `stranger` end."""
 
     kind: str
     subject: str
     level: Level
     text: str
+    order_ids: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

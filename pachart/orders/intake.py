@@ -16,12 +16,13 @@ from pachart.orders.broker import (
     LinkChanged,
     Notice,
     OrderReport,
+    OrderState,
     Refused,
     Restored,
 )
 from pachart.orders.model import Role, parse_ref
 from pachart.orders.news import Reading, filled, find, read, refused, reported
-from pachart.orders.state import State
+from pachart.orders.state import State, Stranger
 
 _log = logging.getLogger("pachart.orders")
 
@@ -109,7 +110,7 @@ def _reported(state: State, report: OrderReport, now: float, archive: Archive) -
     known = state.groups.get(name)
     group = known or archive.group(name)
     if group is None or find(group, report) is None:
-        return _with_stranger(state, name, report)
+        return _with_stranger(state, report)
     after = reported(group, report, now)
     return state if known is None and after == group else state.with_groups([after])
 
@@ -141,19 +142,16 @@ def _name(state: State, event: Filled | OrderReport) -> str:
 # --- strangers ------------------------------------------------------------------------------------------
 
 
-def _with_stranger(state: State, name: str, report: OrderReport) -> State:
-    """An order that carries our name although the ledger does not know it. It is never touched."""
-    rest = {known: text for known, text in state.strangers.items() if known != name}
+def _with_stranger(state: State, report: OrderReport) -> State:
+    """With what is known of an order that only the broker knows, as long as it lives."""
+    parsed = parse_ref(report.ref)
+    assert parsed is not None  # without a name it would not be here
+    rest = {order_id: item for order_id, item in state.strangers.items() if order_id != report.order_id}
     if not report.state.is_final:
-        rest[name] = _description(report)
+        is_ending = report.state is OrderState.CANCELLING
+        stranger = Stranger(*parsed, report.con_id, report.price, report.filled, is_ending)
+        rest[report.order_id] = stranger
     return state if rest == state.strangers else replace(state, strangers=rest)
-
-
-def _description(report: OrderReport) -> str:
-    return (
-        f"order {report.order_id} ({report.ref}) is alive at the broker, but the ledger does not know it: "
-        "look at it in TWS"
-    )
 
 
 # --- a complete reading ---------------------------------------------------------------------------------
@@ -194,7 +192,7 @@ def _with_known(state: State, name: str, reports: list[OrderReport], archive: Ar
     group = state.groups.get(name) or archive.group(name)
     for report in reports:
         if group is None or find(group, report) is None:
-            state = _with_stranger(state, name, report)
+            state = _with_stranger(state, report)
     return state if group is None else state.with_groups([group])
 
 

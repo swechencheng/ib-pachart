@@ -44,6 +44,7 @@ function Answers({ kind, subject }: Warning): JSX.Element | null {
       return <KeepKey keep={false} />;
     case "blocked":
       return <OverrideKey />;
+    case "stranger":
     case "mismatch":
     case "roll": // the header has the key for it, which works as soon as the trades of this warning are closed
       return null;

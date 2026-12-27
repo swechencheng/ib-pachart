@@ -7,13 +7,13 @@ from pachart.market.instruments import CATALOGUE
 from pachart.orders.alerts import alerts
 from pachart.orders.book import Closing, Group, LegState, Terms
 from pachart.orders.commands import EnterSignal, When
-from pachart.orders.model import Side
+from pachart.orders.model import Role, Side
 from pachart.orders.moments import ODD_SECONDS
 from pachart.orders.outlook import KEEP, Books, Outlook
 from pachart.orders.setups import ExitRule
-from pachart.orders.state import Armed, State
+from pachart.orders.state import Armed, State, Stranger
 from pachart.orders.surroundings import Surroundings
-from pachart.orders.view import Level
+from pachart.orders.view import Alert, Level
 from pachart.orders.watch import PATIENCE_SECONDS
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
@@ -111,11 +111,92 @@ def test_a_missing_execution_is_told_when_no_reading_explains_it(outlook):
     )
 
 
-def test_an_order_without_a_ledger_is_told(outlook):
-    state = State(strangers={"zz": "order 5 is alive"})
+# --- orders that no ledger knows ------------------------------------------------------------------------
 
-    assert told(state, outlook) == [("unknown", "zz", Level.BAD)]
-    assert text(state, outlook) == "order 5 is alive"
+
+def lost(name: str, first_id: int = ENTRY_ID, con_id: int = MES.con_id, **changes) -> dict[int, Stranger]:
+    """The orders of a trade that the ledger does not know. `changes` are those of its entry."""
+    entry = replace(Stranger(name, Role.ENTRY, con_id, 1000), **changes)
+    target, stop = Stranger(name, Role.TARGET, con_id, 1040), Stranger(name, Role.STOP, con_id, 980)
+    return {first_id: entry, first_id + 1: target, first_id + 2: stop}
+
+
+def test_the_orders_of_a_trade_without_a_ledger_are_told_together(outlook):
+    first, second = lost("yy"), lost("zz", 21)
+    del second[21], second[22]
+
+    assert alerts(State(strangers={**second, **first}), outlook) == (
+        Alert(
+            "stranger",
+            "yy",
+            Level.BAD,
+            "MES entry 250.00, target 260.00 and stop 245.00 are alive at the broker, but the ledger does "
+            "not know them",
+            (11,),
+        ),
+        Alert(
+            "stranger",
+            "zz",
+            Level.BAD,
+            "MES stop 245.00 is alive at the broker, but the ledger does not know it",
+            (23,),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("changes", "ids"),
+    [({}, (11,)), ({"filled": 1}, (11, 12, 13)), ({"filled": 1, "is_ending": True}, (12, 13))],
+    ids=["an entry takes its exits with it", "not when it is filled in part", "what is being cancelled"],
+)
+def test_what_has_to_be_cancelled_of_a_trade_without_a_ledger(outlook, changes, ids):
+    (alert,) = alerts(State(strangers=lost("zz", **changes)), outlook)
+
+    assert (alert.level, alert.order_ids) == (Level.BAD, ids)
+
+
+def test_orders_without_a_ledger_that_are_being_cancelled(outlook):
+    waiting = lost("yy", is_ending=True)
+    stop = {23: replace(lost("zz", 21)[23], is_ending=True)}
+
+    told = alerts(State(strangers={**waiting, **stop}), outlook)
+
+    assert [(alert.level, alert.text, alert.order_ids) for alert in told] == [
+        (
+            Level.WARN,
+            "MES entry 250.00, target 260.00 and stop 245.00, which the ledger does not know, are being "
+            "cancelled",
+            (),
+        ),
+        (Level.WARN, "MES stop 245.00, which the ledger does not know, is being cancelled", ()),
+    ]
+
+
+def test_what_the_account_holds_is_told_with_them(outlook):
+    exits = {order_id: item for order_id, item in lost("zz").items() if item.role is not Role.ENTRY}
+
+    assert text(State(strangers=exits, account={MES.con_id: -2}), outlook) == (
+        "MES target 260.00 and stop 245.00 are alive at the broker, but the ledger does not know them; "
+        "the account holds -2 MESH7"
+    )
+
+
+def test_orders_in_an_old_contract_are_told_without_their_prices(outlook):
+    state = State(strangers=lost("zz", con_id=MES_OLD.con_id), account={MES_OLD.con_id: 1})
+
+    assert text(state, outlook) == (
+        "entry, target and stop in a contract that is not traded here are alive at the broker, but the "
+        "ledger does not know them"
+    )
+
+
+def test_an_order_beside_a_trade_that_the_ledger_knows_has_its_contract(outlook):
+    old = opened(bracket(contract=MES_OLD))
+    stray = Stranger("g1", Role.EXIT, MES_OLD.con_id, None)
+
+    (alert, _) = alerts(state_of(old, strangers={99: stray}), outlook)
+
+    assert alert.text == "MES exit is alive at the broker, but the ledger does not know it"
 
 
 # --- the account ----------------------------------------------------------------------------------------
