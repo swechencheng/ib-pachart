@@ -48,16 +48,12 @@ test("a warning about a trade that is no longer there has nothing to close", () 
   expect(keys(open(tradeOf([], { alerts: [alert("overdue", "gone")] })))).toEqual([]);
 });
 
-test("the roll waits until the symbol is empty", () => {
-  const nasdaq = { ...openGroup("n", 21), symbol: "NQ" };
-  const stage = open(longTrade({ groups: [nasdaq, openGroup()], alerts: [alert("roll", "MES")] }));
-  expect(keys(stage)).toEqual(["Roll now (off)"]);
-  expect(stage.key("Roll now").title).toBe("It works as soon as the position and the orders in MES are gone.");
+test("that the roll waits for the open trades is only told: until they are closed no key could roll", () => {
+  const text = "MESH7 expires soon: the roll waits until your trades in it are closed";
+  const stage = open(longTrade({ alerts: [alert("roll", "MES", { text })] }));
 
-  stage.frame(() => (trade.value = tradeOf([nasdaq], { alerts: [alert("roll", "MES")] })));
-  click(stage.key("Roll now"));
-
-  expect(stage.server.calls).toContain("roll MES");
+  expect(stage.text(".alert")).toBe(text);
+  expect(keys(stage)).toEqual([]);
 });
 
 test("a position can be kept over the break, and that can be taken back", async () => {

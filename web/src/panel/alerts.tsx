@@ -1,8 +1,7 @@
 /** The warnings at the lower edge of the panel, each with the keys that answer it. */
 
 import type { JSX } from "preact";
-import type { Trade } from "../protocol.ts";
-import { flatten, keepPosition, overrideLimits, protect, rollNow } from "../trade/actions.ts";
+import { flatten, keepPosition, overrideLimits, protect } from "../trade/actions.ts";
 import { CommandKey } from "./command_key.tsx";
 import { linkObstacle, serverObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
@@ -39,8 +38,6 @@ function Answers({ kind, subject }: Warning): JSX.Element | null {
       return <CloseKey groupId={subject} />;
     case "unknown":
       return <Settling groupId={subject} />;
-    case "roll":
-      return <RollKey symbol={subject} />;
     case "flatten":
       return <KeepKey keep />;
     case "kept":
@@ -48,6 +45,7 @@ function Answers({ kind, subject }: Warning): JSX.Element | null {
     case "blocked":
       return <OverrideKey />;
     case "mismatch":
+    case "roll": // the header has the key for it, which works as soon as the trades of this warning are closed
       return null;
   }
 }
@@ -61,19 +59,6 @@ function CloseKey({ groupId }: { readonly groupId: string }): JSX.Element | null
       Close
     </CommandKey>
   );
-}
-
-function RollKey({ symbol }: { readonly symbol: string }): JSX.Element {
-  const held = isEmpty(painted.trade.value, symbol) ? "" : `It works as soon as the position and the orders in ${symbol} are gone.`;
-  return (
-    <CommandKey obstacle={serverObstacle.value || held} read={() => () => rollNow(symbol)}>
-      Roll now
-    </CommandKey>
-  );
-}
-
-function isEmpty(trade: Trade | null, symbol: string): boolean {
-  return trade !== null && ![...trade.positions, ...trade.groups].some((item) => item.symbol === symbol);
 }
 
 function KeepKey({ keep }: { readonly keep: boolean }): JSX.Element {
