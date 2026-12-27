@@ -42,9 +42,14 @@ def check(specs: Sequence[OrderSpec], last_sent: int) -> None:
     if any(later <= earlier for earlier, later in pairwise(ids)):
         raise BrokerError(f"order ids have to rise, but these come one after the other: {ids}")
     for spec in specs:
-        has_right_price = spec.price is None if spec.type is OrderType.MARKET else (spec.price or 0) > 0
-        if spec.quantity < 1 or not has_right_price:
-            raise BrokerError(f"an impossible order: {spec}")
+        check_terms(spec)
+
+
+def check_terms(spec: OrderSpec) -> None:
+    """BrokerError when no order can have this quantity or price, whether it is new or changed."""
+    has_right_price = spec.price is None if spec.type is OrderType.MARKET else (spec.price or 0) > 0
+    if spec.quantity < 1 or not has_right_price:
+        raise BrokerError(f"an impossible order: {spec}")
 
 
 def of_order(

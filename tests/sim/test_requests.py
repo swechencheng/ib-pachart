@@ -227,7 +227,6 @@ def test_a_limit_that_is_moved_through_the_market_is_filled_at_once():
         ({"type": LIMIT}, 329),
         ({"side": BUY}, 105),
         ({"tif": Tif.DAY}, 105),
-        ({"quantity": 0}, 201),
     ],
 )
 def test_a_change_that_is_not_possible_is_refused_and_the_order_lives_on(terms, code):
@@ -241,6 +240,28 @@ def test_a_change_that_is_not_possible_is_refused_and_the_order_lives_on(terms, 
 
     assert refusals(event for _, event in told) == [(spec.order_id, Request.MODIFY, code)]
     assert reports(told, spec) == [(1.1, WORKING, 1, 90)], "the old terms are told again"
+
+
+def test_a_change_to_something_that_is_no_order_raises_at_once():
+    pit = Pit((3, 60))
+    stop, limit = pit.order(STOP, SELL, 90), pit.order(LIMIT, BUY, 50)
+    pit.place(stop)
+    pit.place(limit)
+    pit.until(1)
+
+    for spec, wrong in (
+        (stop, {"price": None}),
+        (stop, {"price": 0}),
+        (stop, {"quantity": 0}),
+        (limit, {"price": None}),
+        (limit, {"price": -5}),
+    ):
+        with pytest.raises(BrokerError):
+            pit.change(spec, at=1, **wrong)
+
+    assert reports(pit.until(2), stop) == [], "nothing was sent"
+    pit.change(stop, at=2, price=80)
+    assert reports(pit.until(2.5), stop) == [(2.1, WORKING, 1, 80)], "and nothing is under way"
 
 
 def test_an_order_that_is_not_acknowledged_cannot_be_changed_yet():

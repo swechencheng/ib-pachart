@@ -87,7 +87,9 @@ class Exchange:
             self._books.add(Step(due, What.ARRIVE, spec.order_id, refusal=refusal))
 
     def change(self, spec: OrderSpec, now: float) -> None:
-        """Send new terms. BrokerError while an earlier change of the order has not been answered."""
+        """Send new terms. BrokerError for impossible ones, and while an earlier change of the order has not
+        been answered."""
+        refusals.check_terms(spec)
         under_way = [step.order_id for step in self._books.steps if step.what is What.CHANGE]
         if spec.order_id in under_way:
             raise BrokerError(f"a change of order {spec.order_id} is still under way")
