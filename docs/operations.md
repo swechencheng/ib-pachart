@@ -70,7 +70,8 @@ enter `http://<address of this computer>:8777`, choose Enabled and restart the b
 | No new prices | the market is open, but no price has come for a while | wait; check whether the market data login is used elsewhere |
 
 Outages that happen by themselves (Stockholm time): 00:45 for a minute or two, 06:25 to 06:32, and Sunday around 01:00. Missing bars are filled in afterwards.
-Stops and targets at IBKR are not affected by a lost connection of this program. During IBKR's own reset at night, stops that IBKR simulates may trigger late.
+Stops and targets go on working when this program has lost its connection. On the real account they rest at the exchange. On paper IBKR simulates them, so during its own reset at night a
+stop may trigger late.
 
 ## When something is wrong
 
