@@ -2,7 +2,7 @@
 import { signal } from "@preact/signals";
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Chips, moveChips } from "../../src/orders/chips.tsx";
 import type { Place, Places } from "../../src/orders/layout.ts";
 import type { ChipKey, Row } from "../../src/orders/rows.ts";
@@ -20,6 +20,8 @@ beforeEach(() => {
   act(() => render(<Chips rows={rows} />, layer));
 });
 
+afterEach(() => void vi.useRealTimers());
+
 const show = (next: readonly Row[]): void => void act(() => void (rows.value = next));
 const chipOf = (key: string): HTMLElement => {
   const chip = layer.querySelector<HTMLElement>(`[data-row="${key}"]`);
@@ -31,6 +33,10 @@ const button = (index = 0): HTMLButtonElement => {
   const found = buttons()[index];
   if (found === undefined) throw new Error("no such key");
   return found;
+};
+const click = (detail: number): void => {
+  if (detail > 0) button().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+  button().dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
 };
 const chipKey = (text: string, values: Partial<ChipKey> = {}): ChipKey => ({
   text,
@@ -115,6 +121,33 @@ describe("a key on a chip", () => {
     expect(pressed).toEqual(["Buy limit 1"]);
   });
 
+  test.each([
+    ["mouse", 1],
+    ["keyboard", 0],
+  ])("does not take a press of the %s that was meant for what it said a moment ago", (_name, detail) => {
+    vi.useFakeTimers();
+    show([row({ keys: [chipKey("Exit at stop")] })]);
+    // The stop of the position has just been hit: the same key would open a new trade now.
+    show([row({ keys: [chipKey("Sell stop 1")] })]);
+
+    vi.advanceTimersByTime(300);
+    click(detail);
+    expect(pressed).toEqual([]);
+
+    vi.advanceTimersByTime(100);
+    click(detail);
+    expect(pressed).toEqual(["Sell stop 1"]);
+  });
+
+  test("takes a press at once when only its price has changed", () => {
+    show([row({ keys: [chipKey("Buy limit 1", { title: "Buy limit 1 at 6903.50" })] })]);
+    show([row({ keys: [chipKey("Buy limit 1", { title: "Buy limit 1 at 6903.75" })] })]);
+
+    click(1);
+
+    expect(pressed).toEqual(["Buy limit 1"]);
+  });
+
   test("does nothing when it was off as the pointer went down", () => {
     show([row({ keys: [chipKey("Buy limit 1", { obstacle: "The market is closed." })] })]);
 
@@ -127,11 +160,13 @@ describe("a key on a chip", () => {
   });
 
   test("means what it says now when the keyboard presses it, whatever the mouse did before", () => {
+    vi.useFakeTimers();
     show([row({ keys: [chipKey("Buy limit 1")] })]);
     button().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     show([row({ keys: [chipKey("Buy stop 1")] })]);
+    vi.advanceTimersByTime(400);
 
-    button().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    click(0);
 
     expect(pressed).toEqual(["Buy stop 1"]);
   });

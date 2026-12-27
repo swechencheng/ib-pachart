@@ -6,6 +6,7 @@
 import type { ReadonlySignal } from "@preact/signals";
 import type { JSX } from "preact";
 import { useRef } from "preact/hooks";
+import { isRecent } from "../ui/aim.ts";
 import type { Places } from "./layout.ts";
 import type { ChipKey, Row } from "./rows.ts";
 
@@ -53,13 +54,19 @@ function Result({ amount }: { readonly amount: ReadonlySignal<string> }): JSX.El
   return <span class={look}>{text}</span>;
 }
 
-/** Does what it said when the pointer went down, even if the market has changed its words before the release. */
+/**
+ * Does what it said when the pointer went down, even if the market has changed its words before the release. A press
+ * right after such a change was meant for the words before: "Exit at stop" is a new trade once the position is closed.
+ */
 function Key({ shown }: { readonly shown: ChipKey }): JSX.Element {
-  /** Null while no press has begun that counts. */
+  const words = useRef({ text: shown.text, change: -Infinity });
+  if (words.current.text !== shown.text) words.current = { text: shown.text, change: performance.now() };
+  /** What a press means that begins now; null when it does not count. */
+  const meantNow = (): ChipKey | null => (shown.obstacle !== "" || isRecent(words.current.change) ? null : shown);
   const pressed = useRef<ChipKey | null>(null);
   const press = ({ detail }: MouseEvent): void => {
     const isFromKeyboard = detail === 0;
-    const meant = isFromKeyboard ? shown : pressed.current;
+    const meant = isFromKeyboard ? meantNow() : pressed.current;
     pressed.current = null;
     meant?.press();
   };
@@ -72,7 +79,7 @@ function Key({ shown }: { readonly shown: ChipKey }): JSX.Element {
       aria-label={shown.look === "close" ? shown.title : undefined}
       disabled={shown.obstacle !== ""}
       // The browser reports it even while the key is off, and the click if it is on by then.
-      onPointerDown={() => void (pressed.current = shown.obstacle === "" ? shown : null)}
+      onPointerDown={() => void (pressed.current = meantNow())}
       // A space that is typed later must not press it again.
       onMouseDown={(event) => event.preventDefault()}
       onClick={press}
