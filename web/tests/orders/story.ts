@@ -134,6 +134,8 @@ export const SERVER: Readonly<Record<string, Act>> = {
   },
   "ends a trade": (story) => tell(story, story.groups.filter((_, index) => index !== story.dice(0, 4))),
   "starts or stops closing": (story) => tell(story, story.groups.map((item, index) => (index === story.dice(0, 9) ? { ...item, isClosing: !item.isClosing } : item))),
+  "starts or stops closing a part": (story) =>
+    tell(story, story.groups.map((item, index) => (index === story.dice(0, 9) ? { ...item, isShrinking: !item.isShrinking } : item))),
   "loses the broker": (story) => tell(story, story.groups, "down"),
   "finds the broker again": (story) => tell(story, story.groups),
   "accepts a command": (story) => answer(story, true),
@@ -221,6 +223,6 @@ function pull(story: Story, price: number): void {
 export function inHandOf(story: Story): readonly OrderLine[] {
   const ids = story.hold?.orderIds ?? [];
   const lines = linesOf(story).filter(({ status, orderIds }) => !UNSETTLED.includes(status) && orderIds.some((id) => ids.includes(id)));
-  const isClosing = story.groups.some((item) => item.isClosing && lines.some(({ groupIds }) => groupIds.includes(item.id)));
-  return isClosing || state.trade.value?.link !== "ready" ? [] : lines;
+  const isGoing = story.groups.some((item) => (item.isClosing || item.isShrinking) && lines.some(({ groupIds }) => groupIds.includes(item.id)));
+  return isGoing || state.trade.value?.link !== "ready" ? [] : lines;
 }

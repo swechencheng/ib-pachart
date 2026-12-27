@@ -138,6 +138,16 @@ test("while a position is being closed its orders cannot be moved or cancelled, 
   expect(obstacleOf(entry)).toBe("");
 });
 
+test("while a part of a trade is being closed its orders stay where they are, and the target still says what it brings", () => {
+  const [target, stop] = rowsOf([{ ...openGroup(), isShrinking: true }]);
+
+  expect([target, stop].map((row) => [row?.grip, row === undefined ? "" : obstacleOf(row)])).toEqual([
+    [null, "A part of the position is being closed."],
+    [null, "A part of the position is being closed."],
+  ]);
+  expect(target?.amount).toBe("+$95.00");
+});
+
 test("the target that closes the position promises no loss: it goes through the market and is filled there", () => {
   const [target, stop] = openGroup().legs;
   if (target === undefined || stop === undefined) throw new Error("no such orders");
@@ -206,7 +216,7 @@ test("a line of several trades cannot be moved while one of them is being closed
 
   const rows = rowsOf(groups, { held: held({ orderIds: [1, 2] }) });
 
-  expect(rows.map((row) => [row.grip, obstacleOf(row)])).toEqual([[null, "The position is being closed."]]);
+  expect(rows.map((row) => [row.grip, obstacleOf(row)])).toEqual([[null, "A part of the position is being closed."]]);
 });
 
 test("a part that falls out of the hand has a row and a key of its own", () => {

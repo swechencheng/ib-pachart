@@ -1,8 +1,8 @@
 /** Why a key that changes orders or the position is off, as a sentence; empty when it is on. */
 
 import { computed } from "@preact/signals";
-import { CLOSING } from "../orders/objection.ts";
 import type { Group } from "../protocol.ts";
+import { restObjection } from "../trade/closing.ts";
 import { isInDoubt } from "../trade/exits.ts";
 import { sentence } from "./names.ts";
 import { painted } from "./painted.ts";
@@ -14,13 +14,17 @@ export const serverObstacle = computed<string>(() => (painted.isConnected.value 
 /** Whatever takes risk away needs only the connection. Neither a closed market nor the limits of the day are in its way. */
 export const linkObstacle = painted.linkObstacle;
 
-export const positionObstacle = computed<string>(() => linkObstacle.value || closingObstacle(shownGroups.value));
+export const positionObstacle = computed<string>(() => linkObstacle.value || closeObstacle(shownGroups.value));
 
-/** Nothing can be done with trades that are being closed, and the desk closes none while one of its orders is lost. */
-export function closingObstacle(groups: readonly Group[]): string {
-  const closing = groups.filter((group) => group.isClosing);
-  if (closing.length === 0) return "";
-  return closing.some(isInDoubt) ? "The close waits for a lost order." : CLOSING;
+/** Why these trades cannot be closed. */
+export function closeObstacle(groups: readonly Group[]): string {
+  return lostObstacle(groups) || restObjection(groups);
+}
+
+/** The desk closes nothing while one of the orders is lost. */
+export function lostObstacle(groups: readonly Group[]): string {
+  const isWaiting = groups.some((group) => (group.isClosing || group.isShrinking) && isInDoubt(group));
+  return isWaiting ? "The close waits for a lost order." : "";
 }
 
 /** The desk writes its reasons for the middle of a line. */

@@ -6,6 +6,7 @@ import type { Side } from "../protocol.ts";
 import { isReversing } from "../settings.ts";
 import { ask, bid, draftPrice, lastPrice, market, position, trade } from "../state.ts";
 import { quantityNow } from "../trade/actions.ts";
+import { closingObjectionTo, stayingOf } from "../trade/closing.ts";
 import {
   exitsObjection,
   limitObjection,
@@ -17,7 +18,6 @@ import {
 } from "../trade/entry_objection.ts";
 import { intentOf, isWayOut, orderTypeAt } from "../trade/intent.ts";
 import type { Offer } from "./draft_rows.ts";
-import { CLOSING } from "./objection.ts";
 import { exitObstacle, obstacle } from "./readiness.ts";
 
 interface Way {
@@ -29,7 +29,7 @@ interface Way {
 const groups = computed(() => trade.value?.groups ?? []);
 /** The trades in the contract on the chart; the desk may have others in an older one and in other symbols. */
 export const shownGroups = computed(() => groups.value.filter(({ contractId }) => contractId === market.value?.contract.id));
-const isClosing = computed(() => shownGroups.value.some((group) => group.isClosing));
+const staying = computed(() => stayingOf(shownGroups.value));
 
 const [buying, selling] = [wayOf(1), wayOf(-1)];
 
@@ -45,7 +45,7 @@ function wayOf(side: Side): Way {
   const intent = computed(() => intentOf(side, position.value?.quantity ?? 0, isReversing.value, type.value === "LMT"));
   const barrier = computed(() => {
     const general = isWayOut(intent.value) ? exitObstacle.value : obstacle.value;
-    return general || (isClosing.value ? CLOSING : "");
+    return general || closingObjectionTo(intent.value, shownGroups.value);
   });
   const objection = computed(() => objectionAt(side, { intent: intent.value, type: type.value }));
   const offer = computed<Offer>(() => ({ type: type.value, intent: intent.value, obstacle: barrier.value || objection.value }));
@@ -74,6 +74,6 @@ function objectionAt(side: Side, { intent, type }: Pick<Offer, "intent" | "type"
   return (
     objectionToPlan(plan) ||
     (type === "LMT" ? limitObjection(plan, quote, limits.symbols[shown.symbol]?.maxChaseTicks ?? Infinity, textOf) : "") ||
-    exitsObjection(plan, shownGroups.value, textOf)
+    exitsObjection(plan, staying.value, textOf)
   );
 }

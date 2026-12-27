@@ -262,6 +262,12 @@ describe("a price that is chosen while a position is open", () => {
     const why = "The position is being closed.";
     expect(offers()).toEqual([["Buy limit 1", why], ["Exit at stop", why]]);
   });
+
+  test("offers the way out of the rest while a part of the position is being closed", () => {
+    state.trade.value = longTrade({ groups: [{ ...openGroup(), isShrinking: true }] });
+
+    expect(offers()).toEqual([["Buy limit 1", "A part of the position is being closed."], ["Exit at stop", ""]]);
+  });
 });
 
 describe("a breakout pair", () => {

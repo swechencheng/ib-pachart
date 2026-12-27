@@ -100,6 +100,7 @@ def group(group_id: str = "lq3k4a", **changes: object) -> GroupView:
         "created": NOW - 100.7,
         "trail": Trail.OFF,
         "is_closing": False,
+        "is_shrinking": False,
         "legs": (leg(11, Role.STOP), leg(12, Role.TARGET, price=27_660, asked=27_670)),
         **changes,
     }

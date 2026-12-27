@@ -302,7 +302,9 @@ wish. A reconciler (`orders/plan.py`) looks at a group after every event and ret
 with the fill, so a close can never open a new position. Without a target, or when IBKR has not confirmed the new
 price of the target within 3 s, the exits are cancelled first, and when IBKR has confirmed that, a market order for
 exactly the open quantity goes out. **Close part** first reduces the exits, waits for the confirmation, then sells the
-difference.
+difference. That takes up to a few seconds, and what stays open can meanwhile be closed, protected and reversed like any
+position. Nothing is added to it, and the orders of a trade that is getting smaller cannot be moved or cancelled. The page
+knows both: `isClosing` is a trade that goes as a whole, `isShrinking` one of which a part goes.
 
 **A stop never makes way while the market is closed.** The exchange takes neither the cancel nor the new order then. The stop
 would end at the open, and only a program that runs in that moment could bring it back. So the target of an open trade is

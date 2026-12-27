@@ -162,6 +162,16 @@ test("while the position is being closed nothing can be pressed, and the key say
   }
 });
 
+test.each([
+  ["a trade", [{ ...openGroup(), isShrinking: true }]],
+  ["the newer one of two trades", [openGroup("o", 11, 1), { ...openGroup("p", 21, 1), isClosing: true }]],
+])("while half of the position is being closed, %s, the rest can still be closed, protected and turned round", (_, groups) => {
+  const stage = open(longTrade({ groups }), () => (lastPrice.value = 27660));
+
+  expect(["Close", "Break even", "Trail bars", "Reverse"].filter((name) => isOff(stage, name))).toEqual([]);
+  expect([isOff(stage, "Close half"), stage.key("Close half").title]).toEqual([true, "A part of the position is being closed."]);
+});
+
 test("whatever takes risk away works also when no entry is possible", () => {
   const closed = { MES: { isOpen: false, until: 0, isStale: false } };
   const stage = open(longTrade({ day: { ...EMPTY_TRADE.day, blocked: "3 losing trades today, no more entries" } }), () => {

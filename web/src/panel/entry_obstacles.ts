@@ -2,6 +2,7 @@
 
 import { computed } from "@preact/signals";
 import type { Side } from "../protocol.ts";
+import { closingObjectionTo, stayingOf } from "../trade/closing.ts";
 import {
   exitsObjection,
   limitObjection,
@@ -14,7 +15,7 @@ import {
 } from "../trade/entry_objection.ts";
 import { excessOf, type Intent, isWayOut } from "../trade/intent.ts";
 import type { KeyKind, Way } from "./names.ts";
-import { closingObstacle, newTradeObstacle } from "./obstacles.ts";
+import { lostObstacle, newTradeObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
 import type { Setup } from "./setups.ts";
 import { shownGroups, shownPrice } from "./shown_contract.ts";
@@ -29,7 +30,7 @@ const MISSING: Readonly<Record<KeyKind, string>> = {
 
 /** What keeps every entry of this kind away. Neither the limits of the day nor the ticket may bar the way out. */
 export function commonObstacle(intent: Intent): string {
-  const closing = closingObstacle(shownGroups.value);
+  const closing = lostObstacle(shownGroups.value) || closingObjectionTo(intent, shownGroups.value);
   if (isWayOut(intent)) return painted.exitObstacle.value || closing;
   return newTradeObstacle.value || closing || painted.inputProblem.value;
 }
@@ -65,7 +66,7 @@ function objectionToPrice(way: Way, plan: Plan, target: number | null): string {
   const last = painted.lastPrice.value;
   const ofStop = (): string => stopObjection(plan, last, most) || wayObjection(plan, last, target, shownPrice);
   const ofMarket = way === "limit" ? limitObjection(plan, quote, most, shownPrice) : ofStop();
-  return ofMarket || exitsObjection(plan, shownGroups.value, shownPrice);
+  return ofMarket || exitsObjection(plan, stayingOf(shownGroups.value), shownPrice);
 }
 
 /** The market moves on while a key shows its price. An entry may follow it for some ticks, the stop of a position may not. */

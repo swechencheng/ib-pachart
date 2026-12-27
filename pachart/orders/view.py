@@ -62,7 +62,8 @@ class GroupView:
     open: int
     created: float
     trail: Trail
-    is_closing: bool
+    is_closing: bool  # all of it
+    is_shrinking: bool  # a part of it, the rest stays open
     legs: tuple[LegView, ...]
 
 

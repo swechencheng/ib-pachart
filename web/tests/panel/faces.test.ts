@@ -294,6 +294,14 @@ test("while the position is being closed nothing is added to it and nothing ends
   expect(faceOf("market", -1).obstacle.value).toBe("The position is being closed.");
 });
 
+test("while a part of the position is being closed nothing is added to it, but the rest can be left", () => {
+  stage.frame(() => (trade.value = longTrade({ groups: [{ ...openGroup(), isShrinking: true }] })));
+
+  expect(reason.value).toBe("A part of the position is being closed.");
+  expect(faceOf("now", 1).obstacle.value).toBe("A part of the position is being closed.");
+  expect([faceOf("now", -1), faceOf("market", -1)].map((face) => face.obstacle.value)).toEqual(["", ""]);
+});
+
 test("before the first trade of a bar only the keys of that bar wait", () => {
   stage.frame(() => (pad.value = { ...PAD, close: null }));
 

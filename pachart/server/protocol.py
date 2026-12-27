@@ -237,6 +237,7 @@ def _group(item: GroupView) -> Json:
         "created": int(item.created),
         "trail": item.trail,
         "isClosing": item.is_closing,
+        "isShrinking": item.is_shrinking,
         "legs": [_leg(leg) for leg in item.legs],
     }
 

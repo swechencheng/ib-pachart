@@ -203,7 +203,10 @@ export interface Group {
   readonly open: number;
   readonly created: number;
   readonly trail: Trail;
+  /** All of it is being closed. */
   readonly isClosing: boolean;
+  /** A part of it is being closed, the rest stays open. */
+  readonly isShrinking: boolean;
   readonly legs: readonly Leg[];
 }
 

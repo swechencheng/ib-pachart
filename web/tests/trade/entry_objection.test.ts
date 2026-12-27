@@ -35,6 +35,7 @@ const trade = (legs: readonly Leg[], values: Partial<Group> = {}): Group => ({
   created: 0,
   trail: "off",
   isClosing: false,
+  isShrinking: false,
   legs,
   ...values,
 });

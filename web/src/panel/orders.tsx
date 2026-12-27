@@ -4,12 +4,13 @@ import { computed, useComputed } from "@preact/signals";
 import type { JSX } from "preact";
 import { useLayoutEffect, useMemo } from "preact/hooks";
 import { priceText } from "../format.ts";
-import { cancelObstacle, CLOSING, objectionTo } from "../orders/objection.ts";
+import { cancelObstacle, objectionTo } from "../orders/objection.ts";
 import { isMovable } from "../orders/order_rows.ts";
 import { createWishes, type Wishes } from "../orders/wishes.ts";
 import { bracketsOf } from "../orders/worth.ts";
 import { ask, bid, lastPrice, notify } from "../state.ts";
 import { cancelLine, fillNow, moveLine } from "../trade/actions.ts";
+import { closingObjection, tradesOf } from "../trade/closing.ts";
 import { lineName, type OrderLine, orderLines } from "../trade/lines.ts";
 import { useAsSignal } from "./as_signal.ts";
 import { CommandKey } from "./command_key.tsx";
@@ -41,7 +42,7 @@ function OrderRow({ line, wishes }: { readonly line: OrderLine; readonly wishes:
   const name = `${lineName(line)} ${line.quantity}`; // as on the chart
   const wish = wishes.prices.value.get(line.orderIds[0] ?? 0) ?? null;
   const state = stateWords(line, wish !== null);
-  const isClosing = shownGroups.value.some((group) => group.isClosing && line.groupIds.includes(group.id));
+  const obstacle = linkObstacle.value || closingObjection(tradesOf(line, shownGroups.value));
   return (
     <div class="order-row" data-role={line.role} data-status={line.status} title={line.note || undefined}>
       <span class="order-words">
@@ -51,8 +52,8 @@ function OrderRow({ line, wishes }: { readonly line: OrderLine; readonly wishes:
         </small>
       </span>
       {line.role === "entry" && line.type !== "MKT" && state === "" && line.orderIds.length === 1 && <FillNow line={line} />}
-      <OrderPrice name={name} line={line} wish={wish} wishes={wishes} isOff={linkObstacle.value !== "" || isClosing} />
-      <CommandKey class="row-key" label={`Cancel ${name}`} obstacle={linkObstacle.value || (isClosing ? CLOSING : cancelObstacle(line))} read={() => () => cancelLine(line)}>
+      <OrderPrice name={name} line={line} wish={wish} wishes={wishes} isOff={obstacle !== ""} />
+      <CommandKey class="row-key" label={`Cancel ${name}`} obstacle={obstacle || cancelObstacle(line)} read={() => () => cancelLine(line)}>
         ×
       </CommandKey>
     </div>

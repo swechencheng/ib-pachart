@@ -7,7 +7,7 @@ import pytest
 from pachart.config import AccountKind, FlattenConfig, StopMode, TradingConfig
 from pachart.market.instruments import CATALOGUE
 from pachart.market.ports import LinkState
-from pachart.orders.book import Closing, Group, LegState, Terms
+from pachart.orders.book import Closing, Group, LegState, Terms, Way
 from pachart.orders.commands import EnterSignal, When
 from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.outlook import KEEP, Books, Outlook
@@ -83,6 +83,7 @@ def test_an_open_trade(outlook):
         created=START,
         trail=Trail.BAR,
         is_closing=False,
+        is_shrinking=False,
         legs=(
             LegView(TARGET_ID, Role.TARGET, Side.SELL, OrderType.LIMIT, 1, 0, 1040, None, LegStatus.WORKING),
             LegView(STOP_ID, Role.STOP, Side.SELL, OrderType.STOP, 1, 0, 980, None, LegStatus.WORKING),
@@ -93,7 +94,16 @@ def test_an_open_trade(outlook):
 def test_a_trade_that_is_closing_says_so(outlook):
     (view,) = shown(state_of(replace(LONG, closing=Closing())), outlook).groups
 
-    assert view.is_closing
+    assert (view.is_closing, view.is_shrinking) == (True, False)
+
+
+def test_a_trade_of_which_only_a_part_is_being_closed_is_told_apart(outlook):
+    """The desk still closes, protects and reverses the rest of it."""
+    group = replace(opened(bracket(quantity=2)), closing=Closing(keep=1, way=Way.MARKET))
+
+    (view,) = shown(state_of(group), outlook).groups
+
+    assert (view.is_closing, view.is_shrinking) == (False, True)
 
 
 @pytest.mark.parametrize(

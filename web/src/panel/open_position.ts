@@ -3,6 +3,7 @@
 import { computed } from "@preact/signals";
 import { priceText, resultText } from "../format.ts";
 import type { Group, InstrumentInfo, Position, Side, Trail } from "../protocol.ts";
+import { closingObjection } from "../trade/closing.ts";
 import { type ExitRole, workingExits } from "../trade/exits.ts";
 import { resultAt } from "../trade/lines.ts";
 import { breakEvenPrice, exitText, isProtected } from "./exits.ts";
@@ -70,7 +71,10 @@ export const accountWords = textOf(({ position: { symbol, atBroker, quantity } }
 
 /** Contracts that "Close half" closes. */
 export const half = computed(() => Math.floor(Math.abs(facts.value?.position.quantity ?? 0) / 2));
-export const halfObstacle = computed(() => positionObstacle.value || (half.value === 0 ? "There is only one contract." : ""));
+export const halfObstacle = computed(() => {
+  const general = positionObstacle.value || closingObjection(shownGroups.value);
+  return general || (half.value === 0 ? "There is only one contract." : "");
+});
 export const halfHint = textOf(({ position }) => `Closes ${half.value} of ${Math.abs(position.quantity)} contracts`);
 
 const stops = computed(() => workingExits(shownGroups.value, "stop"));

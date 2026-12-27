@@ -34,10 +34,22 @@ test("what is left in the contract before the roll keeps its keys", async () => 
   ]);
 });
 
-test("while one of its trades is being closed nothing in it can be pressed", () => {
-  const stage = open([older(), older({ ...openGroup("p", 21), isClosing: true })], [olderPosition]);
+test("while it is being closed nothing in it can be pressed", () => {
+  const stage = open([older({ ...openGroup(), isClosing: true })], [olderPosition]);
 
   expect(stage.all("button").map((key) => key.title)).toEqual(stage.all("button").map(() => "The position is being closed."));
+});
+
+test("while one of its trades is being closed the other one can be closed too, or keeps its orders", () => {
+  const other = group("p", [leg(22, "stop", 27600)]);
+  const stage = open([older({ ...openGroup(), isClosing: true }), older(other)], [olderPosition]);
+
+  expect(stage.all("button").map((key) => [key.getAttribute("aria-label") ?? key.textContent, key.title])).toEqual([
+    ["Close", ""],
+    ["Cancel Stop 2", "The position is being closed."],
+    ["Cancel Stop 1", ""],
+    ["Cancel Target 2", "The position is being closed."],
+  ]);
 });
 
 test("a close that waits for a lost order says so", () => {

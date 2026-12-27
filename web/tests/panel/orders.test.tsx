@@ -183,6 +183,13 @@ test("without the connection, and while the position is being closed, nothing ca
   expect([field(stage, "Price of Stop 2").disabled, cancel().disabled, cancel().title]).toEqual([true, true, "The position is being closed."]);
 });
 
+test("the orders of a trade of which a part is being closed belong to the desk", () => {
+  const stage = open(longTrade({ groups: [{ ...openGroup(), isShrinking: true }] }));
+
+  expect(field(stage, "Price of Stop 2").disabled).toBe(true);
+  expect(stage.key("Cancel Target 2").title).toBe("A part of the position is being closed.");
+});
+
 test("a trade that is being closed does not hold up the orders of the others", () => {
   const stage = open(tradeOf([{ ...openGroup(), isClosing: true }, waitingGroup()]));
 

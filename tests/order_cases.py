@@ -104,6 +104,25 @@ def _against_each_other(stage: Stage) -> None:
     stage.wait(5)
 
 
+def _half_closing(stage: Stage) -> None:
+    """The rest of it can still be closed, protected and turned round."""
+    _long(stage)
+    stage.price(1030)
+    _close_one(stage)
+
+
+def _one_of_two_closing(stage: Stage) -> None:
+    """The newer trade goes as a whole, the other one stays as it is."""
+    _two_trades(stage)
+    _close_one(stage)
+
+
+def _close_one(stage: Stage) -> None:
+    """The broker has not answered anything yet."""
+    stage.broker.holds_requests = True
+    stage.do(Close("MES", stage.position, 1))
+
+
 def _long_in_two_symbols(stage: Stage) -> None:
     """The limit counts the contracts of all symbols together."""
     _long(stage)
@@ -127,6 +146,8 @@ SITUATIONS: Final[dict[str, Callable[[Stage], None]]] = {
     "long without any exit": _without_exits,
     "long, and only one of two trades has a target": _one_target,
     "two trades with different exits": _two_trades,
+    "long, and half of it is being closed": _half_closing,
+    "two trades, and one of them is being closed": _one_of_two_closing,
     "long, and the entry waits for its rest": _partly_filled,
     "long, and a limit order waits to add": _waiting_to_add,
     "long, and a reversal waits at the stop": _reversal,

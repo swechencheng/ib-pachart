@@ -26,6 +26,7 @@ const group = (id: string, legs: readonly Leg[], contractId = 7): Group => ({
   created: 0,
   trail: "off",
   isClosing: false,
+  isShrinking: false,
   legs,
 });
 

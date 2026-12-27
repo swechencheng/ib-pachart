@@ -61,7 +61,8 @@ def _group(group: Group) -> GroupView:
         open=group.held,
         created=group.created,
         trail=group.trail,
-        is_closing=group.closing is not None,
+        is_closing=group.is_closing,
+        is_shrinking=group.closing is not None and not group.is_closing,
         legs=tuple(_leg(leg) for leg in group.legs if not leg.is_over or leg.missing),
     )
 

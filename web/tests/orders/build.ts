@@ -32,6 +32,7 @@ export const group = (id: string, legs: readonly Leg[], values: Partial<Group> =
   created: 0,
   trail: "off",
   isClosing: false,
+  isShrinking: false,
   legs,
   ...values,
 });

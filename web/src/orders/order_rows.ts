@@ -2,8 +2,9 @@
 
 import { priceText } from "../format.ts";
 import type { InstrumentInfo } from "../protocol.ts";
+import { closingObjection, tradesOf } from "../trade/closing.ts";
 import { lineName, type OrderLine } from "../trade/lines.ts";
-import { cancelObstacle, CLOSING } from "./objection.ts";
+import { cancelObstacle } from "./objection.ts";
 import { type Grip, type Row, type Stroke, WAITING } from "./rows.ts";
 import { amountAt, type WorthFacts } from "./worth.ts";
 
@@ -112,10 +113,10 @@ function handRow(parts: readonly OrderLine[], facts: OrderRowFacts): Row | null 
 
 function frameOf(line: OrderLine, price: number, facts: OrderRowFacts): Omit<Row, "strokes" | "isPriceShown" | "state" | "hint"> {
   const name = `${lineName(line)} ${line.quantity}`;
-  const isClosing = facts.groups.some((group) => group.isClosing && line.groupIds.includes(group.id));
-  const obstacle = facts.obstacle || (isClosing ? CLOSING : "");
-  // The target goes through the market then, to be filled there: what it would bring at its price says nothing.
-  const isWayOut = isClosing && line.role === "target";
+  const trades = tradesOf(line, facts.groups);
+  const obstacle = facts.obstacle || closingObjection(trades);
+  // To close a whole trade its target goes through the market and is filled there: what it would bring at its price says nothing.
+  const isWayOut = line.role === "target" && trades.some(({ isClosing }) => isClosing);
   return {
     key: line.key,
     kind: "order",

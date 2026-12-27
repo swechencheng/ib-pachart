@@ -16,9 +16,6 @@ export interface MarketPrices {
 
 type Where = "above" | "below";
 
-/** From then on the orders of the position belong to the server. */
-export const CLOSING = "The position is being closed.";
-
 /** A sentence for the trader, empty when he can cancel the line. The broker ends the exits of a trade together. */
 export function cancelObstacle({ role, status, isWaiting }: OrderLine): string {
   if (status === "cancelling") return "It is being cancelled already.";

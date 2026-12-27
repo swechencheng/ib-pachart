@@ -9,10 +9,11 @@ import { priceText } from "../format.ts";
 import { cancelObstacle } from "../orders/objection.ts";
 import type { Group, InstrumentInfo, Position } from "../protocol.ts";
 import { cancelLine, flatten } from "../trade/actions.ts";
+import { closingObjection, tradesOf } from "../trade/closing.ts";
 import { lineName, type OrderLine, orderLines } from "../trade/lines.ts";
 import { CommandKey } from "./command_key.tsx";
 import { positionName } from "./names.ts";
-import { closingObstacle, linkObstacle } from "./obstacles.ts";
+import { closeObstacle, linkObstacle, lostObstacle } from "./obstacles.ts";
 import { listed, stateWords } from "./order_list.ts";
 import { painted } from "./painted.ts";
 import { shownGroups, shownInstrument } from "./shown_contract.ts";
@@ -47,15 +48,14 @@ export function OlderContract(): JSX.Element {
 }
 
 function Block({ position, contractId, groups, instrument }: Leftover & { readonly instrument: InstrumentInfo }): JSX.Element {
-  const closing = closingObstacle(groups);
   return (
     <section class="older" aria-label={position?.contract ?? "Older contract"}>
       <div class="older-line">
         <OlderName position={position} instrument={instrument} />
-        {position !== null && <CloseKey symbol={position.symbol} closing={closing} />}
+        {position !== null && <CloseKey symbol={position.symbol} groups={groups} />}
       </div>
       {listed(orderLines(groups, contractId)).map((line) => (
-        <OlderRow key={line.key} line={line} instrument={instrument} closing={closing} />
+        <OlderRow key={line.key} line={line} instrument={instrument} groups={groups} />
       ))}
     </section>
   );
@@ -74,12 +74,12 @@ function OlderName({ position, instrument }: { readonly position: Position | nul
 }
 
 /** The desk closes a whole symbol at once, with what there is in the new contract. */
-function CloseKey({ symbol, closing }: { readonly symbol: string; readonly closing: string }): JSX.Element {
+function CloseKey({ symbol, groups }: { readonly symbol: string; readonly groups: readonly Group[] }): JSX.Element {
   const isAlone = painted.position.value === null && shownGroups.value.length === 0;
   const name = isAlone ? "Close" : "Close all";
   const hint = isAlone ? "" : `Closes everything in ${symbol} and cancels its entries, also in ${painted.market.value?.contract.name}`;
   return (
-    <CommandKey obstacle={linkObstacle.value || closing} hint={hint} meaning={name} read={() => () => flatten(symbol)}>
+    <CommandKey obstacle={linkObstacle.value || closeObstacle(groups)} hint={hint} meaning={name} read={() => () => flatten(symbol)}>
       {name}
     </CommandKey>
   );
@@ -88,12 +88,12 @@ function CloseKey({ symbol, closing }: { readonly symbol: string; readonly closi
 interface RowProps {
   readonly line: OrderLine;
   readonly instrument: InstrumentInfo;
-  /** Why nothing can be done with the orders while the trades are being closed. */
-  readonly closing: string;
+  readonly groups: readonly Group[];
 }
 
-function OlderRow({ line, instrument, closing }: RowProps): JSX.Element {
+function OlderRow({ line, instrument, groups }: RowProps): JSX.Element {
   const name = `${lineName(line)} ${line.quantity}`;
+  const closing = lostObstacle(groups) || closingObjection(tradesOf(line, groups));
   const obstacle = linkObstacle.value || closing || cancelObstacle(line);
   const price = line.asked ?? line.price;
   return (

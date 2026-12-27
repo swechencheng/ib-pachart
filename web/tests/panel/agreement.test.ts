@@ -16,6 +16,7 @@ import { breakEvenObstacle, halfObstacle } from "../../src/panel/open_position.t
 import type { Side, Trade } from "../../src/protocol.ts";
 import { chosenQuantity, isReversing } from "../../src/settings.ts";
 import { ask, bid, draftPrice, lastPrice, market, trade } from "../../src/state.ts";
+import { closingObjection, tradesOf } from "../../src/trade/closing.ts";
 import { type OrderLine, orderLines } from "../../src/trade/lines.ts";
 import { CONTRACT, MES } from "../fake_page.ts";
 import { openStage, type Stage } from "./stage.ts";
@@ -85,7 +86,9 @@ describe.each(situations)("$name", (situation) => {
     const quote = { last: situation.last, bid: situation.last, ask: situation.last + 1 };
     for (const { id, ...desk } of situation.orders) {
       const line = lineOf(id);
-      const objection = (price: number): string => objectionTo(line, price, quote, bracketsOf(line, situation.trade.groups));
+      const { groups } = situation.trade;
+      const closing = closingObjection(tradesOf(line, groups));
+      const objection = (price: number): string => closing || objectionTo(line, price, quote, bracketsOf(line, groups));
       const refused = prices.filter((price) => !taken(desk.prices).includes(price));
       const kept = taken(desk.prices).map(objection).filter((why) => why !== "");
 
@@ -98,7 +101,7 @@ describe.each(situations)("$name", (situation) => {
     for (const { id, cancel } of situation.orders) {
       const line = lineOf(id);
       const isKept = line.role === "target" && line.isWaiting;
-      expect(cancelObstacle(line) === "").toBe(cancel && !isKept);
+      expect((closingObjection(tradesOf(line, situation.trade.groups)) || cancelObstacle(line)) === "").toBe(cancel && !isKept);
     }
   });
 });

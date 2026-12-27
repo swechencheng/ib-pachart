@@ -4,6 +4,7 @@ import { computed } from "@preact/signals";
 import { priceText } from "../format.ts";
 import type { Group, InstrumentInfo } from "../protocol.ts";
 import { hello } from "../state.ts";
+import { restObjection } from "../trade/closing.ts";
 import { painted } from "./painted.ts";
 
 export function instrumentOf(symbol: string): InstrumentInfo | null {
@@ -29,4 +30,5 @@ export const shownGroups = computed<readonly Group[]>(() => {
   return painted.trade.value?.groups.filter((group) => group.contractId === contractId) ?? [];
 });
 
-export const isClosing = computed(() => shownGroups.value.some((group) => group.isClosing));
+/** Whether all of the position is on its way out. */
+export const isClosing = computed(() => restObjection(shownGroups.value) !== "");

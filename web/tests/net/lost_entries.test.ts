@@ -27,6 +27,7 @@ const group = (change: Partial<Group> = {}): Group => ({
   created: BAR + 301,
   trail: "off",
   isClosing: false,
+  isShrinking: false,
   legs: [],
   ...change,
 });
