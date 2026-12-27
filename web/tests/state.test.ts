@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { askTrader, dismissToast, notify, position, question, toasts, trade } from "../src/state.ts";
+import { askTrader, dismissToast, market, marketStatus, notify, position, question, status, toasts, trade } from "../src/state.ts";
 import { EMPTY_TRADE, openPage, positionOf } from "./fake_page.ts";
 
 beforeEach(() => {
@@ -41,6 +41,19 @@ test("a second question answers the first one with no", async () => {
 
   expect([await first, await second]).toEqual([false, true]);
   expect(question.value).toBeNull();
+});
+
+test("the status of the market is the one of the symbol on the charts", () => {
+  const [open, closed] = [true, false].map((isOpen) => ({ isOpen, until: 5, isStale: false }));
+  if (open === undefined || closed === undefined || market.value === null) throw new Error("no market");
+  status.value = { t: "status", feed: "ready", reason: "", markets: { MES: open, NQ: closed } };
+  expect(marketStatus.value).toBe(open);
+
+  market.value = { ...market.value, symbol: "NQ" };
+  expect(marketStatus.value).toBe(closed);
+
+  market.value = null;
+  expect(marketStatus.value).toBeUndefined();
 });
 
 test("the position is the one in the contract on the charts", () => {

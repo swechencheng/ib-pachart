@@ -3,7 +3,7 @@
 import { computed } from "@preact/signals";
 import { isGreeted, isMisfit } from "../net/line.ts";
 import type { LinkState } from "../protocol.ts";
-import { canTrade, connection, market, status, trade } from "../state.ts";
+import { canTrade, connection, marketStatus, status, trade } from "../state.ts";
 
 export interface LinkInfo {
   /** `closed`: nothing is wrong, but nothing happens either. */
@@ -66,10 +66,8 @@ function orders(): LinkInfo | null {
 }
 
 function prices(): LinkInfo | null {
-  const symbol = market.value?.symbol;
-  const shown = symbol === undefined ? undefined : status.value?.markets[symbol];
-  if (shown?.isOpen === false) return info("closed", "Market closed");
-  if (shown?.isStale === true) {
+  if (marketStatus.value?.isOpen === false) return info("closed", "Market closed");
+  if (marketStatus.value?.isStale === true) {
     return info("degraded", "No new prices", "The market is open, but no price has come for a while.");
   }
   const remark = status.value?.reason ?? "";

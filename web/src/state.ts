@@ -9,6 +9,7 @@ import type {
   ContractInfo,
   Hello,
   InstrumentInfo,
+  MarketStatus,
   NoteLevel,
   Position,
   RollInfo,
@@ -44,6 +45,9 @@ export const ask = signal<number | null>(null);
 export const pad = signal<Signal | null>(null);
 
 export const canTrade = computed(() => hello.value?.canTrade ?? false);
+
+/** Whether the market on the charts is open, and until when. */
+export const marketStatus = computed<MarketStatus | undefined>(() => status.value?.markets[market.value?.symbol ?? ""]);
 
 /** Our position in the contract on the charts. */
 export const position = computed<Position | null>(() => {

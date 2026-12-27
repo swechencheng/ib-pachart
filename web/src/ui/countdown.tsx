@@ -4,7 +4,7 @@ import { computed } from "@preact/signals";
 import type { JSX } from "preact";
 import { live } from "../data/live.ts";
 import { clockText, timeText } from "../format.ts";
-import { market, status } from "../state.ts";
+import { marketStatus } from "../state.ts";
 import { type ClockFace, clockFace, leftInMinute } from "./bar_clock.ts";
 import { serverSecond } from "./second.ts";
 
@@ -14,11 +14,7 @@ const NOTHING_KNOWN = "–:––";
 
 const weekday = new Intl.DateTimeFormat("en", { weekday: "short" });
 
-const face = computed<ClockFace | null>(() => {
-  const symbol = market.value?.symbol;
-  const hours = symbol === undefined ? undefined : status.value?.markets[symbol];
-  return clockFace(serverSecond.value, hours, live.sessions.value);
-});
+const face = computed<ClockFace | null>(() => clockFace(serverSecond.value, marketStatus.value, live.sessions.value));
 
 export function Countdown(): JSX.Element {
   const shown = face.value;
