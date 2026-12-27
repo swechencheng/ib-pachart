@@ -11,6 +11,7 @@ from pachart.orders.book import Closing, LegState, Repair
 from pachart.orders.commands import EnterSignal, When
 from pachart.orders.model import Side, Trail
 from pachart.orders.moments import (
+    COMPLETE_SECONDS,
     ODD_SECONDS,
     at_final_bar,
     at_tick,
@@ -159,6 +160,7 @@ def test_nothing_is_said_about_an_entry_of_which_something_is_known_or_nobody_ca
     assert is_left(group, outlook, now=forgotten)
     assert is_left(group, outlook, now=later, account=1)
     assert is_left(group, replace(outlook, is_ready=False), now=later)
+    assert is_left(group, replace(outlook, read_since=later - COMPLETE_SECONDS + 1), now=later)
     assert is_left(changed(group, STOP_ID, state=LegState.WORKING), outlook, now=later)
     assert is_left(changed(group, ENTRY_ID, reported=1), outlook, now=later)
     assert is_left(changed(group, ENTRY_ID, state=LegState.WORKING), outlook, now=later)

@@ -88,8 +88,9 @@ class Books:
 
 @dataclass(frozen=True, slots=True)
 class Outlook:
-    """`is_ready`: the broker takes orders, and everything about ours has been read and saved. `failures`
-    hears of a mistake of our own about one trade, while the others go on."""
+    """`is_ready`: the broker takes orders, and everything about ours has been read and saved. `read_since` is
+    when that was read for the first time on this connection. `failures` hears of a mistake of our own about
+    one trade, while the others go on."""
 
     now: float
     config: TradingConfig
@@ -99,6 +100,7 @@ class Outlook:
     failures: Failures
     is_ready: bool
     retired: tuple[str, ...] = ()  # symbols that are not configured any more, but that the ledger knows
+    read_since: float = 0.0
 
     # --- one symbol -------------------------------------------------------------------------------------
 

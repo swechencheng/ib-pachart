@@ -89,7 +89,7 @@ When it says that the ledger does not know all trades, the difference may be a p
 desk closes the same contracts once more. Either of them opens a position the other way, without a stop. So trade the same number back over there, and then close the trade here.
 
 **"The broker does not know ... any more".** After a long outage an order was neither among the open ones nor among the finished ones. Look it up at the broker, then press "It was filled" and give the price, or "It is gone". Until then
-that trade is left alone; new entries are possible. You are not asked about an entry whose day is over and of which IBKR has told no fill: it has ended.
+that trade is left alone; new entries are possible. An entry whose day is over settles itself after three minutes, when IBKR has told no fill of it.
 
 **"... alive at the broker, but the ledger does not know them".** Orders of pachart from a time that its data folder does not know, for example after a new installation. They work like all others and may still
 be filled, but pachart does nothing with them by itself. Press "Cancel them", unless they protect a position that the account still holds.

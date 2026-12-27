@@ -74,6 +74,7 @@ class TradingDesk:
         self._link = LinkChanged(LinkState.DOWN, "not started")
         self._has_read = False  # whether everything the broker knows since the link came up has been taken in
         self._is_new_link = True  # whether no reading has come on this connection yet
+        self._read_since = 0.0  # when the first one came
         self._asked = -math.inf  # when it was asked to tell all of it again
         self._is_inside = False
         self._events: deque[BrokerEvent] = deque()
@@ -183,6 +184,7 @@ class TradingDesk:
                 after = take(self._state, event, now, self._keeper, is_new_link=self._is_new_link)
                 outcome = Outcome(after, notes=warnings(self._state, event, self._around.instruments))
                 if isinstance(event, Restored):
+                    self._read_since = now if self._is_new_link else self._read_since
                     self._has_read, self._is_new_link, self._asked = True, False, now
             self._follow(outcome, self._outlook())
         except Exception:
@@ -329,6 +331,7 @@ class TradingDesk:
             failures=self._failures,
             is_ready=self._is_ready,
             retired=self._around.retired,
+            read_since=self._read_since,
         )
 
     def _shown(self) -> DeskView:

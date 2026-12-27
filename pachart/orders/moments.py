@@ -27,6 +27,7 @@ from pachart.orders.wishes import settle
 RETRY_SECONDS: Final = 60.0  # until the desk starts a close again that the broker did not let happen
 ODD_SECONDS: Final = 5.0  # how long the account may differ: executions and positions arrive one by one
 REPEATED_SECONDS: Final = 6 * 86_400.0  # the broker repeats the executions of seven days, today included
+COMPLETE_SECONDS: Final = 180.0  # the first lists after a restart can lack orders, so we ask every minute
 
 
 # --- a final bar ----------------------------------------------------------------------------------------
@@ -162,7 +163,8 @@ def without_bygone_entries(state: State, outlook: Outlook) -> State:
     """An entry is good for its day, and the broker repeats the executions of a week. So one that no list of
     the broker contains after its day was never filled, and its exits never worked. When the account holds
     something else than our trades make, the trader has to look at it all the same."""
-    if not outlook.is_ready or state.account is None:
+    is_complete = outlook.is_ready and outlook.now - outlook.read_since >= COMPLETE_SECONDS
+    if not is_complete or state.account is None:
         return state
     bygone = [group for group in state.living if _is_bygone(group, outlook)]
     if not bygone:

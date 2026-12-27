@@ -9,6 +9,7 @@ from pachart.errors import NotConnected
 from pachart.orders.broker import OrderReport, OrderState, Request
 from pachart.orders.commands import Cancel, Close, Flatten, Move, Settle, ToMarket
 from pachart.orders.model import Role, Side, order_ref
+from pachart.orders.moments import COMPLETE_SECONDS
 from pachart.orders.setups import ExitRule
 from tests.orders.samples import MES
 from tests.orders.stage import alive, at, now, pair, refusal
@@ -381,13 +382,36 @@ def forgotten_overnight(stage) -> None:
 
 
 def test_an_entry_that_is_nowhere_after_its_day_was_never_filled(stage):
-    """The broker repeats the executions of a week, and there is none."""
+    """The broker repeats the executions of a week, and there is none, also when it is asked again."""
     forgotten_overnight(stage)
 
     stage.broker.connect()
+    stage.wait(COMPLETE_SECONDS - 5)
+    assert "the broker does not know MES buy stop 255.00 any more" in stage.alerts["unknown"]
+    stage.wait(10)
 
     assert (stage.groups, stage.alerts) == ((), {})
     assert stage.said[-1] == "MES buy stop 255.00 has ended without a fill"
+
+
+def test_an_entry_of_yesterday_that_only_the_second_list_contains_was_filled(stage):
+    """After a restart of the gateway the first lists can lack orders, executions and positions."""
+    stage.buy()
+    stage.restart(is_connected=False)
+    stage.price(1020)
+    broker = stage.broker
+    known = dict(broker.orders), broker.fills, dict(broker.positions)
+    broker.forget(*known[0])
+    broker.positions = {}
+    stage.clock.pass_by(20 * 3600)
+
+    broker.connect()
+    stage.wait(50)
+    broker.orders, broker.fills, broker.positions = known
+    stage.wait(COMPLETE_SECONDS)
+
+    assert (stage.position, stage.alerts) == (1, {})
+    assert (stage.prices(TARGET), stage.prices(STOP)) == ([1060], [1000])
 
 
 def test_an_entry_of_yesterday_is_left_to_the_trader_when_the_account_holds_more_than_we_know(stage):
@@ -395,7 +419,7 @@ def test_an_entry_of_yesterday_is_left_to_the_trader_when_the_account_holds_more
     stage.broker.positions[MES.con_id] = 1
 
     stage.broker.connect()
-    stage.wait(5)
+    stage.wait(COMPLETE_SECONDS + 5)
 
     text = "the broker does not know MES buy stop 255.00 any more; the account holds 1 MESH7"
     assert stage.alerts["unknown"] == text
