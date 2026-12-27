@@ -219,3 +219,28 @@ def test_a_stop_that_ends_by_itself_comes_back_where_it_was_to_go(stage, wished)
 
     assert stage.prices(STOP, TARGET) == [wished.get(STOP, 1000), wished.get(TARGET, 1060)]
     assert f"MES stop {wished.get(STOP, 1000) / 4:.2f} was gone, a new one is on its way" in stage.said
+
+
+def test_a_stop_of_the_trader_brings_the_target_back_that_has_just_vanished_with_the_old_one(stage):
+    """Somebody cancels the stop in TWS, the broker ends its target too, and before the desk has replaced
+    them, the trader places a stop."""
+    stage.open()
+    for role in (STOP, TARGET):
+        stage.broker.end(stage.leg(role).order_id)
+
+    stage.do(at(1010, SELL, position=1))
+    settle(stage)
+
+    assert stage.prices(STOP, TARGET) == [1010, 1060]
+
+
+def test_a_stop_of_the_trader_comes_alone_when_he_has_taken_the_old_one_away(stage):
+    stage.open()
+    stage.broker.quirks.cancels_spread = True
+    stage.do(Cancel((stage.leg(STOP).order_id,), force=True))
+    settle(stage)
+
+    stage.do(at(1010, SELL, position=1))
+    settle(stage)
+
+    assert stage.prices(STOP, TARGET) == [1010]

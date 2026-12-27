@@ -295,6 +295,15 @@ class Group:
         return tuple(leg.aim for leg in self.living(Role.STOP) if leg.aim is not None)
 
     @property
+    def lasting_target(self) -> int | None:
+        """The price of the target that lives, or that vanished together with the stop."""
+        target = self.newest(Role.TARGET)
+        is_gone_for_good = {LegState.FILLED, LegState.REJECTED}
+        if target is None or target.cancel_wanted or target.state in is_gone_for_good:
+            return None
+        return target.aim
+
+    @property
     def covered(self) -> int:
         """Contracts that a working stop would close."""
         return sum(leg.remaining for leg in self.living(Role.STOP) if leg.state is LegState.WORKING)

@@ -14,7 +14,7 @@ from pachart.errors import CommandRejected
 from pachart.market.bars import Bar
 from pachart.market.instruments import Instrument
 from pachart.orders import words
-from pachart.orders.book import Group, Leg
+from pachart.orders.book import Group, Leg, Repair
 from pachart.orders.facts import Facts
 from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.sense import check_exit, is_passed
@@ -158,11 +158,14 @@ def _tightened(groups: Groups, price: int, facts: Facts) -> Groups:
 
 
 def _protected_at(group: Group, price: int) -> Group:
+    """With a stop when it has none. A target that has just vanished with the old stop comes back too: the
+    desk was about to replace both."""
     is_free = group.held > 0 and group.closing is None and group.mend is None and not group.is_in_doubt
     if group.living(Role.STOP) or not is_free:
         return group
-    target = next((leg.aim for leg in _lasting(group, Role.TARGET)), None)
-    return protect(group, Exits(price, target))
+    is_due = group.repair is not Repair.SPENT and not group.is_waived
+    living = next((leg.aim for leg in _lasting(group, Role.TARGET)), None)
+    return protect(group, Exits(price, group.lasting_target if is_due else living))
 
 
 def _prices(groups: Groups, role: Role) -> list[int]:

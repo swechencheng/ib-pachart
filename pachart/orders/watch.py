@@ -201,7 +201,7 @@ def _with_new_stop(group: Group, facts: Facts) -> tuple[Group, Note | None]:
         price = words.price(facts.instrument, stop.aim)
         text = f"the market is beyond its stop {price}: close it by hand"
         return group, Note(Level.BAD, f"{group.symbol} could not be closed and {text}")
-    target = _lasting_target(group)
+    target = group.lasting_target
     is_through = target is not None and last is not None and (target - last) * group.side <= 0
     if has_failed and is_through:
         target = None  # the close had moved it there
@@ -209,15 +209,6 @@ def _with_new_stop(group: Group, facts: Facts) -> tuple[Group, Note | None]:
     if has_failed:
         text = f"{group.symbol} could not be closed, {name} comes back"
     return replace(group, mend=Exits(stop.aim, target)), Note(Level.WARN, text)
-
-
-def _lasting_target(group: Group) -> int | None:
-    """The price of the target that lives, or that vanished together with the stop."""
-    target = group.newest(Role.TARGET)
-    is_gone_for_good = {LegState.FILLED, LegState.REJECTED}
-    if target is None or target.cancel_wanted or target.state in is_gone_for_good:
-        return None
-    return target.aim
 
 
 # --- closing --------------------------------------------------------------------------------------------
