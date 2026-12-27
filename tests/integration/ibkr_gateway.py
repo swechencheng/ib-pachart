@@ -12,7 +12,7 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import partial
-from typing import Any, Final
+from typing import Final
 
 from ib_async import IB
 from ib_async._pb.CancelOrderRequest_pb2 import CancelOrderRequest
@@ -28,7 +28,7 @@ from ib_async._pb.PositionEnd_pb2 import PositionEnd
 from pachart.orders.model import Role
 from tests.fakes import FakeClock
 from tests.ib.fake_gateway import DEMO_ACCOUNT, REQ_OPEN_ORDERS, FakeGateway, FakeLine
-from tests.ib.order_gateway import CLIENT_ID, REQ_COMPLETED_ORDERS, REQ_EXECUTIONS, REQ_POSITIONS
+from tests.ib.order_gateway import REQ_COMPLETED_ORDERS, REQ_EXECUTIONS, REQ_POSITIONS
 from tests.integration import ibkr_audit as audit
 from tests.integration import ibkr_messages as messages
 from tests.integration.ibkr_book import (
@@ -39,18 +39,15 @@ from tests.integration.ibkr_book import (
     IN_LIMBO,
     INACTIVE,
     PENDING,
-    STOP_LIMIT,
     Book,
     Deal,
     Habits,
     IbOrder,
 )
-
-SLIPPAGE: Final = 20  # ticks that a stop in MES may be filled beyond its trigger
+from tests.integration.ibkr_messages import COMMISSION, EXECUTION, OPEN_ORDER, ORDER_STATUS, POSITION
 
 # Message ids of the TWS API
-_PLACE_ORDER, _CANCEL_ORDER = 3, 4
-_NEXT_VALID_ID, _ORDER_STATUS, _OPEN_ORDER, _EXECUTION, _COMMISSION, _POSITION = 9, 3, 5, 11, 59, 61
+_PLACE_ORDER, _CANCEL_ORDER, _NEXT_VALID_ID = 3, 4, 9
 _FINISHED_ORDER, _OPEN_END, _EXECUTIONS_END, _POSITIONS_END, _FINISHED_END = 101, 53, 55, 62, 102
 
 _LOST: Final = 1100, "Connectivity between IBKR and Trader Workstation has been lost."
@@ -133,6 +130,11 @@ class IbkrGateway(FakeGateway):
         """Nothing goes wrong any more."""
         self._mishaps.clear()
 
+    def trade_elsewhere(self, con_id: int, quantity: int) -> None:
+        """Another program on the same account trades."""
+        self.others[con_id] = self.others.get(con_id, 0) + quantity
+        self._say(POSITION, messages.position(self._contracts[con_id], self._position(con_id)))
+
     def silence(self, number: int) -> None:
         """No message about this order comes any more, only the lists show what happens to it."""
         self._mute.add(number)
@@ -170,7 +172,7 @@ class IbkrGateway(FakeGateway):
         missed, self._missed = self._missed, []
         withheld, self._withheld = self._withheld, []
         self._note(f"finds IBKR, {code}")
-        self._error(code, _BACK)
+        self.say_code(code, _BACK)
         for kind, message in missed if self.habits.news_after_outage else ():
             self._say(kind, message)
         for family in limbo if self.limbo_arrives else ():
@@ -216,19 +218,19 @@ class IbkrGateway(FakeGateway):
         if self._memory is None:
             return
         self._is_told_lost = True
-        self._error(*_LOST)
+        self.say_code(*_LOST)
         if self._limbo:
             numbers = [order.number for family in self._limbo for order in family]
-            self._error(_IN_LIMBO, f"Pending to create orders {numbers}")
+            self.say_code(_IN_LIMBO, f"Pending to create orders {numbers}")
 
     def _say(self, kind: int, message: object) -> None:
         if self._memory is not None:
             self._missed.append((kind, message))
         elif self.lines and not self.line.closed_by:
-            self._note(_in_words(kind, message))
+            self._note(messages.in_words(kind, message))
             self.line.say(kind, message)
 
-    def _error(self, code: int, text: str, request: int = -1) -> None:
+    def say_code(self, code: int, text: str, request: int = -1) -> None:
         if self.lines and not self.line.closed_by:
             self._note(f"code {code} about {request}: {text}")
             self.line.error(code, text, request=request)
@@ -259,7 +261,7 @@ class IbkrGateway(FakeGateway):
         request = PlaceOrderRequest.FromString(body)
         self._contracts.setdefault(request.contract.conId, request.contract)
         order = messages.read_order(request)
-        self._check_terms(order)
+        self.complaints += audit.wrong_terms(order, self.book.orders.get(order.number))
         if self._is_told_lost:
             self.complaints.append(f"order {order.number} is sent although IBKR is lost")
         if order.number in self.book.orders:
@@ -297,7 +299,7 @@ class IbkrGateway(FakeGateway):
                 self._refuse_new(201, _NO_PARENT, "alone", order)
             else:
                 if not is_late:  # an exit is sent again when nobody has said a word about it for a while
-                    self._check_new(order)
+                    self.complaints += audit.doubled(self.book, order)
                 accepted.append(order)
         self.book.place(accepted)
 
@@ -306,8 +308,8 @@ class IbkrGateway(FakeGateway):
         if self.habits.admits_limbo and not line.closed_by:
             self._note(f"says {IN_LIMBO} of {order.number}")
             contract = self._contracts[order.con_id]
-            line.say(_OPEN_ORDER, messages.open_order(order, contract, IN_LIMBO))
-            line.say(_ORDER_STATUS, messages.order_status(order, IN_LIMBO))
+            line.say(OPEN_ORDER, messages.open_order(order, contract, IN_LIMBO))
+            line.say(ORDER_STATUS, messages.order_status(order, IN_LIMBO))
 
     def _change(self, new: IbOrder, *, is_transmitted: bool) -> None:
         order = self.book.orders[new.number]
@@ -318,9 +320,9 @@ class IbkrGateway(FakeGateway):
         if (mishap := self._mishap("change", order)) is not None:
             mishap.happen(order)
         elif order.is_over:
-            self._error(104, "Cannot modify a filled order.", new.number)
+            self.say_code(104, "Cannot modify a filled order.", new.number)
         elif order.word == PENDING:
-            self._error(2102, "Unable to modify this order as it is still being processed.", new.number)
+            self.say_code(2102, "Unable to modify this order as it is still being processed.", new.number)
         elif new.total <= order.filled:
             self._refuse_change(201, "Order rejected - reason: Invalid order quantity", "echo", order)
         else:
@@ -338,7 +340,7 @@ class IbkrGateway(FakeGateway):
             return
         order = self.book.orders.get(number)
         if order is None:
-            self._error(10147, f"OrderId {number} that needs to be cancelled is not found.", number)
+            self.say_code(10147, f"OrderId {number} that needs to be cancelled is not found.", number)
         elif (mishap := self._mishap("cancel", order)) is not None:
             mishap.happen(order)
         elif order.is_over:
@@ -346,7 +348,7 @@ class IbkrGateway(FakeGateway):
         else:
             order.word = CANCELLING
             if self.habits.says_pending:
-                self._tell(order)
+                self.tell(order)
             if self.book.is_open:
                 self.later(self.habits.cancel_takes, partial(self._end, order))
 
@@ -363,55 +365,55 @@ class IbkrGateway(FakeGateway):
     def _answer_late_cancel(self, order: IbOrder) -> None:
         if code := self.habits.late_cancel:
             text = f"OrderId {order.number} that needs to be cancelled can not be cancelled"
-            self._error(code, f"{text}, state: {order.word}.", order.number)
+            self.say_code(code, f"{text}, state: {order.word}.", order.number)
 
     # --- refusals ----------------------------------------------------------------------------------------
 
     def _refuse_new(self, code: int, text: str, how: str, order: IbOrder) -> None:
         if how == "echo":
-            self._tell(order, INACTIVE)
-        self._error(code, text, order.number)
+            self.tell(order, INACTIVE)
+        self.say_code(code, text, order.number)
 
     def _refuse_change(self, code: int, text: str, how: str, order: IbOrder) -> None:
         if how == "echo":
-            self._tell(order)
-        self._error(code, text, 0 if how == "nameless" else order.number)
+            self.tell(order)
+        self.say_code(code, text, 0 if how == "nameless" else order.number)
 
     def _refuse_cancel(self, code: int, text: str, how: str, order: IbOrder) -> None:
         if how == "echo":
-            self._tell(order, CANCELLING)
-        self._error(code, text, order.number)
+            self.tell(order, CANCELLING)
+        self.say_code(code, text, order.number)
         if how == "echo":
-            self._tell(order)
+            self.tell(order)
 
     # --- what the book tells -----------------------------------------------------------------------------
 
     def on_order(self, order: IbOrder) -> None:
         if order.number not in self._told and self.habits.says_pending:
-            self._tell(order, PENDING)
+            self.tell(order, PENDING)
         for _ in range(self.habits.repeats):
-            self._tell(order)
+            self.tell(order)
 
     def on_end(self, order: IbOrder, reason: str) -> None:
         self._reasons[order.number] = reason
         for news in self.habits.end_news:
             if news == "s":
-                self._tell(order)
+                self.tell(order)
             elif order.number not in self._mute:
-                self._error(202, f"Order Canceled - reason:{reason}", order.number)
+                self.say_code(202, f"Order Canceled - reason:{reason}", order.number)
 
     def on_deal(self, deal: Deal) -> None:
         order = deal.order
         self._note(f"{order.ref} trades {deal.quantity} at {deal.price}")
         contract = self._contracts[order.con_id]
         news = {
-            "p": (_POSITION, messages.position(contract, self._position(order.con_id))),
-            "e": (_EXECUTION, messages.execution(deal, contract, ref=self._ref(order))),
-            "c": (_COMMISSION, messages.commission(deal)),
+            "p": (POSITION, messages.position(contract, self._position(order.con_id))),
+            "e": (EXECUTION, messages.execution(deal, contract, ref=self._ref(order))),
+            "c": (COMMISSION, messages.commission(deal)),
         }
         for letter in self.habits.fill_news:
             if letter == "s":
-                self._tell(order)
+                self.tell(order)
             elif letter == "p":
                 if self._hears_positions:
                     self._say(*news[letter])
@@ -420,14 +422,14 @@ class IbkrGateway(FakeGateway):
             else:
                 self._say(*news[letter])
 
-    def _tell(self, order: IbOrder, word: str = "") -> None:
+    def tell(self, order: IbOrder, word: str = "") -> None:
         """Echo and status of an order."""
         self._told.add(order.number)
         if order.number in self._mute:
             return
         word = word or order.word
-        self._say(_OPEN_ORDER, messages.open_order(order, self._contracts[order.con_id], word))
-        self._say(_ORDER_STATUS, messages.order_status(order, word, names_reason=self.habits.names_reasons))
+        self._say(OPEN_ORDER, messages.open_order(order, self._contracts[order.con_id], word))
+        self._say(ORDER_STATUS, messages.order_status(order, word, names_reason=self.habits.names_reasons))
 
     def _position(self, con_id: int) -> int:
         return self.book.position(con_id) + self.others.get(con_id, 0)
@@ -460,8 +462,8 @@ class IbkrGateway(FakeGateway):
         for order in self._orders():
             if not order.is_over:
                 contract, reason = self._contracts[order.con_id], self.habits.names_reasons
-                line.say(_OPEN_ORDER, messages.open_order(order, contract, order.word))
-                line.say(_ORDER_STATUS, messages.order_status(order, order.word, names_reason=reason))
+                line.say(OPEN_ORDER, messages.open_order(order, contract, order.word))
+                line.say(ORDER_STATUS, messages.order_status(order, order.word, names_reason=reason))
         for order in (order for family in self._limbo for order in family):
             self._admit(line, order)
         self._note("lists the open orders")
@@ -472,16 +474,16 @@ class IbkrGateway(FakeGateway):
         deals = self._deals()
         for deal in deals:
             contract, ref = self._contracts[deal.order.con_id], self._ref(deal.order)
-            line.say(_EXECUTION, messages.execution(deal, contract, ref=ref, request=request))
+            line.say(EXECUTION, messages.execution(deal, contract, ref=ref, request=request))
         line.say(_EXECUTIONS_END, ExecutionDetailsEnd(reqId=request))
         for deal in deals:
-            line.say(_COMMISSION, messages.commission(deal))
+            line.say(COMMISSION, messages.commission(deal))
 
     def _list_positions(self, line: FakeLine, _body: bytes) -> None:
         self._hears_positions = True
         for con_id, contract in self._contracts.items():
             if quantity := self._position(con_id):
-                line.say(_POSITION, messages.position(contract, quantity))
+                line.say(POSITION, messages.position(contract, quantity))
         line.say(_POSITIONS_END, PositionEnd())
 
     def _list_finished(self, line: FakeLine, _body: bytes) -> None:
@@ -495,59 +497,3 @@ class IbkrGateway(FakeGateway):
                 row = messages.finished_order(order, contract, reason, has_number=has_number)
                 line.say(_FINISHED_ORDER, row)
         line.say(_FINISHED_END, CompletedOrdersEnd())
-
-    # --- what no sane client does ------------------------------------------------------------------------
-
-    def _check_terms(self, order: IbOrder) -> None:
-        """What has to be right about every order and every change that is sent."""
-        role, name = audit.role_of(order), f"order {order.number} ({order.ref})"
-        wrong = []
-        if order.client != CLIENT_ID or role is None:
-            wrong.append(f"is sent by {order.client} as {order.ref!r}")
-        if order.kind == STOP_LIMIT:
-            is_right = order.limit == (order.trigger or 0) + order.side * SLIPPAGE and order.outside_rth
-            wrong += [] if is_right else [f"has {order.trigger}, {order.limit} and {order.outside_rth}"]
-        elif order.trigger is not None or order.outside_rth:
-            wrong.append("has what only a stop has")
-        if order.tif != ("DAY" if role in (Role.ENTRY, Role.EXIT) else "GTC"):
-            wrong.append(f"lives for {order.tif}")
-        if order.parent and order.group:
-            wrong.append("is a child with a group of its own")
-        known = self.book.orders.get(order.number)
-        if known is not None and _identity(known) != _identity(order):
-            wrong.append(f"was {_identity(known)} and is {_identity(order)}")
-        self.complaints += [f"{name} {words}" for words in wrong]
-
-    def _check_new(self, order: IbOrder) -> None:
-        """One order for one intention: a trade has one entry, and exits that cannot close more than is open
-        whatever is filled first."""
-        trade = audit.trade_of(order)
-        if audit.role_of(order) is Role.ENTRY:
-            if any(it.ref == order.ref for it in self.book.orders.values()):
-                self.complaints.append(f"a second entry {order.ref}")
-        elif not order.parent:
-            size = audit.held(self.book, trade)
-            most = audit.exposure([*audit.exits(self.book, trade), order])
-            if most > abs(size) or order.side * size > 0:
-                self.complaints.append(f"{order.ref} makes exits for {most} while {size} are open")
-
-
-def _identity(order: IbOrder) -> tuple[object, ...]:
-    """What a change must leave as it is. IBKR groups the children of a bracket itself."""
-    group = ("", 0) if order.parent else (order.group, order.group_type)
-    return order.ref, order.con_id, order.side, order.kind, order.tif, order.parent, *group
-
-
-def _in_words(kind: int, message: Any) -> str:
-    """A message for the log."""
-    if kind == _OPEN_ORDER:
-        order, ticks = message.order, 1 / messages.TICK
-        terms = f"{order.totalQuantity} at {order.auxPrice * ticks:g} {order.lmtPrice * ticks:g}"
-        return f"echo {order.orderId}: {order.orderType} {terms} {message.orderState.status}"
-    if kind == _ORDER_STATUS:
-        size = f"{message.filled} filled, {message.remaining} left"
-        return f"status {message.orderId}: {message.status}, {size} {message.whyHeld}"
-    if kind == _EXECUTION:
-        deal = message.execution
-        return f"execution {deal.execId} of {deal.orderId}: {deal.shares} at {deal.price / messages.TICK:g}"
-    return f"position {message.position}" if kind == _POSITION else f"commission {message.execId}"

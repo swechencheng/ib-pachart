@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import Final
+from typing import Any, Final
 
 from ib_async._pb.CommissionAndFeesReport_pb2 import CommissionAndFeesReport
 from ib_async._pb.CompletedOrder_pb2 import CompletedOrder
@@ -20,6 +20,8 @@ from ib_async._pb.Position_pb2 import Position
 from pachart.orders.model import Side
 from tests.ib.fake_gateway import DEMO_ACCOUNT
 from tests.integration.ibkr_book import CANCELLED, FILLED, REDUCE_REST, STOP_LIMIT, Deal, IbOrder
+
+ORDER_STATUS, OPEN_ORDER, EXECUTION, COMMISSION, POSITION = 3, 5, 11, 59, 61  # their ids
 
 TICK: Final = 0.25  # of all index futures of this program
 FEE: Final = 0.62
@@ -156,3 +158,18 @@ def commission(deal: Deal) -> CommissionAndFeesReport:
 def position(contract: Contract, quantity: int) -> Position:
     """IBKR counts the commission into the average cost, so nobody should use it."""
     return Position(account=DEMO_ACCOUNT, contract=contract, position=str(quantity), avgCost=34_561.25)
+
+
+def in_words(kind: int, message: Any) -> str:
+    """A message for the log of a test."""
+    if kind == OPEN_ORDER:
+        order = message.order
+        terms = f"{order.totalQuantity} at {order.auxPrice / TICK:g} {order.lmtPrice / TICK:g}"
+        return f"echo {order.orderId}: {order.orderType} {terms} {message.orderState.status}"
+    if kind == ORDER_STATUS:
+        size = f"{message.filled} filled, {message.remaining} left"
+        return f"status {message.orderId}: {message.status}, {size} {message.whyHeld}"
+    if kind == EXECUTION:
+        deal = message.execution
+        return f"execution {deal.execId} of {deal.orderId}: {deal.shares} at {deal.price / TICK:g}"
+    return f"position {message.position}" if kind == POSITION else f"commission {message.execId}"
