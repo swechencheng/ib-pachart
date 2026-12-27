@@ -315,6 +315,19 @@ def test_a_trade_that_the_account_holds_after_all_is_protected_again(stage):
     assert (account(stage), stage.position, stage.groups) == (0, 0, ())
 
 
+def test_the_rest_of_an_overdue_trade_is_closed_when_the_account_holds_it_after_all(stage):
+    enter(stage, quantity=3)
+    stage.broker.by_hand(-1)
+    stage.price(979)
+    stage.wait(12)
+    assert (account(stage), stage.position) == (0, 1)
+
+    stage.broker.by_hand(1)
+    stage.wait(6)
+
+    assert (account(stage), stage.position, stage.groups, stage.alerts) == (0, 0, (), {})
+
+
 def test_a_trade_that_was_closed_while_its_stop_is_being_replaced_is_not_closed_again(stage):
     """IBKR has ended the stop together with the target, and the market is where the stop was."""
     stage.broker.quirks.cancels_spread = True

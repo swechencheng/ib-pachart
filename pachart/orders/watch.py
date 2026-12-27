@@ -88,7 +88,8 @@ def _finish_close(group: Group, _: Facts) -> tuple[Group, Note | None]:
     closing = group.closing
     if closing is None or group.held > closing.keep or not group.entry.is_over or group.living(Role.EXIT):
         return group, None
-    return replace(group, closing=None), None
+    # What was kept because the account seemed to lack it is overdue anew as soon as it is there after all.
+    return replace(group, closing=None, is_overdue=group.is_overdue and group.held == 0), None
 
 
 def _undo_oversell(group: Group, facts: Facts) -> tuple[Group, Note | None]:
