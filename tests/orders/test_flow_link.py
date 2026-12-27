@@ -76,6 +76,25 @@ def test_finished_orders_without_a_number_are_recognised(stage):
     assert (stage.position, stage.groups) == (0, ())
 
 
+def test_exits_that_work_although_nobody_has_told_are_found_after_a_while(stage):
+    stage.buy()
+    stage.broker.holds_news = True
+    stage.price(1020)
+    stage.broker.deliver(4)  # all about the entry
+    stage.broker.outbox.clear()
+    stage.broker.holds_news = False
+    stage.wait(4)
+    assert (stage.leg(STOP).status, stage.alerts["unprotected"]) == (
+        "held",
+        "1 MESH7 is open without a stop",
+    )
+
+    stage.wait(8)
+
+    assert (stage.leg(STOP).status, stage.leg(TARGET).status, stage.alerts) == ("working", "working", {})
+    assert stage.broker.questions == 1
+
+
 def test_a_price_that_changed_during_an_outage_is_adopted(stage):
     """Somebody has moved the stop in TWS."""
     stage.open()

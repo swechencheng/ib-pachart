@@ -153,7 +153,7 @@ def test_after_a_partly_filled_target_the_broker_gets_time_to_reduce_the_stop():
 
 
 def test_the_exits_shrink_to_what_a_cancelled_entry_got():
-    group = bracket(quantity=3)
+    group = replace(bracket(quantity=3), quiet_since=NOW - SETTLE_SECONDS)
     group = group.with_fill(fill_of(group, ENTRY_ID))
     group = changed(group, ENTRY_ID, state=LegState.CANCELLED)
 
@@ -288,7 +288,7 @@ def test_a_close_leaves_the_target_where_it_is_without_a_fresh_quote():
 def test_a_close_waits_until_the_target_works():
     group = closing(changed(opened(bracket()), TARGET_ID, state=LegState.HELD))
 
-    assert plan(group, facts()) == ()
+    assert plan(replace(group, quiet_since=NOW), facts()) == ()
 
 
 def test_the_unfilled_rest_of_an_entry_is_withdrawn_before_a_close():
@@ -458,6 +458,9 @@ def test_a_new_order_takes_as_many_numbers_as_it_has_parts():
         (replace(without_exits(), repair=Repair.ASKING), 0, (URGENT,)),
         (replace(changed(bracket(), ENTRY_ID, state=LegState.CANCELLED), quiet_since=START), 9.9, ()),
         (replace(changed(bracket(), ENTRY_ID, state=LegState.CANCELLED), quiet_since=START), 10, (FAST,)),
+        (replace(changed(opened(bracket()), STOP_ID, state=LegState.HELD), quiet_since=START), 9.9, ()),
+        (replace(changed(opened(bracket()), STOP_ID, state=LegState.HELD), quiet_since=START), 10, (FAST,)),
+        (replace(changed(opened(bracket()), STOP_ID, state=LegState.HELD), quiet_since=START), 60, (SLOW,)),
     ],
 )
 def test_the_broker_is_asked_when_an_answer_is_overdue(group, wait, question):

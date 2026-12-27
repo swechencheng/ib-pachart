@@ -282,8 +282,6 @@ def _question(group: Group, now: float) -> tuple[Ask, ...]:
     pauses = [pause for leg in group.legs if (pause := _pause(group, leg, now)) is not None]
     if group.repair is Repair.ASKING:
         pauses.append(URGENT_SECONDS)
-    if group.never_opened and group.living() and now - group.quiet_since >= CONFIRM_SECONDS:
-        pauses.append(CONFIRM_SECONDS)
     return (Ask(min(pauses)),) if pauses else ()
 
 
@@ -295,7 +293,15 @@ def _pause(group: Group, leg: Leg, now: float) -> float | None:
         return URGENT_SECONDS
     if leg.missing and now - group.quiet_since >= EXECUTION_SECONDS:
         return URGENT_SECONDS
-    waited = now - leg.since if leg.is_waiting else 0.0
+    waited = _waited(group, leg, now)
     if waited < CONFIRM_SECONDS:
         return None
     return CONFIRM_SECONDS if waited < SLOW_SECONDS else SLOW_SECONDS
+
+
+def _waited(group: Group, leg: Leg, now: float) -> float:
+    """How long news about an order have been due. An exit is held until its entry has ended, not longer."""
+    if leg.is_waiting:
+        return now - leg.since
+    is_held_in_vain = leg.state is LegState.HELD and group.entry.is_over
+    return now - group.quiet_since if is_held_in_vain else 0.0
