@@ -1,5 +1,5 @@
 """The shell of the desk: steps, saving, the link, and who is told. What the desk decides is tested in
-`test_flows.py` and in the tests of the pure modules."""
+`test_flow_*.py` and in the tests of the pure modules."""
 
 import logging
 from dataclasses import replace
