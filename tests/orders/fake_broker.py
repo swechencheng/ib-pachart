@@ -88,6 +88,7 @@ class Quirks:
     has_numbers: bool = True  # finished orders come back with their order id
     has_told_start: bool = True  # it has said with which order id we may begin
     shares_reduce: bool = True  # a fill reduces the others of an `oca` group, instead of ending them
+    links_first: bool = False  # what a fill does to the other exit is told before the fill, as IBKR does
 
 
 @dataclass(slots=True)
@@ -371,8 +372,12 @@ class FakeBroker:
         position = BrokerPosition(con_id, self.positions[con_id])
         news = {"f": fill, "r": order.report(), "p": position, "c": _commission(fill)}
         # Told in one go, but what follows for linked orders happens before anybody can answer.
+        if self.quirks.links_first:
+            self._shrink_linked(order, count)
         self._note(*(news[letter] for letter in self.quirks.fill_news))
-        self._link(order, count)
+        self._release_children(order)
+        if not self.quirks.links_first:
+            self._shrink_linked(order, count)
         self._tell()
 
     def by_hand(self, quantity: int, con_id: int = 101) -> None:
@@ -404,10 +409,12 @@ class FakeBroker:
 
     # --- linked orders ----------------------------------------------------------------------------------
 
-    def _link(self, order: FakeOrder, count: int) -> None:
+    def _release_children(self, order: FakeOrder) -> None:
         if order.state is OrderState.FILLED:
             for child in self._children(order):
                 self._release(child, min(child.quantity, order.quantity))
+
+    def _shrink_linked(self, order: FakeOrder, count: int) -> None:
         for other in self._linked(order):
             left = other.quantity - count
             if left <= other.filled or not (self.quirks.shares_reduce or other.spec.parent_id):

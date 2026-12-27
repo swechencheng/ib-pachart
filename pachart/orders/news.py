@@ -48,7 +48,7 @@ def reported(group: Group, report: OrderReport, now: float) -> Group:
     if leg is None:
         return group
     known, leg = leg.missing, _told(leg, report)
-    if leg.missing > known:
+    if leg.missing > known or _announces_fill(leg, report):
         group = replace(group, quiet_since=now)
     if report.state.is_final:
         return _ended(group, leg, LegState(report.state.value), now)
@@ -120,6 +120,13 @@ def _told(leg: Leg, report: OrderReport) -> Leg:
         reported=max(leg.reported, done),
         note=report.text or leg.note,
     )
+
+
+def _announces_fill(leg: Leg, report: OrderReport) -> bool:
+    """Whether the broker has made an exit smaller by itself. It takes off what the other exit has filled, and
+    tells of that fill a moment later: until then the size is not wrong."""
+    expected = leg.terms.quantity if leg.asked is None else min(leg.terms.quantity, leg.asked.quantity)
+    return leg.role is not Role.ENTRY and report.quantity < expected
 
 
 def _living(leg: Leg, report: OrderReport, now: float) -> Leg:

@@ -295,6 +295,26 @@ def test_a_fill_that_is_only_reported_starts_the_wait_for_its_execution():
     assert again.quiet_since == NOW
 
 
+@pytest.mark.parametrize("asked", [None, Terms(3, 1065)])
+def test_what_the_broker_takes_off_an_exit_announces_a_fill_of_the_other_one(asked):
+    group = replace(changed(opened(bracket(quantity=3)), TARGET_ID, asked=asked), quiet_since=NOW - 50)
+
+    after = news.reported(group, report_of(group, TARGET_ID, OrderState.WORKING, quantity=2), NOW)
+
+    assert after.leg(TARGET_ID).terms.quantity == 2
+    assert after.quiet_since == NOW
+
+
+def test_a_smaller_size_that_the_desk_has_asked_for_announces_nothing():
+    group = replace(opened(bracket(quantity=3)), quiet_since=NOW - 50)
+    group = changed(group, STOP_ID, asked=replace(group.leg(STOP_ID).terms, quantity=2))
+
+    after = news.reported(group, report_of(group, STOP_ID, OrderState.WORKING, quantity=2), NOW)
+
+    assert after.leg(STOP_ID).asked is None
+    assert after.quiet_since == NOW - 50
+
+
 # --- fills ----------------------------------------------------------------------------------------------
 
 

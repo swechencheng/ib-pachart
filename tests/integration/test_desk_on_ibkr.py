@@ -141,7 +141,7 @@ async def test_a_pair_whose_entry_is_moved_is_still_one_at_ibkr(stand):
 
 
 async def test_both_entries_of_a_pair_are_real_when_both_fill(stand):
-    stand.ibkr.habits.links_after = 0.5
+    stand.ibkr.habits.links_after, stand.ibkr.habits.shrinks = 0.5, "after"
     await stand.do(pair())
 
     for price in (1020, 990, 1005):
@@ -206,13 +206,20 @@ async def test_a_target_that_is_filled_in_part_leaves_a_stop_for_the_rest(stand)
     assert stand.naked < 1
 
 
-async def test_a_stop_that_is_filled_piece_by_piece_closes_everything(stand):
+@pytest.mark.parametrize("shrinks", ["before", "after"])
+@pytest.mark.parametrize(("role", "price"), [(STOP, 1000), (TARGET, 1060)])
+async def test_an_exit_that_is_filled_piece_by_piece_closes_everything(stand, role, price, shrinks):
+    """IBKR keeps the other exit as large as the rest, so the desk changes nothing."""
+    stand.ibkr.habits.shrinks = shrinks
     await stand.open(quantity=3)
+    stand.ibkr.requests.clear()
 
     for left in (2, 1, 0):
-        await stand.price(1000, size=1)
-        assert (stand.position, stand.order(TARGET).left) == (left, left)
+        await stand.price(price, size=1)
+        assert stand.position == left
+        assert [order.left for order in stand.orders()] == ([left, left] if left else [])
 
+    assert stand.ibkr.requests == []
     await stand.check()
 
 
@@ -490,7 +497,7 @@ async def test_the_desk_closes_before_the_break(tmp_path):
 
 async def test_two_exits_that_fill_at_the_same_moment_are_made_good(stand):
     """Type 3 has no protection against that: both orders are at the exchange."""
-    stand.ibkr.habits.links_after = 1.0
+    stand.ibkr.habits.links_after, stand.ibkr.habits.shrinks = 1.0, "after"
     await stand.open()
 
     stand.trade(1060)

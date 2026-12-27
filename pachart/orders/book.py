@@ -266,7 +266,7 @@ class Group:
     repair: Repair = Repair.READY
     is_waived: bool = False  # the trader wants no stop
     is_overdue: bool = False  # the market passed its stop without a fill, so the desk closes it
-    quiet_since: float = 0.0  # the last fill or end of an order
+    quiet_since: float = 0.0  # the last fill or end of an order, or the sign of one
     bare_since: float | None = None  # since when the open quantity lacks a working stop
     passed_since: float | None = None  # since when the market is beyond a stop that works
 

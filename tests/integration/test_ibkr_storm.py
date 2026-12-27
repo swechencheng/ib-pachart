@@ -61,6 +61,7 @@ HABITS: Final = {
     "admits_limbo": (True, False),
     "old_entries": ("known", "nameless", "named"),
     "partners": ("told", "told", "silent"),
+    "shrinks": ("before", "before", "after"),
 }
 PLACE_CODES: Final = ((201, "echo"), (201, "alone"), (110, "alone"), (10318, "alone"))
 CHANGE_CODES: Final = (

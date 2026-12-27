@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from functools import partial
 from typing import Final, Protocol
 
 from pachart.clock import Clock
@@ -36,12 +37,15 @@ class Habits:
     """The first ones are about what IBKR does, the others about what the gateway says of it."""
 
     links_after: float = 0.1  # seconds until the other orders of a bracket or group follow a fill or an end
+    partners: str = "told"  # the end of an exit that goes with its cancelled partner: "told" or "silent"
+    shrinks: str = (
+        "before"  # an exit loses what its partner fills "before" that fill is told (seen), or "after"
+    )
     exits_start: str = "complete"  # when the entry is "complete", or "gradual" in step with its fills
     rest_of_entry: str = "cut"  # after an entry is cancelled that was filled in part, its exits are "cut" to
     # that part, "cancelled", or they work at their "full" size. Nobody has seen it yet.
     orphans: str = "told"  # the end of the exits of an entry that never filled: "told", "silent", or they
     # stay "listed" as open for ever (seen by the older tools)
-    partners: str = "told"  # the end of an exit that goes with its cancelled partner: "told" or "silent"
     depth: int | None = None  # contracts that an order gets at one price; None: all it wants
     pieces: int = 1  # executions of one fill
 
@@ -248,6 +252,8 @@ class Book:
     def _fill(self, order: IbOrder, quantity: int, price: int) -> None:
         """IBKR's words about the order already tell of all executions while it still sends them."""
         so_far, now = order.filled, self._clock.now()
+        if self._habits.shrinks == "before":
+            self._reduce_partners(order, quantity)
         order.filled += quantity
         if order.filled >= order.total:
             order.word, order.is_over = FILLED, True
@@ -277,12 +283,20 @@ class Book:
             for child in self.children(order):
                 child.may_fill = order.filled
                 self._release(child)
+        if self._habits.shrinks == "after":
+            self._reduce_partners(order, quantity)
+
+    def _reduce_partners(self, order: IbOrder, quantity: int) -> None:
+        """What nothing is left of is told with a size of 0, and ends a little later."""
         for other in self.linked(order):
-            if order.group_type == CANCEL_REST or other.left <= quantity:
+            if order.group_type == CANCEL_REST:
                 self.cancel(other, spreads=False)
-            else:
-                other.total -= quantity
-                self._ears.on_order(other)
+                continue
+            other.total -= min(quantity, other.left)
+            if other.left == 0:
+                other.word = CANCELLING
+                self._later(self._habits.links_after, partial(self.cancel, other, spreads=False))
+            self._ears.on_order(other)
 
     def _after_end(self, order: IbOrder, spreads: bool) -> None:
         for child in self.children(order):
