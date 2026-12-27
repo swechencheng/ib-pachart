@@ -16,6 +16,7 @@ written as epoch seconds in braces, for example `{1798135800}`; the page puts th
 | `/ws` | GET | the WebSocket |
 | `/api/drawings/{family}` | GET, PUT | drawings of ES (with MES) or NQ (with MNQ), only for clients that may trade |
 | `/health` | GET | state of the parts as JSON, without account data |
+| `/api/sim` | POST | only in a simulation (`--sim`): makes the market or the gateway do something |
 
 A request is refused with 403 when its `Host` is not an address, `localhost` or listed in `server.allowed_hosts`, and a WebSocket
 or PUT also when its `Origin` does not match the `Host`. A client that may only look can use any local name (`.local`, `.lan`, or
@@ -43,19 +44,21 @@ exactly where the snapshot ended.
 - `signal` is present when the prices of the signal pad changed, `null` when there are no bars. From its stops and from `nearest` the page
   also works out the stop of an order at market or at a price (design, 4.2).
 - The first change after a pause is sent at once, further ones are gathered for 25 ms. Only the newest state is sent.
-- A client that does not read fast enough loses the messages in between and gets a new `snap`.
+- A client that is slow gets fewer messages, each with everything that has changed since the one before. When it takes nothing at all
+  for 2 s it gets a new `snap`, and after 20 s its connection is cut.
 
 `status` is sent when it changes and at least every 5 s, so silence means that the connection is dead.
 
 The page sends `ping` right after `hello` and then every 5 s; `pong` returns its value and the server's time. The clock offset is the
-one of the ping with the shortest round trip of the last ten. When nothing at all arrives for 12 s the page closes the
-socket and connects again: after 0.25 s, then 0.5, 1, 2, and every 3 s from then on; at once when the device comes back online or
-the page becomes visible. The old chart stays on the screen, marked as old.
+one of the ping with the shortest round trip of the last ten. When nothing at all arrives for 12 s the page gives the
+connection up and makes a new one at once. When a connection ends or cannot be made, the page tries again after 0.25 s, then 0.5, 1, 2, and
+every 3 s from then on. A device that comes back online, or a page that becomes visible, waits for neither: without a sign of life in the last
+6 s it connects anew. The old chart stays on the screen, marked as old.
 
 ## 4. Trading
 
-Only pages whose address is in `server.trading_clients` get `trade`, `ack` and `note`, and only their `cmd`, `account` and `roll` messages are
-accepted. For all others `signal` is always `null`.
+Only pages whose address is in `server.trading_clients` get `trade` and `note`, and only their `cmd`, `account` and `roll` messages are
+accepted; the answer to all others is an `ack` with `not_allowed`. For them `signal` is always `null`.
 
 - `trade` is always the complete state of the active account. It is sent on every change, at most every 50 ms. Its `limits` are those the server
   checks every entry against, so the page can switch off a key beforehand and say why. What differs with the index is in `limits.symbols`, by
@@ -82,7 +85,7 @@ Codes of a refused command (`ack.code`):
 | `bad_request` | malformed, unknown symbol, price or quantity out of range |
 | `not_allowed` | this address may not trade |
 | `wrong_account` | another account is active now |
-| `too_old` | the command was on its way for more than 5 s |
+| `too_old` | the command was on its way for more than 5 s, or the clock of the page is ahead by as much |
 | `not_ready` | no connection to the gateway, or old prices |
 | `market_closed` | |
 | `stale_price` | the bar behind the button has changed |
@@ -99,5 +102,5 @@ Codes of a refused command (`ack.code`):
 month of the active contract. `shift` is the number of ticks the page has to add to every price, because the drawings were saved under an
 earlier contract; `null` when the server cannot tell. The page then saves the shifted drawings. `PUT` takes
 `{"version": 1, "month": "202703", "drawings": [...]}` and replaces the document. It is refused with 409 when `month` is not the active one, and
-with 413 above 512 KiB. To the server the drawings are opaque; prices in them are decimal prices, not ticks, because they belong to the
-drawing library.
+with 413 above 512 KiB. Both answer 503 as long as the active contract is not known, for a moment after the first start. To the server
+the drawings are opaque; prices in them are decimal prices, not ticks, because they belong to the drawing library.
