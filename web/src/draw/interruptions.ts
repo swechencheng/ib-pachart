@@ -40,7 +40,9 @@ export function watchInterruptions(root: HTMLElement, gestures: Gestures): () =>
   const onMouseDown = ({ button }: MouseEvent): void => {
     if (button !== MAIN_BUTTON) cancelHeld();
   };
-  const onContextMenu = (event: Event): void => {
+  const onContextMenu = (event: PointerEvent): void => {
+    // Android sends it as well when a finger rests for a moment, and that is no right button.
+    if (event.pointerType === "touch") return event.preventDefault();
     const wasBusy = gestures.cancel();
     if (gestures.putToolAway() || wasBusy) event.preventDefault();
   };

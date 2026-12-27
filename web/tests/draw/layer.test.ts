@@ -400,6 +400,21 @@ test("the right button puts a tool away and shows no menu then", () => {
   expect(menu()).toBe(true);
 });
 
+test("a finger that rests on the glass is no right button: it goes on placing the line, without a menu", () => {
+  const rest = (): boolean =>
+    chart.root.dispatchEvent(new PointerEvent("contextmenu", { pointerType: "touch", bubbles: true, cancelable: true }));
+  layer.arm("trend-line");
+  touch(chart, "down", 300, 200);
+  touch(chart, "up", 300, 200);
+  touch(chart, "down", 400, 100);
+
+  expect(rest()).toBe(false);
+  touch(chart, "move", 500, 100);
+  touch(chart, "up", 500, 100);
+
+  expect(drawings()).toHaveLength(1);
+});
+
 test("a second finger drops a half placed line and leaves the tool in the hand", () => {
   layer.arm("trend-line");
   touch(chart, "down", 300, 200);
