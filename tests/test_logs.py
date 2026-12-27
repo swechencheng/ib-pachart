@@ -150,17 +150,20 @@ def test_a_terminal_shows_everything(tmp_path, monkeypatch):
     assert "ready, account [account]" in screen.getvalue()
 
 
-def test_a_file_behind_stderr_gets_only_warnings(tmp_path, monkeypatch):
-    """launchd never rotates the file it writes stderr to."""
+def test_a_file_behind_stderr_gets_only_what_ends_the_program(tmp_path, monkeypatch):
+    """launchd never rotates the file it writes stderr to, and any device in the network can cause warnings
+    and errors: a few megabytes per second until the disk is full."""
     stream = io.StringIO()
     monkeypatch.setattr(sys, "stderr", stream)
 
     with logs.log_to(tmp_path, "pachart"):
-        LOG.info("a quiet line")
-        LOG.warning("a loud line")
+        LOG.warning("a bad message")
+        logging.getLogger("aiohttp.server").error("Error handling request")
+        LOG.critical("the last words")
 
-    assert "a quiet line" not in stream.getvalue()
-    assert "a loud line" in stream.getvalue()
+    assert "a bad message" not in stream.getvalue()
+    assert "Error handling request" not in stream.getvalue()
+    assert "the last words" in stream.getvalue()
 
 
 # --- failures nobody caught -----------------------------------------------------------------------------

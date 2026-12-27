@@ -110,9 +110,10 @@ def _file_handler(path: Path) -> logging.Handler:
 
 
 def _stderr_handler() -> logging.Handler:
-    """A terminal shows everything. Behind launchd stderr is a file that nobody rotates: warnings only."""
+    """A terminal shows everything. Behind launchd stderr is a file that nobody rotates: only what ends the
+    program, because any device in the network can cause warnings and errors without end."""
     handler = logging.StreamHandler(sys.stderr)
-    handler.setLevel(logging.INFO if sys.stderr.isatty() else logging.WARNING)
+    handler.setLevel(logging.INFO if sys.stderr.isatty() else logging.CRITICAL)
     handler.setFormatter(_MaskingFormatter(_FORMAT))
     return handler
 

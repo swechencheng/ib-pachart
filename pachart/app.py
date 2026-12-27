@@ -362,7 +362,7 @@ def _private_files() -> Iterator[None]:
 def _last_words(log: Path) -> Iterator[None]:
     """Write into the log what ends the program: a failure that nobody expected with its traceback, in which
     account numbers are masked, an expected one with its own words. The command line prints those as well, so
-    here they are no warning, which would put them on stderr twice."""
+    here they are not critical, which would put them on stderr twice."""
     try:
         yield
     except PachartError as error:
