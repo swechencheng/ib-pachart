@@ -115,9 +115,15 @@ def doubled(book: Book, order: IbOrder) -> list[str]:
     if role_of(order) is Role.ENTRY:
         is_second = any(it.ref == order.ref for it in book.orders.values())
         return [f"a second entry {order.ref}"] if is_second else []
-    if order.parent:
+    if order.parent or _comes_after_a_fill(book, order):
         return []
     trade = trade_of(order)
     size, most = held(book, trade), exposure([*exits(book, trade), order])
     is_too_much = most > abs(size) or order.side * size > 0
     return [f"{order.ref} makes exits for {most} while {size} are open"] if is_too_much else []
+
+
+def _comes_after_a_fill(book: Book, order: IbOrder) -> bool:
+    """The two orders of a pair arrive one after the other. The first can be filled at once, then the group ends
+    the second."""
+    return bool(order.group) and any(it.group == order.group and it.filled for it in book.orders.values())

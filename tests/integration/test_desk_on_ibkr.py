@@ -272,6 +272,39 @@ async def test_a_target_can_be_taken_away_when_the_stop_was_replaced_before(stan
     assert (stand.position, len(stand.prices(STOP)), stand.orders(TARGET)) == (2, 1, [])
 
 
+async def test_a_limit_against_a_position_without_a_target_becomes_its_target(stand):
+    await stand.open(quantity=2, target=None, rule=NO_TARGET)
+    await stand.do(at(1050, SELL, OrderType.LIMIT, position=2, stop=None, target=None))
+    await stand.wait(5)
+    await stand.check()
+    assert (stand.prices(TARGET), stand.prices(STOP)) == ([1050], [1000])
+
+    stand.trade(1050, 1)
+    await stand.wait(5)
+    await stand.check()
+    assert (stand.position, stand.order(STOP).left) == (1, 1)
+
+    await stand.price(1050)
+    await stand.check()
+    assert (stand.position, stand.groups) == (0, ())
+
+
+async def test_a_new_target_goes_with_its_stop_when_that_is_filled_on_arrival(stand):
+    """The price reaches the stop in the moment in which IBKR has cancelled the old one and does not have the
+    new one yet."""
+    await stand.open(quantity=2, target=None, rule=NO_TARGET)
+    stand.ibkr.habits.latency = 0.5
+    stand.press(at(1050, SELL, OrderType.LIMIT, position=2, stop=None, target=None))
+    await stand.wait(0.7)
+    assert stand.orders() == []
+
+    stand.trade(1000)
+    await stand.wait(5)
+    await stand.check()
+
+    assert (stand.position, stand.groups) == (0, ())
+
+
 async def test_exits_that_were_placed_later_are_as_good_as_those_of_a_bracket(stand):
     """The stop vanishes, the desk places both again. When the new target is filled in part, the rest still
     has its stop all the time."""
