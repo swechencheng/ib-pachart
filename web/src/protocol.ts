@@ -256,9 +256,10 @@ export interface Alert {
   /**
    * `overdue`: the market is beyond a stop that was not filled, and the desk closes the group by itself.
    * `stranger`: orders of a trade are alive at the broker, but the ledger does not know them. The desk leaves them alone.
+   * `retired`: a trade is open in a symbol that is not configured any more.
    */
-  readonly kind: "unprotected" | "unknown" | "stranger" | "overdue" | "roll" | "mismatch" | "flatten";
-  /** A group id, or a symbol for `roll` and `mismatch`. */
+  readonly kind: "unprotected" | "unknown" | "stranger" | "overdue" | "roll" | "mismatch" | "retired" | "flatten";
+  /** A group id, or a symbol for `roll`, `mismatch`, `retired` and `flatten`. */
   readonly subject: string;
   readonly level: NoteLevel;
   readonly text: string;

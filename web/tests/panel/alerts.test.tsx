@@ -44,6 +44,13 @@ test("the keys of a warning act on its own symbol, not on the one on the charts"
   expect(await send(stage, "Close")).toEqual({ c: "flatten", symbol: "NQ" });
 });
 
+test("a trade in a symbol that is not set up any more can be closed from its warning", async () => {
+  const stage = open(tradeOf([{ ...openGroup("n"), symbol: "NQ" }], { alerts: [alert("retired", "NQ")] }));
+  expect(keys(stage)).toEqual(["Close"]);
+
+  expect(await send(stage, "Close")).toEqual({ c: "flatten", symbol: "NQ" });
+});
+
 test("a warning about a trade that is no longer there has nothing to close", () => {
   expect(keys(open(tradeOf([], { alerts: [alert("overdue", "gone")] })))).toEqual([]);
 });

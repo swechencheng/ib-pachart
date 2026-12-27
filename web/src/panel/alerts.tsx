@@ -31,11 +31,13 @@ function Answers({ kind, subject, orderIds }: Warning): JSX.Element | null {
           <CommandKey obstacle={linkObstacle.value} hint="Places a stop and a target as chosen in the ticket" read={() => () => protect(subject)}>
             Protect now
           </CommandKey>
-          <CloseKey groupId={subject} />
+          <CloseKey symbol={groupOf(subject)?.symbol} />
         </div>
       );
     case "overdue":
-      return <CloseKey groupId={subject} />;
+      return <CloseKey symbol={groupOf(subject)?.symbol} />;
+    case "retired":
+      return <CloseKey symbol={subject} />;
     case "unknown":
       return <Settling groupId={subject} />;
     case "stranger":
@@ -52,9 +54,8 @@ function Answers({ kind, subject, orderIds }: Warning): JSX.Element | null {
   }
 }
 
-/** Closes everything in the symbol of the group. */
-function CloseKey({ groupId }: { readonly groupId: string }): JSX.Element | null {
-  const symbol = groupOf(groupId)?.symbol;
+/** Closes everything in a symbol. There is none when the trade of the warning has just ended. */
+function CloseKey({ symbol }: { readonly symbol: string | undefined }): JSX.Element | null {
   if (symbol === undefined) return null;
   return (
     <CommandKey obstacle={linkObstacle.value} hint={`Closes everything in ${symbol} and cancels its entries`} read={() => () => flatten(symbol)}>

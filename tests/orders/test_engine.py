@@ -441,7 +441,7 @@ def test_a_trade_in_a_symbol_that_is_not_configured_any_more_is_looked_after(sta
 
     assert [item.symbol for item in stage.view.positions] == ["MNQ"]
     assert stage.leg(STOP).price == 986
-    assert "MNQ is not set up here any more" in stage.alerts["mismatch"]
+    assert "MNQ is not set up here any more" in stage.alerts["retired"]
     assert (stage.view.day.trades, stage.view.link) == (0, LinkState.READY)
     stage.do(Flatten("MNQ"))
     assert stage.view.positions == ()

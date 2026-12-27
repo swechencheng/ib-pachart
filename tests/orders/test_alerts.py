@@ -290,8 +290,10 @@ def test_a_trade_in_a_symbol_that_is_not_configured_any_more_is_told(market):
         START, TradingConfig(AccountKind.PAPER), known, around, Books(known), failures(), True, around.retired
     )
 
+    assert told(state_of(LONG), late) == [("retired", "MES", Level.WARN)]
     assert text(state_of(LONG), late) == (
-        "MES is not set up here any more, but a trade in it is still open: look after it in TWS"
+        "a trade in MES is still open, but MES is not set up here any more: its orders go on working, close "
+        "it here or set MES up again"
     )
     assert told(State(), late) == []
 

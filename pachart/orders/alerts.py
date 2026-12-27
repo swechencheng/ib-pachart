@@ -172,6 +172,7 @@ def _retired(state: State, outlook: Outlook) -> Iterator[Alert]:
     for symbol in outlook.retired:
         if state.is_busy(symbol):
             text = (
-                f"{symbol} is not set up here any more, but a trade in it is still open: look after it in TWS"
+                f"a trade in {symbol} is still open, but {symbol} is not set up here any more: its orders go "
+                f"on working, close it here or set {symbol} up again"
             )
-            yield Alert("mismatch", symbol, Level.WARN, text)
+            yield Alert("retired", symbol, Level.WARN, text)
