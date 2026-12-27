@@ -40,6 +40,13 @@ test("while one of its trades is being closed nothing in it can be pressed", () 
   expect(stage.all("button").map((key) => key.title)).toEqual(stage.all("button").map(() => "The position is being closed."));
 });
 
+test("a close that waits for a lost order says so", () => {
+  const lost = group("a", [leg(1, "target", 27671), leg(2, "stop", 27614, { status: "unknown" })], { isClosing: true });
+  const stage = open([older(lost)], [olderPosition]);
+
+  expect(new Set(stage.all("button").map((key) => key.title))).toEqual(new Set(["The close waits for a lost order."]));
+});
+
 test("what the broker said about an order stands behind it", () => {
   const stage = open([older(group("a", [leg(2, "stop", 27614, { note: "Price does not conform" })]))], [olderPosition]);
 

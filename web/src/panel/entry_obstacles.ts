@@ -1,15 +1,14 @@
 /** Why the key of an entry is off, as a sentence. The desk would refuse the same, but only after the press. */
 
 import { computed } from "@preact/signals";
-import { CLOSING } from "../orders/objection.ts";
 import type { Side } from "../protocol.ts";
 import { exitsObjection, limitObjection, type Plan, reversalObjection, sizeObjection } from "../trade/entry_objection.ts";
 import { excessOf, type Intent } from "../trade/intent.ts";
 import type { KeyKind, Way } from "./names.ts";
-import { newTradeObstacle } from "./obstacles.ts";
+import { closingObstacle, newTradeObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
 import type { Setup } from "./setups.ts";
-import { groupsOfSymbol, isClosing, shownGroups, shownPrice } from "./shown_contract.ts";
+import { groupsOfSymbol, shownGroups, shownPrice } from "./shown_contract.ts";
 
 /** Why there is no setup for a key. */
 const MISSING: Readonly<Record<KeyKind, string>> = {
@@ -21,7 +20,7 @@ const MISSING: Readonly<Record<KeyKind, string>> = {
 
 /** What keeps every entry of this kind away. Neither the limits of the day nor the ticket may bar the way out. */
 export function commonObstacle(intent: Intent): string {
-  const closing = isClosing.value ? CLOSING : "";
+  const closing = closingObstacle(shownGroups.value);
   if (intent === "exit") return painted.exitObstacle.value || closing;
   return newTradeObstacle.value || closing || painted.inputProblem.value;
 }

@@ -219,6 +219,14 @@ test("Break even of a short goes below the average", () => {
 
 // --- reverse, trailing, opposite entries ---
 
+test("a close waits as long as nobody knows what became of an order of the trade", () => {
+  const lost = group("o", [leg(11, "target", 27671), leg(12, "stop", 27614, { status: "unknown" })]);
+  const stage = open(longTrade({ groups: [{ ...lost, isClosing: true }] }));
+
+  expect(stage.key("Closing").title).toBe("The close waits for a lost order.");
+  expect(stage.key("Reverse").title).toBe("The close waits for a lost order.");
+});
+
 test("Reverse is off while an entry waits to turn the position around", () => {
   const stage = open(longTrade({ groups: [openGroup(), reversal(27614)] }));
 

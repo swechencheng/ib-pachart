@@ -6,13 +6,13 @@
 import { computed } from "@preact/signals";
 import type { JSX } from "preact";
 import { priceText } from "../format.ts";
-import { cancelObstacle, CLOSING } from "../orders/objection.ts";
+import { cancelObstacle } from "../orders/objection.ts";
 import type { Group, InstrumentInfo, Position } from "../protocol.ts";
 import { cancelLine, flatten } from "../trade/actions.ts";
 import { lineName, type OrderLine, orderLines } from "../trade/lines.ts";
 import { CommandKey } from "./command_key.tsx";
 import { positionName } from "./names.ts";
-import { linkObstacle } from "./obstacles.ts";
+import { closingObstacle, linkObstacle } from "./obstacles.ts";
 import { listed, stateWords } from "./order_list.ts";
 import { painted } from "./painted.ts";
 import { shownGroups, shownInstrument } from "./shown_contract.ts";
@@ -47,15 +47,15 @@ export function OlderContract(): JSX.Element {
 }
 
 function Block({ position, contractId, groups, instrument }: Leftover & { readonly instrument: InstrumentInfo }): JSX.Element {
-  const isClosing = groups.some((group) => group.isClosing);
+  const closing = closingObstacle(groups);
   return (
     <section class="older" aria-label={position?.contract ?? "Older contract"}>
       <div class="older-line">
         <OlderName position={position} instrument={instrument} />
-        {position !== null && <CloseKey symbol={position.symbol} isClosing={isClosing} />}
+        {position !== null && <CloseKey symbol={position.symbol} closing={closing} />}
       </div>
       {listed(orderLines(groups, contractId)).map((line) => (
-        <OlderRow key={line.key} line={line} instrument={instrument} isClosing={isClosing} />
+        <OlderRow key={line.key} line={line} instrument={instrument} closing={closing} />
       ))}
     </section>
   );
@@ -74,12 +74,12 @@ function OlderName({ position, instrument }: { readonly position: Position | nul
 }
 
 /** The desk closes a whole symbol at once, with what there is in the new contract. */
-function CloseKey({ symbol, isClosing }: { readonly symbol: string; readonly isClosing: boolean }): JSX.Element {
+function CloseKey({ symbol, closing }: { readonly symbol: string; readonly closing: string }): JSX.Element {
   const isAlone = painted.position.value === null && shownGroups.value.length === 0;
   const name = isAlone ? "Close" : "Close all";
   const hint = isAlone ? "" : `Closes everything in ${symbol} and cancels its entries, also in ${painted.market.value?.contract.name}`;
   return (
-    <CommandKey obstacle={linkObstacle.value || (isClosing ? CLOSING : "")} hint={hint} meaning={name} read={() => () => flatten(symbol)}>
+    <CommandKey obstacle={linkObstacle.value || closing} hint={hint} meaning={name} read={() => () => flatten(symbol)}>
       {name}
     </CommandKey>
   );
@@ -88,12 +88,13 @@ function CloseKey({ symbol, isClosing }: { readonly symbol: string; readonly isC
 interface RowProps {
   readonly line: OrderLine;
   readonly instrument: InstrumentInfo;
-  readonly isClosing: boolean;
+  /** Why nothing can be done with the orders while the trades are being closed. */
+  readonly closing: string;
 }
 
-function OlderRow({ line, instrument, isClosing }: RowProps): JSX.Element {
+function OlderRow({ line, instrument, closing }: RowProps): JSX.Element {
   const name = `${lineName(line)} ${line.quantity}`;
-  const obstacle = linkObstacle.value || (isClosing ? CLOSING : cancelObstacle(line));
+  const obstacle = linkObstacle.value || closing || cancelObstacle(line);
   const price = line.asked ?? line.price;
   return (
     <div class="older-row order-row" data-role={line.role} data-status={line.status} title={line.note || undefined}>
