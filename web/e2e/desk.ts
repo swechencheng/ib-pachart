@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import type { Bar } from "../src/data/types.ts";
-import type { Trade } from "../src/protocol.ts";
+import type { Signal, Trade } from "../src/protocol.ts";
+import type { Preview } from "../src/state.ts";
 import { expect } from "./simulator.ts";
 
 /** Longer than a key of the panel needs to settle. */
@@ -16,6 +17,8 @@ interface Inside {
     readonly connection: { readonly value: string };
     readonly lastPrice: { readonly value: number | null };
     readonly market: { readonly value: { readonly symbol: string; readonly contract: { readonly name: string } } | null };
+    readonly pad: { readonly value: Signal | null };
+    readonly preview: { readonly value: Preview | null };
     readonly trade: { readonly value: Trade | null };
   };
 }
@@ -80,6 +83,12 @@ export class Desk {
     return await this.page.evaluate(() => window.__pachart?.state.market.value?.symbol ?? "");
   }
 
+  /** Puts another symbol on the charts. */
+  async watch(symbol: string): Promise<void> {
+    await this.page.getByRole("button", { name: symbol, exact: true }).click();
+    await expect.poll(() => this.symbol()).toBe(symbol);
+  }
+
   /** The name of the contract on the chart. */
   async contract(): Promise<string> {
     return await this.page.evaluate(() => window.__pachart?.state.market.value?.contract.name ?? "");
@@ -100,6 +109,21 @@ export class Desk {
     const price = await this.page.evaluate(() => window.__pachart?.state.lastPrice.value ?? null);
     if (price === null) throw new Error("no price yet");
     return price;
+  }
+
+  /** What the chart shows while the pointer is on a key, before anything is sent. */
+  async aim(name: string | RegExp): Promise<Preview> {
+    await this.key(name).first().hover();
+    const shown = (): Promise<Preview | null> => this.page.evaluate(() => window.__pachart?.state.preview.value ?? null);
+    await expect.poll(shown).not.toBeNull();
+    const preview = await shown();
+    if (preview === null) throw new Error("the key shows nothing");
+    return preview;
+  }
+
+  /** How near a stop behind the bars may be to an entry, in ticks. */
+  async nearest(): Promise<number> {
+    return await this.page.evaluate(() => window.__pachart?.state.pad.value?.nearest ?? 0);
   }
 
   /** Buys one contract at the market and waits until its stop is working. */
