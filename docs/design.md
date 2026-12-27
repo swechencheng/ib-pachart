@@ -259,7 +259,7 @@ moved himself stays. When the broker declines the new price of the entry, they c
 |---|---|
 | same direction | a new group; its exits start at the prices of the existing stop and target, held ones included |
 | opposite stop, "exit" (default) | the stops move to that price; nothing new is opened |
-| opposite stop, "reverse" | the stops move there and a new bracket waits at the same price; when the stop moves later, the whole bracket moves by the same distance, so that its risk stays; it is cancelled when the position ends in any other way, or when the broker does not move one of its orders along |
+| opposite stop, "reverse" | the stops move there and a new bracket waits at the same price; when the stop moves later, the whole bracket moves by the same distance, so that its risk stays; filled between two such prices it gets the exits that belong to the nearer one; it is cancelled when the position ends in any other way, or when the broker does not move one of its orders along |
 | opposite market, "exit" | the same as Close |
 | opposite market, "reverse" | close, wait until flat, then a new market bracket |
 | opposite limit | it is the target of the trades that have none, also with "reverse"; the stop is sent anew with it, because the broker links the two only when they come together. Refused when all have one (drag it instead), when a trade has no stop, or while the market is closed |
@@ -285,7 +285,11 @@ Moving a stop further away than it was asks for confirmation on the page. Messag
 chart, where they cover neither the newest bar nor the orders beside it.
 
 Legs with the same role and price are one line on the chart and one row in the panel; they are dragged and edited
-together.
+together. The desk goes by the prices where they are meant to be: with the exit of an open trade goes every other one of the
+position that is meant to be at its price, also one that the page shows apart or not at all for a moment, because its entry
+has just been filled, a new one is to replace it or its last change is still on its way. A market order that is on its way
+belongs to the position; the target of an add that waits for its price is a line of its own. A target that is taken away goes
+in the same way, but not a stop: nothing loses its stop unseen.
 
 ### 4.4 Changing, closing
 
@@ -296,6 +300,8 @@ wish. A reconciler (`orders/plan.py`) looks at a group after every event and ret
 - an order is changed only after the exchange has taken it. While it is `pending`, which means that the broker has it and
   the exchange does not (at the weekend for hours), it can be cancelled and nothing else;
 - a refused change puts the wish back to the confirmed terms and tells the user; one that got lost is sent once more;
+- an order that ends remembers where it was to go, and what takes its place goes there: the new stop, or the market order of
+  "Fill now" with its exits. Only when the broker has refused the order its last confirmed price counts;
 - no answer within 10 s: the desk reads all lists of the broker again, later once a minute.
 
 **Close** turns the target into a marketable limit (`max_slippage` through the market). IBKR cancels the stop
@@ -314,8 +320,9 @@ restart has held up waits for the open, too.
 **Out means out.** Close, the opposite market order and Flatten end everything that is the position now or in a moment: what
 is held, what the broker calls filled although its execution is still missing, and a market entry on its way, which nobody
 can stop. The last word of the trader counts: a market order that waits for its turn (a reversal, "Fill now") is not sent
-any more after one of them, nor when he cancels the entry whose place it was to take. **Flatten** also takes back every
-entry of the symbol that waits or is armed.
+any more after one of them, nor when he cancels the entry whose place it was to take. The entry of a reversal that waits at the
+stop is cancelled, and what it gets faster than that is closed; so it is whenever the position ends by anything else than its
+stop. **Flatten** also takes back every entry of the symbol that waits or is armed.
 
 **Break-even** moves the stops to the average entry price, one tick on the winning side. **Trail**: off, bar (one
 tick behind every final bar), swing (`trail_swing_ticks` behind the newest confirmed higher low, also while a newer one waits for its confirmation, 3 for ES and MES, 10
@@ -346,10 +353,11 @@ beyond the market is still refused, because that is a slip of the hand.
   already, and one more would open the opposite position. Flatten closes the other trades and names the one it leaves. An
   entry can always be taken back, and the desk does so by itself when it is the stop of the entry that nobody knows.
 - An open quantity without a working stop for more than 3 s raises an alarm on the page with "Protect now".
-- A stop that ends although nobody has asked for that is placed again at its last price as soon as the lists of the broker
-  confirm its end. This happens once: when the new one goes too, the trader has to act. A fill, a new connection or a target
-  that he takes away allows it once more. IBKR ends the stop with such a target; a new one takes its place without a question
-  to the broker, at the price at which the stop was meant to be by then.
+- A stop that ends although nobody has asked for that is placed again as soon as the lists of the broker confirm its
+  end, where it was meant to be: at its last price, or at the one it was just moving to. This happens once: when the
+  new one goes too, the trader has to act. A fill, a new connection or a target that he takes away allows it once
+  more. IBKR ends the stop with such a target; a new one takes its place without a question to the broker, at the
+  price at which the stop was meant to be by then.
 - When the market reaches the price of a stop that is just being replaced, the desk closes the trade at market. After a jump
   the new stop would lie behind the market with its limit.
 - A stop is **overdue** when the last price has been beyond it for 3 s without a fill: the market jumped over the

@@ -76,7 +76,7 @@ def _leg(leg: Leg) -> LegView:
         quantity=leg.terms.quantity,
         filled=leg.filled,
         price=leg.terms.price,
-        asked=None if leg.aim == leg.terms.price else leg.aim,
+        asked=None if leg.is_over or leg.aim == leg.terms.price else leg.aim,
         status=_status(leg),
         note=leg.note,
     )

@@ -137,9 +137,11 @@ def test_the_status_of_an_order(outlook, changes, status, asked):
 def test_an_order_stays_in_sight_until_its_execution_is_known(outlook):
     reported = changed(LONG, STOP_ID, state=LegState.FILLED, reported=1)
     unexplained = changed(reported, STOP_ID, is_unexplained=True)
+    moved = changed(reported, STOP_ID, wanted=990)  # it was filled where it was
 
     assert leg(reported, STOP_ID, outlook).status is LegStatus.WORKING
     assert leg(unexplained, STOP_ID, outlook).status is LegStatus.UNKNOWN
+    assert leg(moved, STOP_ID, outlook).asked is None
 
 
 def test_a_partly_filled_entry(outlook):
