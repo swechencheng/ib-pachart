@@ -223,10 +223,13 @@ describe("a drag ends without a result", () => {
     expect(told).toEqual(["move 20", "drop"]);
   });
 
-  test("when the button was let go without the page hearing of it", () => {
+  test.each([
+    ["without the page hearing of it", 0],
+    ["while the right one is pressed, for which no release is reported", 2],
+  ])("when the button was let go %s", (_, buttons) => {
     createHand().down(chart, 100, 200);
 
-    chart.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, pointerType: "mouse", clientY: 230, buttons: 0 }));
+    chart.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, pointerType: "mouse", clientX: 100, clientY: 230, buttons }));
 
     expect(told).toEqual(["cancel"]);
   });

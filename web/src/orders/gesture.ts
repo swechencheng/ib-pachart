@@ -32,6 +32,8 @@ export interface Gesture {
  */
 const MOUSE = { slack: 3, slope: 1 / 3 } as const;
 const FINGER = { slack: 8, slope: 1 } as const;
+/** Of `buttons`. While another button is pressed the browser reports the release of this one only as a move. */
+const LEFT = 1;
 /** What the chart and the drawings would react to. */
 const HIDDEN_FROM_OTHERS = ["mousedown", "mousemove", "touchstart", "touchmove", "wheel"] as const;
 
@@ -120,8 +122,8 @@ function createPress(grab: GestureOptions["grab"]): Press {
     },
     move(event) {
       if (event.pointerId !== active?.pointerId) return;
-      if (event.pointerType === "mouse" && event.buttons === 0) {
-        finish(false); // the release got lost
+      if (event.pointerType === "mouse" && (event.buttons & LEFT) === 0) {
+        finish(false); // nobody has told of the release
         return;
       }
       if (!active.hasMoved && !isPull(event, active)) return;
