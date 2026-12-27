@@ -77,14 +77,17 @@ class ContinuousChart:
         self._archive.write(lambda store: store.save_contracts(contracts))
 
     def begin_with(self, contract: FuturesContract, now: float) -> News:
-        """Start over with this contract as the active one."""
+        """This contract is the active one from now on."""
         self.book = replace(self.book, active=contract)
         return self._open(now)
 
     def roll(self, plan: RollPlan, now: float) -> News:
-        """The new contract is the active one from now on."""
-        self._record(plan)
-        return self._open(now)
+        """The new contract is the active one from now on. When the last bars of the old one are missing, they
+        come with the rest of the past, and the roll is recorded then."""
+        _log.info("%s takes over from %s", plan.new.local_symbol, plan.old.local_symbol)
+        if self._is_known(plan):
+            self._record(plan)
+        return self.begin_with(plan.new, now)
 
     # --- what is missing --------------------------------------------------------------------------------
 
@@ -107,16 +110,12 @@ class ContinuousChart:
         return None
 
     def piece_for(self, plan: RollPlan, now: float) -> Piece | None:
-        """What is missing for this roll: the old contract up to the junction and then the new one up to now,
-        from the session before the junction on, in which the prices of the two are compared."""
-        end = trading_end(self.calendar, plan.junction)
-        told = self._tape(plan.old).covered
-        if told is None or told.end < end:
-            return self._first_missing(plan.old, Span(self.start, end))
-        start = overlap_start(self.calendar, plan.junction)
-        if self._first_missing(plan.new, Span(start, int(now) - FRESH)) is None:
+        """What this roll has to wait for: the newest bars of the new contract. They begin in the session
+        before the junction if possible, because there the prices of the two are compared."""
+        told = self._tape(plan.new).covered
+        if told is not None and told.end >= int(now) - FRESH:
             return None
-        return self._first_missing(plan.new, Span(start, int(now)))
+        return self._first_missing(plan.new, Span(overlap_start(self.calendar, plan.junction), int(now)))
 
     def _stretches(self, now: float) -> Iterator[tuple[FuturesContract, Span]]:
         """Which bars of which contract belong to the chart, the newest first. Where a past roll has not been
@@ -218,13 +217,13 @@ class ContinuousChart:
 
     def _find_past_rolls(self) -> None:
         """Record the rolls before the active contract whose bars have arrived."""
-        while (plan := self.book.past_roll(self.calendar, self.start)) is not None:
-            told = Span(
-                overlap_start(self.calendar, plan.junction), trading_end(self.calendar, plan.junction)
-            )
-            if any(self._first_missing(contract, told) for contract in (plan.old, plan.new)):
-                return
+        while (plan := self.book.past_roll(self.calendar, self.start)) is not None and self._is_known(plan):
             self._record(plan)
+
+    def _is_known(self, plan: RollPlan) -> bool:
+        """Whether the bars of both contracts are there in the session before the junction."""
+        overlap = Span(overlap_start(self.calendar, plan.junction), trading_end(self.calendar, plan.junction))
+        return all(self._first_missing(contract, overlap) is None for contract in (plan.old, plan.new))
 
     def _record(self, plan: RollPlan) -> None:
         """Write down a roll with the price difference of its contracts. Without bars to compare them the
@@ -233,8 +232,6 @@ class ContinuousChart:
         if record is None:
             _log.warning("no bars to compare %s with %s", plan.old.local_symbol, plan.new.local_symbol)
             self.start = self._earliest = plan.junction
-            if self.book.active is not None and self.book.active.con_id == plan.old.con_id:
-                self.book = replace(self.book, active=plan.new)
             return
         self.book = self.book.with_roll(record)
         self._archive.write(lambda store: store.save_roll(record))

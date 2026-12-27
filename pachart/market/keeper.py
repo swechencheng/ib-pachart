@@ -46,7 +46,6 @@ class Topic(StrEnum):
     """What a question is about, in the words of the log."""
 
     CONTRACTS = "contracts"
-    OLD_CONTRACT = "last bars of the old contract"
     NEXT_CONTRACT = "bars of the next contract"
     NEWEST = "newest bars"
     REFRESH = "confirmation of the newest bars"
@@ -68,7 +67,6 @@ class BarsWish:
 
 
 Wish = ContractsWish | BarsWish
-_CAN_BE_EMPTY: Final = (Topic.OLD_CONTRACT, Topic.PAST)  # there may have been no trades
 
 
 class Keeper:
@@ -248,9 +246,8 @@ class Keeper:
     def _wishes_for_the_roll(self, now: float) -> Iterator[Wish]:
         plan = self._handover.plan
         piece = None if plan is None else self._chart.piece_for(plan, now)
-        if plan is not None and piece is not None:
-            topic = Topic.NEXT_CONTRACT if piece.contract == plan.new else Topic.OLD_CONTRACT
-            yield BarsWish(topic, piece)
+        if piece is not None:
+            yield BarsWish(Topic.NEXT_CONTRACT, piece)
 
     def _wishes_for_the_newest(self, live: LiveBars, now: float) -> Iterator[Wish]:
         """After every bar, and when prices of this stretch of trading were missed. The end of an earlier one
@@ -281,7 +278,7 @@ class Keeper:
     def hear_bars(self, wish: BarsWish, answer: Answer, now: float) -> News:
         """FeedError when an answer about the present is empty: that is trouble, not a silent market."""
         contract = wish.piece.contract
-        if not answer.bars and wish.topic not in _CAN_BE_EMPTY:
+        if not answer.bars and wish.topic is not Topic.PAST:
             raise FeedError(f"{contract.local_symbol}: an empty answer")
         news = self._chart.absorb(contract, answer, now)
         if wish.topic in (Topic.NEWEST, Topic.REFRESH) and contract == self.contract:

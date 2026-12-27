@@ -202,18 +202,8 @@ def test_the_offset_of_a_drawing_follows_from_the_month():
     assert book(None).spread_since("202703") is None
 
 
-def test_a_roll_makes_the_next_contract_the_active_one():
-    rolled = book(Z6, TO_Z6).with_roll(TO_H7)
-
-    assert rolled.active == H7
-    assert rolled.rolls == (TO_Z6, TO_H7)
-
-
-def test_a_past_roll_leaves_the_active_contract_alone():
-    rolled = book(H7, TO_H7).with_roll(TO_Z6)
-
-    assert rolled.active == H7
-    assert rolled.rolls == (TO_Z6, TO_H7)
+def test_rolls_are_kept_in_their_order_whenever_they_become_known():
+    assert book(H7, TO_H7).with_roll(TO_Z6).rolls == (TO_Z6, TO_H7)
 
 
 # --- the first start ------------------------------------------------------------------------------------

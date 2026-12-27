@@ -155,8 +155,8 @@ def test_without_common_bars_the_chart_begins_with_the_later_contract(table, cap
 def test_a_roll_from_a_contract_without_bars_begins_a_new_chart(table):
     table.chart.learn(MES)
     table.chart.begin_with(Z6, NOW)
+    table.chart.absorb(Z6, Answer((), Span(START, NOW)), NOW)
     plan = table.chart.book.due_roll(CALENDAR, NOW, table.chart.last_used())
-    table.chart.absorb(Z6, Answer((), table.chart.piece_for(plan, NOW).span), NOW)
     table.tell(table.chart.piece_for(plan, NOW))
 
     assert table.chart.roll(plan, NOW).is_reset
@@ -177,23 +177,39 @@ def test_a_roll_from_a_contract_the_store_has_lost_only_shortens_the_chart(table
     assert times(table.chart)[0] == JUNCTION
 
 
-def test_a_roll_needs_the_old_contract_up_to_the_junction_and_the_new_one_up_to_now(table):
+def test_a_roll_waits_only_for_the_newest_bars_of_the_next_contract(table):
     table.chart.learn(MES)
     table.chart.begin_with(Z6, NOW)
-    early = at("2026-12-10 12:00")
-    table.chart.absorb(Z6, table.answer(Piece(Z6, Span(START, early))), early)
     plan = table.chart.book.due_roll(CALENDAR, NOW, table.chart.last_used())
     assert plan is not None
 
-    old = table.chart.piece_for(plan, NOW)
-    table.tell(old)
-    new = table.chart.piece_for(plan, NOW)
-    table.tell(new)
+    piece = table.chart.piece_for(plan, NOW)
+    table.tell(piece)
 
-    assert old == Piece(Z6, Span(early, at("2026-12-10 17:00")))
-    assert new == Piece(H7, Span(at("2026-12-09 18:00"), NOW))
+    assert piece == Piece(H7, Span(at("2026-12-09 18:00"), NOW))
     assert table.chart.piece_for(plan, NOW) is None
     assert table.chart.piece_for(plan, NOW + 61) == Piece(H7, Span(NOW, NOW + 61))
+    much_later = NOW + 30 * DAY
+    assert table.chart.piece_for(plan, much_later).span.start > much_later - 10 * DAY
+
+
+def test_a_roll_is_recorded_as_soon_as_the_last_bars_of_the_old_contract_are_there(table):
+    early = at("2026-12-10 12:00")
+    table.chart.learn(MES)
+    table.chart.begin_with(Z6, early)
+    table.chart.absorb(Z6, table.answer(Piece(Z6, Span(START, early))), early)
+    plan = table.chart.book.due_roll(CALENDAR, NOW, table.chart.last_used())
+    table.tell(table.chart.piece_for(plan, NOW))
+
+    assert table.chart.roll(plan, NOW) == News(is_reset=True)
+    assert times(table.chart)[0] == JUNCTION
+    assert table.store.rolls("MES") == ()
+    last = table.chart.older_piece(NOW)
+
+    assert table.tell(last) == News(is_reset=True)
+    assert last == Piece(Z6, Span(early, at("2026-12-10 17:00")))
+    assert times(table.chart)[0] == START
+    assert [roll.spread for roll in table.store.rolls("MES")] == [260]
 
 
 def test_a_roll_leaves_no_step_in_the_prices(table):

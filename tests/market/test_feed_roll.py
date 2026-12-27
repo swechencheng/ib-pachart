@@ -228,20 +228,32 @@ async def test_a_desk_that_cannot_answer_holds_the_roll_but_not_the_bars(stage_a
 # --- a program that was off -----------------------------------------------------------------------------
 
 
-async def test_a_program_that_was_off_over_the_roll_catches_up(stage_at):
-    stage = stage_at("2026-12-09 12:01", sessions=10)
+@pytest.mark.parametrize(
+    ("back", "start"), [("2026-12-15 10:01", "2026-11-30 18:00"), ("2026-12-22 10:01", "2026-12-07 18:00")]
+)
+async def test_a_program_that_was_off_over_the_roll_catches_up_without_waiting_for_old_bars(
+    stage_at, back, start
+):
+    """The new contract is live at once. The last bars of the old one can take IBKR a minute."""
+    stage = stage_at("2026-12-09 12:01", symbols=("MES", "ES", "MNQ"), sessions=10)
     await stage.start(20)
     await stage.stop()
-    await stage.until("2026-12-15 10:01")
+    await stage.until(back)
+    stage.market.past_seconds = 45
 
     stage.open()
     assert stage.chart().contract == Z6
-    await stage.start(5)
+    await stage.start(3)
 
-    assert stage.chart().contract == H7
-    assert steps(stage) < 60
+    assert [stage.feed.contract(symbol).month for symbol in stage.feed.symbols] == ["202703"] * 3
+    assert prices(stage.chart().bars[:-1]) == stage.truth(H7, JUNCTION)[:-1]
+    assert stage.store.rolls("MES") == ()
+
+    await stage.clock.advance(100)
     [record] = stage.store.rolls("MES")
     assert (record.start, record.spread, record.trade_date) == (JUNCTION, 260, dt.date(2026, 12, 14))
+    before = [bar.shifted(260) for bar in stage.truth(Z6, start, JUNCTION)]
+    assert prices(stage.chart().bars[:-1]) == [*before, *stage.truth(H7, JUNCTION)[:-1]]
 
 
 async def test_a_program_that_was_off_for_two_rolls_starts_over_with_the_front_contract(stage_at):

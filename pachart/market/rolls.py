@@ -49,10 +49,7 @@ class RollBook:
         return replace(self, contracts=contracts, active=self.active and known[self.active.con_id])
 
     def with_roll(self, record: RollRecord) -> RollBook:
-        """The active contract changes when it is the one that was left."""
-        rolls = tuple(sorted((*self.rolls, record), key=lambda item: item.start))
-        is_switch = self.active is not None and self.active.con_id == record.from_con_id
-        return replace(self, rolls=rolls, active=self.find(record.to_con_id) if is_switch else self.active)
+        return replace(self, rolls=tuple(sorted((*self.rolls, record), key=lambda item: item.start)))
 
     # --- questions about contracts ----------------------------------------------------------------------
 
