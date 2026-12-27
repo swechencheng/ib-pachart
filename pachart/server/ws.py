@@ -57,8 +57,9 @@ class PageSockets:
         if self._is_closing:
             await connection.close(WSCloseCode.GOING_AWAY, "the server stops")
             return ws
+        greeting = self._greet(visitor)
         client = self._hub.connect(connection, may_trade=visitor.may_trade)
-        client.say(self._greet(visitor))
+        client.say(greeting)
         self._open.add(connection)
         _log.info("a page from %s is connected, %d open", visitor.address, self._hub.pages)
         sender = asyncio.create_task(self._send(client, connection), name="the sender of a page")

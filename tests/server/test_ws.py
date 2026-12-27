@@ -448,6 +448,18 @@ async def test_a_page_that_leaves_is_forgotten(world):
     await eventually(lambda: world.hub.pages == 0)
 
 
+async def test_a_page_that_cannot_be_greeted_is_not_kept(world, monkeypatch):
+    def fail(visitor) -> str:
+        raise RuntimeError("no greeting")
+
+    monkeypatch.setattr(world.sockets, "_greet", fail)
+
+    page = await world.page(is_open=False)
+
+    assert await page.is_closed_with() is not None
+    assert world.hub.pages == 0
+
+
 async def test_a_page_whose_connection_breaks_is_forgotten(world, caplog):
     caplog.set_level(logging.INFO)
     page = await world.page()
