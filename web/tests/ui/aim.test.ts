@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { coverPlace, isAimed } from "../../src/ui/aim.ts";
+import { coverPlace, isAimed, isRecent } from "../../src/ui/aim.ts";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -23,6 +23,16 @@ test("a press is meant for what has been there for a moment", () => {
 
   vi.advanceTimersByTime(1);
   expect(isAimed(press, since)).toBe(true);
+});
+
+test("what has changed is recent for as long as the second press of a double click may take", () => {
+  const change = performance.now();
+
+  vi.advanceTimersByTime(399);
+  expect(isRecent(change)).toBe(true);
+
+  vi.advanceTimersByTime(1);
+  expect(isRecent(change)).toBe(false);
 });
 
 test("the keyboard presses what has the focus, however new it is", () => {
