@@ -20,7 +20,7 @@ from pachart.market.instruments import CATALOGUE
 from pachart.market.ports import LinkState, Quote, Stream
 from pachart.sim.contracts import ContractBook
 from pachart.sim.market import SimMarket
-from tests.fakes import FakeClock
+from tests.fakes import FakeClock, traded
 from tests.sim.recorder import Recorder
 
 START = bar_start(1_798_000_000) + 30.0
@@ -243,7 +243,7 @@ async def test_live_prices_continue_the_history_exactly(heard):
     seen: dict[int, Bar] = {}
     for item in heard.of(Stream.EXACT):
         time = bar_start(item.second)
-        seen[time] = seen[time].with_trade(item.ticks) if time in seen else Bar.first(time, item.ticks)
+        seen[time] = traded(seen[time], item.ticks) if time in seen else Bar.first(time, item.ticks)
     complete = sorted(seen)[1:-1]
     assert len(complete) == 2
     assert all(seen[time].same_prices(bars[time]) for time in complete)

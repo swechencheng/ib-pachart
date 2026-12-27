@@ -21,18 +21,6 @@ def test_the_first_trade_sets_all_four_prices():
     assert Bar.first(START, 100) == Bar(START, 100, 100, 100, 100)
 
 
-def test_trades_move_the_close_and_widen_the_range():
-    bar = Bar.first(START, 100).with_trade(103).with_trade(98).with_trade(99)
-
-    assert bar == Bar(START, open=100, high=103, low=98, close=99)
-
-
-def test_a_trade_at_the_same_price_returns_the_same_object():
-    bar = Bar.first(START, 100)
-
-    assert bar.with_trade(100) is bar
-
-
 def test_extremes_widen_the_range_but_not_the_close():
     bar = Bar.first(START, 100).with_extremes(high=105, low=97)
 

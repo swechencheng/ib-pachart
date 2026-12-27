@@ -17,6 +17,7 @@ from pachart.market.ports import ChartView, FeedListener, FeedStatus, LinkState,
 from pachart.orders.commands import Command
 from pachart.orders.desk import DeskListener
 from pachart.orders.view import DeskView, Level, Note
+from tests.fakes import traded
 from tests.server import samples
 
 
@@ -104,7 +105,7 @@ class FakeFeed:
 
     def trade(self, symbol: str, ticks: int) -> Bar:
         """One more trade in the newest bar."""
-        bar = self.charts[symbol].bars[-1].with_trade(ticks)
+        bar = traded(self.charts[symbol].bars[-1], ticks)
         self.push(symbol, bar)
         return bar
 

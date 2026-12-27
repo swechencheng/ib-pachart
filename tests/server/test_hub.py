@@ -15,6 +15,7 @@ from pachart.market.bars import BAR_SECONDS, Bar
 from pachart.market.ports import LinkState, RollView
 from pachart.orders.setups import ExitRule
 from pachart.orders.view import Level
+from tests.fakes import traded
 from tests.server import samples
 from tests.server.pages import REAL, RULE, World
 
@@ -168,7 +169,7 @@ async def test_a_final_bar_moves_the_signal_and_a_new_bar_follows(world):
     old = world.feed.charts["MES"].bars[-1]
     new = Bar.first(old.time + BAR_SECONDS, 27_650)
 
-    world.feed.push("MES", old.with_trade(27_645), new)
+    world.feed.push("MES", traded(old, 27_645), new)
     world.feed.finish("MES")
     await world.clock.settle()
 

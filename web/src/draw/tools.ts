@@ -59,19 +59,13 @@ export function findTool(kind: unknown): Tool | null {
   return typeof kind === "string" ? (byKind.get(kind) ?? null) : null;
 }
 
-export function toolOf(kind: ToolKind): Tool {
-  const found = findTool(kind);
-  if (found === null) throw new Error(`there is no tool for ${kind}`);
-  return found;
-}
-
 /** The place of the key counts: with Option a Mac makes other characters of the letters. */
 export function toolForKey(event: KeyboardEvent): Tool | null {
   if (!event.altKey || event.ctrlKey || event.metaKey) return null;
   return TOOLS.find((item) => item.code === event.code && item.isShifted === event.shiftKey) ?? null;
 }
 
-export function keyText({ code, isShifted }: Tool, isMac: boolean): string {
+export function keyText({ code, isShifted }: Pick<Tool, "code" | "isShifted">, isMac: boolean): string {
   const letter = code.slice("Key".length);
   return isMac ? `⌥${isShifted ? "⇧" : ""}${letter}` : `Alt+${isShifted ? "Shift+" : ""}${letter}`;
 }

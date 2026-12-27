@@ -46,10 +46,6 @@ button:disabled {
   display: none !important;
 }
 
-.figures {
-  font-family: var(--figures);
-}
-
 .gain {
   color: var(--target);
 }

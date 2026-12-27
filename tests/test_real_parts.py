@@ -1,27 +1,17 @@
 """The live program with its real parts, but without a gateway.
 
-The stand-ins of `tests.server.stage` fit into the program by definition. Here the real parts have to. The
-test waits for them: it is skipped as long as one of them has not been written.
+The stand-ins of `tests.server.stage` fit into the program by definition. Here the real parts have to.
 """
 
 from __future__ import annotations
 
 from dataclasses import replace
 
-import pytest
-
 from pachart.app import Setup
 from tests.server import samples
 from tests.server.stage import free_port, running, setup_in
 from tests.server.test_ws import Page
 
-PARTS = (
-    "pachart.market.feed",
-    "pachart.ib.data",
-    "pachart.ib.orders",
-    "pachart.orders.ledger",
-    "pachart.orders.engine",
-)
 WATCH = {"t": "watch", "symbol": "MES", "rule": samples.RULE_JSON, "fresh": False}
 BUY = {
     "c": "market",
@@ -33,12 +23,6 @@ BUY = {
     "rule": samples.RULE_JSON,
     "reverse": False,
 }
-
-
-@pytest.fixture(autouse=True)
-def _parts() -> None:
-    for part in PARTS:
-        pytest.importorskip(part, reason=f"{part} has not been written yet")
 
 
 def without_gateways(setup: Setup) -> Setup:

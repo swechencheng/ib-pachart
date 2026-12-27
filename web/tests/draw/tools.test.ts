@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, test } from "vitest";
-import { keyText, toolForKey, toolOf, TOOLS } from "../../src/draw/tools.ts";
+import { keyText, TOOLS, toolForKey } from "../../src/draw/tools.ts";
 
 const press = (init: KeyboardEventInit): KeyboardEvent => new KeyboardEvent("keydown", init);
 
@@ -45,7 +45,7 @@ test("every tool has a name, and no two share a key", () => {
 });
 
 test("the keys are written as the computer of the trader writes them", () => {
-  expect(keyText(toolOf("trend-line"), true)).toBe("⌥T");
-  expect(keyText(toolOf("rectangle"), true)).toBe("⌥⇧R");
-  expect(keyText(toolOf("rectangle"), false)).toBe("Alt+Shift+R");
+  expect(keyText({ code: "KeyT", isShifted: false }, true)).toBe("⌥T");
+  expect(keyText({ code: "KeyR", isShifted: true }, true)).toBe("⌥⇧R");
+  expect(keyText({ code: "KeyR", isShifted: true }, false)).toBe("Alt+Shift+R");
 });

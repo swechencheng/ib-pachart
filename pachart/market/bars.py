@@ -36,12 +36,6 @@ class Bar:
         """The moment the next bar starts."""
         return self.time + BAR_SECONDS
 
-    def with_trade(self, ticks: int) -> Bar:
-        """The bar after one more trade; the same object when nothing changed."""
-        if ticks == self.close:
-            return self
-        return Bar(self.time, self.open, max(self.high, ticks), min(self.low, ticks), ticks, self.volume)
-
     def with_extremes(self, *, high: int, low: int) -> Bar:
         """The bar with a range that covers `high` and `low`; the same object when it already does."""
         if high <= self.high and low >= self.low:

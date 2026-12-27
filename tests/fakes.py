@@ -5,8 +5,16 @@ from __future__ import annotations
 import asyncio
 import heapq
 import itertools
+from dataclasses import replace
+
+from pachart.market.bars import Bar
 
 _SETTLE_ROUNDS = 25  # loop turns after which every task has reacted to a step
+
+
+def traded(bar: Bar, ticks: int) -> Bar:
+    """The bar after one more trade."""
+    return replace(bar.with_extremes(high=ticks, low=ticks), close=ticks)
 
 
 class FakeClock:

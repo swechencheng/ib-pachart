@@ -11,6 +11,7 @@ from pachart.market.bars import BAR_SECONDS, Bar
 from pachart.orders.model import Side
 from pachart.orders.setups import ExitRule, exits_for, nearest, stop_entry
 from pachart.server.signals import Signal, SignalPad
+from tests.fakes import traded
 
 RULE = ExitRule(StopMode.SWING, 20, 2.0)
 START = 1_798_000_200
@@ -142,7 +143,7 @@ def test_changed_bars_lead_to_a_new_calculation_for_their_symbol_only():
     before = pad.signal("MES", RULE)
     other = pad.signal("MNQ", RULE)
 
-    market.running = RUNNING.with_trade(120)
+    market.running = traded(RUNNING, 120)
     pad.forget("MES")
 
     after = pad.signal("MES", RULE)
