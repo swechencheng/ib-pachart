@@ -304,6 +304,14 @@ def test_a_close_that_makes_no_sense_is_refused(outlook, command, code):
     assert refusal(state_of(LONG), command, outlook) == code
 
 
+def test_a_close_never_turns_a_position_around(outlook):
+    """Both entries of a pair were filled: 3 bought and 1 sold are a position of 2."""
+    short = opened(bracket(side=SELL, stop=1020, target=960, group_id="g2", first_id=21))
+    state = state_of(opened(bracket(quantity=3)), short)
+
+    assert refusal(state, Close("MES", 2, 3), outlook) == "not_possible"
+
+
 def test_a_flatten_leaves_nothing_behind(outlook, market):
     bar = market.running["MES"].time
     arming = EnterSignal("MES", MES.con_id, 1, BUY, 1, When.CLOSE, bar, 1009, 1001, RULE)
