@@ -234,6 +234,21 @@ def test_the_rest_gets_its_new_target_although_a_part_is_closed_meanwhile(stage)
     assert (stage.position, stage.prices(STOP), stage.prices(TARGET)) == (1, [1000], [1050])
 
 
+def test_the_rest_gets_its_target_where_it_was_moved_last_before_a_part_is_closed(stage):
+    """The second move has to wait for the answer to the first one."""
+    stage.open(quantity=2)
+    stage.broker.holds_requests = True
+    for price in (1050, 1045):
+        stage.do(Move((stage.leg(TARGET).order_id,), price))
+
+    stage.do(Close("MES", 2, 1))
+    stage.broker.holds_requests = False
+    stage.broker.arrive()
+    stage.wait(5)
+
+    assert (stage.position, stage.prices(STOP), stage.prices(TARGET)) == (1, [1000], [1045])
+
+
 def test_the_rest_gets_its_new_stop_although_a_part_is_closed_meanwhile(stage):
     stage.open(quantity=2)
     stage.do(Cancel((stage.leg(STOP).order_id,), force=True))

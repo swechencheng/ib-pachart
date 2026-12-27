@@ -217,6 +217,14 @@ def test_a_partial_close_goes_to_the_market():
     assert after.closing == Closing(keep=2, way=Way.MARKET, since=NOW)
 
 
+def test_a_partial_close_keeps_the_wishes_for_what_stays_open():
+    group = changed(opened(bracket(quantity=3)), STOP_ID, wanted=990)
+
+    after = wishes.close(changed(group, TARGET_ID, wanted=1050), NOW, keep=2)
+
+    assert (after.leg(STOP_ID).wanted, after.leg(TARGET_ID).wanted) == (990, 1050)
+
+
 def test_a_second_close_is_harmless():
     group = replace(opened(bracket()), closing=Closing(way=Way.MARKET, since=NOW - 5, refusals=2))
 

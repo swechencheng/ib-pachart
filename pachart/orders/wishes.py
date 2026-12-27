@@ -82,7 +82,8 @@ def close(group: Group, now: float, *, keep: int = 0) -> Group:
     if closing is not None and closing.keep <= keep:
         return group
     way = Way.MARKET if keep or group.living(Role.EXIT) else Way.TARGET
-    legs = (_released(leg, is_open=group.is_in) for leg in group.living())
+    needed = (Role.STOP, Role.TARGET) if keep else (Role.STOP,)
+    legs = (_released(leg, needed if group.is_in else ()) for leg in group.living())
     mend = group.mend if keep else None  # what stays open still gets its new exits
     return replace(group.with_legs(legs), closing=Closing(keep=keep, way=way, since=now), mend=mend)
 
@@ -173,12 +174,12 @@ def is_ending(leg: Leg) -> bool:
     return is_doubtful or leg.cancel_wanted or leg.cancel_sent or leg.state is LegState.CANCELLING
 
 
-def _released(leg: Leg, *, is_open: bool) -> Leg:
-    """Without the wishes that a close replaces. Only the stop of an open trade is still needed meanwhile."""
+def _released(leg: Leg, needed: tuple[Role, ...]) -> Leg:
+    """Without the wishes that a close replaces. An open trade still needs its stop until it is closed, and
+    the part that stays needs its target as well."""
     if leg.role is Role.ENTRY:
         return replace(leg.unwanted(), refused=None)
-    is_needed = is_open and leg.role is Role.STOP
-    return replace(leg, refused=None, wanted=leg.wanted if is_needed else None)
+    return replace(leg, refused=None, wanted=leg.wanted if leg.role in needed else None)
 
 
 def _settled_filled(group: Group, leg: Leg, price: int, now: float) -> Group:
