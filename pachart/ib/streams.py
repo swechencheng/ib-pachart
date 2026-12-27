@@ -78,8 +78,9 @@ class Streams:
         self._failures = failures
         self._wishes: dict[int, Wish] = {}
         self._lines: dict[tuple[int, Kind], _Line] = {}
-        self._asked_at: dict[tuple[int, Kind], float] = {}  # stays when a stream ends: IBKR remembers it too
         self._felt_at: dict[tuple[int, Kind], float] = {}
+        # When each was asked for, single trades also when they were cancelled. Kept for good, as IBKR does
+        self._switched_at: dict[tuple[int, Kind], float] = {}
 
     # --- wishes ------------------------------------------------------------------------------------------
 
@@ -116,21 +117,22 @@ class Streams:
         what is traded until then is known from the samples of the prices only."""
         key = wish.contract.con_id, kind
         line = self._lines[key]
-        if kind is not Kind.FAST and now < self._asked_at.get(key, _AT_ONCE) + _SAME_REQUEST:
+        if line.cancel is not None:
+            if not line.has_gap:
+                logger.info("%s, %s: silent, asked for again", wish.contract.local_symbol, kind)
+            self._cancel(wish, kind, line)
+            line = replace(line, cancel=None, has_gap=True)
+        if kind is not Kind.FAST and now < self._switched_at.get(key, _AT_ONCE) + _SAME_REQUEST:
             self._lines[key] = replace(line, has_gap=True)
             return
-        if line.cancel is not None and not line.has_gap:
-            logger.info("%s, %s: silent, asked for again", wish.contract.local_symbol, kind)
-        self._cancel(wish, kind, line)
-        self._asked_at[key] = now
-        has_gap = line.has_gap or line.cancel is not None
+        self._switched_at[key] = now
         try:
             cancel = _request(ib, wish, kind)
         except Exception:
             self._failures.log(f"ask {key}", "%s: cannot ask for %s", wish.contract.local_symbol, kind)
-            self._lines[key] = replace(line, cancel=None, due=now + _NEXT_TRY, has_gap=True)
+            self._lines[key] = replace(line, due=now + _NEXT_TRY, has_gap=True)
             return
-        self._lines[key] = replace(line, cancel=cancel, due=_NEVER, has_gap=has_gap)
+        self._lines[key] = replace(line, cancel=cancel, due=_NEVER)
         if kind is Kind.FAST:
             self._wishes[wish.contract.con_id] = replace(
                 wish, reader=self._reader(wish.contract, wish.instrument)
@@ -139,6 +141,8 @@ class Streams:
     def _cancel(self, wish: Wish, kind: Kind, line: _Line) -> None:
         if line.cancel is None:
             return
+        if kind is Kind.EXACT:  # asked for again right after this they can stay silent, without a word
+            self._switched_at[wish.contract.con_id, kind] = self._clock.monotonic()
         try:
             line.cancel()
         except Exception:
@@ -186,7 +190,7 @@ class Streams:
             line = self._lines.get(key)
             if line is None or line.due != _NEVER or now - self._felt_at.get(key, _AT_ONCE) <= _SAME_TRADE:
                 continue
-            self._lines[key] = replace(line, due=max(now + _OVERDUE, self._asked_at[key] + _NEXT_TRY))
+            self._lines[key] = replace(line, due=max(now + _OVERDUE, self._switched_at[key] + _NEXT_TRY))
 
     def expect_life(self, within: float) -> None:
         """IBKR is back after an outage and says that the streams go on. Those that do not within so many

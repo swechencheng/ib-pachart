@@ -42,13 +42,13 @@ async def test_streams_that_stay_silent_after_an_outage_are_asked_for_again(
     wire.send(wire.bid(P))
     before = list(wire.asked)
 
-    await clock.advance(1)
+    await clock.advance(16)
     asked = list(wire.asked)
-    wire.send(wire.trade(P, SECOND + 130))
-    wire.send(wire.piece((SECOND + 125, P, P, P, P, 0)))
+    wire.send(wire.trade(P, SECOND + 145))
+    wire.send(wire.piece((SECOND + 140, P, P, P, P, 0)))
 
     assert before == []
-    assert asked == ["cancel exact MESH7", "exact MESH7", "cancel pieces MESH7", "pieces MESH7"]
+    assert asked == ["cancel exact MESH7", "cancel pieces MESH7", "pieces MESH7", "exact MESH7"]
     assert heard.log == ["degraded", "ready", "gap", "gap", f"exact {P_TICKS}"]
 
 
@@ -58,12 +58,13 @@ async def test_lost_streams_are_all_asked_for_again(begin, gateway, wire, clock,
     gateway.line.error(1100)
 
     gateway.line.error(1101, "Connectivity has been restored, data lost.")
-    await clock.settle()
+    await clock.advance(15)
 
-    kinds, names = ("fast", "exact", "pieces"), ("MESH7", "ESH7")
+    names = "MESH7", "ESH7"
     assert wire.asked == [
-        *(f"cancel {kind} {name}" for name in names for kind in kinds),
-        *(f"{kind} {name}" for name in names for kind in kinds),
+        *(f"cancel {kind} {name}" for name in names for kind in ("fast", "exact", "pieces")),
+        *(f"{kind} {name}" for name in names for kind in ("fast", "pieces")),
+        *(f"exact {name}" for name in names),
     ]
     assert heard.log == ["degraded", "ready", "gap"]
 
@@ -128,7 +129,7 @@ async def test_streams_get_more_time_while_one_of_ibkrs_farms_is_still_down(
 
     assert during == []
     assert back == ["ready", "gap"]
-    assert wire.asked == ["cancel exact MESH7", "exact MESH7"]
+    assert wire.asked == ["cancel exact MESH7"]
 
 
 async def test_an_outage_of_several_farms_is_over_when_all_of_them_are_back(
@@ -163,7 +164,7 @@ async def test_streams_do_not_wait_for_ever_for_a_farm(begin, gateway, wire, clo
     await clock.advance(1)
 
     assert early == []
-    assert wire.asked == ["cancel exact MESH7", "exact MESH7", "cancel pieces MESH7", "pieces MESH7"]
+    assert wire.asked == ["cancel exact MESH7", "cancel pieces MESH7", "pieces MESH7"]
 
 
 async def test_a_farm_that_is_down_is_the_reason_of_a_link_that_is_ready(begin, gateway, heard):

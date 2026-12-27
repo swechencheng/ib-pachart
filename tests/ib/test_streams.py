@@ -185,14 +185,31 @@ async def test_ibkr_gives_single_trades_for_five_contracts_only(streams, want, a
 
 
 async def test_a_contract_that_is_wanted_again_soon_waits_for_all_but_its_prices(streams, want, after):
-    """IBKR takes the same request only every 15 seconds."""
+    """IBKR takes the same request only every 15 seconds, and for single trades their end counts too."""
     want(MESH7)
     await after(4)
     streams.drop(MESH7.con_id)
     want(MESH7)
 
     assert await after(10) == [*cancelling("MESH7"), "fast MESH7"]
-    assert await after(1) == ["exact MESH7", "pieces MESH7"]
+    assert await after(1) == ["pieces MESH7"]
+    assert await after(4) == ["exact MESH7"]
+
+
+async def test_single_trades_get_a_rest_between_their_end_and_the_next_request(streams, want, after, refuse):
+    """A real gateway that was asked for them again at once has given nothing, not even an error."""
+    want(MESH7)
+    await after()
+    refuse(EXACT, NO_DATA)
+
+    end = await after(60)
+    streams.expect_life(within=100)  # an outage is over, and what has ended shall come back at once
+    rest = await after(14)
+
+    assert end == ["cancel exact MESH7"]
+    assert rest == []
+    assert await after(1) == ["exact MESH7"]
+    assert streams.felt(MESH7.con_id, EXACT)
 
 
 async def test_a_stream_that_begins_later_than_the_prices_tells_of_a_gap(streams, want, after):
@@ -214,10 +231,10 @@ async def test_a_refused_stream_is_asked_again_after_a_minute_and_the_others_go_
     want(MESH7, ESH7)
     await after()
 
-    refuse(EXACT, TOO_MANY)
+    refuse(PIECES, TOO_MANY)
 
     assert await after(59) == []
-    assert await after(1) == ["cancel exact MESH7", "exact MESH7"]
+    assert await after(1) == ["cancel pieces MESH7", "pieces MESH7"]
 
 
 async def test_a_stream_that_is_refused_again_and_again_costs_one_request_a_minute(want, after, refuse):
@@ -346,10 +363,10 @@ async def test_a_stream_that_was_asked_for_again_tells_of_a_gap_when_it_is_back(
 ):
     want(MESH7)
     await after()
-    refuse(EXACT, code)
+    refuse(PIECES, code)
     await after(60)
 
-    assert streams.felt(MESH7.con_id, EXACT)
+    assert streams.felt(MESH7.con_id, PIECES)
 
 
 async def test_a_sign_of_life_of_an_unknown_contract_means_nothing(streams):
@@ -400,20 +417,22 @@ async def test_a_stream_that_dies_without_a_word_is_asked_for_again_after_half_a
     healthy = await trading(100, *Kind)
     early = await trading(29, *others)
     then = await trading(1, *others)
+    later = await trading(15, *others)
 
     name = f"{silent.name.lower()} MESH7"
     assert healthy == []
     assert early == []
-    assert then == [f"cancel {name}", name]
+    assert then[0] == f"cancel {name}"
+    assert [*then[1:], *later] == [name]
 
 
 async def test_a_stream_that_never_gives_anything_is_asked_for_once_a_minute(want, after, trading):
     want(MESH7)
     await after()
 
-    asked = await trading(240, FAST)
+    asked = await trading(240, FAST, EXACT)
 
-    assert asked == ["cancel exact MESH7", "exact MESH7", "cancel pieces MESH7", "pieces MESH7"] * 4
+    assert asked == ["cancel pieces MESH7", "pieces MESH7"] * 4
 
 
 async def test_in_a_quiet_market_no_stream_is_taken_for_dead(streams, want, after):
@@ -436,10 +455,10 @@ async def test_a_refused_stream_waits_for_its_minute_while_the_others_trade(want
     await after()
     await trading(100, *Kind)
 
-    refuse(EXACT, TOO_MANY)
+    refuse(PIECES, TOO_MANY)
 
-    assert await trading(59, FAST, PIECES) == []
-    assert await trading(1, FAST, PIECES) == ["cancel exact MESH7", "exact MESH7"]
+    assert await trading(59, FAST, EXACT) == []
+    assert await trading(1, FAST, EXACT) == ["cancel pieces MESH7", "pieces MESH7"]
 
 
 async def test_a_dead_stream_that_is_back_tells_of_a_gap(streams, want, after, trading):
@@ -495,7 +514,9 @@ async def test_lost_streams_are_cancelled_and_asked_for_again(streams, want, aft
 
     streams.lost()
 
-    assert await after() == [*cancelling("MESH7", "ESH7"), *asking("MESH7", "ESH7")]
+    others = ["fast MESH7", "pieces MESH7", "fast ESH7", "pieces ESH7"]
+    assert await after(14) == [*cancelling("MESH7", "ESH7"), *others]
+    assert await after(1) == ["exact MESH7", "exact ESH7"]
 
 
 async def test_a_last_tick_does_not_make_a_lost_stream_look_alive(streams, want, after):
@@ -519,8 +540,8 @@ async def test_after_an_outage_only_silent_streams_are_asked_for_again(streams, 
         streams.felt(MESH7.con_id, FAST)
         asked = await after(1)
 
-    assert asked == ["cancel exact MESH7", "exact MESH7", "cancel pieces MESH7", "pieces MESH7"]
-    assert await after(100) == []
+    assert asked == ["cancel exact MESH7", "cancel pieces MESH7", "pieces MESH7"]
+    assert await after(100) == ["exact MESH7"]
     assert told(caplog) == [
         "MESH7, single trades: silent, asked for again",
         "MESH7, five-second bars: silent, asked for again",
@@ -534,7 +555,7 @@ async def test_a_stream_that_had_to_be_asked_for_again_tells_of_a_gap(streams, w
     streams.expect_life(within=10)
     signs = [streams.felt(MESH7.con_id, FAST)]
     await after(10)
-    signs += [streams.felt(MESH7.con_id, kind) for kind in (FAST, EXACT)]
+    signs += [streams.felt(MESH7.con_id, kind) for kind in (FAST, PIECES)]
 
     assert signs == [False, False, True]
 
@@ -551,7 +572,7 @@ async def test_a_stream_that_was_refused_during_an_outage_does_not_wait_for_its_
     streams.expect_life(within=10)
 
     assert await after() == ["fast MESH7"]
-    assert await after(10) == ["cancel exact MESH7", "exact MESH7", "cancel pieces MESH7", "pieces MESH7"]
+    assert await after(10) == ["cancel exact MESH7", "cancel pieces MESH7", "pieces MESH7"]
 
 
 async def test_a_new_connection_begins_without_streams(streams, want, after, refuse, ib, clock):

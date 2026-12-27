@@ -63,8 +63,8 @@ async def test_when_single_trades_are_refused_the_other_streams_go_on(begin, wir
     wire.send(wire.last(P), wire.traded_at(SECOND), wire.piece((SECOND - 5, P, P, P, P, 1)))
     await clock.advance(59)
     early = list(wire.asked)
-    await clock.advance(1)
-    wire.send(wire.trade(Q, SECOND + 60))
+    await clock.advance(16)
+    wire.send(wire.trade(Q, SECOND + 75))
 
     assert early == []
     assert wire.asked == ["cancel exact MESH7", "exact MESH7"]
@@ -97,9 +97,9 @@ async def test_single_trades_and_bars_that_miss_a_print_are_asked_for_again(begi
     await clock.advance(100)
 
     wire.send(wire.last(P), wire.traded_at(SECOND + 100))
-    await clock.advance(20)
+    await clock.advance(35)
 
-    assert wire.asked == ["cancel exact MESH7", "exact MESH7", "cancel pieces MESH7", "pieces MESH7"]
+    assert wire.asked == ["cancel exact MESH7", "cancel pieces MESH7", "pieces MESH7", "exact MESH7"]
 
 
 async def test_quotes_and_empty_bars_do_not_say_that_there_should_be_trades(begin, wire, clock):
@@ -194,7 +194,7 @@ async def test_an_error_nobody_knows_is_a_refusal_until_the_stream_goes_on(begin
     wire.refuse("exact", 9999, "Something", of=ESH7)
     others = wire.bid(P, of=ESH7), wire.piece((SECOND - 5, P, P, P, P, 1), of=ESH7)
     wire.send(wire.trade(P, SECOND, of=ESH7), *others)
-    await clock.advance(60)
+    await clock.advance(75)
 
     assert wire.asked == ["cancel exact MESH7", "exact MESH7"]
     assert "MESH7, single trades: Something about [account] (IBKR 9999)" in messages(caplog)
