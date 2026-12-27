@@ -34,6 +34,7 @@ export interface OrderRowFacts extends WorthFacts {
 /** What the chip says instead of an amount while the outcome is open. */
 const OPEN_STATES: Readonly<Partial<Record<OrderLine["status"], string>>> = {
   sending: "sending",
+  pending: "not at the exchange yet",
   cancelling: "cancelling",
   unknown: "outcome unknown",
 };
@@ -50,9 +51,11 @@ export function orderRows(lines: readonly OrderLine[], facts: OrderRowFacts): re
   });
 }
 
+const isUnsettled = ({ status }: OrderLine): boolean => OPEN_STATES[status] !== undefined;
+
 /** Whether the trader may give the line another price. */
 export function isMovable(line: OrderLine): boolean {
-  return line.role !== "exit" && OPEN_STATES[line.status] === undefined && (line.price ?? line.asked) !== null;
+  return line.role !== "exit" && !isUnsettled(line) && (line.price ?? line.asked) !== null;
 }
 
 /** The living orders of the line that was grabbed, as one line; null when there is nothing left to move. */
@@ -87,7 +90,7 @@ function rowOf(line: OrderLine, facts: OrderRowFacts): Row | null {
   const wished = wishOf(line, facts.wishes);
   const price = wished ?? line.price;
   if (price === null) return null;
-  const isPending = wished !== null || line.status === "sending" || line.status === "cancelling";
+  const isPending = wished !== null || isUnsettled(line);
   return {
     ...frameOf(line, price, facts),
     strokes: [...confirmedStroke(line), ...(wished === null ? [] : [ghostStroke(line, wished)])],
@@ -145,7 +148,7 @@ function wishOf(line: OrderLine, wishes: ReadonlyMap<number, number>): number | 
 
 function confirmedStroke(line: OrderLine): readonly Stroke[] {
   if (line.price === null) return [];
-  const isOpen = OPEN_STATES[line.status] !== undefined;
+  const isOpen = isUnsettled(line);
   const isIdle = line.isWaiting || line.status === "held";
   return [{ price: line.price, dash: isOpen ? "dotted" : isIdle ? "dashed" : "solid", isThin: isOpen || isIdle, label: "full" }];
 }

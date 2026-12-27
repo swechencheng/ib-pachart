@@ -12,6 +12,7 @@ test("the exits that work for the position: not those of a waiting entry, nor wh
     waitingGroup("b", 11),
     group("c", [leg(21, "stop", 27620, { status: "unknown" }), leg(22, "stop", 27621, { status: "changing" })]),
     group("d", [leg(31, "stop", 27620, { quantity: 1, filled: 1 }), leg(32, "exit", null)]),
+    group("e", [leg(41, "stop", 27620, { status: "pending" })]),
   ];
 
   expect(ids(workingExits(groups, "stop"))).toEqual([2, 22]);

@@ -45,6 +45,7 @@ test("orders of one kind stay in the order of the server", () => {
 test.each<[Partial<Leg>, string]>([
   [{ status: "working" }, ""],
   [{ status: "sending" }, "sending"],
+  [{ status: "pending" }, "not at the exchange yet"],
   [{ status: "changing", asked: 27620 }, "changing"],
   [{ status: "held" }, "waits for the entry"],
   [{ status: "held", asked: 27620 }, "changing"],

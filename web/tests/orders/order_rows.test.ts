@@ -93,6 +93,7 @@ test("an order the broker has not confirmed at all is only a ghost", () => {
 
 test.each([
   ["sending", "sending", "pending"],
+  ["pending", "not at the exchange yet", "pending"],
   ["cancelling", "cancelling", "pending"],
   ["unknown", "outcome unknown", "unknown"],
 ] as const)("an order that is %s looks different and cannot be dragged", (status, amount, state) => {
@@ -107,6 +108,12 @@ test.each(["working", "changing", "held"] as const)("an order that is %s can be 
 });
 
 const obstacleOf = (row: Row | undefined): string | undefined => row?.keys[0]?.obstacle;
+
+test("an entry that the exchange has not taken yet can be cancelled", () => {
+  const [entry] = rowsOf([group("a", [leg(1, "entry", 27648, { status: "pending" })], { open: 0 })]);
+
+  expect(obstacleOf(entry)).toBe("");
+});
 
 test("nothing can be done while the orders are not connected", () => {
   const row = only({}, { obstacle: "Orders are not connected." });

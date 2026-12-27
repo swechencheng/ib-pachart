@@ -214,7 +214,8 @@ export interface Leg {
   readonly price: number | null;
   /** The wished price while it differs from the confirmed one. */
   readonly asked: number | null;
-  readonly status: "sending" | "held" | "working" | "changing" | "cancelling" | "unknown";
+  /** `pending`: the broker has it, the exchange has not taken it yet, which can last a whole weekend. */
+  readonly status: "sending" | "pending" | "held" | "working" | "changing" | "cancelling" | "unknown";
   readonly note: string;
 }
 

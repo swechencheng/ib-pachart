@@ -7,8 +7,8 @@ import { shortResult } from "./amounts.ts";
 
 export type ExitRole = "stop" | "target";
 
-/** An order that waits for its entry, is about to go or is lost ends no position. */
-const IDLE: readonly Leg["status"][] = ["held", "cancelling", "unknown"];
+/** An order that waits for its entry, is not at the exchange yet, is about to go or is lost ends no position. */
+const IDLE: readonly Leg["status"][] = ["held", "pending", "cancelling", "unknown"];
 
 /** The orders that end the position when nobody does anything. */
 export function workingExits(groups: readonly Group[], role: ExitRole): readonly Leg[] {

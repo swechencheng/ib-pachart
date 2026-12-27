@@ -21,10 +21,12 @@ class Level(StrEnum):
 
 
 class LegStatus(StrEnum):
-    """`SENDING`: no answer yet. `HELD`: waits for the entry. `CHANGING`: a new price or size is wished or on
-    its way. `UNKNOWN`: the broker does not list it any more and nobody knows why."""
+    """`SENDING`: no answer yet. `PENDING`: the broker has it, the exchange has not taken it yet, which can
+    last a whole weekend. `HELD`: waits for the entry. `CHANGING`: a new price or size is wished or on its
+    way. `UNKNOWN`: the broker does not list it any more and nobody knows why."""
 
     SENDING = "sending"
+    PENDING = "pending"
     HELD = "held"
     WORKING = "working"
     CHANGING = "changing"

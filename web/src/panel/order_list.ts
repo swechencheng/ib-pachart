@@ -16,6 +16,8 @@ export function stateWords({ status, asked }: OrderLine, isWished: boolean): str
     case "changing":
     case "cancelling":
       return status;
+    case "pending":
+      return "not at the exchange yet";
     case "unknown":
       return "outcome unknown";
     case "held":
