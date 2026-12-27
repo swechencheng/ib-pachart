@@ -54,7 +54,8 @@ Everything above a port runs against the simulator as well, which is how it is t
 
 Rules for the whole code base: prices are whole ticks (`int`) everywhere inside; decimals exist only in `ib/`
 and on the screen. Domain objects are frozen dataclasses, a change makes a new object. Times are epoch seconds
-in UTC. Everything runs on one event loop; nothing blocks it for more than a few milliseconds.
+in UTC. Everything runs on one event loop; nothing blocks it for more than a few milliseconds, except a database
+that another program has locked: for a tenth of a second, then it counts as a failure.
 
 ## 3. Market data
 
