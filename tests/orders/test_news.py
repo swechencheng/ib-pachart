@@ -230,6 +230,16 @@ def test_a_report_without_our_number_is_matched_by_its_permanent_id():
     assert after.leg(STOP_ID).state is LegState.CANCELLED
 
 
+def test_an_order_can_be_at_the_broker_and_not_yet_at_the_exchange():
+    group = bracket(state=LegState.SENDING)
+
+    after = news.reported(group, report_of(group, ENTRY_ID, OrderState.PENDING), NOW)
+    refused = news.refused(after, Refused(ENTRY_ID, Request.PLACE, 201, "no margin"), NOW)
+
+    assert after.leg(ENTRY_ID).state is LegState.PENDING
+    assert refused.leg(ENTRY_ID).state is LegState.REJECTED
+
+
 def test_a_report_without_our_number_can_be_matched_by_its_role():
     group = bracket(state=LegState.SENDING)
 
@@ -525,6 +535,17 @@ def test_an_acknowledged_order_that_is_nowhere_is_unknown():
     assert after.leg(STOP_ID).is_unknown
 
 
+def test_an_order_that_waits_for_the_exchange_is_known_as_long_as_the_broker_lists_it():
+    group = changed(bracket(), ENTRY_ID, state=LegState.PENDING)
+    rest = [report_of(group, order_id, OrderState.HELD) for order_id in (TARGET_ID, STOP_ID)]
+
+    listed = news.read(group, reading([report_of(group, ENTRY_ID, OrderState.PENDING), *rest]), LATE)
+    gone = news.read(group, reading(rest), LATE)
+
+    assert listed.leg(ENTRY_ID).state is LegState.PENDING
+    assert gone.leg(ENTRY_ID).state is LegState.UNKNOWN
+
+
 def test_nothing_is_on_its_way_for_an_order_that_is_nowhere():
     group = changed(opened(bracket()), STOP_ID, asked=Terms(1, 985), wanted=985, cancel_sent=True, since=NOW)
 
@@ -579,7 +600,7 @@ def test_the_children_of_an_entry_that_ended_unfilled_are_over_with_it():
     assert after.is_over
 
 
-@pytest.mark.parametrize("state", [OrderState.HELD, OrderState.CANCELLING])
+@pytest.mark.parametrize("state", [OrderState.PENDING, OrderState.HELD, OrderState.CANCELLING])
 def test_the_children_of_an_entry_that_ended_unfilled_need_no_end_of_their_own(state):
     group = changed(bracket(), ENTRY_ID, state=LegState.CANCELLED)
     children = [report_of(group, order_id, state) for order_id in (STOP_ID, TARGET_ID)]

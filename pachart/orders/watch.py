@@ -204,8 +204,9 @@ def _can_close(group: Group, closing: Closing, target: Leg, facts: Facts) -> boo
         return False
     was_just_moved = facts.now - closing.chased < CHASE_SECONDS
     is_price_known = was_just_moved or facts.through(target.side) is not None
+    is_fresh = facts.now - max(group.quiet_since, target.since) < SETTLE_SECONDS
     is_about_to_work = target.state is LegState.SENDING or (
-        target.state is LegState.HELD and facts.now - group.quiet_since < SETTLE_SECONDS
+        target.state in (LegState.PENDING, LegState.HELD) and is_fresh
     )
     return is_price_known and (target.state is LegState.WORKING or is_about_to_work)
 

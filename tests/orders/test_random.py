@@ -70,6 +70,7 @@ class Chaos:
             self.refuse: 4,
             self.lose: 2,
             self.hold: 8,
+            self.sleep: 3,
             self.break_line: 3,
             self.restart: 2,
             self.meddle: 3,
@@ -84,6 +85,7 @@ class Chaos:
         self.diary.append("calm")
         broker._refusals.clear()
         broker._to_lose = 0
+        broker.wake()
         self._let_go()
         if broker.state is not LinkState.READY:
             broker.connect()
@@ -204,6 +206,15 @@ class Chaos:
         broker.holds_requests = broker.holds_news = False
         broker.arrive()
         broker.deliver()
+
+    def sleep(self) -> None:
+        """The exchange falls asleep or wakes up."""
+        broker = self.stage.broker
+        self.diary.append("the exchange wakes up" if broker.is_asleep else "the exchange falls asleep")
+        if broker.is_asleep:
+            broker.wake()
+        else:
+            broker.sleep()
 
     def break_line(self) -> None:
         broker, arrives = self.stage.broker, self.dice.random() < 0.5

@@ -111,6 +111,7 @@ class FakeBroker:
     questions: int = 0
     holds_requests: bool = False
     holds_news: bool = False
+    is_asleep: bool = False
     inbox: deque[tuple[Request | None, Callable[[], None]]] = field(default_factory=deque)
     outbox: deque[BrokerEvent] = field(default_factory=deque)
     _refusals: list[_Refusal] = field(default_factory=list)
@@ -247,6 +248,31 @@ class FakeBroker:
             self.orders.pop(order_id)
         self.fills = [fill for fill in self.fills if fill.order_id not in order_ids]
 
+    # --- an exchange that sleeps ------------------------------------------------------------------------
+
+    def sleep(self) -> None:
+        """As IBKR's at the weekend: the broker answers as always, but the exchange takes neither new orders
+        nor cancels, and trades nothing."""
+        self.is_asleep = True
+
+    def wake(self) -> None:
+        """What has waited for the exchange happens now, the cancels first."""
+        self.is_asleep = False
+        waiting = [order for order in self.orders.values() if order.is_alive]
+        for order in waiting:
+            if order.state is OrderState.CANCELLING:
+                self.end(order.order_id)
+        for order in waiting:
+            if order.state is OrderState.PENDING:
+                order.state = OrderState.WORKING
+                self._tell(order.report())
+                self._look(order)
+
+    @property
+    def _taken(self) -> OrderState:
+        """What an order is that goes to the exchange now."""
+        return OrderState.PENDING if self.is_asleep else OrderState.WORKING
+
     # --- requests at the exchange -----------------------------------------------------------------------
 
     def _refusal(self, request: Request, role: Role | None) -> str:
@@ -261,7 +287,7 @@ class FakeBroker:
     def _place(self, specs: Sequence[OrderSpec]) -> None:
         for spec in specs:
             parent = self.orders.get(spec.parent_id)
-            state = OrderState.WORKING if parent is None else OrderState.HELD
+            state = self._taken if parent is None else OrderState.HELD
             order = FakeOrder(spec, spec.quantity, spec.price, state)
             self.orders[spec.order_id] = order
             self._highest = spec.order_id
@@ -280,6 +306,7 @@ class FakeBroker:
 
     def _modify(self, spec: OrderSpec) -> None:
         order = self.orders.get(spec.order_id)
+        assert order is None or order.state is not OrderState.PENDING, "nobody knows what IBKR does with that"
         text = self._refusal(Request.MODIFY, None if order is None else order.role)
         if order is None or not order.is_alive or spec.quantity <= order.filled:
             text = text or "it cannot be changed"
@@ -298,7 +325,10 @@ class FakeBroker:
         if text:
             self._tell(Refused(order_id, Request.CANCEL, 161, text))
             return
-        self._tell(replace(order.report(), state=OrderState.CANCELLING))
+        order.state = OrderState.CANCELLING
+        self._tell(order.report())
+        if self.is_asleep:
+            return
         self.end(order_id)
         if self.quirks.cancels_spread:
             for other in self._linked(order):
@@ -315,7 +345,7 @@ class FakeBroker:
 
     def _look(self, order: FakeOrder, size: int | None = None) -> None:
         last = self.last.get(order.spec.contract.con_id)
-        if last is None or order.state is not OrderState.WORKING:
+        if last is None or order.state is not OrderState.WORKING or self.is_asleep:
             return
         price = _price_for(order, last)
         order.is_resting = True
@@ -379,7 +409,7 @@ class FakeBroker:
     def _release(self, child: FakeOrder, quantity: int) -> None:
         if not child.is_alive:
             return  # its sibling was released first, was filled at once and has ended it
-        child.state, child.quantity = OrderState.WORKING, quantity
+        child.state, child.quantity = self._taken, quantity
         self._note(child.report())
         self._look(child)
 

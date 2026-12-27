@@ -101,6 +101,9 @@ def test_a_trade_that_is_closing_or_in_trouble_says_so(outlook):
     [
         ({"state": LegState.SENDING}, LegStatus.SENDING, None),
         ({"state": LegState.ABSENT}, LegStatus.SENDING, None),
+        ({"state": LegState.PENDING}, LegStatus.PENDING, None),
+        ({"state": LegState.PENDING, "wanted": 990}, LegStatus.PENDING, 990),
+        ({"state": LegState.PENDING, "cancel_wanted": True}, LegStatus.CANCELLING, None),
         ({"state": LegState.HELD}, LegStatus.HELD, None),
         ({"state": LegState.WORKING}, LegStatus.WORKING, None),
         ({"wanted": 990}, LegStatus.CHANGING, 990),

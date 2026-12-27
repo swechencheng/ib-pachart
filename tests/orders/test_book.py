@@ -18,6 +18,7 @@ def leg_of(group, order_id, **changes):
     ("state", "is_over"),
     [
         (LegState.SENDING, False),
+        (LegState.PENDING, False),
         (LegState.HELD, False),
         (LegState.WORKING, False),
         (LegState.CANCELLING, False),
@@ -79,6 +80,7 @@ def test_an_order_with_something_on_its_way_waits_for_an_answer():
     assert replace(leg, asked=Terms(1, 985)).is_waiting
     assert replace(leg, cancel_sent=True).is_waiting
     assert replace(leg, state=LegState.SENDING).is_waiting
+    assert replace(leg, state=LegState.PENDING).is_waiting
     assert replace(leg, state=LegState.CANCELLING).is_waiting
 
 
@@ -89,6 +91,13 @@ def test_only_an_acknowledged_order_can_be_changed_or_cancelled():
     assert leg.can_cancel(0)
     assert not replace(leg, state=LegState.SENDING).can_change(0)
     assert not replace(leg, state=LegState.SENDING).can_cancel(0)
+
+
+def test_an_order_the_exchange_has_not_taken_yet_can_be_cancelled_but_not_changed():
+    leg = leg_of(bracket(), ENTRY_ID, state=LegState.PENDING)
+
+    assert not leg.can_change(0)
+    assert leg.can_cancel(0)
 
 
 def test_an_order_with_a_change_on_its_way_can_be_cancelled_but_not_changed():
@@ -283,8 +292,9 @@ def test_only_working_stops_cover_the_open_quantity():
     group = opened(bracket(quantity=3))
     partly = group.with_leg(leg_of(group, STOP_ID, filled=1))
     held = group.with_leg(leg_of(group, STOP_ID, state=LegState.HELD))
+    pending = group.with_leg(leg_of(group, STOP_ID, state=LegState.PENDING))
 
-    assert (group.covered, partly.covered, held.covered) == (3, 2, 0)
+    assert (group.covered, partly.covered, held.covered, pending.covered) == (3, 2, 0, 0)
 
 
 @pytest.mark.parametrize(

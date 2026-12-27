@@ -327,10 +327,12 @@ def closing(group: Group, **changes) -> Group:
 def test_a_close_uses_the_target_while_that_can_work():
     group = closing(opened(bracket()))
     fresh = replace(changed(group, TARGET_ID, state=LegState.HELD), quiet_since=NOW - 1)
+    new = changed(group, TARGET_ID, state=LegState.PENDING, since=NOW - 1)
 
     assert watch(group, facts())[0].closing.way is Way.TARGET
     assert watch(changed(group, TARGET_ID, state=LegState.SENDING), facts())[0].closing.way is Way.TARGET
     assert watch(fresh, facts())[0].closing.way is Way.TARGET
+    assert watch(new, facts())[0].closing.way is Way.TARGET
 
 
 @pytest.mark.parametrize(
@@ -339,6 +341,7 @@ def test_a_close_uses_the_target_while_that_can_work():
         {"state": LegState.CANCELLED},
         {"state": LegState.CANCELLING},
         {"state": LegState.HELD},
+        {"state": LegState.PENDING},
         {"state": LegState.ABSENT},
         {"cancel_wanted": True},
         {"cancel_sent": True},

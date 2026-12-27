@@ -23,6 +23,7 @@ class LegState(StrEnum):
     """What is known about an order. The last four are final."""
 
     SENDING = "sending"  # sent, or about to be; the broker has not answered yet
+    PENDING = "pending"  # the broker has it, the exchange has not taken it yet
     HELD = "held"  # waits for the fill of its entry
     WORKING = "working"
     CANCELLING = "cancelling"  # the broker is about to cancel it
@@ -36,7 +37,7 @@ class LegState(StrEnum):
 
 
 _FINAL: Final = frozenset({LegState.FILLED, LegState.CANCELLED, LegState.REJECTED, LegState.LOST})
-_ACKNOWLEDGED: Final = frozenset({LegState.HELD, LegState.WORKING})
+_ACKNOWLEDGED: Final = frozenset({LegState.PENDING, LegState.HELD, LegState.WORKING})
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,8 +103,8 @@ class Leg:
         """Whether the broker owes an answer."""
         if self.is_over:
             return False
-        is_pending = self.state in (LegState.SENDING, LegState.CANCELLING)
-        return is_pending or self.cancel_sent or self.asked is not None
+        is_between = self.state in (LegState.SENDING, LegState.PENDING, LegState.CANCELLING)
+        return is_between or self.cancel_sent or self.asked is not None
 
     @property
     def aim(self) -> int | None:
@@ -116,7 +117,8 @@ class Leg:
         return self.state in _ACKNOWLEDGED and not self.cancel_sent and now >= self.not_before
 
     def can_change(self, now: float) -> bool:
-        return self.can_cancel(now) and self.asked is None
+        """The exchange must have taken it: what IBKR does with a change before that is not known."""
+        return self.can_cancel(now) and self.asked is None and self.state is not LegState.PENDING
 
     def unwanted(self) -> Leg:
         """With the wish that it shall go, instead of any wish for another price."""

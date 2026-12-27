@@ -232,8 +232,9 @@ def without_dead_exits(group: Group) -> Group:
     a fill never reached the exchange; IBKR may never report their end and even go on listing them."""
     if not group.entry.is_over or group.entry.missing or group.balance:
         return group
-    dead = {LegState.UNKNOWN}
-    if group.never_opened:
-        dead |= {LegState.SENDING, LegState.HELD, LegState.CANCELLING, LegState.UNSURE, LegState.ABSENT}
-    exits = (leg for leg in group.living(Role.STOP, Role.TARGET) if leg.state in dead)
-    return group.with_legs(replace(leg, state=LegState.CANCELLED) for leg in exits)
+    dead = (
+        leg
+        for leg in group.living(Role.STOP, Role.TARGET)
+        if leg.state is LegState.UNKNOWN or (group.never_opened and leg.state is not LegState.WORKING)
+    )
+    return group.with_legs(replace(leg, state=LegState.CANCELLED) for leg in dead)

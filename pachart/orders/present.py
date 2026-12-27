@@ -94,7 +94,8 @@ def _status(leg: Leg) -> LegStatus:
         return LegStatus.CANCELLING
     if leg.state in (LegState.SENDING, LegState.ABSENT):
         return LegStatus.SENDING
-    if leg.wanted is not None or leg.asked is not None:
+    is_changing = leg.wanted is not None or leg.asked is not None
+    if is_changing and leg.state is not LegState.PENDING:
         return LegStatus.CHANGING
     return LegStatus(leg.state.value)
 
