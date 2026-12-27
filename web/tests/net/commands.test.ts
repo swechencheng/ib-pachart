@@ -73,7 +73,7 @@ test("no answer within eight seconds: the outcome is unknown, and a late answer 
   await vi.advanceTimersByTimeAsync(7900);
   expect(outcome).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(200);
-  commands.answered(accepted(idOf(sent[0])));
+  expect(commands.answered(accepted(idOf(sent[0])))).toBe(false);
   await vi.advanceTimersByTimeAsync(10);
 
   expect(outcome).toHaveBeenCalledOnce();

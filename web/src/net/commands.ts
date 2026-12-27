@@ -7,7 +7,8 @@ const PATIENCE_MS = 8000;
 export interface Commands {
   /** Sends the message that is made for a new id, and waits for the answer. Null: there is nobody to send it to yet. */
   send(message: (id: string) => ClientMessage | null): Promise<Ack>;
-  answered(ack: Ack): void;
+  /** False when nobody waits for this answer any more. */
+  answered(ack: Ack): boolean;
   /** The connection broke: nobody will answer what is still on its way. */
   abandon(): void;
 }
@@ -18,7 +19,11 @@ export function createCommands(transmit: (message: ClientMessage) => boolean): C
   const waiting = new Map<string, (ack: Ack) => void>();
   let count = 0;
 
-  const settle = (ack: Ack): void => waiting.get(ack.id)?.(ack);
+  const settle = (ack: Ack): boolean => {
+    const resolve = waiting.get(ack.id);
+    resolve?.(ack);
+    return resolve !== undefined;
+  };
 
   return {
     send(write) {

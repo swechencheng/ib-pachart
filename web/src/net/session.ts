@@ -63,7 +63,9 @@ export function createSession({ url, build, reload }: SessionOptions): Session {
       case "trade":
         return desk.take(message);
       case "ack":
-        return commands.answered(message);
+        // The page has already said that there is no answer. What was done shows up in `trade`, a refusal would not.
+        if (!commands.answered(message) && !message.ok) notify("warn", message.text);
+        return;
       case "note":
         return notify(message.level, message.text);
       case "pong":

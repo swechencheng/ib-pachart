@@ -251,6 +251,19 @@ test("a command in flight when the connection breaks has an unknown outcome and 
   expect(page.heard("cmd")).toEqual([]);
 });
 
+test("a refusal that comes after the page has given up waiting still tells that nothing was done", async () => {
+  page.greet();
+  const answers = [page.session.command({ c: "flatten", symbol: "MES" }), page.session.command({ c: "breakEven", symbol: "MES" })];
+  await vi.advanceTimersByTimeAsync(8000);
+  await expect(Promise.all(answers)).resolves.toMatchObject([{ code: "unknown_outcome" }, { code: "unknown_outcome" }]);
+
+  const [refused, accepted] = page.heard("cmd");
+  page.say({ t: "ack", id: refused?.id ?? "", ok: false, code: "too_old", text: "the command arrived 9 s late, nothing was done" });
+  page.say({ t: "ack", id: accepted?.id ?? "", ok: true, code: "", text: "" }); // `trade` shows what it has done
+
+  expect(texts()).toEqual(["the command arrived 9 s late, nothing was done"]);
+});
+
 test.each([
   ["before the first snapshot", () => page.sockets.last.accept()],
   ["while the connection is gone", () => (page.greet(), page.sockets.last.break())],
