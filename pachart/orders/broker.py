@@ -151,7 +151,7 @@ class BrokerPosition:
 @dataclass(frozen=True, slots=True)
 class Restored:
     """Everything the broker knows about our orders at this moment: the open ones, the finished ones of its
-    current day, and today's fills. What is in neither list is not known to the broker any more."""
+    current day, and the fills of a week. What is in neither list is not known to the broker any more."""
 
     open: tuple[OrderReport, ...]
     finished: tuple[OrderReport, ...]

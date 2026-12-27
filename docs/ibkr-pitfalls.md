@@ -91,7 +91,7 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 | A1 | `readonly` in ib_async does not stop orders. | The data connection has no order functions at all. | `ib/connection.py` `forbid_orders` |
 | A2 | A program changed from real to paper by itself, another mixed both. | Paper at every start; the switch is a held key; every order names its account; a login of the wrong kind is refused. | `accounts.py`, `ib/link.py` `demo_account_only`, `no_demo_account` |
 | A3 | Account numbers in logs and pages. | Masked everywhere. | `logs.py` `mask_accounts` |
-| A4 | Several programs share the paper account. | Own reference on every order; orders without it are never touched. | `orders/model.py`, `ib/order_reading.py` |
+| A4 | Several programs share the paper account. | Own reference on every order; orders without it are never touched. | `orders/model.py` `parse_ref`, `ib/order_table.py` `_is_ours` |
 
 ## The program
 
