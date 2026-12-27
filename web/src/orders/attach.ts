@@ -11,6 +11,7 @@ import { fillMarks } from "./fills.ts";
 import { createLayer } from "./layer.tsx";
 import { placeChips, type Places } from "./layout.ts";
 import { CHIP_MARGIN, chipHeight, READOUT_HEIGHT } from "./measures.ts";
+import { createMemory } from "./memory.ts";
 import { createPainter } from "./painter.ts";
 import { createPointer, type Pointer } from "./pointer.ts";
 import { isReady } from "./readiness.ts";
@@ -35,9 +36,11 @@ export function attachOrders(chart: PriceChart): () => void {
     return shown === null ? [] : fillMarks(trade.value?.fills ?? [], shown.contract.id, shown.instrument);
   });
   const fills = createFillPainter({ chart, marks: () => marks.peek() });
-  const pointer = createPointer({ chart, rows: scene.rows, fillAt: fills.at });
-  const layer = createLayer({ chart, rows: scene.rows, pointer });
   const touch = matchMedia("(pointer: coarse)");
+  const memory = createMemory();
+  const hadOther = (key: string, y: number): boolean => memory.hadOther(key, y, chipHeight(touch.matches));
+  const pointer = createPointer({ chart, rows: scene.rows, fillAt: fills.at, hadOther });
+  const layer = createLayer({ chart, rows: scene.rows, pointer });
   let places: Places = new Map();
 
   // The last series: what it carries lies above the drawings.
@@ -52,7 +55,9 @@ export function attachOrders(chart: PriceChart): () => void {
   );
   const stopPlacing = chart.onPaint(() => {
     pointer.refresh();
-    places = placeNow(chart, { rows: scene.rows.peek(), before: places, pointer, isTouched: touch.matches });
+    const before = places;
+    places = placeNow(chart, { rows: scene.rows.peek(), before, pointer, isTouched: touch.matches });
+    memory.note(before, places);
     moveChips(layer.element, places, { height: chipHeight(touch.matches), ratio: devicePixelRatio, strong: pointer.strong.peek() });
     fit(layer.element, chart, touch.matches);
   });

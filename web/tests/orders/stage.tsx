@@ -46,7 +46,7 @@ export function openStage(): Stage {
   chart.root.append(layer);
   render(<Chips rows={scene.rows} />, layer);
   let [mark, presses]: [PlacedMark | null, number] = [null, 0];
-  const pointer = createPointer({ chart, rows: scene.rows, fillAt: () => mark });
+  const pointer = createPointer({ chart, rows: scene.rows, fillAt: () => mark, hadOther: () => false });
   chart.element.addEventListener("pointerdown", () => void (presses += 1), { capture: true });
   const stopKeys = listenToKeys(window);
   return {

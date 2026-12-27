@@ -22,13 +22,18 @@ export interface PointerOptions {
   readonly chart: PriceChart;
   readonly rows: Rows;
   readonly fillAt: (x: number, y: number) => PlacedMark | null;
+  /** Whether another chip than this one was at this height a moment ago. */
+  readonly hadOther: (chip: string, y: number) => boolean;
 }
 
 export interface Pointer extends Pick<Sight, "strong" | "plusY" | "mark" | "refresh"> {
   dispose(): void;
 }
 
-export function createPointer({ chart, rows, fillAt }: PointerOptions): Pointer {
+/** Nobody gets the press, and it does nothing. */
+const IGNORED: Hold = { move: () => undefined, drop: () => undefined, cancel: () => undefined };
+
+export function createPointer({ chart, rows, fillAt, hadOther }: PointerOptions): Pointer {
   const { root } = chart;
   const held = signal<string | null>(null);
   const finder = createFinder(chart, rows);
@@ -44,9 +49,10 @@ export function createPointer({ chart, rows, fillAt }: PointerOptions): Pointer 
     });
   };
   const grab = (event: PointerEvent): Hold | null => {
+    const spot = finder.spotOf(event);
+    if (spot.chip !== null && hadOther(spot.chip, spot.y)) return IGNORED;
     if (event.target instanceof Element && event.target.closest("button") !== null) return null;
     const isMouse = event.pointerType === "mouse";
-    const spot = finder.spotOf(event);
     const found = isMouse || spot.chip !== null ? finder.rowAt(spot) : null;
     const isPlus = isMouse && found === null && finder.isOnPlus(spot);
     const grabbed = isPlus ? newPrice(spot.y, chart, rows) : found;

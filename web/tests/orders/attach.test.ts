@@ -224,6 +224,66 @@ describe("pulling a line", () => {
   });
 });
 
+describe("a chip that slides into the place of another one", () => {
+  const crossOf = (key: string): HTMLButtonElement => {
+    const cross = chipOf(key).querySelector<HTMLButtonElement>("[data-look=close]");
+    if (cross === null) throw new Error(`no cross on ${key}`);
+    return cross;
+  };
+  /** Presses the cross of the draft, and `pause` later the one that has come there. */
+  const pressTwice = (pointerType: "mouse" | "touch", pause: number): void => {
+    const hand = createHand({ pointerType });
+    const y = heightOf("draft");
+    hand.down(crossOf("draft"), 700, y);
+    hand.up();
+    chart.paint();
+    vi.advanceTimersByTime(pause);
+    expect(heightOf("target-11")).toBe(y);
+    hand.down(crossOf("target-11"), 700, y);
+    hand.up();
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["performance"] });
+    // Both lines are at the upper edge: their chips lie one below the other.
+    chart.setTop(27_675);
+    show(longTrade());
+    state.draftPrice.value = 27_672;
+    chart.paint();
+    vi.advanceTimersByTime(1000);
+  });
+  afterEach(() => void vi.useRealTimers());
+
+  test.each(["mouse", "touch"] as const)("does not get the second press of a double click with the %s", async (pointerType) => {
+    pressTwice(pointerType, 200);
+    await answered();
+
+    expect(state.draftPrice.value).toBeNull();
+    expect(page.commands).toEqual([]);
+  });
+
+  test("can be pressed when it has been there for a while", async () => {
+    pressTwice("mouse", 400);
+    await answered();
+
+    expect(page.commands).toMatchObject([{ c: "cancel", orderIds: [11] }]);
+  });
+
+  test("is not pulled by a press that was meant for the other one", () => {
+    const mouse = createHand();
+    const y = heightOf("draft");
+    state.draftPrice.value = null;
+    chart.paint();
+
+    mouse.down(chipOf("target-11"), 600, y);
+    mouse.move(600, y + 12, chart.element);
+    chart.paint();
+
+    expect(chipOf("target-11").dataset["state"]).toBe("calm");
+    mouse.up(chart.element);
+  });
+});
+
 describe("the plus", () => {
   const plus = (): HTMLButtonElement | null => layer().querySelector("button.order-plus");
 
