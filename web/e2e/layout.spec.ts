@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { Desk } from "./desk.ts";
+import { AIM_MS, Desk } from "./desk.ts";
 import { expect, test } from "./simulator.ts";
 
 /** Boxes in the order chart of five minutes, fifteen minutes, one hour. */
@@ -45,4 +45,25 @@ test("the message of a fill covers neither the newest bar nor the stop and the t
   if (message === null) throw new Error("the fill is not told");
   expect(chips.length).toBeGreaterThanOrEqual(2);
   expect(message.x + message.width).toBeLessThan(Math.min(...chips));
+});
+
+test("a trade without a stop in the other account is told in the header, however little room there is", async ({ page, simulator }) => {
+  const desk = await Desk.open(page, simulator.url);
+  await desk.buyOne();
+  await page.locator(".order-chip[data-kind='order']", { hasText: /^Stop/ }).getByRole("button").click();
+  await page.waitForTimeout(AIM_MS);
+  await page.getByRole("button", { name: "Remove the stop" }).click();
+  await expect(desk.panel.getByText(/without a stop/)).toBeVisible();
+  await page.getByRole("button", { name: /Paper account/ }).click();
+  await page.waitForTimeout(AIM_MS);
+  await page.getByRole("button", { name: /Hold to use/ }).click({ delay: 1300 });
+  await expect.poll(async () => (await desk.trade())?.account).toBe("real");
+
+  const header = page.locator(".header");
+  for (const width of [1512, 1280, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [line, note] = [await header.boundingBox(), await header.getByRole("alert").boundingBox()];
+    if (line === null || note === null) throw new Error(`nothing is told at ${width} px`);
+    expect([width, note.y >= line.y, note.y + note.height <= line.y + line.height]).toEqual([width, true, true]);
+  }
 });

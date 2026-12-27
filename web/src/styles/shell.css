@@ -187,12 +187,28 @@
   color: var(--warn);
 }
 
+/*
+ * A trade in the other account may have lost its stop. This one is never left out: it takes all the room that the
+ * accounts and the connection leave, in two lines.
+ */
 .note[data-level="bad"] {
+  display: -webkit-box;
+  flex: 1 1 60px;
+  max-width: max-content;
   padding: 2px 8px;
   border-radius: 6px;
   background: var(--alarm);
   color: var(--ground);
+  font-size: 12px;
   font-weight: 600;
+  line-height: 15px;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.note[data-level="bad"] ~ .note {
+  display: none;
 }
 
 /* Gets the room that the others leave, and says as much as fits into it. */
