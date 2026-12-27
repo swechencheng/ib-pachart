@@ -132,7 +132,7 @@ DOWN -> CONNECTING -> READY <-> DEGRADED
   silent, the silent one is requested again.
 
 Regular outages (Stockholm time): 00:45 for one to two minutes, 06:25 to about 06:32, Sunday around 01:00. They
-are repaired silently; the page shows them in the status light only.
+are repaired without a message: the status light tells them, and the prices on the page are marked as old.
 
 ### 3.5 Sessions and levels
 
