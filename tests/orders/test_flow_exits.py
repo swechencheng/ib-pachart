@@ -137,6 +137,28 @@ def test_the_stop_that_comes_back_for_a_target_that_was_taken_away_is_replaced_a
     assert (stage.prices(STOP), stage.broker.questions > questions) == ([1000], True)
 
 
+@pytest.mark.parametrize("last", [1000, 960], ids=["to the stop", "far beyond it"])
+@pytest.mark.parametrize("way", ["the target is taken away", "a target is given"])
+def test_a_trade_is_closed_when_the_market_reaches_its_stop_while_that_is_being_replaced(stage, way, last):
+    stage.broker.quirks.cancels_spread = True
+    stage.open(target=1060 if way == "the target is taken away" else None, rule=ExitRule(StopMode.BAR, 20, 0))
+    stage.broker.holds_news = True
+    stage.do(
+        Cancel((stage.leg(TARGET).order_id,))
+        if way == "the target is taken away"
+        else at(1060, SELL, OrderType.LIMIT, position=1, stop=None, target=None)
+    )
+
+    stage.price(last)
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(1)
+
+    assert is_empty(stage)
+    text = "the market has reached MES stop 250.00 while it was being replaced, the trade is being closed"
+    assert text in stage.said
+
+
 def test_no_stop_comes_back_when_the_trader_takes_it_away_as_well(stage):
     stage.broker.quirks.cancels_spread = True
     stage.open()

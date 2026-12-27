@@ -156,6 +156,19 @@ def _end_overdue(group: Group, facts: Facts) -> tuple[Group, Note | None]:
     return replace(group, is_overdue=True, closing=Closing(since=facts.now)), None
 
 
+def _close_instead(group: Group, facts: Facts) -> tuple[Group, Note | None]:
+    """The market is faster than the stop that is to take the place of another one. It would be filled in the
+    same moment or, after a jump, lie behind the market with its limit."""
+    last = facts.last() if facts.is_open else None
+    if group.mend is None or group.closing is not None or group.living(Role.STOP) or last is None:
+        return group, None
+    if group.held == 0 or (last - group.mend.stop) * group.exit_side < 0:
+        return group, None
+    name = f"{group.symbol} stop {words.price(facts.instrument, group.mend.stop)}"
+    text = f"the market has reached {name} while it was being replaced, the trade is being closed"
+    return replace(group, closing=Closing(since=facts.now), mend=None), Note(Level.BAD, text)
+
+
 def _repair(group: Group, facts: Facts) -> tuple[Group, Note | None]:
     """Replace a stop that ended although nobody wished it: ask first whether that is true, then once."""
     if group.living(Role.STOP):
@@ -241,6 +254,7 @@ _RULES: Final[tuple[_Rule, ...]] = (
     _undo_oversell,
     *_ENTRY_RULES,
     _end_overdue,
+    _close_instead,
     _repair,
     _choose_way,
 )

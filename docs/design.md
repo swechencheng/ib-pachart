@@ -347,6 +347,8 @@ beyond the market is still refused, because that is a slip of the hand.
   confirm its end. This happens once: when the new one goes too, the trader has to act. A fill, a new connection or a target
   that he takes away allows it once more. IBKR ends the stop with such a target; a new one takes its place without a question
   to the broker, at the price at which the stop was meant to be by then.
+- When the market reaches the price of a stop that is just being replaced, the desk closes the trade at market. After a jump
+  the new stop would lie behind the market with its limit.
 - A stop is **overdue** when the last price has been beyond it for 3 s without a fill: the market jumped over the
   limit, or the order did not work. When a protective stop is overdue the desk closes the group by itself, as if Close
   had been pressed, and raises an alarm. An entry that is overdue is cancelled with a note; it is never chased. What it has
