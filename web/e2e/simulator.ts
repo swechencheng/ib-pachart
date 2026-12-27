@@ -70,6 +70,11 @@ export class Simulator {
     clearTimeout(late);
   }
 
+  /** As if somebody had deleted what the stopped program knew of its orders. They live on at the broker. */
+  forgetOrders(): void {
+    for (const part of ["", "-wal", "-shm"]) rmSync(join(this.#folder, "data", `paper.db${part}`), { force: true });
+  }
+
   async end(): Promise<void> {
     await this.stop();
     rmSync(this.#folder, { recursive: true, force: true });

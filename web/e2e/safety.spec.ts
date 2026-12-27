@@ -60,6 +60,26 @@ test("a position and its stop outlive a crash of the program", async ({ page, si
   await desk.flatAndQuiet();
 });
 
+test("orders that the ledger does not know any more are told, and gone when the trader says so", async ({ page, simulator }) => {
+  const desk = await Desk.open(page, simulator.url);
+  await desk.press("Order at a price");
+  await desk.panel.getByRole("textbox", { name: "Price of the order" }).fill(String((await desk.lastPrice()) / 4 - 50));
+  await desk.press("Buy limit");
+  await expect.poll(async () => (await desk.trade())?.groups[0]?.legs.map((leg) => leg.status)).toEqual(["working", "held", "held"]);
+
+  await simulator.stop();
+  simulator.forgetOrders();
+  await simulator.run();
+  await desk.isLive();
+
+  const alert = desk.panel.getByRole("alert").filter({ hasText: "the ledger does not know them" });
+  await expect(alert).toContainText(/^MES entry [\d.]+, target [\d.]+ and stop [\d.]+ are alive at the broker/);
+  await desk.press("Cancel them");
+  await answer(page.getByRole("dialog", { name: /Remove the orders/ }), "Remove the orders");
+  await expect(alert).toHaveCount(0);
+  await expect.poll(async () => (await desk.trade())?.alerts).toEqual([]);
+});
+
 test("a stop entry that the market has left behind cannot be sent until the price is back", async ({ page, simulator }) => {
   const desk = await Desk.open(page, simulator.url);
   const before = await desk.lastPrice();
