@@ -437,6 +437,18 @@ def test_a_refused_change_leaves_the_order_at_its_old_terms(code):
     assert record.report(None) == working(STOP).report(None)
 
 
+@pytest.mark.parametrize("code", [201, 110])
+def test_a_refusal_of_an_order_that_ibkr_has_never_confirmed_is_about_the_order_and_not_about_its_change(code):
+    """The first message about an order is only its copy, and a stop can be dragged as soon as that is there."""
+    fresh = sent(STOP)
+    dragged = fresh.echoed(echo_of(fresh)).asked_for(MOVED, LATER)
+
+    after, news = dragged.answered(code, "no")
+
+    assert state_of(after) is OrderState.REJECTED
+    assert news == Refused(13, Request.PLACE, code, "no")
+
+
 def test_a_change_and_a_cancel_on_their_way_are_told_apart():
     record, news = moving().answered(10148, "state: PendingCancel")
 
