@@ -76,10 +76,11 @@ function OlderName({ position, instrument }: { readonly position: Position | nul
 /** The desk closes a whole symbol at once, with what there is in the new contract. */
 function CloseKey({ symbol, isClosing }: { readonly symbol: string; readonly isClosing: boolean }): JSX.Element {
   const isAlone = painted.position.value === null && shownGroups.value.length === 0;
+  const name = isAlone ? "Close" : "Close all";
   const hint = isAlone ? "" : `Closes everything in ${symbol} and cancels its entries, also in ${painted.market.value?.contract.name}`;
   return (
-    <CommandKey obstacle={linkObstacle.value || (isClosing ? CLOSING : "")} hint={hint} read={() => () => flatten(symbol)}>
-      {isAlone ? "Close" : "Close all"}
+    <CommandKey obstacle={linkObstacle.value || (isClosing ? CLOSING : "")} hint={hint} meaning={name} read={() => () => flatten(symbol)}>
+      {name}
     </CommandKey>
   );
 }

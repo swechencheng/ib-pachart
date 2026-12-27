@@ -62,6 +62,18 @@ test("the key says when it closes the new contract too", () => {
   expect(stage.key("Close").title).toBe("");
 });
 
+test("a press that was meant for the older contract alone does not close the new one too", async () => {
+  const stage = open([older()], [olderPosition]);
+
+  stage.frame(() => (trade.value = tradeOf([older(), waitingGroup()], { positions: [olderPosition] })));
+  click(stage.key("Close all"));
+  expect(stage.server.commands).toEqual([]);
+
+  await stage.pass(300);
+  click(stage.key("Close all"));
+  expect(stage.server.commands).toEqual([{ c: "flatten", symbol: "MES" }]);
+});
+
 test("orders without a position have no Close, and their contract has no name", () => {
   const stage = open([older(waitingGroup())], []);
 
