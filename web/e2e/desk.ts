@@ -90,6 +90,12 @@ export class Desk {
     return trade?.groups[0]?.legs.find((leg) => leg.role === "stop")?.price ?? null;
   }
 
+  /** The prices of all waiting entries, in ticks. */
+  async entries(): Promise<readonly number[]> {
+    const legs = (await this.trade())?.groups.flatMap((group) => group.legs) ?? [];
+    return legs.flatMap((leg) => (leg.role === "entry" && leg.price !== null ? [leg.price] : []));
+  }
+
   async lastPrice(): Promise<number> {
     const price = await this.page.evaluate(() => window.__pachart?.state.lastPrice.value ?? null);
     if (price === null) throw new Error("no price yet");
