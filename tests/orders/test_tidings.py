@@ -166,6 +166,7 @@ def test_a_refusal_without_words_is_told_all_the_same():
     [
         (Terms(1, 990), "MES stop 245.00 stays, 247.50 was refused: too near"),
         (Terms(2, 980), "MES stop 245.00 stays at 1 contract, 2 were refused: too near"),
+        (Terms(2, 990), "MES stop 245.00 stays at 1 contract, 2 at 247.50 were refused: too near"),
     ],
 )
 def test_a_refused_change_is_told_once(refused, text):

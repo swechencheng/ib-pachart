@@ -152,10 +152,14 @@ def _end(step: _Step, old: Leg, leg: Leg, name: str, said: str) -> Note | None:
 
 
 def _declined(leg: Leg, instrument: Instrument) -> str:
-    """What the broker did not want: another price, or only another size."""
+    """What the broker did not want: another price, another size, or both. When the exits do not get smaller,
+    no part of the trade is closed."""
     refused = leg.refused
     assert refused is not None
-    if refused.price is not None and refused.price != leg.terms.price:
-        return f", {words.price(instrument, refused.price)} was refused"
+    is_moved = refused.price is not None and refused.price != leg.terms.price
+    price = words.price(instrument, refused.price) if is_moved else ""
+    if refused.quantity == leg.terms.quantity:
+        return f", {price} was refused"
     unit = "contract" if leg.terms.quantity == 1 else "contracts"
-    return f" at {leg.terms.quantity} {unit}, {refused.quantity} were refused"
+    size = f"{refused.quantity} at {price}" if price else f"{refused.quantity}"
+    return f" at {leg.terms.quantity} {unit}, {size} were refused"
