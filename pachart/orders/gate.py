@@ -14,7 +14,7 @@ from pachart.market.contracts import FuturesContract
 from pachart.orders.commands import EnterAt, EnterMarket, EnterPair, EnterSignal
 from pachart.orders.model import OrderType, Side
 from pachart.orders.risk import check_orders, check_size
-from pachart.orders.scene import Scene
+from pachart.orders.scene import Scene, exposure
 
 DOUBLE_CLICK_SECONDS: Final = 0.4
 
@@ -70,10 +70,14 @@ def check_allowed(scene: Scene, sizes: Mapping[Side, int], command: Entry | None
         raise CommandRejected("wrong_contract", "this contract expires soon and may only be left")
     if command is not None:
         check_position(scene, command.position)
+    if scene.is_settling:
+        text = "an order has just been filled, and the position does not show it yet: try again in a moment"
+        raise CommandRejected("stale_position", text)
     if scene.blocked:
         raise CommandRejected("limit", scene.blocked)
-    for side, quantity in sizes.items():
-        _check_sizes(scene, side, quantity)
+    here = exposure(scene.groups, scene.sequels)
+    most = max(here[side] + sizes.get(side, 0) for side in Side)
+    check_size(scene.elsewhere + most, scene.config.risk)
     check_orders(_orders_with(scene, sizes))
 
 
@@ -102,14 +106,6 @@ def check_position(scene: Scene, shown: int) -> None:
     if scene.position != shown:
         text = f"the position is {scene.position} now, the page showed {shown}"
         raise CommandRejected("stale_position", text)
-
-
-def _check_sizes(scene: Scene, side: Side, quantity: int) -> None:
-    groups = [group for group in scene.groups if not group.never_opened]
-    held = sum(group.held for group in groups if group.direction is side)
-    waiting = sum(group.entry.remaining for group in groups if group.side is side)
-    waiting += sum(sequel.quantity for sequel in scene.sequels if sequel.side is side)
-    check_size(side, quantity, position=held * side, waiting=waiting, risk=scene.config.risk)
 
 
 def _orders_with(scene: Scene, sizes: Mapping[Side, int]) -> dict[Side, int]:

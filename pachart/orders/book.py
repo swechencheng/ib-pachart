@@ -90,6 +90,16 @@ class Leg:
         return max(0, self.reported - self.filled)
 
     @property
+    def coming(self) -> int:
+        """Contracts that can still show up as filled."""
+        return self.missing if self.is_over else self.remaining
+
+    @property
+    def is_settling(self) -> bool:
+        """Whether the execution of a fill the broker has told is on its way."""
+        return self.missing > 0 and not self.is_unexplained
+
+    @property
     def is_in_doubt(self) -> bool:
         return self.missing > 0 or self.state in (LegState.UNSURE, LegState.UNKNOWN)
 

@@ -57,6 +57,8 @@ def resume(scene: Scene, sequel: Sequel) -> Decision | None:
     if scene.facts.now - sequel.since > SEQUEL_SECONDS:
         text = f"what it had to wait for did not end within {SEQUEL_SECONDS:.0f} s"
         raise CommandRejected("too_old", text)
+    if scene.is_settling:
+        return None
     scene = replace(scene, sequels=tuple(item for item in scene.sequels if item != sequel))
     groups = [group for group in scene.groups if group.group_id in sequel.after]
     if sequel.exits is not None:

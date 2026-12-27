@@ -14,8 +14,9 @@ from pachart.market.instruments import Instrument
 from pachart.market.ports import LinkState, MarketView
 from pachart.orders.book import Fill, Group
 from pachart.orders.facts import Facts
+from pachart.orders.model import Role
 from pachart.orders.risk import blocked
-from pachart.orders.scene import Scene
+from pachart.orders.scene import Scene, Sequel, exposure
 from pachart.orders.state import State
 from pachart.orders.stats import DayResult, Review, day_result, review
 from pachart.orders.view import DayView
@@ -149,7 +150,9 @@ class Outlook:
             is_ending=ending is not None and ending.is_due,
             blocked=self.day(state).blocked,
             armed=tuple(item.command.side for item in state.armed if item.command.symbol == symbol),
-            sequels=tuple(item for item in state.sequels if item.symbol == symbol),
+            sequels=_sequels(state, symbol),
+            elsewhere=sum(_most(state, other) for other in self.instruments if other != symbol),
+            is_settling=_is_settling(state, symbol),
             last_entry=last_entry,
         )
 
@@ -182,3 +185,22 @@ class Outlook:
         """Whether an execution belongs to the running trade date."""
         calendar = self.market.calendar(fill.symbol)
         return calendar.trade_date(fill.moment) == calendar.trade_date(self.now)
+
+
+def _sequels(state: State, symbol: str) -> tuple[Sequel, ...]:
+    return tuple(item for item in state.sequels if item.symbol == symbol)
+
+
+def _most(state: State, symbol: str) -> int:
+    """The contracts of a symbol that count for the limit: those of its larger side."""
+    return max(exposure(state.of(symbol), _sequels(state, symbol)).values())
+
+
+def _is_settling(state: State, symbol: str) -> bool:
+    """Whether a fill was told without its execution: any in this symbol, because it changes the position, and
+    in the others one that ends a trade, because its result counts for the limits of the day."""
+    return any(
+        leg.is_settling and (group.symbol == symbol or leg.role is not Role.ENTRY)
+        for group in state.groups.values()
+        for leg in group.legs
+    )

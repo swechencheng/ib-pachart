@@ -125,7 +125,8 @@ def test_waiting_entries_count_for_the_limit(stage):
 
     code, text = refusal(stage, at(1030, quantity=3))
 
-    assert (code, text) == ("limit", "position and waiting entries would be 6 contracts, the limit is 5")
+    assert code == "limit"
+    assert text == "positions and waiting entries of all symbols would be 6 contracts, the limit is 5"
     stage.do(at(980, SELL, quantity=5))
 
 

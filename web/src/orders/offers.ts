@@ -18,8 +18,8 @@ interface Way {
   readonly offer: ReadonlySignal<Offer>;
 }
 
-const groups = computed(() => trade.value?.groups.filter(({ symbol }) => symbol === market.value?.symbol) ?? []);
-/** The trades in the contract on the chart; the symbol may have others in an older one. */
+const groups = computed(() => trade.value?.groups ?? []);
+/** The trades in the contract on the chart; the desk may have others in an older one and in other symbols. */
 export const shownGroups = computed(() => groups.value.filter(({ contractId }) => contractId === market.value?.contract.id));
 const isClosing = computed(() => shownGroups.value.some((group) => group.isClosing));
 
@@ -55,7 +55,7 @@ function objectionAt(side: Side, { intent, type }: Pick<Offer, "intent" | "type"
   const textOf = (ticks: number): string => priceText(ticks, shown.instrument);
   return (
     reversalObjection(plan, shownGroups.value) ||
-    sizeObjection(plan, groups.value, limits.maxContracts) ||
+    sizeObjection(plan, shown.symbol, groups.value, limits.maxContracts) ||
     (type === "LMT" ? limitObjection(plan, quote, limits.symbols[shown.symbol]?.maxChaseTicks ?? Infinity, textOf) : "") ||
     exitsObjection(plan, shownGroups.value, textOf)
   );

@@ -333,9 +333,15 @@ for NQ and MNQ, once a bar has closed beyond the high between). A trailing stop 
 
 New entries, never closing orders, are refused when: the link is not ready, the market is closed, the prices are
 older than 10 s, the contract is not the active one, the account of the request is not the active one, the
-request is older than 5 s, `max_contracts` would be exceeded (position plus waiting entries), the number of losing
+request is older than 5 s, `max_contracts` would be exceeded, the number of losing
 round trips or the loss of the day has reached its limit (`allow_override` lets paper go on), or an entry of the same
 symbol and side was accepted less than 0.4 s before (double click).
+
+`max_contracts` counts the contracts of all symbols together: what is open, what the broker calls filled although its execution
+is still missing, and what waits. Of every symbol the larger side counts, because a buy and a sell that wait never add up.
+
+A fill is often told a moment before its execution arrives, and only the execution changes the position. Until then no new trade
+is taken in that symbol, and none at all when the fill ends a trade, because its result counts for the limits of the day.
 
 **End of session**: `minutes_before_close` before the daily break the desk closes its position and cancels its
 entries. The page warns `warn_minutes` ahead and has "Keep position" for that day.

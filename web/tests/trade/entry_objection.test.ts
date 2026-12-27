@@ -135,13 +135,23 @@ describe("the size", () => {
   test("what is open and what is ordered on this side count together", () => {
     const groups = [trade([], { open: 2 }), waiting(1, 105, { quantity: 3, filled: 1 }), waiting(-1, 95, { quantity: 5 })];
 
-    expect(sizeObjection(plan("add", 1), groups, 5)).toBe("");
-    expect(sizeObjection(plan("add", 1, 100, 2), groups, 5)).toBe("That would be 6 contracts, the limit is 5.");
-    expect(sizeObjection(plan("reverse", -1), groups, 5)).toBe("That would be 6 contracts, the limit is 5.");
+    expect(sizeObjection(plan("add", 1), "MES", groups, 5)).toBe("");
+    expect(sizeObjection(plan("add", 1, 100, 2), "MES", groups, 5)).toBe("That would be 6 contracts, the limit is 5.");
+    expect(sizeObjection(plan("reverse", -1), "MES", groups, 5)).toBe("That would be 6 contracts, the limit is 5.");
+  });
+
+  test("the larger side of every other symbol counts too", () => {
+    const other = (side: Side, open: number): Group => trade([], { symbol: "MNQ", side, open });
+    const groups = [trade([], { open: 2 }), other(1, 2), other(-1, 1)];
+
+    expect(sizeObjection(plan("add", 1), "MES", groups, 5)).toBe("");
+    expect(sizeObjection(plan("add", 1, 100, 2), "MES", groups, 5)).toBe("That would be 6 contracts in all symbols, the limit is 5.");
+    expect(sizeObjection(plan("reverse", -1, 100, 3), "MES", groups, 5)).toBe("");
+    expect(sizeObjection(plan("open", -1, 100, 2), "MNQ", groups, 5)).toBe("");
   });
 
   test("never bars the way out", () => {
-    expect(sizeObjection(plan("exit", -1), [waiting(-1, 95, { quantity: 5 })], 5)).toBe("");
+    expect(sizeObjection(plan("exit", -1), "MES", [waiting(-1, 95, { quantity: 5 })], 5)).toBe("");
   });
 });
 

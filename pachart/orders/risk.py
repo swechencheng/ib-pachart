@@ -26,12 +26,11 @@ def blocked(day: DayResult, risk: RiskConfig) -> str:
     return ""
 
 
-def check_size(side: Side, quantity: int, *, position: int, waiting: int, risk: RiskConfig) -> None:
-    """`position` is signed, `waiting` are the contracts of the waiting entries on this side."""
-    total = max(0, position * side) + waiting + quantity
+def check_size(total: int, risk: RiskConfig) -> None:
+    """`total`: the contracts that would be open or wait in all symbols, of each those of the larger side."""
     if total > risk.max_contracts:
-        text = f"position and waiting entries would be {total} contracts, the limit is {risk.max_contracts}"
-        raise CommandRejected("limit", text)
+        text = f"positions and waiting entries of all symbols would be {total} contracts"
+        raise CommandRejected("limit", f"{text}, the limit is {risk.max_contracts}")
 
 
 def check_orders(counts: Mapping[Side, int]) -> None:

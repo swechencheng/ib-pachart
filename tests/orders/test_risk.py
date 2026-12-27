@@ -33,23 +33,13 @@ def test_the_limits_of_a_day_block_new_entries(result, risk, reason):
     assert blocked(result, risk) == reason
 
 
-@pytest.mark.parametrize(
-    ("side", "position", "waiting", "quantity"),
-    [
-        (Side.BUY, 0, 0, 5),
-        (Side.BUY, 2, 1, 2),
-        (Side.SELL, -2, 1, 2),
-        (Side.SELL, 5, 0, 5),
-    ],
-    ids=["flat", "long", "short", "against the position"],
-)
-def test_position_and_waiting_entries_may_reach_the_limit(side, position, waiting, quantity):
+def test_positions_and_waiting_entries_may_reach_the_limit():
     risk = RiskConfig(max_contracts=5)
 
-    check_size(side, quantity, position=position, waiting=waiting, risk=risk)
+    check_size(5, risk)
 
     with pytest.raises(CommandRejected) as caught:
-        check_size(side, quantity + 1, position=position, waiting=waiting, risk=risk)
+        check_size(6, risk)
     assert caught.value.code == "limit"
     assert "6 contracts" in str(caught.value)
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Final
 
@@ -34,6 +35,17 @@ class Sequel:
     since: float
 
 
+def exposure(groups: Iterable[Group], sequels: Iterable[Sequel]) -> dict[Side, int]:
+    """The contracts of one symbol per side: what is open, and what can still be filled."""
+    counts = dict.fromkeys(Side, 0)
+    for group in groups:
+        counts[group.direction] += group.held
+        counts[group.side] += group.entry.coming
+    for sequel in sequels:
+        counts[sequel.side] += sequel.quantity
+    return counts
+
+
 @dataclass(frozen=True, slots=True)
 class Scene:
     """One symbol at one moment. `groups` are those of all its contracts."""
@@ -50,6 +62,10 @@ class Scene:
     blocked: str = ""  # why the day allows no more entries
     armed: tuple[Side, ...] = ()
     sequels: tuple[Sequel, ...] = ()
+    elsewhere: int = 0  # contracts of the other symbols that count for the limit
+    is_settling: bool = (
+        False  # a fill was told whose execution can change the position or the result of the day
+    )
     last_entry: float = -math.inf  # when the same button was pressed before
 
     @property

@@ -20,12 +20,27 @@ type TextOf = (ticks: number) => string;
 
 const IN_DOUBT = "It is not known what became of an order.";
 
-/** What is open and what is ordered count together. `groups` are all trades of the symbol, those of an older contract as well. */
-export function sizeObjection({ side, intent, quantity }: Omit<Plan, "price">, groups: readonly Group[], most: number): string {
+/**
+ * What is open and what is ordered count together, in all symbols: of each the contracts of its larger side. `groups` are
+ * all trades of the desk.
+ */
+export function sizeObjection(
+  { side, intent, quantity }: Omit<Plan, "price">,
+  symbol: string,
+  groups: readonly Group[],
+  most: number,
+): string {
   if (intent === "exit") return "";
-  const own = groups.filter((group) => group.side === side);
-  const total = own.reduce((sum, group) => sum + group.open + orderedIn(group), quantity);
-  return total > most ? `That would be ${total} contracts, the limit is ${most}.` : "";
+  const others = new Set(groups.map((group) => group.symbol).filter((other) => other !== symbol));
+  const elsewhere = [...others].reduce((sum, other) => sum + Math.max(contractsOf(groups, other, 1), contractsOf(groups, other, -1)), 0);
+  const here = Math.max(contractsOf(groups, symbol, side) + quantity, contractsOf(groups, symbol, side === 1 ? -1 : 1));
+  const total = here + elsewhere;
+  return total > most ? `That would be ${total} contracts${elsewhere > 0 ? " in all symbols" : ""}, the limit is ${most}.` : "";
+}
+
+function contractsOf(groups: readonly Group[], symbol: string, side: Side): number {
+  const own = groups.filter((group) => group.symbol === symbol && group.side === side);
+  return own.reduce((sum, group) => sum + group.open + orderedIn(group), 0);
 }
 
 /** One entry turns a position around. The server keeps it where the last stop of the position is. */

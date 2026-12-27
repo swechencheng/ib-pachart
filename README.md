@@ -74,7 +74,7 @@ Everything has a default; unknown keys and impossible values stop the start with
 |---|---|---|---|
 | `account.kind` | paper | real | what the login has to be |
 | `gateway.host`, `gateway.port`, `gateway.client_id` | 127.0.0.1, 4002, 8772 | 127.0.0.1, 4001, 8773 | where the orders go |
-| `risk.max_contracts` | 5 | 2 | position and waiting entries together |
+| `risk.max_contracts` | 5 | 2 | positions and waiting entries of all symbols together, of each symbol the larger side |
 | `risk.max_losing_trades` | 2 | 2 | so many lost trades in a day stop new entries; 0 is off |
 | `risk.max_daily_loss_usd` | 0 | 300 | the same in dollars; 0 is off |
 | `risk.allow_override` | yes | no | whether "Trade on today" may lift the two limits |

@@ -3,6 +3,8 @@
 from dataclasses import replace
 from decimal import Decimal
 
+import pytest
+
 from pachart.config import AccountKind, FlattenConfig, RiskConfig, StopMode, TradingConfig
 from pachart.orders.broker import Request
 from pachart.orders.commands import EnterMarket, Flatten, KeepPosition, Move, Override, When
@@ -10,7 +12,7 @@ from pachart.orders.model import Role, Side
 from pachart.orders.setups import ExitRule
 from pachart.orders.view import Level
 from tests.orders.samples import MES, MNQ, START
-from tests.orders.stage import Stage, at, now, refusal, signal
+from tests.orders.stage import Stage, at, now, pair, refusal, signal
 
 BUY, SELL = Side.BUY, Side.SELL
 ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
@@ -243,3 +245,94 @@ def test_before_the_roll_the_old_contract_is_only_left(stage):
     assert stage.alerts == {"roll": "MESH7 expires soon: the roll waits until your trades in it are closed"}
     stage.shut()
     assert (stage.position, stage.alerts) == (0, {})
+
+
+# --- the limit of contracts -----------------------------------------------------------------------------
+
+
+def nasdaq(price: int, side: Side = BUY, **changes):
+    return at(price, side, symbol="MNQ", con_id=MNQ.con_id, **changes)
+
+
+def test_the_contracts_of_all_symbols_count_together_with_the_larger_side_of_each(stage):
+    stage.open(quantity=3)
+    stage.do(nasdaq(1020, quantity=2))
+
+    code, text = refusal(stage, nasdaq(1030, quantity=1))
+    assert code == "limit"
+    assert text == "positions and waiting entries of all symbols would be 6 contracts, the limit is 5"
+    assert refusal(stage, nasdaq(990, SELL, quantity=3))[0] == "limit"
+    assert refusal(stage, now(SELL, position=3, quantity=4, reverse=True))[0] == "limit"
+
+    stage.do(nasdaq(990, SELL, quantity=2))  # only one side of a symbol can be the larger one
+    stage.do(now(SELL, position=3, quantity=3, reverse=True))
+    stage.wait(5)
+    assert stage.position == -3
+
+
+def test_a_way_out_never_asks_for_the_limit(tmp_path):
+    stage = Stage(tmp_path / "two", TradingConfig(AccountKind.PAPER, risk=RiskConfig(max_contracts=2)))
+    stage.open(quantity=1)
+    stage.do(nasdaq(1020, quantity=1))
+
+    stage.do(at(1010, SELL, position=1, quantity=2, stop=None, target=None))
+    stage.do(now(SELL, position=1, quantity=2))
+    stage.wait(3)
+
+    assert stage.position == 0
+    stage.close()
+
+
+def report_only(stage, price: int, symbol: str = "MES") -> None:
+    """The market trades there; the broker tells the fill at once, and its execution not at all."""
+    stage.broker.quirks.fill_news = "rpcf"
+    stage.broker.holds_news = True
+    stage.price(price, symbol)
+    stage.broker.deliver(1)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [at(1030, quantity=1), at(1000, SELL), now(SELL), pair(1040, 1000)],
+    ids=["one more", "the other side", "the other side at market", "a pair"],
+)
+def test_no_trade_is_opened_while_an_entry_waits_for_its_execution(stage, command):
+    stage.buy()
+    report_only(stage, 1020)
+
+    code, text = refusal(stage, command)
+
+    assert code == "stale_position"
+    assert (
+        text == "an order has just been filled, and the position does not show it yet: try again in a moment"
+    )
+
+
+def test_no_trade_is_opened_in_any_symbol_while_the_result_of_the_last_one_is_on_its_way(tmp_path):
+    risk = RiskConfig(max_losing_trades=1)
+    stage = Stage(tmp_path / "one", TradingConfig(AccountKind.PAPER, risk=risk))
+    stage.open()
+    report_only(stage, 1000)
+
+    assert refusal(stage, nasdaq(1020))[0] == "stale_position"
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+
+    assert refusal(stage, nasdaq(1020))[0] == "limit"
+    stage.close()
+
+
+def test_a_fill_that_nobody_can_explain_counts_as_open(stage):
+    stage.buy(quantity=5)
+    stage.broker.quirks.fill_news = "rpcf"
+    stage.broker.holds_news = True
+    stage.price(1020)
+    fills, stage.broker.fills = stage.broker.fills, []
+    stage.broker.deliver(1)
+    stage.broker.outbox.clear()
+    stage.broker.holds_news = False
+    stage.wait(10)
+    assert "unknown" in stage.alerts
+
+    assert refusal(stage, nasdaq(1020, quantity=1))[0] == "limit"
+    stage.broker.fills = fills

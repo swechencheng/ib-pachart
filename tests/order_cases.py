@@ -20,7 +20,7 @@ from pachart.orders.commands import BreakEven, Cancel, Close, Command, EnterAt, 
 from pachart.orders.model import OrderType, Role, Side
 from pachart.orders.view import GroupView, LegView
 from pachart.server import protocol
-from tests.orders.samples import MES
+from tests.orders.samples import MES, MNQ
 from tests.orders.stage import RULE, Stage, at
 
 PATH: Final = Path(__file__).with_suffix(".json")
@@ -67,6 +67,13 @@ def _waiting_to_add(stage: Stage) -> None:
     stage.do(at(1010, type=OrderType.LIMIT, position=1, stop=None, target=None))
 
 
+def _long_in_two_symbols(stage: Stage) -> None:
+    """The limit counts the contracts of all symbols together."""
+    _long(stage)
+    stage.do(at(1020, symbol="MNQ", con_id=MNQ.con_id, quantity=2))
+    stage.price(1020, "MNQ")
+
+
 def _reversal(stage: Stage) -> None:
     stage.open()
     stage.do(at(1000, Side.SELL, position=1, stop=None, target=None, reverse=True))
@@ -82,6 +89,7 @@ SITUATIONS: Final[dict[str, Callable[[Stage], None]]] = {
     "two trades with different exits": _two_trades,
     "long, and a limit order waits to add": _waiting_to_add,
     "long, and a reversal waits at the stop": _reversal,
+    "long, and long in another symbol": _long_in_two_symbols,
 }
 
 
@@ -158,6 +166,7 @@ def asked(name: str) -> dict[str, Any]:
 
 
 def _answers(stage: Stage) -> dict[str, Any]:
+    shown = [group for group in stage.groups if group.con_id == MES.con_id]
     return {
         "contractId": MES.con_id,
         "last": _last(stage),
@@ -168,7 +177,7 @@ def _answers(stage: Stage) -> dict[str, Any]:
             for quantity in _SIZES
             for reverse in ((False, True) if stage.position * side < 0 else (False,))
         ],
-        "orders": [_order(stage, group, leg) for group in stage.groups for leg in group.legs],
+        "orders": [_order(stage, group, leg) for group in shown for leg in group.legs],
         "position": _position_keys(stage) if stage.position else None,
     }
 

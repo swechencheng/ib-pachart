@@ -8,7 +8,7 @@ import type { KeyKind, Way } from "./names.ts";
 import { closingObstacle, newTradeObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
 import type { Setup } from "./setups.ts";
-import { groupsOfSymbol, shownGroups, shownPrice } from "./shown_contract.ts";
+import { shownGroups, shownPrice } from "./shown_contract.ts";
 
 /** Why there is no setup for a key. */
 const MISSING: Readonly<Record<KeyKind, string>> = {
@@ -44,8 +44,9 @@ export function objectionTo(kind: KeyKind, way: Way, side: Side, intent: Intent,
 
 /** What counts wherever the entry gets in. */
 function objectionToPlan(plan: Omit<Plan, "price">): string {
-  const most = painted.trade.value?.limits.maxContracts ?? Infinity;
-  return reversalObjection(plan, shownGroups.value) || sizeObjection(plan, groupsOfSymbol.value, most);
+  const [desk, symbol] = [painted.trade.value, painted.market.value?.symbol ?? ""];
+  const most = desk?.limits.maxContracts ?? Infinity;
+  return reversalObjection(plan, shownGroups.value) || sizeObjection(plan, symbol, desk?.groups ?? [], most);
 }
 
 function objectionToPrice(way: Way, plan: Plan): string {

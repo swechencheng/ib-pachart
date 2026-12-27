@@ -463,16 +463,16 @@ test("a limit far on the other side of the quote is a mistake too", () => {
   expect(faceOf("price", 1).obstacle.value).toBe("The limit lies 1.25 beyond the market.");
 });
 
-test("more than the account may hold is not offered: open and ordered contracts of the symbol count, whatever contract they are in", () => {
-  const partly = { ...waitingGroup("w", 21, 3), contractId: 10, legs: [leg(21, "entry", 27660, { quantity: 3, filled: 1 })] };
-  const elsewhere = { ...openGroup("n", 31, 5), symbol: "MNQ" };
-  const short = { ...waitingGroup("s", 41, 5), side: -1 } as const;
+test("more than the account may hold is not offered: open and ordered contracts of all symbols count, whatever contract they are in", () => {
+  const partly = { ...waitingGroup("w", 21, 2), contractId: 10, legs: [leg(21, "entry", 27660, { quantity: 2, filled: 1 })] };
+  const elsewhere = { ...openGroup("n", 31, 1), symbol: "MNQ" };
+  const short = { ...waitingGroup("s", 41, 4), side: -1 } as const; // only the larger side of a symbol counts
   desk(tradeOf([openGroup(), partly, elsewhere, short], { positions: [positionOf(2)] }));
   expect(faceOf("now", 1).obstacle.value).toBe("");
 
   stage.frame(() => (chosenQuantity.value = 2));
 
-  const why = "That would be 6 contracts, the limit is 5.";
+  const why = "That would be 6 contracts in all symbols, the limit is 5.";
   for (const kind of ["now", "close", "market", "price"] as const) expect(faceOf(kind, 1).obstacle.value).toBe(why);
   expect(reason.value).toBe(why);
   expect(faceOf("market", -1).obstacle.value).toBe("");

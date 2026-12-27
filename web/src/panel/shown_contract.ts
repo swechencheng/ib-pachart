@@ -29,10 +29,4 @@ export const shownGroups = computed<readonly Group[]>(() => {
   return painted.trade.value?.groups.filter((group) => group.contractId === contractId) ?? [];
 });
 
-/** Those in an older contract as well: the limit of the account counts them together. */
-export const groupsOfSymbol = computed<readonly Group[]>(() => {
-  const symbol = painted.market.value?.symbol;
-  return painted.trade.value?.groups.filter((group) => group.symbol === symbol) ?? [];
-});
-
 export const isClosing = computed(() => shownGroups.value.some((group) => group.isClosing));
