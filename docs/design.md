@@ -305,7 +305,9 @@ wish. A reconciler (`orders/plan.py`) looks at a group after every event and ret
   after an outage without counting that;
 - an order that ends remembers where it was to go, and what takes its place goes there: the new stop, or the market order of
   "Fill now" with its exits. Only when the broker has refused the order its last confirmed price counts;
-- no answer within 10 s: the desk reads all lists of the broker again, later once a minute.
+- no answer within 10 s: the desk reads all lists of the broker again, later once a minute;
+- while a trade is open the desk reads them every five minutes in any case: when the end of a stop was not told, no answer is
+  overdue, and the page would show a stop that does not exist.
 
 **Close** turns the target into a marketable limit (`max_slippage` through the market). IBKR cancels the stop
 with the fill, so a close can never open a new position. Without a target, or when IBKR has not confirmed the new
@@ -350,8 +352,6 @@ beyond the market is still refused, because that is a slip of the hand.
   adopt what is found. An order that had been acknowledged and is nowhere now is `UNKNOWN`: the group shows a warning,
   blocks nothing but itself, and the user settles it ("It was filled" with the price, or "It is gone"). An order that was never
   acknowledged and is not listed 10 s later is cancelled by its number and never sent again.
-- An entry is good for its day only, and IBKR repeats the executions of a week. So an entry that is nowhere after its day, like
-  its exits, has ended without a fill, and nobody is asked, as long as the account holds what the other trades make.
 - "It was filled" is about the contracts that the broker has called filled, when their executions are what is missing; only
   without such a word from the broker it is about the whole order. If the broker lists the order as open later, with
   fewer contracts, the word of the trader is taken back.

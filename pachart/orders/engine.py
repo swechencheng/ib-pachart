@@ -45,6 +45,7 @@ from pachart.orders.view import DeskView, Note
 from pachart.orders.watch import is_at_rest
 
 _DAY: Final = 86_400.0
+WATCH_SECONDS: Final = 300.0  # between two readings of the broker's lists while a trade is open
 
 _log = logging.getLogger("pachart.orders")
 
@@ -140,6 +141,9 @@ class TradingDesk:
                 self._state, self._tidied_at = self._keeper.trimmed(self._state), outlook.now
             if self._link.state is LinkState.READY and not self._has_read:
                 self._ask(URGENT_SECONDS)
+            elif self._is_ready and any(group.held for group in self._state.living):
+                # The end of a stop may not have been told: nothing is overdue then, and nobody would miss it.
+                self._ask(WATCH_SECONDS)
             try:
                 outcome = at_tick(self._state, outlook)
             except Exception:

@@ -47,6 +47,29 @@ def test_a_stop_that_vanishes_is_replaced_once(stage, has_target):
     assert len({order.spec.oca for order in alive}) == 1
 
 
+def test_a_stop_whose_end_nobody_has_told_is_missed_within_five_minutes(stage):
+    """No answer is overdue then, and the page shows a stop that does not exist any more."""
+    stage.open()
+    stage.broker.holds_news = True
+    stage.broker.end(stage.leg(STOP).order_id)
+    stage.broker.outbox.clear()
+    stage.broker.holds_news = False
+
+    stage.wait(305)
+
+    assert "MES stop 250.00 was gone, a new one is on its way" in stage.said
+    assert {order.spec.price for order in stage.broker.orders.values() if order.is_alive} == {1000, 1060}
+
+
+def test_the_broker_is_not_asked_for_its_lists_while_nothing_is_open(stage):
+    stage.do(at(1010))
+    before = stage.broker.questions
+
+    stage.wait(900)
+
+    assert stage.broker.questions == before
+
+
 def test_a_stop_that_cannot_be_replaced_is_left_to_the_trader(stage):
     stage.open()
     stage.broker.refuse(Request.PLACE, "no", role=STOP)
