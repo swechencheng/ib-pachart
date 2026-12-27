@@ -67,7 +67,8 @@ def test_an_order_we_believed_dead_lives_when_a_reading_lists_it():
 
     after = news.read(group, reading(listed), NOW)
 
-    assert after.leg(STOP_ID).state is LegState.WORKING
+    stop = after.leg(STOP_ID)
+    assert (stop.state, stop.cancel_wanted) == (LegState.WORKING, False)
 
 
 def test_an_order_that_comes_back_after_it_was_replaced_has_to_go():
@@ -160,6 +161,15 @@ def test_an_order_that_only_the_gateway_had_never_reached_the_broker():
 
     assert in_the_gateway.leg(EXIT_ID).state is LegState.UNSURE
     assert after.leg(EXIT_ID).state is LegState.ABSENT
+
+
+def test_an_order_in_doubt_that_the_broker_had_may_have_been_filled():
+    """So it is not sent a second time, and the trader has to say what became of it."""
+    group = changed(opened(bracket()), STOP_ID, state=LegState.UNSURE, perm_id=7, since=NOW)
+
+    after = news.read(group, reading([report_of(group, TARGET_ID, OrderState.WORKING)]), LATE)
+
+    assert after.leg(STOP_ID).state is LegState.UNKNOWN
 
 
 def test_an_order_that_has_to_be_withdrawn_stays_so_in_the_next_reading():
