@@ -5,7 +5,7 @@ import { live } from "../../src/data/live.ts";
 import { PriceTicket } from "../../src/panel/price_ticket.tsx";
 import { hours, isPriceTicketOpen } from "../../src/settings.ts";
 import { draftPair, draftPrice, lastPrice, market, trade } from "../../src/state.ts";
-import { CONTRACT, EMPTY_TRADE, RULE } from "../fake_page.ts";
+import { CONTRACT, EMPTY_TRADE, NASDAQ, RULE } from "../fake_page.ts";
 import { closes } from "../data/build.ts";
 import { leg, longTrade, tradeOf, waitingGroup } from "../orders/build.ts";
 import { click, openStage, type Stage, strike, typeInto } from "./stage.ts";
@@ -202,6 +202,18 @@ test("both orders of a breakout go out with one press, and their lines make room
     { c: "pair", symbol: "MES", contractId: CONTRACT.id, position: 0, quantity: 1, ...HOUR },
   ]);
   expect(draftPair.value).toBeNull();
+});
+
+test("a press on both orders right after another symbol has come was meant for the range of the one before", async () => {
+  const stage = open();
+
+  stage.frame(() => batch(() => ([draftPair.value, market.value] = [null, NASDAQ])));
+  click(stage.key("Set both"));
+  expect(stage.server.commands).toEqual([]);
+
+  await stage.pass(300);
+  click(stage.key("Set both"));
+  expect(stage.server.commands).toMatchObject([{ c: "pair", symbol: "NQ" }]);
 });
 
 test("a refused breakout stays", async () => {

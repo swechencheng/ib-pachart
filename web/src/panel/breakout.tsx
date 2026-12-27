@@ -61,6 +61,8 @@ const obstacle = computed<string>(() => {
   return entryObstacle.value || objection.value;
 });
 const name = computed(() => (isReversed.value ? "Swap" : "Set both"));
+/** In another symbol the same words set another range. */
+const meaning = computed(() => `${name.value} ${painted.market.value?.symbol}`);
 
 export function Breakout(): JSX.Element {
   useProposal(
@@ -80,7 +82,7 @@ export function Breakout(): JSX.Element {
       </div>
       <div class="breakout-line">
         <p class="ticket-hint">{hint}</p>
-        <CommandKey class="plain-key breakout-key" obstacle={obstacle.value} meaning={name.value} read={deed}>
+        <CommandKey class="plain-key breakout-key" obstacle={obstacle.value} meaning={meaning.value} read={deed}>
           {name}
         </CommandKey>
       </div>
