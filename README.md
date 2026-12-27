@@ -89,8 +89,11 @@ Closing, cancelling and moving a stop closer are never blocked by a limit.
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
-cd web && npm test && npm run lint && npm run build
+cd web && npm test && npm run lint && npm run build && npm run e2e
 ```
+
+`tests/integration` plays whole trades, outages and the roll through all parts and takes about two minutes; leave it out while you work on
+one part (`--ignore=tests/integration`). `npm run e2e` drives the built page in the installed Chrome against the simulated market.
 
 - [docs/design.md](docs/design.md): the parts, the rules they follow and the reasons
 - [docs/protocol.md](docs/protocol.md): the messages between server and page
