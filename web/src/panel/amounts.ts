@@ -15,6 +15,8 @@ export function shortResult(dollars: number): string {
   return shortened(dollars, resultText);
 }
 
+/** `Math.round` alone would make −122.5 to −122: a loss that is smaller than the risk that was taken. */
 function shortened(dollars: number, write: (dollars: number) => string): string {
-  return Math.abs(dollars) < LARGE ? write(dollars) : write(Math.round(dollars)).replace(".00", "");
+  const size = Math.abs(dollars);
+  return size < LARGE ? write(dollars) : write(Math.sign(dollars) * Math.round(size)).replace(".00", "");
 }

@@ -27,9 +27,9 @@ export function moneyText(dollars: number): string {
 
 /** "+$15.00", "−$23.75", "$0.00": a result always carries its sign. */
 export function resultText(dollars: number): string {
-  const rounded = Math.round(dollars * 100) / 100;
-  const sign = rounded > 0 ? "+" : rounded < 0 ? MINUS : "";
-  return `${sign}${moneyText(rounded)}`;
+  const amount = moneyText(dollars);
+  if (amount === moneyText(0)) return amount;
+  return `${dollars > 0 ? "+" : MINUS}${amount}`;
 }
 
 /** A distance in points with its sign: "+12.50". */

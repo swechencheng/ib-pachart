@@ -32,6 +32,14 @@ test("results and changes carry their sign, zero has none", () => {
   expect(changeText(-1, mes)).toBe("\u22120.25");
 });
 
+test.each([
+  [0.625, "$0.63"], // half a tick of MES: two contracts that were bought one tick apart
+  [3.125, "$3.13"],
+])("a loss of %d dollars is rounded like a gain", (dollars, amount) => {
+  expect(resultText(dollars)).toBe(`+${amount}`);
+  expect(resultText(-dollars)).toBe(`\u2212${amount}`);
+});
+
 test("the clock counts whole seconds down and never shows less than zero", () => {
   expect(clockText(299.2)).toBe("5:00");
   expect(clockText(247)).toBe("4:07");
