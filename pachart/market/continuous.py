@@ -17,16 +17,17 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from typing import Final
 
+from pachart.market.bars import BAR_SECONDS
 from pachart.market.calendar import SessionCalendar
 from pachart.market.contracts import FuturesContract
-from pachart.market.history import Answer, Span, missing
+from pachart.market.history import LATE_BAR, Answer, Span, missing
 from pachart.market.hours import overlap_start, trading_end
 from pachart.market.live import NOTHING, LiveBars, News
 from pachart.market.roll import continuous
 from pachart.market.rolls import RollBook, RollPlan, contract_in_use, measure
 from pachart.market.tape import Archive, Tape
 
-FRESH: Final = 60  # with bars this old the next contract can take over
+FRESH: Final = BAR_SECONDS + LATE_BAR  # with bars this old the next contract can take over
 RESET: Final = News(is_reset=True)
 
 _log = logging.getLogger("pachart.market")

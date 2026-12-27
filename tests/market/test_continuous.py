@@ -204,8 +204,8 @@ def test_a_roll_waits_only_for_the_newest_bars_of_the_next_contract(table):
     table.tell(piece)
 
     assert piece == Piece(H7, Span(at("2026-12-09 18:00"), NOW))
-    assert table.chart.piece_for(plan, NOW) is None
-    assert table.chart.piece_for(plan, NOW + 61) == Piece(H7, Span(NOW, NOW + 61))
+    assert table.chart.piece_for(plan, NOW + 360) is None  # a bar, and the minute IBKR can be late with it
+    assert table.chart.piece_for(plan, NOW + 361) == Piece(H7, Span(NOW, NOW + 361))
     much_later = NOW + 30 * DAY
     assert table.chart.piece_for(plan, much_later).span.start > much_later - 10 * DAY
 

@@ -43,8 +43,8 @@ class RefreshPlan:
         self.is_routine = False
 
     def has_heard(self, calendar: SessionCalendar, known_until: int, now: float, *, is_late: bool) -> None:
-        """An answer has told everything up to `known_until`. `is_late`: except for the newest bar, which we
-        know from live prices."""
+        """An answer has told everything up to `known_until`. `is_late`: IBKR did not know the newest bar yet
+        and has to be asked for it again."""
         self.is_routine = True
         self._at = next_bar_end(calendar, known_until) + self._delay
         self._not_before = now + SAME_QUESTION

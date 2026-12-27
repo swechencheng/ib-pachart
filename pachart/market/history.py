@@ -107,9 +107,9 @@ def _known_until(bars: Sequence[Bar], asked: float, calendar: SessionCalendar) -
     """Up to when an answer about the present tells every trade. When the bar that has just ended is missing,
     IBKR may be late with it, and nobody can tell that from five minutes without a trade."""
     ended = bar_start(asked) - BAR_SECONDS
-    is_missing = calendar.is_open(ended) and all(bar.time != ended for bar in bars[-2:])
-    if is_missing and asked < ended + BAR_SECONDS + LATE_BAR:
-        return next((bar.end for bar in reversed(bars) if bar.time < ended), ended)
+    can_be_late = calendar.is_open(ended) and asked < ended + BAR_SECONDS + LATE_BAR
+    if can_be_late and all(bar.time != ended for bar in bars[-2:]):
+        return ended
     return reach(asked)
 
 

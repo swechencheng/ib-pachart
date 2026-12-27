@@ -153,6 +153,20 @@ async def test_a_trader_who_is_flat_can_roll_at_once(stage_at):
     assert not stage.feed.status().markets["MES"].is_stale
 
 
+async def test_a_roll_does_not_wait_for_a_bar_in_which_nobody_traded_the_next_contract(stage_at):
+    """That is normal at night, and looks as if IBKR was late with the bar."""
+    stage = await held(stage_at, "2026-12-14 03:01")
+    await stage.until("2026-12-14 03:05", 5)
+    stage.is_held = lambda symbol, con_id: False
+    stage.market.pauses.append((at("2026-12-14 02:40"), at("2026-12-14 03:05") + 8))
+
+    stage.feed.roll_now("MES")
+    await stage.clock.advance(2)
+
+    assert stage.feed.contract("MES") == H7
+    assert stage.chart().bars[-1].time == at("2026-12-14 02:35")
+
+
 async def test_an_order_that_comes_while_the_roll_is_prepared_holds_it(stage_at):
     stage = await held(stage_at, "2026-12-14 11:01")
     await stage.clock.advance(20)
