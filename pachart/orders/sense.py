@@ -34,6 +34,12 @@ def check_entry(type: OrderType, side: Side, price: int, facts: Facts, *, max_ch
         raise CommandRejected("not_possible", f"{what}: {text.format(distance)}")
 
 
+def is_passed(side: Side, price: int, facts: Facts) -> bool:
+    """Whether the market is at or beyond a stop on `side`: it would be filled at once."""
+    last = facts.last()
+    return last is not None and (last - price) * side >= 0
+
+
 def check_exit(role: Role, side: Side, price: int, facts: Facts) -> None:
     """The stop or target of an open trade must not be reached yet."""
     quote = facts.fresh()

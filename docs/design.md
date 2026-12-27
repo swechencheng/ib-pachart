@@ -239,9 +239,11 @@ told how near a stop may be, and the farther stop of the two bars is the structu
 
 **At close** (the keys of "This bar") arms the signal stop: when the bar is final the server computes the prices and sends
 the order. Armed orders live on the server, survive a page refresh and are visible on every page. They are dropped at a server
-restart, at the end of the session and when the link is down at that moment. **Now** (the keys of "Last bar") uses the
-last final bar and is refused when the prices on the button are no longer the server's prices, and after an interruption
-until history has told the newest bars, because the last final bar is an older one until then.
+restart, at the end of the session and when the link is down at that moment. An entry is dropped as well when the position is
+not what it was. An armed way out (an exit or a reversal) goes on waiting when the position gets larger or smaller, and ends
+only when it is flat or has turned round. **Now** (the keys of "Last bar") uses the last final bar and is refused when the
+prices on the button are no longer the server's prices, and after an interruption until history has told the newest bars,
+because the last final bar is an older one until then.
 
 If the market is already beyond a stop entry, it is sent as long as the distance is at most `max_chase_ticks` (4 for ES
 and MES, 16 for NQ and MNQ); otherwise it is refused with a notice. The key on the page is off as long as that is so, and
@@ -303,6 +305,14 @@ entry of the symbol that waits or is armed.
 **Break-even** moves the stops to the average entry price, one tick on the winning side. **Trail**: off, bar (one
 tick behind every final bar), swing (`trail_swing_ticks` behind the newest confirmed higher low, 3 for ES and MES, 10
 for NQ and MNQ, once a bar has closed beyond the high between). A trailing stop only ever tightens.
+
+**A way out that is reached already happens at market.** When a bar is final, the market can be at or beyond the price at which
+an armed exit, an armed reversal or a trailing stop belongs; that is so after one bar in forty, and mostly after those that
+close near their end. The stop would be filled in the same moment, so the desk closes the position as Close does and says so,
+however far the market has gone. The reversal gets its new entry at market as well, unless the market is more than
+`max_chase_ticks` beyond the price or no new trade is allowed: then the trader is out and hears why there is no reversal. At a
+final bar the armed ways out come first, then the trail, then new trades. A stop that the trader drags, types or presses
+beyond the market is still refused, because that is a slip of the hand.
 
 ### 4.5 What counts as true
 

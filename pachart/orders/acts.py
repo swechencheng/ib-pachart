@@ -121,7 +121,7 @@ def decided(state: State, decision: Decision) -> Outcome:
     state, notes = _without(state.with_groups(decision.groups), decision.dropped)
     if decision.sequel is not None:
         state = replace(state, sequels=(*state.sequels, decision.sequel))
-    return Outcome(state, decision.drafts, notes)
+    return Outcome(state, decision.drafts, (*notes, *decision.notes))
 
 
 def _to_market(state: State, command: ToMarket, outlook: Outlook) -> Outcome:

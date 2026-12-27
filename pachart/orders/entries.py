@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 
 from pachart.errors import CommandRejected
 from pachart.market.contracts import FuturesContract
+from pachart.orders import words
 from pachart.orders.book import Group, Leg, LegState, Terms
 from pachart.orders.commands import EnterAt, EnterMarket, EnterPair, EnterSignal, When
 from pachart.orders.gate import (
@@ -26,10 +27,11 @@ from pachart.orders.gate import (
     check_request,
 )
 from pachart.orders.model import OrderType, Role, Side, Tif, Trail
-from pachart.orders.position import check_known, close_all, exit_at, involved, shared_exits
+from pachart.orders.position import check_known, close_all, ends_at, exit_at, involved, shared_exits
 from pachart.orders.scene import Scene, Sequel
-from pachart.orders.sense import check_bracket, check_entry
+from pachart.orders.sense import check_bracket, check_entry, is_passed
 from pachart.orders.setups import Exits, Setup, exits_for, stop_entry, target_price
+from pachart.orders.view import Level, Note
 from pachart.orders.wishes import tighten
 
 
@@ -58,13 +60,15 @@ class Draft:
 @dataclass(frozen=True, slots=True)
 class Decision:
     """What to do: the groups with new wishes, brackets to send, an entry that has to wait for another group,
-    a signal that waits for the end of its bar, and waiting entries that are not wanted any more."""
+    a signal that waits for the end of its bar, waiting entries that are not wanted any more, and what the
+    trader should hear."""
 
     groups: tuple[Group, ...] = ()
     drafts: tuple[Draft, ...] = ()
     sequel: Sequel | None = None
     is_armed: bool = False
     dropped: tuple[Sequel, ...] = ()
+    notes: tuple[Note, ...] = ()
 
 
 def decide(scene: Scene, command: Entry, *, is_fired: bool = False) -> Decision:
@@ -75,7 +79,9 @@ def decide(scene: Scene, command: Entry, *, is_fired: bool = False) -> Decision:
         return _pair(scene, command)
     if scene.position * command.side >= 0:
         return _enter(scene, command, is_fired)
-    return _reverse(scene, command, is_fired) if command.reverse else _leave(scene, command, is_fired)
+    if not command.reverse:
+        return _leave(scene, command, is_fired)
+    return _turn_or_leave(scene, command) if is_fired else _reverse(scene, command, is_fired=False)
 
 
 def way_out(scene: Scene, groups: tuple[Group, ...]) -> Decision:
@@ -83,6 +89,14 @@ def way_out(scene: Scene, groups: tuple[Group, ...]) -> Decision:
     symbol does not come any more."""
     check_known(groups, scene.facts.instrument)
     return Decision(groups=close_all(involved(groups), scene.facts.now), dropped=scene.sequels)
+
+
+def out_at(scene: Scene, price: int) -> Decision:
+    """Out at market when a bar has ended and the market is where the stop belongs, or beyond it: the stop
+    would be filled in the same moment."""
+    if not scene.facts.is_open:
+        raise CommandRejected("market_closed", "the market is closed")
+    return _reached(scene, way_out(scene, scene.here), "closed", price)
 
 
 def bracket_of(draft: Draft, group_id: str, ids: tuple[int, ...], now: float, *, pair: str = "") -> Group:
@@ -142,9 +156,22 @@ def _leave(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     if _waits_for_its_bar(scene, command, is_fired):
         return Decision(is_armed=True)
     price = _entry_price(scene, command)
-    groups = exit_at(scene.members, price, scene.facts)
     _check_button(scene, command, is_exact=False)
-    return Decision(groups=groups)
+    if is_fired and ends_at(scene.members, price):
+        return Decision()
+    if is_fired and is_passed(command.side, price, scene.facts):
+        return out_at(scene, price)
+    return Decision(groups=exit_at(scene.members, price, scene.facts))
+
+
+def _turn_or_leave(scene: Scene, command: SidedEntry) -> Decision:
+    """A reversal whose bar has ended. Where no new trade can be opened, the trader still wants out."""
+    try:
+        return _reverse(scene, command, is_fired=True)
+    except CommandRejected as error:
+        note = Note(Level.WARN, f"{command.symbol} is not reversed: {error}")
+    left = _leave(scene, replace(command, reverse=False), is_fired=True)
+    return replace(left, notes=(*left.notes, note))
 
 
 def _reverse(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
@@ -157,22 +184,28 @@ def _reverse(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
         raise _impossible("first it has to be settled what became of the orders of the position")
     if scene.sequels or any(group.tied_to and not group.entry.is_over for group in scene.here):
         raise CommandRejected("duplicate", "a reversal is already waiting")
-    trades, now = involved(scene.here), scene.facts.now
     if isinstance(command, EnterMarket):
-        # An add that is being taken back can still be filled, and then it has to be closed first too.
-        names = tuple(group.group_id for group in scene.here if group in trades or group.is_joining)
-        sequel = Sequel(
-            command.symbol, active(scene), command.side, command.quantity, command.rule, None, names, now
-        )
-        return Decision(groups=close_all(trades, now), sequel=sequel)
-    if any(group.closing is not None for group in trades):
+        return _turned(scene, command)
+    if any(group.closing is not None for group in involved(scene.here)):
         raise _impossible("the position is being closed")
     if _waits_for_its_bar(scene, command, is_fired):
         return Decision(is_armed=True)
-    draft = _draft(scene, command, is_exact=True)
-    groups = _with_stops_at(scene, _entry_price(scene, command))
+    draft, price = _draft(scene, command, is_exact=True), _entry_price(scene, command)
+    if is_fired and is_passed(command.side, price, scene.facts):
+        return _reached(scene, _turned(scene, command), "reversed", price)
     names = tuple(group.group_id for group in scene.trades)
-    return Decision(groups=groups, drafts=(replace(draft, tied_to=names),))
+    return Decision(groups=_with_stops_at(scene, price), drafts=(replace(draft, tied_to=names),))
+
+
+def _turned(scene: Scene, command: SidedEntry) -> Decision:
+    """Close the position, and get in on the other side at market as soon as it is flat."""
+    trades, now = involved(scene.here), scene.facts.now
+    # An add that is being taken back can still be filled, and then it has to be closed first too.
+    names = tuple(group.group_id for group in scene.here if group in trades or group.is_joining)
+    sequel = Sequel(
+        command.symbol, active(scene), command.side, command.quantity, command.rule, None, names, now
+    )
+    return Decision(groups=close_all(trades, now), sequel=sequel)
 
 
 def _pair(scene: Scene, command: EnterPair) -> Decision:
@@ -317,6 +350,13 @@ def _check_no_limit(command: SidedEntry) -> None:
 
 
 # --- helpers --------------------------------------------------------------------------------------------
+
+
+def _reached(scene: Scene, decision: Decision, deed: str, price: int) -> Decision:
+    instrument = scene.facts.instrument
+    where = words.price(instrument, price)
+    text = f"{instrument.symbol} is {deed} at market: {where} was reached already when the bar ended"
+    return replace(decision, notes=(*decision.notes, Note(Level.INFO, text)))
 
 
 def _impossible(reason: str) -> CommandRejected:

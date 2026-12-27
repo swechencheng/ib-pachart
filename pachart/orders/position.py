@@ -17,7 +17,7 @@ from pachart.orders import words
 from pachart.orders.book import Group, Leg
 from pachart.orders.facts import Facts
 from pachart.orders.model import OrderType, Role, Side, Trail
-from pachart.orders.sense import check_exit
+from pachart.orders.sense import check_exit, is_passed
 from pachart.orders.setups import Exits, bar_trail, swing_trail
 from pachart.orders.wishes import close, is_ending, protect, tighten
 
@@ -119,6 +119,11 @@ def exit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:
     )
 
 
+def ends_at(groups: Iterable[Group], price: int) -> bool:
+    """Whether every one of them has a stop at `price` or nearer to the market already."""
+    return all(tighten(group, price) == group and any(_lasting(group, Role.STOP)) for group in groups)
+
+
 def shared_exits(groups: Iterable[Group], side: Side) -> tuple[int | None, int | None]:
     """The tightest stop and the nearest target of the open trades, where an added trade starts."""
     groups = opened(groups)
@@ -163,19 +168,25 @@ def set_trail(groups: Iterable[Group], trail: Trail) -> Groups:
     return tuple(replace(group, trail=trail) if _belongs(group) else group for group in groups)
 
 
-def follow(groups: Iterable[Group], bars: Sequence[Bar], facts: Facts, *, offset: int) -> Groups:
-    """The groups after one more final bar. A trailing stop that the market has already reached is not
-    wished: it would be filled at once, and the next bar gives a new one."""
-    return tuple(_trailed(group, bars, facts, offset) for group in groups)
+def follow(
+    groups: Iterable[Group], bars: Sequence[Bar], facts: Facts, *, offset: int
+) -> tuple[Groups, int | None]:
+    """The groups after one more final bar, and the price of a trailing stop that the market has reached
+    before it could be placed. The trades it belongs to stay as they are."""
+    after, reached = [], None
+    for group in groups:
+        price = None if facts.last() is None else _trail_price(group, bars, offset)
+        trailed = group if price is None else tighten(group, price)
+        if price is not None and trailed != group and is_passed(group.exit_side, price, facts):
+            trailed, reached = group, price if group.is_in else reached
+        after.append(trailed)
+    return tuple(after), reached
 
 
-def _trailed(group: Group, bars: Sequence[Bar], facts: Facts, offset: int) -> Group:
+def _trail_price(group: Group, bars: Sequence[Bar], offset: int) -> int | None:
     is_free = group.closing is None and group.mend is None
     if group.trail is Trail.OFF or not _belongs(group) or not is_free or not bars:
-        return group
-    side = group.side
-    price = bar_trail(bars, side) if group.trail is Trail.BAR else swing_trail(bars, side, offset=offset)
-    last = facts.last()
-    if price is None or last is None or (last - price) * side <= 0:
-        return group
-    return tighten(group, price)
+        return None
+    if group.trail is Trail.BAR:
+        return bar_trail(bars, group.side)
+    return swing_trail(bars, group.side, offset=offset)

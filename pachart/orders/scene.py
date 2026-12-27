@@ -63,9 +63,7 @@ class Scene:
     armed: tuple[Side, ...] = ()
     sequels: tuple[Sequel, ...] = ()
     elsewhere: int = 0  # contracts of the other symbols that count for the limit
-    is_settling: bool = (
-        False  # a fill was told whose execution can change the position or the result of the day
-    )
+    is_settling: bool = False  # the execution of a fill that matters for a new trade is on its way
     last_entry: float = -math.inf  # when the same button was pressed before
 
     @property

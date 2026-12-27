@@ -200,11 +200,10 @@ def test_the_bar_trail_follows_every_final_bar_but_never_loosens():
     (group,) = position.set_trail(trades(1), Trail.BAR)
     bars = (bar(0, 985, 995), bar(1, 990, 1005))
 
-    (up,) = position.follow((group,), bars, facts(), offset=3)
-    (still,) = position.follow((group,), (bar(0, 960, 995),), facts(), offset=3)
+    (up,), reached = position.follow((group,), bars, facts(), offset=3)
 
-    assert up.leg(STOP_ID).wanted == 989
-    assert still == group
+    assert (up.leg(STOP_ID).wanted, reached) == (989, None)
+    assert position.follow((group,), (bar(0, 960, 995),), facts(), offset=3) == ((group,), None)
 
 
 def test_the_swing_trail_waits_for_a_confirmed_swing():
@@ -213,8 +212,9 @@ def test_the_swing_trail_waits_for_a_confirmed_swing():
     bars = [bar(number, low, low + 6) for number, low in enumerate(lows)]
     rising = (*bars, bar(9, 995, 1005))
 
-    assert position.follow((group,), tuple(bars), facts(), offset=3) == (group,)
-    assert position.follow((group,), rising, facts(), offset=3)[0].leg(STOP_ID).wanted == 981
+    assert position.follow((group,), tuple(bars), facts(), offset=3) == ((group,), None)
+    (up,), _ = position.follow((group,), rising, facts(), offset=3)
+    assert up.leg(STOP_ID).wanted == 981
 
 
 @pytest.mark.parametrize(
@@ -230,20 +230,29 @@ def test_some_trades_are_not_trailed(change):
     (group,) = position.set_trail(trades(1), Trail.BAR)
     group = replace(group, **change)
 
-    assert position.follow((group,), (bar(0, 990, 1005),), facts(), offset=3) == (group,)
+    assert position.follow((group,), (bar(0, 990, 1005),), facts(), offset=3) == ((group,), None)
 
 
-@pytest.mark.parametrize("last", [989, 980, None])
-def test_a_trail_never_wishes_a_stop_that_the_market_has_reached(last):
+@pytest.mark.parametrize(("last", "reached"), [(990, None), (989, 989), (980, 989), (None, None)])
+def test_a_trailing_stop_that_the_market_has_reached_is_told_and_not_wished(last, reached):
     (group,) = position.set_trail(trades(1), Trail.BAR)
 
-    assert position.follow((group,), (bar(0, 990, 1005),), facts(last), offset=3) == (group,)
+    (after,), price = position.follow((group,), (bar(0, 990, 1005),), facts(last), offset=3)
+
+    assert price == reached
+    assert after.leg(STOP_ID).wanted == (989 if last == 990 else None)
+
+
+def test_a_stop_that_is_there_already_is_not_reached_once_more():
+    (group,) = position.set_trail(trades(1), Trail.BAR)
+
+    assert position.follow((group,), (bar(0, 960, 1005),), facts(955), offset=3) == ((group,), None)
 
 
 def test_a_waiting_entry_is_not_trailed():
     group = replace(bracket(), trail=Trail.BAR)
 
-    assert position.follow((group,), (bar(0, 990, 1005),), facts(), offset=3) == (group,)
+    assert position.follow((group,), (bar(0, 990, 1005),), facts(), offset=3) == ((group,), None)
 
 
 def test_open_trades_are_those_with_contracts():
