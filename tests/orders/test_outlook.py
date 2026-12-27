@@ -142,12 +142,8 @@ def test_the_limits_of_the_day_are_told_until_they_are_overridden(market):
     day = outlook(market).day(state)
     allowed = outlook(market).day(replace(state, marks=frozenset({("2026-12-23", OVERRIDE)})))
 
-    assert (day.losers, day.blocked, day.is_overridden) == (
-        2,
-        "2 losing trades today, no more entries",
-        False,
-    )
-    assert (allowed.losers, allowed.blocked, allowed.is_overridden) == (2, "", True)
+    assert (day.losers, day.blocked) == (2, "2 losing trades today, no more entries")
+    assert (allowed.losers, allowed.blocked) == (2, "")
 
 
 def test_a_new_trade_date_starts_with_nothing(market):

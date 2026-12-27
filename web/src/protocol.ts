@@ -79,8 +79,6 @@ export interface ContractInfo {
   readonly name: string;
   /** "YYYYMM". */
   readonly month: string;
-  /** "YYYY-MM-DD". */
-  readonly lastTradeDate: string;
 }
 
 export interface RollInfo {
@@ -201,11 +199,9 @@ export interface Group {
   readonly quantity: number;
   readonly open: number;
   readonly created: number;
-  readonly origin: string;
   readonly trail: Trail;
   readonly isClosing: boolean;
   readonly legs: readonly Leg[];
-  readonly trouble: string;
 }
 
 export interface Leg {
@@ -254,7 +250,6 @@ export interface Day {
   readonly losers: number;
   /** Why new entries are refused, empty when they are not. */
   readonly blocked: string;
-  readonly isOverridden: boolean;
 }
 
 export interface Alert {
@@ -277,8 +272,6 @@ export interface Alert {
 
 export interface Limits {
   readonly maxContracts: number;
-  readonly maxLosers: number;
-  readonly maxLossUsd: number;
   readonly canOverride: boolean;
   /** What the panel starts with. */
   readonly quantity: number;

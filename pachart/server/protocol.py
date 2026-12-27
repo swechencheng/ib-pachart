@@ -179,7 +179,6 @@ def _contract(contract: FuturesContract) -> Json:
         "id": contract.con_id,
         "name": contract.local_symbol,
         "month": contract.month,
-        "lastTradeDate": contract.last_trade_date.isoformat(),
     }
 
 
@@ -235,11 +234,9 @@ def _group(item: GroupView) -> Json:
         "quantity": item.quantity,
         "open": item.open,
         "created": int(item.created),
-        "origin": item.origin,
         "trail": item.trail,
         "isClosing": item.is_closing,
         "legs": [_leg(leg) for leg in item.legs],
-        "trouble": mask_accounts(item.trouble),
     }
 
 
@@ -291,7 +288,6 @@ def _day(item: DayView) -> Json:
         "trades": item.trades,
         "losers": item.losers,
         "blocked": mask_accounts(item.blocked),
-        "isOverridden": item.is_overridden,
     }
 
 
@@ -309,8 +305,6 @@ def _limits(config: TradingConfig) -> Json:
     risk, orders = config.risk, config.orders
     return {
         "maxContracts": risk.max_contracts,
-        "maxLosers": risk.max_losing_trades,
-        "maxLossUsd": _number(risk.max_daily_loss_usd),
         "canOverride": risk.allow_override,
         "quantity": orders.quantity,
         "symbols": {symbol: _symbol_limits(orders, item.family) for symbol, item in CATALOGUE.items()},

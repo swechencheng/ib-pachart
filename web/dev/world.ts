@@ -53,13 +53,11 @@ export const EMPTY_TRADE: Trade = {
   groups: [],
   armed: [],
   fills: [],
-  day: { date: "2027-01-14", realized: 42.1, commission: 3.66, trades: 3, losers: 1, blocked: "", isOverridden: false },
+  day: { date: "2027-01-14", realized: 42.1, commission: 3.66, trades: 3, losers: 1, blocked: "" },
   flatten: null,
   alerts: [],
   limits: {
     maxContracts: 5,
-    maxLosers: 3,
-    maxLossUsd: 500,
     canOverride: true,
     quantity: 1,
     symbols: { MES: ES_LIMITS, ES: ES_LIMITS, MNQ: NQ_LIMITS, NQ: NQ_LIMITS },
@@ -100,7 +98,7 @@ export function startWorld({ start = 20.4 * HOUR, ticksPerSecond = 12, canTrade 
       reason: "",
       markets: { MES: { isOpen: true, until: LAST_OPEN + 23 * HOUR, isStale: false } },
     };
-    const contract = { id: 11, name: "MESH7", month: "202703", lastTradeDate: "2027-03-19" };
+    const contract = { id: 11, name: "MESH7", month: "202703" };
     state.market.value = { symbol: "MES", instrument: MES, contract, roll: null };
     state.trade.value = canTrade ? EMPTY_TRADE : null;
     live.sessions.value = new SessionIndex(sessions);

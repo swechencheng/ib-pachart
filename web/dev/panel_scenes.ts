@@ -103,7 +103,7 @@ function showNasdaq(): void {
     close: bar.close + shift,
   }));
   const instrument = { ...MES, symbol: "NQ", name: "E-mini Nasdaq-100", tickValue: 5, family: "NQ" };
-  const contract = { id: 21, name: "NQH7", month: "202703", lastTradeDate: "2027-03-19" };
+  const contract = { id: 21, name: "NQH7", month: "202703" };
   batch(() => {
     live.store.reset(bars, false);
     showPrices();

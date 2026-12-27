@@ -61,11 +61,9 @@ class GroupView:
     quantity: int
     open: int
     created: float
-    origin: str
     trail: Trail
     is_closing: bool
     legs: tuple[LegView, ...]
-    trouble: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,7 +114,6 @@ class DayView:
     trades: int
     losers: int
     blocked: str = ""
-    is_overridden: bool = False
 
 
 @dataclass(frozen=True, slots=True)

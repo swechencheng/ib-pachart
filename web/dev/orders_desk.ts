@@ -45,11 +45,9 @@ export const groupOf = (id: string, side: Side, legs: readonly Leg[], values: Pa
   quantity: legs[0]?.quantity ?? 1,
   open: 0,
   created: 0,
-  origin: "at",
   trail: "off",
   isClosing: false,
   legs,
-  trouble: "",
   ...values,
 });
 

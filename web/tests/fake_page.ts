@@ -23,7 +23,7 @@ export const MES = {
 } as const;
 export const NQ = { ...MES, symbol: "NQ", name: "E-mini Nasdaq-100", tickValue: 5, family: "NQ" } as const;
 
-export const CONTRACT = { id: 11, name: "MESH7", month: "202703", lastTradeDate: "2027-03-19" } as const;
+export const CONTRACT = { id: 11, name: "MESH7", month: "202703" } as const;
 /** The chart of another index. */
 export const NASDAQ: state.Market = { symbol: "NQ", instrument: NQ, contract: { ...CONTRACT, id: 22, name: "NQH7" }, roll: null };
 
@@ -45,13 +45,11 @@ export const EMPTY_TRADE: Trade = {
   groups: [],
   armed: [],
   fills: [],
-  day: { date: "2027-01-05", realized: 0, commission: 0, trades: 0, losers: 0, blocked: "", isOverridden: false },
+  day: { date: "2027-01-05", realized: 0, commission: 0, trades: 0, losers: 0, blocked: "" },
   flatten: null,
   alerts: [],
   limits: {
     maxContracts: 5,
-    maxLosers: 3,
-    maxLossUsd: 500,
     canOverride: true,
     quantity: 1,
     symbols: {

@@ -160,7 +160,7 @@ def test_the_limits_survive_a_restart_and_so_does_an_exception(stage):
     stage.restart()
     stage.do(now())
 
-    assert (stage.position, stage.view.day.is_overridden) == (1, True)
+    assert (stage.position, stage.view.day.losers, stage.view.day.blocked) == (1, 2, "")
 
 
 def test_an_account_can_refuse_every_exception(tmp_path):

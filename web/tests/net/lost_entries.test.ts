@@ -25,11 +25,9 @@ const group = (change: Partial<Group> = {}): Group => ({
   quantity: 1,
   open: 0,
   created: BAR + 301,
-  origin: "signal",
   trail: "off",
   isClosing: false,
   legs: [],
-  trouble: "",
   ...change,
 });
 

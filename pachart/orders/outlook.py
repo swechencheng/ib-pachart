@@ -172,7 +172,6 @@ class Outlook:
             trades=result.trades,
             losers=result.losers,
             blocked="" if is_overridden else blocked(result, self.config.risk),
-            is_overridden=is_overridden,
         )
 
     def recent(self, state: State) -> tuple[Fill, ...]:

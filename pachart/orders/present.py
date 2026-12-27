@@ -8,7 +8,6 @@ from pachart.orders.book import Fill, Group, Leg, LegState
 from pachart.orders.outlook import Outlook
 from pachart.orders.state import Armed, State
 from pachart.orders.view import (
-    Alert,
     ArmedView,
     DeskView,
     FillView,
@@ -22,18 +21,17 @@ from pachart.orders.view import (
 
 def present(state: State, outlook: Outlook, link: LinkState, reason: str) -> DeskView:
     """Everything a page shows of an account. `reason` tells why the link is not ready."""
-    found = alerts(state, outlook)
     return DeskView(
         account=outlook.config.kind,
         link=link,
         reason=reason,
         positions=_positions(state, outlook),
-        groups=tuple(_group(group, found) for group in state.living),
+        groups=tuple(_group(group) for group in state.living),
         armed=tuple(_armed(item) for item in state.armed),
         fills=tuple(_fill(fill) for fill in outlook.recent(state)),
         day=outlook.day(state),
         flatten=_flatten(state, outlook),
-        alerts=found,
+        alerts=alerts(state, outlook),
     )
 
 
@@ -53,7 +51,7 @@ def _positions(state: State, outlook: Outlook) -> tuple[PositionView, ...]:
     )
 
 
-def _group(group: Group, found: tuple[Alert, ...]) -> GroupView:
+def _group(group: Group) -> GroupView:
     return GroupView(
         group_id=group.group_id,
         symbol=group.symbol,
@@ -62,11 +60,9 @@ def _group(group: Group, found: tuple[Alert, ...]) -> GroupView:
         quantity=group.quantity,
         open=group.held,
         created=group.created,
-        origin=group.origin,
         trail=group.trail,
         is_closing=group.closing is not None,
         legs=tuple(_leg(leg) for leg in group.legs if not leg.is_over or leg.missing),
-        trouble=next((alert.text for alert in found if alert.subject == group.group_id), ""),
     )
 
 

@@ -81,7 +81,6 @@ def test_an_open_trade(outlook):
         quantity=1,
         open=1,
         created=START,
-        origin="stop",
         trail=Trail.BAR,
         is_closing=False,
         legs=(
@@ -91,13 +90,10 @@ def test_an_open_trade(outlook):
     )
 
 
-def test_a_trade_that_is_closing_or_in_trouble_says_so(outlook):
-    group = replace(changed(LONG, STOP_ID, state=LegState.UNKNOWN), closing=Closing())
-
-    (view,) = shown(state_of(group), outlook).groups
+def test_a_trade_that_is_closing_says_so(outlook):
+    (view,) = shown(state_of(replace(LONG, closing=Closing())), outlook).groups
 
     assert view.is_closing
-    assert "does not know MES stop 245.00" in view.trouble
 
 
 @pytest.mark.parametrize(

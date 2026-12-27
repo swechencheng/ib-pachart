@@ -146,7 +146,6 @@ def test_a_snapshot_holds_everything_about_a_symbol():
         "id": 750150193,
         "name": "MESH7",
         "month": "202703",
-        "lastTradeDate": "2027-03-19",
     }
     assert message["bars"] == json.loads(BarPacker().pack("MES", chart.bars))
     assert message["finalBar"] == chart.bars[1].time
@@ -288,7 +287,6 @@ def test_a_quiet_desk():
         "trades": 3,
         "losers": 1,
         "blocked": "",
-        "isOverridden": False,
     }
 
 
@@ -378,8 +376,6 @@ def test_the_limits_come_from_the_configuration_of_the_account():
     nq = {"maxChaseTicks": 25, "rule": {"mode": "ticks", "ticks": 50, "r": 1.5}}
     assert limits == {
         "maxContracts": 2,
-        "maxLosers": 3,
-        "maxLossUsd": 0,
         "canOverride": False,
         "quantity": 2,
         "symbols": {"ES": es, "MES": es, "NQ": nq, "MNQ": nq, "MBT": es},
@@ -398,7 +394,7 @@ def test_no_text_for_people_carries_an_account_number():
             replace(
                 view,
                 reason=f"no {account}",
-                groups=(replace(view.groups[0], legs=(leg,), trouble=f"no {account}"),),
+                groups=(replace(view.groups[0], legs=(leg,)),),
                 alerts=(replace(view.alerts[0], text=f"no {account}"),),
                 day=replace(view.day, blocked=f"no {account}"),
             ),
@@ -408,4 +404,4 @@ def test_no_text_for_people_carries_an_account_number():
     ]
 
     assert all(account not in text for text in texts)
-    assert texts[-1].count("[account]") == 6
+    assert texts[-1].count("[account]") == 5

@@ -98,11 +98,9 @@ def group(group_id: str = "lq3k4a", **changes: object) -> GroupView:
         "quantity": 2,
         "open": 2,
         "created": NOW - 100.7,
-        "origin": "signal",
         "trail": Trail.OFF,
         "is_closing": False,
         "legs": (leg(11, Role.STOP), leg(12, Role.TARGET, price=27_660, asked=27_670)),
-        "trouble": "",
         **changes,
     }
     return GroupView(**values)  # type: ignore[arg-type]

@@ -49,7 +49,7 @@ def test_a_signal_becomes_a_bracket_behind_its_bar(stage, side, mode, entry, sto
 
     assert stage.prices(ENTRY, TARGET, STOP) == [entry, target, stop]
     assert [leg.status for leg in stage.groups[0].legs] == ["working", "held", "held"]
-    assert (stage.position, stage.groups[0].origin) == (0, "signal")
+    assert stage.position == 0
 
 
 def test_a_market_entry_measures_its_target_from_the_last_price(stage):
