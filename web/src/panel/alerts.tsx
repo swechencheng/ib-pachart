@@ -61,10 +61,12 @@ function CloseKey({ groupId }: { readonly groupId: string }): JSX.Element | null
   );
 }
 
+/** It counts for all symbols, although each of them has its own warning. */
 function KeepKey({ keep }: { readonly keep: boolean }): JSX.Element {
+  const isForSeveral = warnings.value.filter(({ kind }) => kind === "flatten").length > 1;
   return (
     <CommandKey obstacle={serverObstacle.value} read={() => () => keepPosition(keep)}>
-      {keep ? "Keep position" : "Close as planned"}
+      {!keep ? "Close as planned" : isForSeveral ? "Keep positions" : "Keep position"}
     </CommandKey>
   );
 }

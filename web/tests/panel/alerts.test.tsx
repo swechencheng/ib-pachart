@@ -65,6 +65,12 @@ test("a position can be kept over the break, and that can be taken back", async 
   expect(await send(stage, "Close as planned")).toEqual({ c: "keepPosition", keep: false });
 });
 
+test("with trades in several symbols the key keeps all of them, and says so", () => {
+  const stage = open(longTrade({ alerts: [alert("flatten", "MES"), alert("flatten", "MNQ")], flatten: { at: 90_000, isKept: false } }));
+
+  expect(keys(stage)).toEqual(["Keep positions", "Keep positions"]);
+});
+
 test("the limit of the day can be passed over where the account allows it", async () => {
   const day = { ...EMPTY_TRADE.day, blocked: "3 losing trades today, no more entries" };
   const stage = open({ ...EMPTY_TRADE, day });
