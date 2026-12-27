@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from dataclasses import replace
 from typing import Protocol
 
-from pachart.orders.book import Fill, Group, LegState, split_exec_id
+from pachart.orders.book import Fill, Group, LegState, Repair, split_exec_id
 from pachart.orders.broker import (
     BrokerEvent,
     BrokerPosition,
@@ -38,7 +38,9 @@ class Archive(Protocol):
 def take(
     state: State, event: BrokerEvent, now: float, archive: Archive, *, is_new_link: bool = False
 ) -> State:
-    """The state after an event. `is_new_link`: this is the first reading of a fresh connection."""
+    """The state after an event. `is_new_link`: no reading has come on this connection yet."""
+    if is_new_link:
+        state = state.with_groups(_with_new_try(group) for group in state.living)
     match event:
         case Filled():
             return _filled(state, event, now, archive)
@@ -57,6 +59,12 @@ def take(
             return _restored(state, event, now, archive, is_new_link)
         case LinkChanged():
             return state
+
+
+def _with_new_try(group: Group) -> Group:
+    """Every connection allows the desk once more to replace a lost stop: a trade that is held for days may
+    lose it more than once. This comes before the news, because they may tell its end before the reading."""
+    return replace(group, repair=Repair.READY) if group.living(Role.STOP) else group
 
 
 # --- one order ------------------------------------------------------------------------------------------

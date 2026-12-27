@@ -5,7 +5,7 @@ import pytest
 
 from pachart.market.ports import LinkState
 from pachart.orders import news
-from pachart.orders.book import Closing, Fill, Group, LegState, Terms, Way
+from pachart.orders.book import Closing, Fill, Group, LegState, Repair, Terms, Way
 from pachart.orders.broker import (
     BrokerPosition,
     Commission,
@@ -308,6 +308,22 @@ def test_a_fresh_link_ends_the_waiting_for_an_answer():
 
     assert still.groups["g1"].entry.state is LegState.SENDING
     assert lost.groups["g1"].entry.state is LegState.ABSENT
+
+
+@pytest.mark.parametrize(("is_new_link", "repair"), [(True, Repair.READY), (False, Repair.SPENT)])
+@pytest.mark.parametrize("is_told", [True, False], ids=["its end is told", "nobody knows it"])
+def test_every_connection_allows_to_replace_a_lost_stop_once_more(is_told, is_new_link, repair):
+    """Its end is told before the first reading, or the stop never got to the broker. Within one connection
+    the desk has one try."""
+    group = replace(opened(bracket()), repair=Repair.SPENT)
+    if not is_told:
+        group = group.with_leg(replace(group.leg(STOP_ID), state=LegState.SENDING, since=0.0))
+    event = report(group, STOP_ID, OrderState.CANCELLED) if is_told else NOTHING
+
+    after = take(state_of(group), event, NOW + 60, Archive(), is_new_link=is_new_link).groups[group.group_id]
+
+    state = LegState.CANCELLED if is_told else LegState.ABSENT
+    assert (after.leg(STOP_ID).state, after.repair) == (state, repair)
 
 
 def test_a_reading_brings_back_a_finished_group_whose_order_lives():

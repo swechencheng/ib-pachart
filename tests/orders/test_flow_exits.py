@@ -47,7 +47,7 @@ def test_a_stop_that_vanishes_is_replaced_once(stage, has_target):
     assert len({order.spec.oca for order in alive}) == 1
 
 
-@pytest.mark.parametrize("when", ["while the link is away", "after it has come back"])
+@pytest.mark.parametrize("when", ["while the link is away", "before the lists are read", "later"])
 def test_a_trade_that_lasts_for_days_gets_a_lost_stop_back_after_every_new_connection(stage, when):
     """The gateway restarts every night, so the one try of yesterday does not count any more."""
     stage.open()
@@ -56,10 +56,12 @@ def test_a_trade_that_lasts_for_days_gets_a_lost_stop_back_after_every_new_conne
     second = stage.leg(STOP).order_id
 
     stage.broker.disconnect()
-    if when == "while the link is away":
+    if when != "later":
         stage.broker.end(second)
+    if when == "before the lists are read":
+        stage.broker._listener(stage.broker.orders[second].report())
     stage.broker.connect()
-    if when == "after it has come back":
+    if when == "later":
         stage.wait(60)
         stage.broker.end(second)
     stage.wait(3)
