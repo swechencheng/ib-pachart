@@ -11,6 +11,7 @@ import { instrumentOf } from "./shown_contract.ts";
 const ROLES: Readonly<Record<Fill["role"], string>> = { entry: "entry", stop: "stop", target: "target", exit: "close" };
 
 const day = computed<Day | null>(() => painted.trade.value?.day ?? null);
+const fillsToday = computed<readonly Fill[]>(() => (painted.trade.value === null ? [] : fillsOfDay(painted.trade.value)));
 
 export function DayLine(): JSX.Element | null {
   const isOpen = useSignal(false);
@@ -22,7 +23,7 @@ export function DayLine(): JSX.Element | null {
       {isOpen.value && <Fills />}
       <div class="day-line">
         <button type="button" class="fold-key" aria-expanded={isOpen.value} onClick={() => (isOpen.value = !isOpen.value)}>
-          {wordsOf(day.value)}
+          {wordsOf(day.value, fillsToday.value.length > 0)}
         </button>
         <b class={`day-result${tone}`} title={`After ${moneyText(commission)} of commission`}>
           {resultText(realized)}
@@ -32,17 +33,17 @@ export function DayLine(): JSX.Element | null {
   );
 }
 
-function wordsOf({ trades, losers }: Day): string {
-  const count = trades === 0 ? "no trades yet" : `${trades} ${trades === 1 ? "trade" : "trades"}`;
-  return `Today, ${count}${losers === 0 ? "" : `, ${losers} lost`}`;
+/** A trade counts when it has been closed; until then its commission alone is the result of the day. */
+function wordsOf({ trades, losers }: Day, hasFills: boolean): string {
+  if (trades === 0) return hasFills ? "Today, nothing closed yet" : "Today, no trades yet";
+  return `Today, ${trades} ${trades === 1 ? "trade" : "trades"}${losers === 0 ? "" : `, ${losers} lost`}`;
 }
 
 function Fills(): JSX.Element {
-  const fills = painted.trade.value === null ? [] : fillsOfDay(painted.trade.value);
   return (
     <div class="fills">
-      {fills.length === 0 && "Nothing has been filled today."}
-      {fills.map((fill) => (
+      {fillsToday.value.length === 0 && "Nothing has been filled today."}
+      {fillsToday.value.map((fill) => (
         <FillRow key={fill.id} {...fill} />
       ))}
     </div>

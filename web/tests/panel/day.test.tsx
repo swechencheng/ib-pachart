@@ -35,6 +35,12 @@ test.each<[Partial<Day>, string, string]>([
   expect(stage.text(".day-result")).toBe(result);
 });
 
+test("with a first trade still open the day is not without trades", () => {
+  const stage = open({ realized: -0.62, commission: 0.62 }, [fill("a", 1, 27633, { time: 3010 })]);
+
+  expect(stage.text(".day-line > button")).toBe("Today, nothing closed yet");
+});
+
 test("a gain and a loss have their colours, and the commission is told", () => {
   const stage = open({ trades: 1, realized: 23.75, commission: 1.24 });
   expect(stage.get(".day-result").className).toBe("day-result gain");
@@ -71,7 +77,7 @@ test("the fills of the day fold out, the newest first, each symbol with its own 
 
 test("a day whose hours are not known shows all fills there are, and a day without any says so", () => {
   const stage = open({ date: "2027-02-01" }, [fill("a", 1, 27633, { role: "exit", symbol: "XX" })]);
-  stage.frame(() => stage.key("Today, no trades yet").click());
+  stage.frame(() => stage.key("Today, nothing closed yet").click());
   expect(rows(stage)).toEqual([[timeText(3010), "Bought 1 XX", "–", "close"]]);
 
   stage.frame(() => (trade.value = EMPTY_TRADE));
