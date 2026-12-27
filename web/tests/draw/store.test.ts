@@ -330,12 +330,17 @@ test("but not while something is unsaved here", async () => {
   expect(saved()).toEqual(documentOf("202703", line("mine")));
 });
 
-test("a document that is damaged in parts keeps its good drawings and says how many are lost", async () => {
+test("a document that is damaged in parts keeps its good drawings and says once how many are lost", async () => {
   server.saved.set("ES", { version: 1, month: "202703", drawings: [{ kind: "cube" }, ...writeDocument("202703", [line("one")], TICK).drawings, 7] });
   const store = await loaded();
 
   expect(store.book.drawings.value).toEqual([line("one")]);
   expect(said()).toEqual([expect.stringMatching(/^warn: 2 /)]);
+
+  toasts.value = [];
+  store.refresh(); // as whenever the trader comes back to the page
+  await pass(0);
+  expect(said()).toEqual([]);
 });
 
 test("a document that cannot be read is replaced only when the trader wants it", async () => {

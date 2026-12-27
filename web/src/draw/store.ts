@@ -42,6 +42,8 @@ export function createStore({ family, tickSize, contractMonth }: StoreOptions): 
   let sending: readonly Drawing[] | null = null;
   /** The server did not take it and will not take it next time. */
   let refused: readonly Drawing[] | null = null;
+  /** The warnings of the last answer. The page asks often, but the trader reads a warning only once. */
+  let told: readonly string[] = [];
 
   const isUnsaved = (): boolean => {
     const drawings = book.drawings.peek();
@@ -63,7 +65,8 @@ export function createStore({ family, tickSize, contractMonth }: StoreOptions): 
     }
     const received = receive(book, stored, { family, tickSize, before: known, isUnsaved: isUnsaved() });
     known = received.known;
-    for (const text of received.warnings) notify("warn", text);
+    for (const text of received.warnings.filter((warning) => !told.includes(warning))) notify("warn", text);
+    told = received.warnings;
     return true;
   };
   const save = async (): Promise<boolean> => {
