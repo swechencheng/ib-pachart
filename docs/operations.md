@@ -54,7 +54,7 @@ enter `http://<address of this computer>:8777`, choose Enabled and restart the b
 | `data/live/paper.db`, `data/live/real.db` | every group, order and fill of ours. **Do not delete while a trade is open**: pachart would not recognise its own orders any more |
 | `data/live/drawings/` | the drawings, one file for ES and MES, one for NQ and MNQ |
 | `data/sim/` | the same for the simulation |
-| `~/Library/Logs/pachart/` | the log, five files of 5 MB. Account numbers are masked |
+| `~/Library/Logs/pachart/` | the log and the five before it, 5 MB each. Account numbers are masked |
 | `http://127.0.0.1:8777/health` | state of the links, age of the last price, connected pages |
 
 ## The state light
