@@ -60,6 +60,18 @@ test("a position and its stop outlive a crash of the program", async ({ page, si
   await desk.flatAndQuiet();
 });
 
+test("a stop entry that the market has left behind cannot be sent until the price is back", async ({ page, simulator }) => {
+  const desk = await Desk.open(page, simulator.url);
+  const before = await desk.lastPrice();
+  await simulator.simulate("jump", { symbol: "MES", ticks: 80 });
+  await expect.poll(() => desk.lastPrice()).toBeGreaterThan(before + 60);
+  await expect(desk.key(/^Buy stop/)).toBeDisabled();
+  await expect(desk.panel.getByText(/^The market is already [\d.]+ above/)).toBeVisible();
+
+  await simulator.simulate("jump", { symbol: "MES", ticks: -160 });
+  await expect(desk.key(/^Buy stop/)).toBeEnabled();
+});
+
 test("an order that the exchange has not taken yet is told apart and can be withdrawn", async ({ page, simulator }) => {
   const desk = await Desk.open(page, simulator.url);
   await simulator.simulate("hold", { seconds: 120 });
