@@ -632,13 +632,15 @@
   color: var(--ink-soft);
 }
 
-/* The state follows the name on the same line, so that nothing jumps when it comes and goes. */
+/* The state follows the name on the same line, so that nothing jumps when it comes and goes. The longest ones go below it. */
 .order-words {
   grid-column: 2;
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  column-gap: 6px;
   overflow: hidden;
+  line-height: 1.1;
   white-space: nowrap;
 }
 

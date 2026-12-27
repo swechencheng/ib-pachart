@@ -134,6 +134,7 @@ export const SCENES: Readonly<Record<string, () => void>> = {
   "armed 3": () => set({ armed: [armed(1, 3), armed(-1, 3)] }),
   waiting: () => set({ groups: [waiting("w", 21, 1, 9)] }),
   sending: () => set({ groups: [waiting("w", 21, 1, 9, { status: "sending" })] }),
+  pending: () => set({ groups: [waiting("w", 21, 1, 9, { status: "pending" }), waiting("v", 31, -1, 9, { status: "pending", quantity: 5 })] }),
   pair: () => set({ groups: [waiting("p1", 31, 1, 11), waiting("p2", 41, -1, 11)] }),
   "long 1": () => set({ positions: [position(1, now() - 12)], groups: [open("l", 11, 1, 1, { stop: 19, target: 38 })] }),
   "short 3": () =>
