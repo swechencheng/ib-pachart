@@ -25,7 +25,7 @@ export interface OrderLine {
 }
 
 /** These can last for hours, and in them less can be done with an order: it must not hold up the others at its price. */
-const LASTING: readonly Leg["status"][] = ["held", "pending", "unknown"];
+const LASTING: readonly Leg["status"][] = ["held", "pending", "cancelling", "unknown"];
 
 /** The living orders of one contract as lines, in the order of the groups. */
 export function orderLines(groups: readonly Group[], contractId: number): readonly OrderLine[] {

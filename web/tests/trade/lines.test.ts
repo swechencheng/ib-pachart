@@ -47,6 +47,7 @@ test("a stop that is being moved leaves the line of the others", () => {
 test.each([
   ["waits for its entry", "held"],
   ["is not at the exchange yet", "pending"],
+  ["is being cancelled", "cancelling"],
   ["has an unknown outcome", "unknown"],
 ] as const)("an order that %s is not mixed with one that works", (_, status) => {
   const lines = orderLines([group("a", [leg(1, { status })]), group("b", [leg(2, {})])], 7);
