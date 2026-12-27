@@ -67,6 +67,7 @@ class Leg:
     is_unexplained: bool = False  # a reading of all executions did not contain the missing fill either
     asked: Terms | None = None  # the change that is on its way
     wanted: int | None = None  # the price that is wished instead of the confirmed one
+    is_led: bool = False  # the last such wish came from the order it goes along with, not from the trader
     refused: Terms | None = None  # what the broker declined last; never repeated without a new wish
     tries: int = 0  # changes in a row that got lost
     cancel_wanted: bool = False  # by the trader, or because of another group
@@ -123,6 +124,11 @@ class Leg:
             return self.wanted
         return self.terms.price if self.asked is None else self.asked.price
 
+    @property
+    def is_left_behind(self) -> bool:
+        """Whether the broker has declined the price with which it was to go along with another order."""
+        return self.is_led and self.refused is not None and self.wanted is None
+
     def can_cancel(self, now: float) -> bool:
         return self.state in _ACKNOWLEDGED and not self.cancel_sent and now >= self.not_before
 
@@ -130,10 +136,10 @@ class Leg:
         """The exchange must have taken it: what IBKR does with a change before that is not known."""
         return self.can_cancel(now) and self.asked is None and self.state is not LegState.PENDING
 
-    def meant_for(self, price: int) -> Leg:
+    def meant_for(self, price: int, *, is_led: bool = False) -> Leg:
         """With the wish for this price, or with none when the broker has confirmed it already."""
         is_there = price == self.terms.price and self.asked is None
-        return replace(self, wanted=None if is_there else price, refused=None)
+        return replace(self, wanted=None if is_there else price, is_led=is_led, refused=None)
 
     def unwanted(self) -> Leg:
         """With the wish that it shall go, instead of any wish for another price."""

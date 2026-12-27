@@ -164,12 +164,20 @@ def test_a_reversing_entry_that_the_broker_does_not_let_follow_is_cancelled():
 def test_a_reversing_entry_goes_when_the_broker_leaves_one_of_its_exits_behind(role):
     """It would risk something else than the trader has seen, or be closed as soon as it is filled."""
     exit_id = next(leg.order_id for leg in reversing().legs if leg.role is role)
-    entry = changed(reversing(), exit_id, refused=Terms(1, 1005))
+    entry = changed(reversing(), exit_id, refused=Terms(1, 1005), is_led=True)
 
     assert linked(opened(bracket()), entry)["g9"].entry.cancel_wanted
     assert said(opened(bracket()), entry) == [
         f"MES sell stop 245.00 is cancelled: the broker did not move its {role}"
     ]
+
+
+def test_a_reversing_entry_stays_while_one_of_its_exits_can_still_come_along():
+    """The broker has declined what the trader wanted before, and the price of now is still to be asked."""
+    target_id = next(leg.order_id for leg in reversing().legs if leg.role is Role.TARGET)
+    entry = changed(reversing(), target_id, refused=Terms(1, 900), is_led=True, wanted=945)
+
+    assert not linked(opened(bracket()), entry)["g9"].entry.cancel_wanted
 
 
 def test_a_reversing_entry_that_has_begun_to_fill_loses_its_rest_when_the_stop_moves():

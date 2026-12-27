@@ -317,6 +317,31 @@ def test_a_reversal_does_not_trail_away_from_its_own_exits(stage):
     assert "MES sell stop 252.50 is cancelled: the broker did not move its target" in stage.said
 
 
+@pytest.mark.parametrize(("role", "price"), [(STOP, 1020), (TARGET, 950)])
+def test_a_reversal_stays_when_the_broker_refuses_a_price_that_the_trader_gave_its_exit(stage, role, price):
+    stage.open()
+    stage.do(at(1005, SELL, position=1, reverse=True))
+    stage.broker.refuse(Request.MODIFY, "price is not possible", role=role, count=1)
+
+    stage.do(Move((stage.leg(role, 1).order_id,), price))
+    stage.wait(5)
+
+    assert [stage.leg(each, 1).price for each in (ENTRY, STOP, TARGET)] == [1005, 1025, 965]
+
+
+def test_a_reversal_follows_the_stop_again_after_such_a_refusal(stage):
+    stage.open()
+    stage.do(at(1005, SELL, position=1, reverse=True))
+    stage.price(1040)
+    stage.broker.refuse(Request.MODIFY, "price is not possible", role=TARGET, count=1)
+    stage.do(Move((stage.leg(TARGET, 1).order_id,), 950))
+
+    stage.do(Move((stage.leg(STOP, 0).order_id,), 1010))
+    stage.wait(5)
+
+    assert [stage.leg(each, 1).price for each in (ENTRY, STOP, TARGET)] == [1010, 1030, 970]
+
+
 def test_the_stop_goes_along_when_a_reversal_is_dragged(stage):
     stage.open()
     stage.do(at(1010, SELL, position=1, reverse=True))

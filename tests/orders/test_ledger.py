@@ -71,6 +71,7 @@ def everything() -> Group:
         is_unexplained=True,
         asked=Terms(3, 1001),
         wanted=1002,
+        is_led=True,
         refused=Terms(2, None),
         tries=1,
         cancel_wanted=True,

@@ -155,13 +155,14 @@ def _carried(group: Group, distance: int) -> tuple[Group, str]:
     if distance == 0:
         return group, ""
     legs = [leg for leg in group.living(Role.ENTRY, Role.STOP, Role.TARGET) if not is_ending(leg)]
-    return group.with_legs(leg.meant_for(leg.aim + distance) for leg in legs if leg.aim is not None), ""
+    moved = (leg.meant_for(leg.aim + distance, is_led=True) for leg in legs if leg.aim is not None)
+    return group.with_legs(moved), ""
 
 
 def _hold_up(group: Group, distance: int) -> str:
     """Why the bracket cannot move as a whole, empty when it can."""
-    entry, exits = group.entry, group.living(Role.STOP, Role.TARGET)
-    stuck = next((leg for leg in exits if leg.refused is not None), None)
+    entry = group.entry
+    stuck = next((leg for leg in group.living(Role.STOP, Role.TARGET) if leg.is_left_behind), None)
     if stuck is not None:
         return f"the broker did not move its {stuck.role}"
     if distance == 0 or entry.aim is None:
