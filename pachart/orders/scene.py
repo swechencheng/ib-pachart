@@ -94,5 +94,5 @@ class Scene:
 
     @property
     def members(self) -> tuple[Group, ...]:
-        """The position with all that belongs to it."""
+        """The position with all that belongs to it, except for what is on its way out."""
         return members(self.here, self.position)

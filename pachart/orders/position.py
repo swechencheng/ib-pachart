@@ -37,8 +37,9 @@ def involved(groups: Iterable[Group]) -> Groups:
 def members(groups: Iterable[Group], position: int) -> Groups:
     """All that belongs to a position on this side, a positive or a negative number: its trades, also those
     whose executions are missing, and the adds that wait to join it. They share one stop: whatever moves the
-    stop of the position moves it for all of them."""
-    return tuple(group for group in groups if group.direction * position > 0 and _belongs(group))
+    stop of the position moves it for all of them, but for those that are on their way out."""
+    staying = (group for group in groups if not group.is_closing)
+    return tuple(group for group in staying if group.direction * position > 0 and _belongs(group))
 
 
 def _belongs(group: Group) -> bool:
@@ -197,7 +198,7 @@ def follow(
 
 
 def _trail_price(group: Group, bars: Sequence[Bar], offset: int) -> int | None:
-    is_free = group.closing is None and group.mend is None
+    is_free = not group.is_closing and group.mend is None
     if group.trail is Trail.OFF or not _belongs(group) or not is_free or not bars:
         return None
     if group.trail is Trail.BAR:

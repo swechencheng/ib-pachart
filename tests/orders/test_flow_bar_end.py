@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 
 from pachart.market.bars import Bar
-from pachart.orders.commands import Close, Move, SetTrail, When
+from pachart.orders.commands import Close, Command, Move, SetTrail, When
 from pachart.orders.model import Role, Side, Trail
 from tests.orders.stage import Stage, at, is_empty, now, refusal, signal
 
@@ -194,6 +194,63 @@ def test_an_add_at_the_close_gets_the_stop_that_the_position_has_after_this_bar(
     end_bar(stage, 1018, close=1018)
 
     assert stage.prices(Role.ENTRY, STOP) == [1009, 1023, 1009]
+
+
+# --- while the orders of the position are changing --------------------------------------------------------
+
+
+@pytest.fixture(params=[(2,), (1, 1)], ids=["one trade", "two trades"])
+def two(tmp_path, request):
+    """Long two contracts from 1020, with their stops at 1000."""
+    stage = Stage(tmp_path)
+    stage.open(request.param[0])
+    for quantity in request.param[1:]:
+        stage.do(now(position=stage.position, quantity=quantity))
+    stage.wait(3)
+    yield stage
+    stage.close()
+
+
+def ask_for(stage: Stage, wish: str) -> None:
+    """Something that happens at the end of this bar."""
+    if wish == "trail":
+        stage.do(SetTrail("MES", Trail.BAR))
+    else:
+        arm(stage, reverse=wish == "reversal")
+
+
+def end_bar_amid(stage: Stage, command: Command, last: int) -> None:
+    """The bar ends before the broker has answered to `command`."""
+    stage.broker.holds_news = True
+    stage.do(command)
+    end_bar(stage, last)
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(5)
+
+
+@pytest.mark.parametrize("wish", ["exit", "reversal", "trail"])
+def test_the_stop_of_what_stays_follows_while_the_other_half_is_being_closed(two, wish):
+    ask_for(two, wish)
+
+    end_bar_amid(two, Close("MES", 2, 1), 1012)
+
+    assert (two.position, two.leg(STOP, 0).price) == (1, 1009)
+    assert two.prices(Role.ENTRY) == ([1009] if wish == "reversal" else [])
+    two.price(1009)
+    assert two.position == (-1 if wish == "reversal" else 0)
+
+
+@pytest.mark.parametrize("wish", ["exit", "trail"])
+def test_a_way_out_that_is_reached_closes_both_halves(two, wish):
+    ask_for(two, wish)
+
+    end_bar_amid(two, Close("MES", 2, 1), 1009)
+
+    assert is_empty(two)
+
+
+# --- by hand --------------------------------------------------------------------------------------------
 
 
 def test_a_stop_that_the_trader_places_himself_beyond_the_market_is_still_refused(stage):

@@ -187,7 +187,7 @@ def _adds_with(state: State, order_ids: Iterable[int]) -> dict[int, tuple[Group,
         if moved.role is not Role.STOP or not position.held:
             continue
         for group in members(state.of(position.symbol), position.direction):
-            if group.is_in or group.closing is not None or group.contract != position.contract:
+            if group.is_in or group.contract != position.contract:
                 continue
             stops = (leg for leg in group.living(Role.STOP) if leg.aim == moved.aim and not is_ending(leg))
             found |= {leg.order_id: (group, leg) for leg in stops}
@@ -319,7 +319,7 @@ def _break_even(state: State, command: BreakEven, outlook: Outlook) -> State:
     _check_symbol(outlook, command.symbol)
     _check_ready(outlook)
     scene = outlook.scene(state, command.symbol)
-    trades = tuple(group for group in scene.members if group.closing is None)
+    trades = scene.members
     holdings = outlook.books.review(state).holdings
     average = next(
         (item.average for item in holdings if trades and item.con_id == trades[0].contract.con_id), None

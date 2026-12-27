@@ -8,6 +8,7 @@ from pachart.orders.broker import Request
 from pachart.orders.commands import (
     BreakEven,
     Cancel,
+    Close,
     Move,
     Protect,
     SetTrail,
@@ -131,6 +132,24 @@ def test_a_cancelled_target_leaves_the_stop_alone(stage):
 
     assert [(leg.role, leg.price) for leg in stage.groups[0].legs] == [(STOP, 1000)]
     assert sum(name.startswith("place stop") for name in stage.broker.sent) == 1
+
+
+# --- right after something else --------------------------------------------------------------------------
+
+
+def test_break_even_can_follow_close_half_at_once(stage):
+    """Half of it off, the rest at no risk: two keys, one after the other."""
+    stage.open(2)
+    stage.price(1030)
+    stage.broker.holds_news = True
+    stage.do(Close("MES", 2, 1))
+
+    stage.do(BreakEven("MES"))
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(3)
+
+    assert (stage.position, stage.prices(STOP), stage.leg(STOP).quantity) == (1, [1021], 1)
 
 
 # --- stops the market jumps over ------------------------------------------------------------------------

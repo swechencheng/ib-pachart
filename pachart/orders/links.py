@@ -128,16 +128,12 @@ def _joined(group: Group, groups: Sequence[Group], now: float) -> tuple[Group, s
 
 def _can_be_joined(item: Group, group: Group) -> bool:
     is_same_side = item.contract == group.contract and item.side is group.side
-    return is_same_side and item.is_in and not _is_closing(item)
+    return is_same_side and item.is_in and not item.is_closing
 
 
 def _is_beyond_its_stop(group: Group) -> bool:
     entry, stops = group.entry.aim, (leg.aim for leg in group.living(Role.STOP))
     return entry is not None and any(stop is not None and (stop - entry) * group.side >= 0 for stop in stops)
-
-
-def _is_closing(group: Group) -> bool:
-    return group.closing is not None and group.closing.keep == 0
 
 
 # --- reversing entries ----------------------------------------------------------------------------------
@@ -152,7 +148,7 @@ def _followed(group: Group, groups: Sequence[Group]) -> tuple[Group, str]:
     joined = (item.group_id for item in groups if _is_against(item, group))
     positions = [known.get(group_id) for group_id in dict.fromkeys((*group.tied_to, *joined))]
     left = [item for item in positions if item is None or not _has_ended_at(item, price)]
-    staying = [item for item in left if item is not None and not (_is_flat(item) or _is_closing(item))]
+    staying = [item for item in left if item is not None and not (_is_flat(item) or item.is_closing)]
     if (left and not staying) or any(item.is_waived for item in staying):
         return group.with_leg(group.entry.unwanted()), "the position it was to reverse ends in another way"
     group = replace(group, tied_to=tuple(item.group_id for item in staying))

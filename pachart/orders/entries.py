@@ -162,7 +162,7 @@ def _leave(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     if isinstance(command, EnterMarket):
         return way_out(scene, scene.here)
     check_known(scene.here, scene.facts.instrument)
-    if any(group.closing is not None for group in scene.trades):
+    if all(group.is_closing for group in scene.trades):
         raise _impossible("the position is being closed")
     if _waits_for_its_bar(scene, command, is_fired):
         return Decision(is_armed=True)
@@ -206,14 +206,14 @@ def _reverse(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
         raise CommandRejected("duplicate", "a reversal is already waiting")
     if isinstance(command, EnterMarket):
         return _turned(scene, command)
-    if any(group.closing is not None for group in involved(scene.here)):
+    if all(group.is_closing for group in scene.trades):
         raise _impossible("the position is being closed")
     if _waits_for_its_bar(scene, command, is_fired):
         return Decision(is_armed=True)
     draft, price = _draft(scene, command, is_exact=True), _entry_price(scene, command)
     if is_fired and is_passed(command.side, price, scene.facts):
         return _reached(scene, _turned(scene, command), "reversed", price)
-    names = tuple(group.group_id for group in scene.trades)
+    names = tuple(group.group_id for group in scene.trades if not group.is_closing)
     return Decision(groups=_with_stops_at(scene, price), drafts=(replace(draft, tied_to=names),))
 
 
@@ -316,7 +316,8 @@ def _setup(scene: Scene, command: EnterSignal) -> Setup:
 
 def _with_stops_at(scene: Scene, price: int) -> tuple[Group, ...]:
     """The position with every stop at `price`, where the reversing entry waits."""
-    trades, members = scene.trades, scene.members
+    members = scene.members
+    trades = [group for group in members if group.held]
     stops = [leg for group in trades for leg in group.living(Role.STOP)]
     side = trades[0].direction
     if any(leg.aim is not None and (leg.aim - price) * side > 0 for leg in stops):

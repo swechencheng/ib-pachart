@@ -274,6 +274,11 @@ class Group:
         return self.is_added and not self.entry.is_over
 
     @property
+    def is_closing(self) -> bool:
+        """Whether nothing of it shall stay. A trade that only gets smaller goes on like any other."""
+        return self.closing is not None and self.closing.keep == 0
+
+    @property
     def covered(self) -> int:
         """Contracts that a working stop would close."""
         return sum(leg.remaining for leg in self.living(Role.STOP) if leg.state is LegState.WORKING)
