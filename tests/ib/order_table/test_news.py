@@ -257,6 +257,18 @@ async def test_an_order_that_cannot_be_read_is_logged_once_and_stops_nothing(des
     ]
 
 
+@pytest.mark.parametrize("word", ["LMT", "TRAIL"])
+async def test_a_stop_that_somebody_made_another_order_of_is_told_and_keeps_its_price(trade, desk, word):
+    """Its new price means something else: a limit is no stop that the market has passed."""
+    desk.echo(13, orderType=word, lmtPrice=6930.0)
+    desk.echo(13)
+
+    text = f"somebody has made it a {word} order at IBKR, the desk goes on with the old terms"
+    assert trade.told == [Notice(13, 0, text)]
+    opened, _ = await trade.read()
+    assert opened[1].price == 27609
+
+
 # --- what only the complete lists can tell ---------------------------------------------------------------
 
 

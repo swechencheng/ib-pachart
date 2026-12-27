@@ -56,6 +56,7 @@ class OrderTable:
         self._unexplained: set[int] = set()  # numbers that only the lists can say something about
         self._awaited: set[int] = set()  # not known here, but IBKR may still answer about them
         self._asleep: set[int] = set()  # stops of which it was told that they sleep
+        self._remade: set[int] = set()  # orders of which it was told that they are of another type now
         self._logged: set[str] = set()
 
     def attach(self, ib: IB) -> None:
@@ -158,20 +159,30 @@ class OrderTable:
         """IBKR's copy of an order of ours. None for all others, and when it makes no sense."""
         if not self._is_ours(trade):
             return None
-        number = trade.order.orderId
+        number, ref = trade.order.orderId, trade.order.orderRef
+        known = self._orders.get(number)
+        if known is not None and known.ref != ref:
+            self._log_once(f"order {number} is {known.ref} here and {ref} at IBKR")
+            return None
+        if known is not None and (word := order_wire.other_type(trade, known.type)):
+            self._warn_of_type(number, word)
+            return None
         try:
             instrument = self._instruments.get(trade.contract.symbol)
             if instrument is None:
                 raise ValueError(f"{trade.contract.symbol} is no instrument of ours")
-            echo = order_wire.read_echo(trade, instrument)
+            return order_wire.read_echo(trade, instrument)
         except ValueError as error:
             self._log_once(f"order {number} cannot be read: {error}")
             return None
-        known = self._orders.get(echo.order_id)
-        if known is not None and known.ref != echo.ref:
-            self._log_once(f"order {number} is {known.ref} here and {echo.ref} at IBKR")
-            return None
-        return echo
+
+    def _warn_of_type(self, number: int, word: str) -> None:
+        """Another type can be chosen by hand in the programs of IBKR. The prices mean something else then, so
+        they must not be taken for those of the old kind."""
+        if number not in self._remade:
+            self._remade.add(number)
+            text = f"somebody has made it a {word} order at IBKR, the desk goes on with the old terms"
+            self._tell(Notice(number, OWN_WARNING, text))
 
     def _log_once(self, message: str) -> None:
         if message not in self._logged:

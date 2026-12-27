@@ -158,6 +158,12 @@ def read_echo(trade: Trade, instrument: Instrument) -> Echo:
     )
 
 
+def other_type(trade: Trade, kind: OrderType) -> str:
+    """IBKR's name for the type that the order has there, empty when it is still of this kind."""
+    word = (trade.serverOrder or trade.order).orderType
+    return "" if _TYPES.get(word) is kind else word
+
+
 def _echoed_terms(order: Order, kind: OrderType, quantity: int, instrument: Instrument) -> Terms:
     limit = price_ticks(order.lmtPrice, instrument)
     if kind is OrderType.STOP:

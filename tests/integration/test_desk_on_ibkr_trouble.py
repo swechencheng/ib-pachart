@@ -215,6 +215,23 @@ async def test_a_stop_that_is_moved_by_hand_is_shown_there(stand):
     assert stand.prices(STOP) == [1005]
 
 
+async def test_a_stop_that_is_made_a_limit_by_hand_does_not_close_the_trade(stand):
+    """The desk goes on to watch the old price: it closes the trade when the market gets there."""
+    await stand.open()
+    stop = stand.order(STOP)
+    stop.kind, stop.trigger, stop.limit = "LMT", None, 1040
+    stand.ibkr.on_order(stop)
+    await stand.wait(30)
+    assert (stand.position, stand.prices(STOP)) == (1, [1000])
+    assert any("somebody has made it a LMT order" in text for text in stand.said)
+
+    await stand.price(995)
+    await stand.wait(5)
+
+    assert stand.position == 0
+    await stand.check()
+
+
 async def test_an_execution_without_a_reference_is_ours_all_the_same(stand):
     stand.ibkr.habits.keeps_refs = False
     await stand.open(quantity=2)
