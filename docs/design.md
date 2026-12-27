@@ -264,6 +264,13 @@ The page knows these rules too, to say at once why a key is off; the desk has th
 both together: it tells which orders the desk takes in some situations. `python -m tests.order_cases` writes it anew after a
 rule has changed on purpose, and then the page's tests show what the page still has to learn.
 
+**An added trade lives and dies with its position.** It is an entry that was given in the direction of an open position, and
+the ledger remembers that. While it waits, everything that moves the stop of the position moves its stop too: break-even, the
+trail, an exit or a reversal at a stop, and a drag when both had the same price. When that stop reaches its own entry, or when
+the position ends in whatever way, the desk takes the add back with a note; contracts that were filled faster than that are
+closed. A reversal turns round what has joined the position by then as well. Two entries that were given while flat are
+independent of each other.
+
 Moving a stop further away than it was asks for confirmation on the page.
 
 Legs with the same role and price are one line on the chart and one row in the panel; they are dragged and edited

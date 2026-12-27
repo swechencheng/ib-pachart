@@ -49,7 +49,7 @@ def _watched(group: Group, outlook: Outlook) -> tuple[Group, tuple[Note, ...]]:
 
 def _linked(state: State, outlook: Outlook) -> tuple[tuple[Group, ...], tuple[Note, ...]]:
     try:
-        return link(tuple(state.groups.values()), outlook.instruments)
+        return link(tuple(state.groups.values()), outlook.instruments, outlook.now)
     except Exception:
         outlook.failures.log("link", "cannot link the trades with each other")
         return (), ()

@@ -120,6 +120,11 @@ class Leg:
         """The exchange must have taken it: what IBKR does with a change before that is not known."""
         return self.can_cancel(now) and self.asked is None and self.state is not LegState.PENDING
 
+    def meant_for(self, price: int) -> Leg:
+        """With the wish for this price, or with none when the broker has confirmed it already."""
+        is_there = price == self.terms.price and self.asked is None
+        return replace(self, wanted=None if is_there else price, refused=None)
+
     def unwanted(self) -> Leg:
         """With the wish that it shall go, instead of any wish for another price."""
         return replace(self, cancel_wanted=True, wanted=None)
@@ -208,6 +213,7 @@ class Group:
     trail: Trail = Trail.OFF
     pair: str = ""  # shared with the other entry of a breakout pair
     tied_to: tuple[str, ...] = ()  # the groups whose stops this reversing entry goes along with
+    is_added: bool = False  # it was given to join an open position, and it lives and dies with that
     closing: Closing | None = None
     mend: Exits | None = None  # new exits that are wished in place of the present ones
     repair: Repair = Repair.READY
@@ -245,6 +251,11 @@ class Group:
         """Whether it is part of the position, also when the broker calls contracts filled whose executions
         have not arrived yet."""
         return self.held > 0 or self.entry.missing > 0
+
+    @property
+    def is_joining(self) -> bool:
+        """Whether contracts of it can still join the position it was given for."""
+        return self.is_added and not self.entry.is_over
 
     @property
     def covered(self) -> int:

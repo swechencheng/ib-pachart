@@ -34,6 +34,17 @@ def involved(groups: Iterable[Group]) -> Groups:
     return tuple(group for group in groups if group.is_in or _is_going_in(group.entry))
 
 
+def members(groups: Iterable[Group], position: int) -> Groups:
+    """All that belongs to a position on this side, a positive or a negative number: its trades, also those
+    whose executions are missing, and the adds that wait to join it. They share one stop: whatever moves the
+    stop of the position moves it for all of them."""
+    return tuple(group for group in groups if group.direction * position > 0 and _belongs(group))
+
+
+def _belongs(group: Group) -> bool:
+    return group.is_in or group.is_joining
+
+
 def _is_going_in(entry: Leg) -> bool:
     return entry.type is OrderType.MARKET and not entry.is_over
 
@@ -128,8 +139,8 @@ def _tightened(groups: Groups, price: int, facts: Facts) -> Groups:
 
 
 def _protected_at(group: Group, price: int) -> Group:
-    is_bare = not group.living(Role.STOP) and group.closing is None and not group.is_in_doubt
-    if not is_bare:
+    is_free = group.held > 0 and group.closing is None and not group.is_in_doubt
+    if group.living(Role.STOP) or not is_free:
         return group
     target = next((leg.aim for leg in _lasting(group, Role.TARGET)), None)
     return protect(group, Exits(price, target))
@@ -148,8 +159,8 @@ def _lasting(group: Group, role: Role) -> Iterable[Leg]:
 
 
 def set_trail(groups: Iterable[Group], trail: Trail) -> Groups:
-    """How the stops of the open trades follow from the next final bar on."""
-    return tuple(replace(group, trail=trail) if group.held else group for group in groups)
+    """How the stops of a position follow from the next final bar on."""
+    return tuple(replace(group, trail=trail) if _belongs(group) else group for group in groups)
 
 
 def follow(groups: Iterable[Group], bars: Sequence[Bar], facts: Facts, *, offset: int) -> Groups:
@@ -160,7 +171,7 @@ def follow(groups: Iterable[Group], bars: Sequence[Bar], facts: Facts, *, offset
 
 def _trailed(group: Group, bars: Sequence[Bar], facts: Facts, offset: int) -> Group:
     is_free = group.closing is None and group.mend is None
-    if group.trail is Trail.OFF or not group.held or not is_free or not bars:
+    if group.trail is Trail.OFF or not _belongs(group) or not is_free or not bars:
         return group
     side = group.side
     price = bar_trail(bars, side) if group.trail is Trail.BAR else swing_trail(bars, side, offset=offset)

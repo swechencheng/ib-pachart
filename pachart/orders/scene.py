@@ -12,7 +12,7 @@ from pachart.market.contracts import FuturesContract
 from pachart.orders.book import Group
 from pachart.orders.facts import Facts
 from pachart.orders.model import Side
-from pachart.orders.position import opened
+from pachart.orders.position import members, opened
 from pachart.orders.setups import ExitRule, Exits
 
 FINAL_SECONDS: Final = 10.0  # how long after its end a bar may become final
@@ -77,3 +77,8 @@ class Scene:
     def trades(self) -> tuple[Group, ...]:
         """The open groups that make up the position."""
         return tuple(group for group in opened(self.here) if group.direction * self.position > 0)
+
+    @property
+    def members(self) -> tuple[Group, ...]:
+        """The position with all that belongs to it."""
+        return members(self.here, self.position)

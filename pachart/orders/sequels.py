@@ -11,6 +11,7 @@ from pachart.orders.book import Group
 from pachart.orders.commands import EnterMarket
 from pachart.orders.entries import Decision, Draft, decide, market_price
 from pachart.orders.gate import active, check_allowed, check_market
+from pachart.orders.links import POSITION_CLOSED
 from pachart.orders.model import OrderType, Role
 from pachart.orders.scene import Scene, Sequel
 from pachart.orders.sense import check_bracket
@@ -60,7 +61,7 @@ def resume(scene: Scene, sequel: Sequel) -> Decision | None:
     groups = [group for group in scene.groups if group.group_id in sequel.after]
     if sequel.exits is not None:
         return _instead(scene, sequel, sequel.exits, groups)
-    if sequel.rule is None or not all(group.is_over for group in groups):
+    if sequel.rule is None or any(group.is_holding for group in groups):
         return None
     con_id = sequel.contract.con_id
     command = EnterMarket(sequel.symbol, con_id, 0, sequel.side, sequel.quantity, sequel.rule)
@@ -80,12 +81,14 @@ def _instead(scene: Scene, sequel: Sequel, exits: Exits, groups: list[Group]) ->
     side = sequel.side
     if scene.position * side < 0:
         raise CommandRejected("stale_position", "there is a position in the other direction now")
+    if replaced.is_added and scene.position == 0:
+        raise CommandRejected("stale_position", POSITION_CLOSED)
     check_allowed(scene, {side: quantity})
     if sequel.contract.con_id != active(scene).con_id:
         raise CommandRejected("wrong_contract", f"{sequel.contract.local_symbol} may only be left")
     check_bracket(scene.facts.instrument, side, market_price(scene, side), exits)
     draft = Draft(sequel.contract, side, OrderType.MARKET, None, quantity, exits, "now", replaced.trail)
-    return Decision(drafts=(draft,))
+    return Decision(drafts=(replace(draft, is_added=replaced.is_added),))
 
 
 def _exits(group: Group) -> Exits:

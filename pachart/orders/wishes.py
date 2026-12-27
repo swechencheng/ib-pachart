@@ -30,8 +30,7 @@ def move(group: Group, leg: Leg, price: int, facts: Facts, *, max_chase: int) ->
         check_exit(leg.role, leg.side, price, facts)
     if not group.entry.is_over:
         _check_order(group, leg, price, facts)
-    is_known = price == leg.terms.price and leg.asked is None
-    return group.with_leg(replace(leg, wanted=None if is_known else price, refused=None))
+    return group.with_leg(leg.meant_for(price))
 
 
 def cancel(group: Group, leg: Leg, *, is_sure: bool) -> Group:
@@ -58,7 +57,7 @@ def close(group: Group, now: float, *, keep: int = 0) -> Group:
     if closing is not None and closing.keep <= keep:
         return group
     way = Way.MARKET if keep or group.living(Role.EXIT) else Way.TARGET
-    legs = (_released(leg) for leg in group.living())
+    legs = (_released(leg, is_open=group.is_in) for leg in group.living())
     return replace(group.with_legs(legs), closing=Closing(keep=keep, way=way, since=now), mend=None)
 
 
@@ -69,7 +68,7 @@ def tighten(group: Group, price: int) -> Group:
         for leg in group.living(Role.STOP)
         if leg.aim is not None and (price - leg.aim) * group.side > 0 and not is_ending(leg)
     )
-    return group.with_legs(replace(leg, wanted=price, refused=None) for leg in looser)
+    return group.with_legs(leg.meant_for(price) for leg in looser)
 
 
 def protect(group: Group, exits: Exits) -> Group:
@@ -118,10 +117,12 @@ def is_ending(leg: Leg) -> bool:
     return is_doubtful or leg.cancel_wanted or leg.cancel_sent or leg.state is LegState.CANCELLING
 
 
-def _released(leg: Leg) -> Leg:
-    """Without the wishes that a close replaces."""
-    leg = replace(leg, refused=None, wanted=None if leg.role is Role.TARGET else leg.wanted)
-    return leg.unwanted() if leg.role is Role.ENTRY else leg
+def _released(leg: Leg, *, is_open: bool) -> Leg:
+    """Without the wishes that a close replaces. Only the stop of an open trade is still needed meanwhile."""
+    if leg.role is Role.ENTRY:
+        return replace(leg.unwanted(), refused=None)
+    is_needed = is_open and leg.role is Role.STOP
+    return replace(leg, refused=None, wanted=leg.wanted if is_needed else None)
 
 
 def _check_order(group: Group, leg: Leg, price: int, facts: Facts) -> None:

@@ -40,6 +40,7 @@ from pachart.orders.position import (
     close_all,
     close_part,
     involved,
+    members,
     opened,
     set_trail,
     unanswered,
@@ -146,12 +147,17 @@ def _move(state: State, command: Move, outlook: Outlook) -> State:
     living, chase = _living(state, command.order_ids), outlook.config.orders.max_chase_ticks
     if not living:
         raise _gone()
-    for order_id in _with_stops(state, living):
+    order_ids = _with_stops(state, living)
+    joining = _adds_with(state, order_ids)
+    for order_id in order_ids:
+        if order_id in joining:
+            continue
         group, leg = _find(state, order_id)
         facts = outlook.facts_of(group)
         moved = move(group, leg, command.price, facts, max_chase=chase.of(facts.instrument.family))
         state = state.with_groups([moved])
-    return state
+    along = [group.with_leg(leg.meant_for(command.price)) for group, leg in joining.values()]
+    return state.with_groups(along)
 
 
 def _with_stops(state: State, order_ids: tuple[int, ...]) -> tuple[int, ...]:
@@ -164,6 +170,22 @@ def _with_stops(state: State, order_ids: tuple[int, ...]) -> tuple[int, ...]:
     }
     stops = (leg.order_id for name in sorted(tied) for leg in state.groups[name].living(Role.STOP))
     return tuple(dict.fromkeys((*order_ids, *stops)))
+
+
+def _adds_with(state: State, order_ids: Iterable[int]) -> dict[int, tuple[Group, Leg]]:
+    """The stops of adds that wait where one of these stops of their position is. They go along wherever their
+    own entry is: an add that this makes senseless is taken back."""
+    found = {}
+    for order_id in order_ids:
+        position, moved = _find(state, order_id)
+        if moved.role is not Role.STOP or not position.held:
+            continue
+        for group in members(state.of(position.symbol), position.direction):
+            if group.is_in or group.closing is not None or group.contract != position.contract:
+                continue
+            stops = (leg for leg in group.living(Role.STOP) if leg.aim == moved.aim and not is_ending(leg))
+            found |= {leg.order_id: (group, leg) for leg in stops}
+    return found
 
 
 def _tied_to(state: State, order_id: int) -> tuple[str, ...]:
@@ -291,7 +313,7 @@ def _break_even(state: State, command: BreakEven, outlook: Outlook) -> State:
     _check_symbol(outlook, command.symbol)
     _check_ready(outlook)
     scene = outlook.scene(state, command.symbol)
-    trades = tuple(group for group in scene.trades if group.closing is None)
+    trades = tuple(group for group in scene.members if group.closing is None)
     holdings = outlook.books.review(state).holdings
     average = next(
         (item.average for item in holdings if trades and item.con_id == trades[0].contract.con_id), None
@@ -303,10 +325,10 @@ def _break_even(state: State, command: BreakEven, outlook: Outlook) -> State:
 
 def _set_trail(state: State, command: SetTrail, outlook: Outlook) -> State:
     _check_symbol(outlook, command.symbol)
-    trades = opened(state.of(command.symbol))
-    if not trades:
+    groups = state.of(command.symbol)
+    if not opened(groups):
         raise _impossible(f"{command.symbol} has no open position")
-    return state.with_groups(set_trail(trades, command.trail))
+    return state.with_groups(set_trail(groups, command.trail))
 
 
 def _protect(state: State, command: Protect, outlook: Outlook) -> State:

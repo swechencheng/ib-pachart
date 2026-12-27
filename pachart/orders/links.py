@@ -1,36 +1,49 @@
-"""What groups owe each other: the two entries of a breakout pair, and an entry that reverses a position."""
+"""What groups owe each other: the two entries of a breakout pair, an entry that is added to a position, and
+one that reverses it."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from typing import Final
 
 from pachart.market.instruments import Instrument
 from pachart.orders import words
 from pachart.orders.book import Group, LegState
 from pachart.orders.model import Role
 from pachart.orders.view import Level, Note
+from pachart.orders.wishes import close
+
+POSITION_CLOSED: Final = "the position it was to join is closed"
 
 
 def link(
-    groups: Sequence[Group], instruments: Mapping[str, Instrument]
+    groups: Sequence[Group], instruments: Mapping[str, Instrument], now: float
 ) -> tuple[tuple[Group, ...], tuple[Note, ...]]:
     """The groups that change because of others, and what the trader should hear about it. `groups` are all
     that are not over, and those that have just ended."""
     changed, notes = [], []
     for group in groups:
-        if group.entry.is_over or group.entry.cancel_wanted:
+        if group.entry.is_over:
             continue
-        if group.pair:
-            after, reason = _paired(group, groups), ""
-        else:
-            after, reason = _followed(group, groups) if group.tied_to else (group, "")
+        after, reason = _linked(group, groups, now)
         if after != group:
             changed.append(after)
-        if reason:
+        if reason and not group.entry.cancel_wanted:
             name = words.name(instruments[group.symbol], group.entry)
             notes.append(Note(Level.WARN, f"{name} is cancelled: {reason}"))
     return tuple(changed), tuple(notes)
+
+
+def _linked(group: Group, groups: Sequence[Group], now: float) -> tuple[Group, str]:
+    """A group that still waits for contracts as the others want it, and why when it has to go."""
+    if group.is_added:
+        return _joined(group, groups, now)
+    if group.entry.cancel_wanted:
+        return group, ""
+    if group.pair:
+        return _paired(group, groups), ""
+    return _followed(group, groups) if group.tied_to else (group, "")
 
 
 # --- pairs ----------------------------------------------------------------------------------------------
@@ -52,26 +65,62 @@ def _has_begun(group: Group) -> bool:
     return group.entry.filled > 0 or group.entry.missing > 0
 
 
+# --- added trades ---------------------------------------------------------------------------------------
+
+
+def _joined(group: Group, groups: Sequence[Group], now: float) -> tuple[Group, str]:
+    """An add ends with its position. It gets the wish to be closed, not only a cancel: a fill can be faster
+    than that, and it would open what the trader has just left."""
+    if group.closing is not None or group.is_in:
+        return group, ""
+    if not any(_can_be_joined(item, group) for item in groups):
+        return close(group, now), POSITION_CLOSED
+    if _is_beyond_its_stop(group):
+        return close(group, now), "the stop of the position has reached it"
+    return group, ""
+
+
+def _can_be_joined(item: Group, group: Group) -> bool:
+    is_same_side = item.contract == group.contract and item.side is group.side
+    return is_same_side and item.is_in and not _is_closing(item)
+
+
+def _is_beyond_its_stop(group: Group) -> bool:
+    entry, stops = group.entry.aim, (leg.aim for leg in group.living(Role.STOP))
+    return entry is not None and any(stop is not None and (stop - entry) * group.side >= 0 for stop in stops)
+
+
+def _is_closing(group: Group) -> bool:
+    return group.closing is not None and group.closing.keep == 0
+
+
 # --- reversing entries ----------------------------------------------------------------------------------
 
 
 def _followed(group: Group, groups: Sequence[Group]) -> tuple[Group, str]:
     """The entry sits where the last stop of the position is, so that the position is out when it is filled.
-    It moves with that stop, and it goes when the position ends in any other way."""
+    It moves with that stop, and it goes when the position ends in any other way. What has joined the position
+    by now is reversed with it."""
     price = group.entry.aim
     known = {item.group_id: item for item in groups}
-    positions = [known.get(group_id) for group_id in group.tied_to]
-    waiting = [item for item in positions if item is None or not _has_ended_at(item, price)]
-    if any(item is None or _ends_otherwise(item) for item in waiting):
+    joined = (item.group_id for item in groups if _is_against(item, group))
+    positions = [known.get(group_id) for group_id in dict.fromkeys((*group.tied_to, *joined))]
+    left = [item for item in positions if item is None or not _has_ended_at(item, price)]
+    staying = [item for item in left if item is not None and not (_is_flat(item) or _is_closing(item))]
+    if (left and not staying) or any(item.is_waived for item in staying):
         return group.with_leg(group.entry.unwanted()), "the position it was to reverse ends in another way"
-    group = replace(group, tied_to=tuple(item.group_id for item in waiting if item is not None))
-    stops = [leg.aim for item in waiting if item for leg in item.living(Role.STOP) if leg.aim is not None]
+    group = replace(group, tied_to=tuple(item.group_id for item in staying))
+    stops = [leg.aim for item in staying for leg in item.living(Role.STOP) if leg.aim is not None]
     last = max(stops, key=lambda stop: stop * group.side, default=price)
     if last is None or last == price:
         return group, ""
     if not _fits(group, last):
         return group.with_leg(group.entry.unwanted()), "it cannot follow the stop beyond its own exits"
-    return group.with_leg(replace(group.entry, wanted=last, refused=None)), ""
+    return group.with_leg(group.entry.meant_for(last)), ""
+
+
+def _is_against(item: Group, group: Group) -> bool:
+    return item.contract == group.contract and item.side is not group.side and item.held > 0
 
 
 def _has_ended_at(position: Group, price: int | None) -> bool:
@@ -81,11 +130,6 @@ def _has_ended_at(position: Group, price: int | None) -> bool:
     closing = [fill for fill in position.fills if fill.side is not position.side]
     stop = position.leg(closing[-1].order_id) if closing else None
     return stop is not None and stop.role is Role.STOP and stop.terms.price == price
-
-
-def _ends_otherwise(position: Group) -> bool:
-    is_closing = position.closing is not None and position.closing.keep == 0
-    return _is_flat(position) or is_closing or position.is_waived
 
 
 def _is_flat(position: Group) -> bool:

@@ -105,7 +105,7 @@ def test_a_failure_in_one_group_does_not_stop_the_others(outlook, monkeypatch, c
 def test_a_failure_among_the_links_does_not_stop_the_watch(outlook, monkeypatch, caplog):
     from pachart.orders import reconcile
 
-    def link(groups, instruments):
+    def link(groups, instruments, now):
         raise RuntimeError("a bug")
 
     monkeypatch.setattr(reconcile, "link", link)

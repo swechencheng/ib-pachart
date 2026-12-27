@@ -87,6 +87,7 @@ def everything() -> Group:
         trail=Trail.SWING,
         pair="p1",
         tied_to=("g7", "g8"),
+        is_added=True,
         closing=Closing(1, Way.MARKET, START, START + 1, 3, START + 2),
         mend=Exits(985, None),
         repair=Repair.ASKING,

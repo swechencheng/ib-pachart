@@ -6,17 +6,17 @@ from pachart.market.instruments import CATALOGUE
 from pachart.orders.book import Closing, Group, LegState, Way
 from pachart.orders.links import link
 from pachart.orders.model import Side
-from tests.orders.samples import ENTRY_ID, STOP_ID, TARGET_ID, bracket, changed, fill_of, opened
+from tests.orders.samples import ENTRY_ID, START, STOP_ID, TARGET_ID, bracket, changed, fill_of, opened
 
 
 def linked(*groups: Group) -> dict[str, Group]:
     """All groups after `link`, by id."""
-    found, _ = link(groups, CATALOGUE)
+    found, _ = link(groups, CATALOGUE, START)
     return {group.group_id: group for group in (*groups, *found)}
 
 
 def said(*groups: Group) -> list[str]:
-    return [note.text for note in link(groups, CATALOGUE)[1]]
+    return [note.text for note in link(groups, CATALOGUE, START)[1]]
 
 
 # --- a breakout pair ------------------------------------------------------------------------------------
@@ -29,7 +29,7 @@ def pair() -> tuple[Group, Group]:
 
 
 def test_a_pair_waits_undisturbed():
-    assert link(pair(), CATALOGUE) == ((), ())
+    assert link(pair(), CATALOGUE, START) == ((), ())
 
 
 @pytest.mark.parametrize(
@@ -73,7 +73,7 @@ def test_two_entries_of_a_pair_that_are_filled_in_part_both_end():
 def test_two_filled_entries_of_a_pair_are_both_left_alone():
     upper, lower = pair()
 
-    assert link((opened(upper), opened(lower)), CATALOGUE) == ((), ())
+    assert link((opened(upper), opened(lower)), CATALOGUE, START) == ((), ())
 
 
 # --- an entry that reverses the position ------------------------------------------------------------------
@@ -90,7 +90,7 @@ def closed(group: Group, order_id: int, *, price: int) -> Group:
 
 
 def test_a_reversing_entry_waits_as_long_as_the_position_and_its_stop():
-    assert link((opened(bracket()), reversing()), CATALOGUE) == ((), ())
+    assert link((opened(bracket()), reversing()), CATALOGUE, START) == ((), ())
 
 
 def test_a_reversing_entry_stays_when_the_position_ends_by_its_stop():
@@ -128,7 +128,7 @@ def test_a_reversing_entry_is_cancelled_when_nobody_knows_its_position():
 def test_a_partial_close_leaves_the_reversing_entry_alone():
     position = replace(opened(bracket(quantity=3)), closing=Closing(keep=1, way=Way.MARKET))
 
-    assert link((position, reversing()), CATALOGUE) == ((), ())
+    assert link((position, reversing()), CATALOGUE, START) == ((), ())
 
 
 def test_a_reversing_entry_moves_with_the_stop():
@@ -164,16 +164,16 @@ def test_a_reversing_entry_that_cannot_follow_beyond_its_own_exits_is_cancelled(
 def test_a_reversing_entry_waits_while_the_stop_is_being_replaced():
     position = changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED)
 
-    assert link((position, reversing()), CATALOGUE) == ((), ())
+    assert link((position, reversing()), CATALOGUE, START) == ((), ())
 
 
 def test_a_position_whose_last_fill_is_missing_has_not_ended_yet():
     position = changed(opened(bracket()), TARGET_ID, state=LegState.FILLED, reported=1)
 
-    assert link((position, reversing()), CATALOGUE) == ((), ())
+    assert link((position, reversing()), CATALOGUE, START) == ((), ())
 
 
 def test_an_entry_that_has_ended_is_not_linked_any_more():
     ended = changed(reversing(), 91, state=LegState.CANCELLED)
 
-    assert link((ended,), CATALOGUE) == ((), ())
+    assert link((ended,), CATALOGUE, START) == ((), ())

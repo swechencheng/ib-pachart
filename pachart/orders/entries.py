@@ -30,6 +30,7 @@ from pachart.orders.position import check_known, close_all, exit_at, involved, s
 from pachart.orders.scene import Scene, Sequel
 from pachart.orders.sense import check_bracket, check_entry
 from pachart.orders.setups import Exits, Setup, exits_for, stop_entry, target_price
+from pachart.orders.wishes import tighten
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +47,7 @@ class Draft:
     trail: Trail = Trail.OFF
     tied_to: tuple[str, ...] = ()
     is_paired: bool = False
+    is_added: bool = False
 
     @property
     def size(self) -> int:
@@ -103,6 +105,7 @@ def bracket_of(draft: Draft, group_id: str, ids: tuple[int, ...], now: float, *,
         trail=draft.trail,
         pair=pair,
         tied_to=draft.tied_to,
+        is_added=draft.is_added,
     )
 
 
@@ -118,7 +121,8 @@ def _enter(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     if _waits_for_its_bar(scene, command, is_fired):
         return Decision(is_armed=True)
     is_added = bool(scene.trades)
-    return Decision(drafts=(_draft(scene, command, is_exact=not is_added),))
+    draft = _draft(scene, command, is_exact=not is_added)
+    return Decision(drafts=(replace(draft, is_added=is_added),))
 
 
 def _leave(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
@@ -138,7 +142,7 @@ def _leave(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     if _waits_for_its_bar(scene, command, is_fired):
         return Decision(is_armed=True)
     price = _entry_price(scene, command)
-    groups = exit_at(scene.trades, price, scene.facts)
+    groups = exit_at(scene.members, price, scene.facts)
     _check_button(scene, command, is_exact=False)
     return Decision(groups=groups)
 
@@ -155,7 +159,8 @@ def _reverse(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
         raise CommandRejected("duplicate", "a reversal is already waiting")
     trades, now = involved(scene.here), scene.facts.now
     if isinstance(command, EnterMarket):
-        names = tuple(group.group_id for group in trades)
+        # An add that is being taken back can still be filled, and then it has to be closed first too.
+        names = tuple(group.group_id for group in scene.here if group in trades or group.is_joining)
         sequel = Sequel(
             command.symbol, active(scene), command.side, command.quantity, command.rule, None, names, now
         )
@@ -166,7 +171,8 @@ def _reverse(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
         return Decision(is_armed=True)
     draft = _draft(scene, command, is_exact=True)
     groups = _with_stops_at(scene, _entry_price(scene, command))
-    return Decision(groups=groups, drafts=(replace(draft, tied_to=tuple(g.group_id for g in groups)),))
+    names = tuple(group.group_id for group in scene.trades)
+    return Decision(groups=groups, drafts=(replace(draft, tied_to=names),))
 
 
 def _pair(scene: Scene, command: EnterPair) -> Decision:
@@ -254,14 +260,14 @@ def _setup(scene: Scene, command: EnterSignal) -> Setup:
 
 def _with_stops_at(scene: Scene, price: int) -> tuple[Group, ...]:
     """The position with every stop at `price`, where the reversing entry waits."""
-    trades = scene.trades
+    trades, members = scene.trades, scene.members
     stops = [leg for group in trades for leg in group.living(Role.STOP)]
     side = trades[0].direction
     if any(leg.aim is not None and (leg.aim - price) * side > 0 for leg in stops):
         raise _impossible("a stop of the position is nearer: it would be flat before the reversal")
     if len(stops) >= len(trades) and all(leg.aim == price for leg in stops):
-        return trades
-    return exit_at(trades, price, scene.facts)
+        return tuple(tighten(group, price) for group in members)
+    return exit_at(members, price, scene.facts)
 
 
 def market_price(scene: Scene, side: Side) -> int:

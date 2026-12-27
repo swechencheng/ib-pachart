@@ -1,0 +1,220 @@
+"""An added trade lives and dies with its position: it has the same stop, also while it still waits."""
+
+import pytest
+
+from pachart.market.bars import Bar
+from pachart.orders.commands import BreakEven, Cancel, Close, Move, SetTrail, ToMarket
+from pachart.orders.model import OrderType, Role, Side, Trail
+from tests.orders.samples import MNQ
+from tests.orders.stage import at, is_empty, now
+
+BUY, SELL = Side.BUY, Side.SELL
+ENTRY, TARGET, STOP = Role.ENTRY, Role.TARGET, Role.STOP
+
+
+@pytest.fixture
+def adding(stage):
+    """Long 1 from 1020 with the stop at 1000, one more buy stop waits at 1045, the market is at 1035."""
+    stage.open(target=1100)
+    stage.buy(1045, stop=None, target=None)
+    stage.price(1035)
+    stage.wait(1)
+    return stage
+
+
+def finish_bar(stage, low: int, close: int) -> None:
+    start = stage.market.running["MES"].time
+    stage.price(close)
+    stage.market.finish(Bar(start, close, close + 2, low, close))
+    stage.desk.on_final_bar("MES")
+
+
+def drag(stage, price: int) -> None:
+    stage.do(Move((stage.leg(STOP, 0).order_id,), price))
+
+
+# --- one stop for all -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("tighten", "price"),
+    [
+        (lambda stage: stage.do(BreakEven("MES")), 1021),
+        (lambda stage: (stage.do(SetTrail("MES", Trail.BAR)), finish_bar(stage, 1026, 1035)), 1025),
+        (lambda stage: stage.do(at(1012, SELL, position=1, stop=None, target=None)), 1012),
+        (lambda stage: stage.do(at(1012, SELL, position=1, stop=1030, target=960, reverse=True)), 1012),
+        (lambda stage: drag(stage, 1015), 1015),
+        (lambda stage: drag(stage, 990), 990),
+    ],
+    ids=["break even", "trail", "exit at a stop", "reverse at a stop", "a drag", "a drag to the other side"],
+)
+def test_the_stop_of_a_waiting_add_goes_along_with_the_one_of_the_position(adding, tighten, price):
+    tighten(adding)
+    assert adding.prices(STOP)[:2] == [price, price]
+
+    adding.price(1045)
+    adding.price(price)
+
+    assert adding.position in (0, -1)
+    assert not [group for group in adding.groups if group.side is BUY]
+
+
+def test_an_add_whose_own_stop_is_moved_keeps_it(adding):
+    adding.do(Move((adding.leg(STOP, 1).order_id,), 1025))
+    drag(adding, 1010)
+
+    assert adding.prices(STOP) == [1010, 1025]
+
+
+def test_an_add_that_is_filled_after_a_reversal_was_placed_is_reversed_too(adding):
+    adding.do(at(1012, SELL, position=1, stop=1030, target=960, reverse=True))
+    adding.price(1045)
+    adding.wait(1)
+    assert adding.position == 2
+
+    adding.price(1012)
+    adding.wait(3)
+
+    assert adding.position == -1
+    assert [group.side for group in adding.groups] == [SELL]
+
+
+@pytest.mark.parametrize(
+    "tighten",
+    [lambda stage: stage.do(BreakEven("MES")), lambda stage: drag(stage, 1012)],
+    ids=["break even", "a drag"],
+)
+def test_an_add_is_taken_back_when_the_stop_of_the_position_reaches_it(stage, tighten):
+    stage.open(target=1100)
+    stage.buy(1010, type=OrderType.LIMIT, stop=None, target=None)
+    stage.price(1035)
+
+    tighten(stage)
+    stage.wait(1)
+
+    assert len(stage.groups) == 1
+    assert "MES buy limit 252.50 is cancelled: the stop of the position has reached it" in stage.said
+    assert not any(text.startswith("change stop") and "1010" in text for text in stage.broker.sent)
+
+
+# --- the end of the position ----------------------------------------------------------------------------
+
+
+GONE = "MES buy stop 261.25 is cancelled: the position it was to join is closed"
+ENDS = pytest.mark.parametrize(
+    "end",
+    [
+        lambda stage: stage.price(1000),
+        lambda stage: stage.do(Close("MES", 1)),
+        lambda stage: stage.do(now(SELL, position=1)),
+        lambda stage: stage.do(now(SELL, position=1, reverse=True)),
+        lambda stage: stage.do(Move((stage.leg(TARGET, 0).order_id,), 1036)) or stage.price(1036),
+    ],
+    ids=["stop", "close", "the sell key", "reverse", "target"],
+)
+
+
+@ENDS
+def test_a_waiting_add_is_taken_back_when_the_position_ends(adding, end):
+    end(adding)
+    adding.wait(3)
+
+    assert not [group for group in adding.groups if group.side is BUY]
+    assert GONE in adding.said
+
+
+def test_a_waiting_add_is_taken_back_when_a_reversal_at_the_stop_is_filled(adding):
+    adding.do(at(1012, SELL, position=1, stop=1030, target=960, reverse=True))
+
+    adding.price(1012)
+    adding.wait(3)
+
+    assert adding.position == -1
+    assert [group.side for group in adding.groups] == [SELL]
+    assert GONE in adding.said
+
+
+@pytest.mark.parametrize("is_cancelled", [False, True], ids=["waiting", "being cancelled"])
+def test_an_add_that_is_filled_before_its_cancel_arrives_does_not_stay(adding, is_cancelled):
+    adding.broker.holds_requests = True
+    if is_cancelled:
+        adding.do(Cancel((adding.leg(ENTRY).order_id,)))
+    adding.do(Close("MES", 1))
+    adding.price(1045)
+    adding.broker.holds_requests = False
+    adding.broker.arrive()
+    adding.wait(12)
+
+    assert is_empty(adding)
+
+
+def test_a_reversal_at_market_waits_for_the_end_of_an_add_that_was_filled_too_late(adding):
+    adding.broker.holds_requests = True
+    adding.do(now(SELL, position=1, reverse=True))
+    adding.broker.arrive(1)  # the position is closed
+    adding.price(1045)  # and the add is filled before its cancel arrives
+    adding.wait(1)
+    adding.broker.holds_requests = False
+    adding.broker.arrive()
+    adding.wait(12)
+
+    assert adding.position == -1
+    assert [group.side for group in adding.groups] == [SELL]
+
+
+def test_the_market_order_in_place_of_an_add_does_not_come_when_the_position_has_ended(adding):
+    adding.broker.holds_requests = True
+    adding.do(ToMarket(adding.leg(ENTRY).order_id))
+    adding.price(1000)
+    adding.broker.holds_requests = False
+    adding.broker.arrive()
+    adding.wait(5)
+
+    assert is_empty(adding)
+    text = "MES buy at market is not sent: the position it was to join is closed"
+    assert text in adding.said
+
+
+def test_an_add_is_remembered_as_one_over_a_restart(adding):
+    adding.restart()
+    adding.wait(1)
+
+    adding.price(1000)
+    adding.wait(3)
+
+    assert is_empty(adding)
+
+
+def test_an_add_stays_as_long_as_a_part_of_the_position_does(stage):
+    stage.open(quantity=2, target=1100)
+    stage.buy(1045, stop=None, target=None)
+    stage.price(1035)
+
+    stage.do(Close("MES", 2, 1))
+    stage.wait(5)
+
+    assert stage.position == 1
+    assert len(stage.groups) == 2
+
+
+def test_two_entries_that_were_given_while_flat_do_not_depend_on_each_other(stage):
+    stage.buy(1020)
+    stage.buy(1045, stop=1025, target=1085)
+    stage.price(1020)
+    stage.price(1030)
+
+    stage.do(BreakEven("MES"))
+    stage.price(1021)
+    stage.wait(3)
+
+    assert stage.prices(ENTRY, STOP) == [1045, 1025]
+
+
+def test_the_position_of_another_symbol_does_not_keep_an_add(adding):
+    adding.do(at(1020, symbol="MNQ", con_id=MNQ.con_id))
+    adding.price(1020, "MNQ")
+
+    adding.price(1000)
+    adding.wait(3)
+
+    assert [group.symbol for group in adding.groups] == ["MNQ"]
