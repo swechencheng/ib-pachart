@@ -31,7 +31,9 @@ export interface Edit {
   finish(): void;
   /** Escape: back to what was there at the beginning. */
   giveUp(): void;
-  /** The field goes away; what is typed is forgotten. */
+  /** The field goes off: nobody has said that the text is complete. */
+  forget(): void;
+  /** The field goes away, and what is typed with it. */
   stop(): void;
 }
 
@@ -46,8 +48,9 @@ export function createEdit(options: EditOptions): Edit {
   const applyNew = (number: number | null): void => {
     if (number !== null && number !== value.peek()) apply(number);
   };
+  const forget = (): void => void (typed.value = null);
   const giveUp = (): void => {
-    typed.value = null;
+    forget();
     if (isLive) applyNew(before);
   };
   // Somebody else has changed the value: a drag on the chart, a key beside the field.
@@ -88,9 +91,10 @@ export function createEdit(options: EditOptions): Edit {
       before = value.peek();
     },
     giveUp,
+    forget,
     stop() {
       stopListening();
-      typed.value = null;
+      forget();
     },
   };
 }

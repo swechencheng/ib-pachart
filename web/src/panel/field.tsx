@@ -44,7 +44,8 @@ export function Field(props: FieldProps): JSX.Element {
       onBlur={({ currentTarget }) => {
         // Another window is in front now. In this one the trader has not left the field.
         if (document.activeElement === currentTarget) return;
-        edit.finish();
+        if (currentTarget.disabled) edit.forget();
+        else edit.finish();
         props.onDone?.("leaving");
       }}
     />

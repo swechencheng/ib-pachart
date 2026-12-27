@@ -151,12 +151,24 @@ test("a field that vanishes while somebody types sends nothing, although the bro
   expect(applied).toEqual([]);
 });
 
-test("a field can be off", () => {
+/** Chrome takes the focus away from a field that is off, and tells the field. The test DOM does neither. */
+function loseFocusAsInChrome(field: HTMLInputElement): void {
+  const other = document.body.appendChild(document.createElement("button"));
+  other.focus();
+  field.dispatchEvent(new FocusEvent("blur"));
+  other.remove();
+}
+
+test("a field that goes off under the typing hands applies nothing and shows its value again", () => {
   const { stage, field } = open();
+  typeInto(field, "105");
 
   stage.frame(() => (isOff.value = true));
+  stage.frame(() => loseFocusAsInChrome(field));
 
   expect(field.disabled).toBe(true);
+  expect(applied).toEqual([]);
+  expect(field.value).toBe("100.0");
 });
 
 test("an empty field begins with a proposal", () => {
