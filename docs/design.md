@@ -77,8 +77,9 @@ carries every trade; it loses the lead when it falls more than 150 ms behind. Th
 seconds have been compared. The follower never moves the close, otherwise the candle would jump back to an older
 price. It takes over when the leader has been silent for two seconds and it has a newer trade.
 
-Whoever leads: an exact trade widens the range of its bar, sets the open when it is the first of its bar, and sets
-the close of the bar that has just ended.
+Whoever leads: an exact trade widens the range of its bar, and it sets the open when it is the first of its bar. The
+close of an ended bar is settled once, by its last exact trade: as soon as the exact stream has got to a later bar, at
+the latest when the bar becomes final.
 
 A trade belongs to the bar of its exchange second (`lastTimestamp`, tick-by-tick time). RTVolume (tick 48) comes up
 to 250 ms earlier but carries the gateway host's clock, which is 0.8 s off. Its price is used with our own arrival
@@ -95,8 +96,10 @@ Two moments, on purpose:
   (1.0 s without an exact stream). Then `feed` reports it once. Armed orders, trailing stops and signal prices
   use only final bars.
 
-A bar with a gap is not final before history has filled the gap. When that comes later than 30 s after its end the bar
-is final too, but nothing is reported any more: an order must not fire on an old bar.
+A bar with a gap is not final before history has filled the gap. The same holds when neither a price nor a quote came in
+the last three seconds of the bar: a quiet market looks like a broken line, so the next price or history decides. When
+that comes later than 30 s after its end the bar is final too, but nothing is reported any more: an order must not fire
+on an old bar.
 
 ### 3.3 History has the last word
 
@@ -104,7 +107,8 @@ Six seconds after every boundary (symbols staggered by 0.5 s, the default one fi
 `confirmed_until` are requested again, which is at least one session. IBKR's bars replace ours: that repairs
 late corrections and every gap, whatever caused it. When the bar that has just ended is not in the answer yet, the question
 is repeated half a minute later. The same request runs after a reconnect, after 1101 and
-1102, and after a stream had to be opened again. An empty answer never replaces anything.
+1102, and after a stream had to be opened again. An empty answer never replaces anything. The bar in progress keeps the
+close the streams have told; after a gap it gets the one of history, until a stream has told a price again.
 
 First start: 40 sessions in requests of at most ten days, the newest first and the default symbol first. IBKR has ten days at
 hand and answers in a second; whatever is older takes it up to a minute. Later starts load the
