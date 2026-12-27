@@ -220,7 +220,7 @@ test("a question about an order of one account is not answered for the other one
   expect(asked?.title).toBe("Remove the stop?");
   expect(page.heard("cmd")).toEqual([]);
   expect(state.question.value).toBeNull();
-  expect(texts()).toEqual(["The account has changed. Nothing was sent."]);
+  expect(texts()).toEqual(["The server is on the real account now. Nothing was sent."]);
   await expect(agreed).resolves.toBe(false);
 });
 
@@ -334,15 +334,38 @@ test("taking an armed entry back is no reason to say anything", () => {
   expect(texts()).toEqual([]);
 });
 
-test("another account after a reconnect is said out loud", () => {
+test("another account is said out loud, whether another page has changed it or a restart", () => {
   page.greet();
+
   page.say(says.trade({ account: "real" }));
+  expect(texts()).toEqual(["The server is on the real account now."]);
+
   page.sockets.last.break();
   vi.advanceTimersByTime(250);
-
   page.greet();
+  expect(texts().slice(1)).toEqual(["The server is on the paper account now."]);
+});
 
-  expect(texts()).toEqual(["The server is on the paper account now."]);
+test("a change of the account is no news to the page that has asked for it", async () => {
+  page.greet();
+  const answer = page.session.switchAccount("real", true);
+
+  page.say(says.trade({ account: "real" }));
+  page.say({ t: "ack", id: page.heard("account")[0]?.id ?? "", ok: true, code: "", text: "" });
+
+  await expect(answer).resolves.toMatchObject({ ok: true });
+  expect(texts()).toEqual([]);
+});
+
+test("a change of the account that comes after the page has given up waiting for it is said out loud", async () => {
+  page.greet();
+  const answer = page.session.switchAccount("real", true);
+  await vi.advanceTimersByTimeAsync(8000);
+  await expect(answer).resolves.toMatchObject({ code: "unknown_outcome" });
+
+  page.say(says.trade({ account: "real" }));
+
+  expect(texts()).toEqual(["The server is on the real account now."]);
 });
 
 // --- trouble ---

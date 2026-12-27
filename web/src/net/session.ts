@@ -123,7 +123,7 @@ function ordersOf(commands: Commands, desk: DeskNews, time: Timekeeper): Omit<Se
       const account = desk.account();
       return commands.send((id) => (account === null ? null : { t: "cmd", id, account, atMs: time.nowMs(), cmd }));
     },
-    switchAccount: (to, isConfirmed) => commands.send((id) => ({ t: "account", id, to, isConfirmed })),
+    switchAccount: (to, isConfirmed) => desk.asked(to, commands.send((id) => ({ t: "account", id, to, isConfirmed }))),
     rollNow: (symbol) => commands.send((id) => ({ t: "roll", id, symbol })),
   };
 }
