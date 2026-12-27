@@ -43,8 +43,8 @@ class Script:
 
 
 def script(seed: int) -> Script:
-    """Forty minutes in which orders of all kinds are placed, changed and cancelled. The price jumps twice, and
-    the exchange falls asleep twice."""
+    """Forty minutes in which orders of all kinds are placed, changed and cancelled. The price jumps twice,
+    and the exchange falls asleep twice."""
     rng = Random(seed)
     tapes = {}
     for item in ITEMS:
