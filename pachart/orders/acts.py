@@ -4,8 +4,9 @@ state or asks for new brackets, and it does all of it or raises `CommandRejected
 from __future__ import annotations
 
 import math
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
+from types import MappingProxyType
 
 from pachart.errors import CommandRejected
 from pachart.orders import words
@@ -291,9 +292,17 @@ def _flatten(state: State, command: Flatten, outlook: Outlook) -> Outcome:
     return replace(outcome, notes=(*outcome.notes, *notes))
 
 
-def flattened(state: State, symbol: str, outlook: Outlook, *, pause: float = 0.0) -> Outcome:
+def flattened(
+    state: State,
+    symbol: str,
+    outlook: Outlook,
+    *,
+    pause: float = 0.0,
+    staying: Mapping[str, int] = MappingProxyType({}),
+) -> Outcome:
     """Out of everything in this symbol: no entry waits any longer, and every trade is closed that is not
-    `unanswered`. A close that the broker has made impossible is started again only after `pause` seconds."""
+    `unanswered`, but for the contracts of it that are `staying`. A close that the broker has made impossible
+    is started again only after `pause` seconds."""
     now, instrument = outlook.now, outlook.instruments[symbol]
     state, notes = _without(state, [item for item in state.sequels if item.symbol == symbol])
     armed = tuple(item for item in state.armed if item.command.symbol != symbol)
@@ -304,7 +313,7 @@ def flattened(state: State, symbol: str, outlook: Outlook, *, pause: float = 0.0
         for item in state.of(symbol)
         if not unanswered(item, instrument) and (now - item.quiet_since >= pause or not _was_given_up(item))
     )
-    return Outcome(state.with_groups(close_all(due, now)), notes=notes)
+    return Outcome(state.with_groups(close_all(due, now, staying)), notes=notes)
 
 
 def _was_given_up(group: Group) -> bool:

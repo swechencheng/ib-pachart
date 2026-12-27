@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import replace
 from fractions import Fraction
 from functools import partial
@@ -15,6 +15,7 @@ from pachart.market.hours import session_from
 from pachart.orders import words
 from pachart.orders.acts import Outcome, decided, flattened
 from pachart.orders.book import Fill, Group, LegState
+from pachart.orders.elsewhere import by_trade, lacking, odd_since, reconsidered
 from pachart.orders.entries import Draft, decide, out_at
 from pachart.orders.model import Role
 from pachart.orders.news import without_dead_exits
@@ -26,7 +27,6 @@ from pachart.orders.view import Level, Note
 from pachart.orders.wishes import settle
 
 RETRY_SECONDS: Final = 60.0  # until the desk starts a close again that the broker did not let happen
-ODD_SECONDS: Final = 5.0  # how long the account may differ: executions and positions arrive one by one
 REPEATED_SECONDS: Final = 6 * 86_400.0  # the broker repeats the executions of seven days, today included
 COMPLETE_SECONDS: Final = 180.0  # the first lists after a restart can lack orders, so we ask every minute
 
@@ -98,21 +98,22 @@ def _dropped(armed: Armed, reason: str) -> Note:
 
 
 def at_tick(state: State, outlook: Outlook) -> Outcome:
-    """The end of the session, and a look at the position of the account."""
+    """The end of the session, and a look at the position of the account. What the account does not hold is
+    not closed before the break: somebody has done that already, or the news about a fill are on their way."""
     notes: tuple[Note, ...] = ()
+    state = reconsidered(state, outlook)
     for symbol in outlook.instruments:
         ending = outlook.ending(state, symbol)
         if ending is None or not ending.is_due:
             continue
-        outcome = flattened(state, symbol, outlook, pause=RETRY_SECONDS)
+        staying = by_trade(state, lacking(state, outlook))
+        outcome = flattened(state, symbol, outlook, pause=RETRY_SECONDS, staying=staying)
         if outcome.state is not state:
             text = f"{symbol} is closed before the break at {words.moment(ending.end)}"
             notes = (*notes, Note(Level.INFO, text), *outcome.notes)
         state = outcome.state
-    odd_since = _odd_since(state, outlook)
-    return Outcome(
-        state if odd_since == state.odd_since else replace(state, odd_since=odd_since), notes=notes
-    )
+    odd = odd_since(state, outlook)
+    return Outcome(state if odd == state.odd_since else replace(state, odd_since=odd), notes=notes)
 
 
 def without_expired(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
@@ -213,19 +214,3 @@ def _vain(armed: Armed, state: State, outlook: Outlook) -> str:
         return "its bar did not become final in time"
     is_there = position * command.position > 0 if armed.is_way_out else position == command.position
     return "" if is_there else "the position has changed since"
-
-
-def _odd_since(state: State, outlook: Outlook) -> Mapping[int, float]:
-    """The contracts in which the account holds something else than we do, and since when that is so. Others
-    may trade the same ones, so a contract that we have not touched today or on the trade date before is none
-    of our business. One that has expired leaves the account hours after us, and that is no order's doing."""
-    account = state.account
-    if account is None or not outlook.is_ready:
-        return {}
-    ours = {item.con_id: item.quantity for item in outlook.books.review(state).holdings}
-    traded = {fill.con_id for fill in outlook.recent(state) if fill.order_id} | state.forgotten
-    return {
-        con_id: state.odd_since.get(con_id, outlook.now)
-        for con_id in sorted(ours.keys() | traded)
-        if ours.get(con_id, 0) != account.get(con_id, 0)
-    }

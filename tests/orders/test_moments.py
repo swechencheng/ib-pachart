@@ -9,10 +9,10 @@ from pachart.market.instruments import CATALOGUE
 from pachart.orders.acts import Outcome
 from pachart.orders.book import Closing, LegState, Repair
 from pachart.orders.commands import EnterSignal, When
+from pachart.orders.elsewhere import ODD_SECONDS
 from pachart.orders.model import Side, Trail
 from pachart.orders.moments import (
     COMPLETE_SECONDS,
-    ODD_SECONDS,
     at_final_bar,
     at_tick,
     without_bygone_entries,

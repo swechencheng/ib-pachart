@@ -7,8 +7,8 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pachart.market.contracts import FuturesContract
 from pachart.orders import words
 from pachart.orders.book import Group, Leg
+from pachart.orders.elsewhere import ODD_SECONDS, missing
 from pachart.orders.model import Role, Side
-from pachart.orders.moments import ODD_SECONDS
 from pachart.orders.outlook import Ending, Outlook
 from pachart.orders.position import opened
 from pachart.orders.state import State, Stranger
@@ -167,8 +167,13 @@ def _endings(state: State, outlook: Outlook) -> Iterator[Alert]:
         ending = outlook.ending(state, symbol)
         if ending is None or not ending.is_near or not state.is_busy(symbol):
             continue
-        is_open = bool(opened(state.of(symbol)))
-        level, text = _announcement(symbol, ending, is_open=is_open)
+        groups = opened(state.of(symbol))
+        if groups and not ending.is_kept and _are_gone(groups, state, outlook):
+            end = words.moment(ending.end)
+            text = f"{symbol} is not closed before the break at {end}: the account does not hold it"
+            yield Alert("flatten", symbol, Level.WARN, text)
+            continue
+        level, text = _announcement(symbol, ending, is_open=bool(groups))
         yield Alert("flatten", symbol, level, text)
 
 
@@ -189,9 +194,20 @@ def _left_open(state: State, outlook: Outlook) -> Iterator[Alert]:
         opening, groups = outlook.reopening(state, symbol), opened(state.of(symbol))
         if opening is None or not groups:
             continue
+        if _are_gone(groups, state, outlook):
+            text = f"{symbol} was not closed before the break: the account does not hold it"
+            yield Alert("flatten", symbol, Level.BAD, text)
+            continue
         what = "it is closed" if all(group.is_closing for group in groups) else "close it"
         text = f"{symbol} could not be closed before the break: {what} when the market opens"
         yield Alert("flatten", symbol, Level.BAD, f"{text} at {words.moment(opening)}")
+
+
+def _are_gone(groups: Iterable[Group], state: State, outlook: Outlook) -> bool:
+    """Whether the account holds nothing of these trades, so that the desk leaves them alone."""
+    lacks = missing(state, outlook)
+    here = {group.contract.con_id for group in groups}
+    return sum(lacks.get(con_id, 0) for con_id in here) == sum(group.held for group in groups)
 
 
 def _rolls(state: State, outlook: Outlook) -> Iterator[Alert]:

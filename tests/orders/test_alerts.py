@@ -7,8 +7,8 @@ from pachart.market.instruments import CATALOGUE
 from pachart.orders.alerts import alerts
 from pachart.orders.book import Closing, LegState, Terms
 from pachart.orders.commands import EnterSignal, When
+from pachart.orders.elsewhere import ODD_SECONDS
 from pachart.orders.model import Role, Side
-from pachart.orders.moments import ODD_SECONDS
 from pachart.orders.outlook import KEEP, Books, Outlook
 from pachart.orders.setups import ExitRule
 from pachart.orders.state import Armed, State, Stranger

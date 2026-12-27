@@ -7,8 +7,9 @@ Every function takes groups and returns them all, those that change with their n
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
+from types import MappingProxyType
 
 from pachart.errors import CommandRejected
 from pachart.market.bars import Bar
@@ -75,9 +76,17 @@ def check_known(groups: Iterable[Group], instrument: Instrument) -> None:
         raise CommandRejected("not_possible", reason)
 
 
-def close_all(groups: Iterable[Group], now: float) -> Groups:
-    """Close every trade that is open or can still be opened by its entry."""
-    return tuple(close(group, now) if group.is_in or not group.entry.is_over else group for group in groups)
+def close_all(
+    groups: Iterable[Group], now: float, staying: Mapping[str, int] = MappingProxyType({})
+) -> Groups:
+    """Close every trade that is open or can still be opened by its entry, but for so many contracts of it as
+    are `staying`, by the name of the trade."""
+    return tuple(_closed_down_to(group, staying.get(group.group_id, 0), now) for group in groups)
+
+
+def _closed_down_to(group: Group, keep: int, now: float) -> Group:
+    is_there = group.held <= keep if keep else not group.is_in
+    return group if is_there and group.entry.is_over else close(group, now, keep=keep)
 
 
 def close_part(groups: Iterable[Group], quantity: int, now: float) -> Groups:

@@ -28,7 +28,7 @@ from pachart.orders.broker import (
     Request,
     Restored,
 )
-from pachart.orders.model import OrderType, Role, parse_ref
+from pachart.orders.model import OrderType, Role, Side, parse_ref
 from tests.fakes import FakeClock
 
 SLIPPAGE = 20  # how far a stop may be filled beyond its price; the same as for MES
@@ -374,6 +374,16 @@ class FakeBroker:
         self._note(*(news[letter] for letter in self.quirks.fill_news))
         self._link(order, count)
         self._tell()
+
+    def by_hand(self, quantity: int, con_id: int = 101) -> None:
+        """The trader buys, or sells with a negative number, in TWS or in the app. IBKR tells the position and
+        an execution without a name of ours."""
+        self.positions[con_id] = self.positions.get(con_id, 0) + quantity
+        side, moment = Side(1 if quantity > 0 else -1), float(int(self.clock.now()))
+        exec_id = f"x{next(self._numbers)}.01"
+        fill = Filled(exec_id, 0, "", con_id, side, abs(quantity), self.last.get(con_id, 1000), moment)
+        self.fills.append(fill)
+        self._tell(BrokerPosition(con_id, self.positions[con_id]), fill, _commission(fill))
 
     def end(self, order_id: int, state: OrderState = OrderState.CANCELLED, text: str = "") -> None:
         """An order ends without another fill, by the broker's own will or on request."""

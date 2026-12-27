@@ -28,6 +28,7 @@ from pachart.orders.broker import Broker, BrokerEvent, LinkChanged, Restored
 from pachart.orders.commands import Command, EnterAt, EnterMarket, EnterPair, EnterSignal
 from pachart.orders.desk import DeskListener
 from pachart.orders.dispatch import Message, Parcel, packed
+from pachart.orders.elsewhere import reconsidered
 from pachart.orders.entries import Draft
 from pachart.orders.intake import take
 from pachart.orders.keeper import Keeper
@@ -198,7 +199,7 @@ class TradingDesk:
         _log.info("the broker of the %s desk is %s %s", self.kind, event.state, event.reason)
         self._link = event
         if event.state is LinkState.READY:
-            return Outcome(self._state)
+            return Outcome(reconsidered(self._state, self._outlook(), is_new_link=True))
         self._has_read, self._is_new_link = False, True
         reason = "the connection to the broker broke"
         notes = tuple(not_sent(item.symbol, item.side, reason) for item in self._state.sequels)

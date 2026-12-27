@@ -1,0 +1,150 @@
+from dataclasses import replace
+
+import pytest
+
+from pachart.config import AccountKind, TradingConfig
+from pachart.market.instruments import CATALOGUE
+from pachart.orders.book import Closing, Way
+from pachart.orders.elsewhere import ODD_SECONDS, lacking, missing, reconsidered, shares
+from pachart.orders.model import Side
+from pachart.orders.outlook import Books, Outlook
+from pachart.orders.state import State
+from tests.fakes import FakeClock
+from tests.orders.fake_market import FakeMarket
+from tests.orders.samples import MES, MES_OLD, START, bracket, failures, opened, state_of
+
+INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
+BUY, SELL = Side.BUY, Side.SELL
+
+
+@pytest.fixture
+def outlook():
+    market, config = FakeMarket(FakeClock(START)), TradingConfig(AccountKind.PAPER)
+    return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), failures(), is_ready=True)
+
+
+def trade(name: str, side: Side = BUY, quantity: int = 1, *, age: float = 0, **changes):
+    first_id = 100 * int(name.removeprefix("g"))
+    group = opened(bracket(group_id=name, side=side, quantity=quantity, first_id=first_id, **changes))
+    return replace(group, created=START - age)
+
+
+# --- what the account does not hold ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("side", "ours", "theirs", "count"),
+    [
+        (BUY, 1, 1, 0),
+        (BUY, 1, 3, 0),
+        (BUY, 1, 0, 1),
+        (BUY, 3, 1, 2),
+        (BUY, 2, -1, 2),
+        (SELL, 1, -1, 0),
+        (SELL, 2, -5, 0),
+        (SELL, 2, -1, 1),
+        (SELL, 1, 0, 1),
+        (SELL, 3, 2, 3),
+    ],
+)
+def test_what_the_account_lacks_is_counted_in_the_direction_of_our_position(
+    outlook, side, ours, theirs, count
+):
+    state = state_of(trade("g1", side, ours), account={MES.con_id: theirs} if theirs else {})
+
+    assert lacking(state, outlook) == ({MES.con_id: count} if count else {})
+
+
+def test_every_contract_is_looked_at_by_itself(outlook):
+    state = state_of(
+        trade("g1", BUY, 2),
+        trade("g2", SELL, contract=MES_OLD),
+        account={MES.con_id: 1, MES_OLD.con_id: 1},
+    )
+
+    assert lacking(state, outlook) == {MES.con_id: 1, MES_OLD.con_id: 1}
+
+
+def test_nobody_says_that_something_is_missing_before_the_account_is_known(outlook):
+    long = state_of(trade("g1"))
+
+    assert lacking(long, outlook) == {}
+    assert lacking(replace(long, account={}), replace(outlook, is_ready=False)) == {}
+    assert lacking(State(account={MES.con_id: 1}), outlook) == {}
+
+
+@pytest.mark.parametrize(
+    ("odd_since", "is_missing"),
+    [
+        ({}, False),
+        ({MES.con_id: START - ODD_SECONDS + 0.1}, False),
+        ({MES.con_id: START - ODD_SECONDS}, True),
+    ],
+)
+def test_contracts_are_missing_when_the_account_has_lacked_them_for_a_while(outlook, odd_since, is_missing):
+    state = state_of(trade("g1"), account={}, odd_since=odd_since)
+
+    assert missing(state, outlook) == ({MES.con_id: 1} if is_missing else {})
+
+
+# --- the trades they belong to --------------------------------------------------------------------------
+
+
+def test_the_oldest_trades_are_gone_first():
+    state = state_of(
+        trade("g1", age=10),
+        trade("g2", quantity=2, age=30),
+        trade("g3", SELL, age=40),
+        trade("g4", age=50, contract=MES_OLD),
+        bracket(group_id="g5", first_id=500),
+    )
+
+    assert shares(state, MES.con_id, 1) == {"g2": 1}
+    assert shares(state, MES.con_id, 2) == {"g2": 2}
+    assert shares(state, MES.con_id, 3) == {"g2": 2, "g1": 1}
+    assert shares(state, MES.con_id, 9) == {"g2": 2, "g1": 1}
+
+
+# --- a close that the broker has never heard of ---------------------------------------------------------
+
+
+@pytest.mark.parametrize(("theirs", "keep"), [(0, 3), (1, 2), (3, None)])
+def test_a_close_from_before_an_outage_leaves_out_what_the_account_does_not_hold_any_more(
+    outlook, theirs, keep
+):
+    group = replace(trade("g1", quantity=3), closing=Closing(since=START - 60))
+    state = state_of(group, account={MES.con_id: theirs})
+
+    after = reconsidered(state, outlook, is_new_link=True).groups["g1"]
+
+    if keep is None:
+        assert after == group
+    else:
+        assert after.closing == Closing(keep=keep, way=Way.MARKET, since=START - 60)
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        trade("g1"),
+        replace(trade("g1", quantity=3), closing=Closing(keep=2, way=Way.MARKET)),
+        replace(bracket(), closing=Closing()),
+    ],
+    ids=["no close", "it leaves as much", "an entry that goes"],
+)
+def test_nothing_else_is_reconsidered(outlook, group):
+    state = state_of(group, account={MES.con_id: 1})
+
+    assert reconsidered(state, outlook, is_new_link=True) is state
+
+
+@pytest.mark.parametrize(
+    ("refusals", "seconds", "keep"), [(1, ODD_SECONDS, 1), (0, ODD_SECONDS, 0), (1, ODD_SECONDS - 1, 0)]
+)
+def test_a_close_that_is_refused_ends_when_the_account_has_lost_the_trade_for_a_while(
+    outlook, refusals, seconds, keep
+):
+    group = replace(trade("g1"), closing=Closing(way=Way.MARKET, refusals=refusals))
+    state = state_of(group, account={}, odd_since={MES.con_id: START - seconds})
+
+    assert reconsidered(state, outlook).groups["g1"].closing.keep == keep
