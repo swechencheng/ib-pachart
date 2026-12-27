@@ -297,8 +297,9 @@ for NQ and MNQ, once a bar has closed beyond the high between). A trailing stop 
 - A stop is **overdue** when the last price has been beyond it for 3 s without a fill: the market jumped over the
   limit, or the order did not work. When a protective stop is overdue the desk closes the group by itself, as if Close
   had been pressed, and raises an alarm. An entry that is overdue is cancelled with a note; it is never chased.
-- IBKR activates the exits only when the entry has ended. So an entry that is filled in part, also one of a pair, has 3 s
-  for its rest; then the desk cancels the rest with a note, and the stop works for what was filled.
+- By IBKR's own words the exits begin to work only when their entry is filled completely. So an entry that is filled in
+  part, also one of a pair, has 3 s for its rest; then the desk cancels the rest with a note, and the stop works for what
+  was filled.
 
 ### 4.6 Limits
 
