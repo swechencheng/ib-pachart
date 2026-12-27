@@ -2,7 +2,8 @@
 
 Every contract trades every ten seconds while the exchange is open, along a wave that repeats every 40 bars.
 Live prices and history are cut from the same trades, so the true bar of any moment can be asked for (`bar`)
-and compared with the chart. A sample of a trade arrives 0.2 s after it, the trade itself after 0.5 s.
+and compared with the chart. A sample of a trade arrives 0.2 s after it, the trade itself after 0.5 s, and
+the quote is told again before the next one: a market in which nobody trades is quiet, but not silent.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from pachart.market.ports import LinkState, Listing, MarketListener, Print, Quot
 TRADE_EVERY: Final = 10
 SAMPLE_LAG: Final = 0.2
 EXACT_LAG: Final = 0.5
+QUOTE_AGAIN: Final = 8.0  # so long after a trade, whether another one has come or not
 CONNECT_SECONDS: Final = 0.3
 HISTORY_MISSES: Final = 2.0  # history does not know the trades of the last two seconds
 QUESTIONS_AT_ONCE: Final = 3
@@ -126,6 +128,7 @@ class FakeMarket:
         self._places = asyncio.Semaphore(QUESTIONS_AT_ONCE)
         self._listener: MarketListener | None = None
         self._open: dict[int, FuturesContract] = {}
+        self._quoted: dict[int, int] = {}
         self._extra: defaultdict[tuple[int, int], list[Trade]] = defaultdict(list)
 
     # --- the truth --------------------------------------------------------------------------------------
@@ -191,6 +194,7 @@ class FakeMarket:
         self.listener.on_print(Print(contract.con_id, stream, ticks, second, self.clock.now()))
 
     def quote(self, contract: FuturesContract, ticks: int) -> None:
+        self._quoted[contract.con_id] = ticks
         self.listener.on_quote(contract.con_id, Quote(ticks - 1, ticks, ticks, self.clock.now()))
 
     def connect(self) -> None:
@@ -265,7 +269,7 @@ class FakeMarket:
     # --- how it goes on ---------------------------------------------------------------------------------
 
     async def _trade_on(self) -> None:
-        """The trades of one moment in all open streams, each reported twice."""
+        """The trades of one moment in all open streams, each reported twice, and the quote once more."""
         moment = (int(self.clock.now()) // TRADE_EVERY + 1) * TRADE_EVERY
         if not self.calendar.is_open(moment):
             opening = self.calendar.next_open(moment)
@@ -281,6 +285,10 @@ class FakeMarket:
         for contract, ticks in trades:
             if ticks is not None and self._is_heard(contract):
                 self.print(contract, Stream.EXACT, ticks, moment)
+        await self.clock.sleep(moment + QUOTE_AGAIN - self.clock.now())
+        for contract, _ in trades:
+            if contract.con_id in self._quoted and self._is_heard(contract):
+                self.quote(contract, self._quoted[contract.con_id])
 
     def _price(self, contract: FuturesContract, moment: int) -> int | None:
         if self._is_paused(moment) or moment >= _end_of(contract):

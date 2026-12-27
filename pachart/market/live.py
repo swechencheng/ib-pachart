@@ -1,9 +1,10 @@
 """The moving end of a chart: live prices become bars, and bars become final for trading.
 
 A bar is final when no trade of it can be missing any more: the exact stream has reported a trade of a later
-bar, or the clock says that late trades would have arrived. Armed orders and trailing stops act on that
-moment, so it comes once per bar, and never for a bar with a gap. After an interruption history has to fill
-the gap first. When it cannot, the bar becomes final without an announcement, and nothing acts on it.
+bar, or the clock says that late trades would have arrived, in a market that still tells prices. Armed orders
+and trailing stops act on that moment, so it comes once per bar, and never for a bar with a gap. After an
+interruption history has to fill the gap first. When it cannot, the bar becomes final without an announcement,
+and nothing acts on it.
 
 Nothing here waits or reads a clock; every method gets the time it needs.
 """
@@ -24,8 +25,8 @@ from pachart.market.tape import Tape
 FINAL_DELAY: Final = 1.5  # after the end of a bar: exact trades are up to half a second late
 FINAL_DELAY_SAMPLED: Final = 1.0  # without an exact stream there is less to wait for
 ANNOUNCE_LIMIT: Final = 30.0  # an armed order must not fire on a bar that ended longer ago
-QUIET_LIMIT: Final = 12.0  # longer without any price, and a cut nobody has reported yet is possible
-SHORT_QUIET: Final = 3.0
+QUIET_LIMIT: Final = 12.0  # longer without any price is a gap: a cut that nobody has reported
+SHORT_QUIET: Final = 3.0  # hardly ever is a market quiet for longer, but it happens
 MANY_BARS: Final = 12  # when more change at once, a new picture is cheaper than the differences
 _LOG_EVERY: Final = 60.0
 
@@ -203,8 +204,8 @@ class LiveBars:
         covered_until = self._covered_until()
         if bar.end <= covered_until:
             return True
-        if self._race is None or self._last_life < bar.end - QUIET_LIMIT:
-            return False
+        if self._race is None or self._last_life < bar.end - SHORT_QUIET:
+            return False  # a quiet market, or a slow or broken line? The next price tells, or history
         return bar.time >= self._live_since or covered_until >= self._live_since
 
     def _is_given_up(self, bar: Bar, now: float) -> bool:

@@ -133,7 +133,7 @@ def test_a_bar_is_announced_only_once(live):
 
 
 def test_a_trade_that_comes_after_the_bar_was_final_still_corrects_it(live):
-    play(live, exact(T0 + 10, 100), exact(T0 + 295, 100))
+    play(live, exact(T0 + 10, 100), exact(T0 + 298, 100))
     assert live.settle(T1 + 1.5).is_final
     assert live.final_bars[-1].high == 100
 
@@ -347,6 +347,18 @@ def test_silence_before_the_end_may_be_a_cut_that_nobody_has_reported_yet(live):
     assert live.final_bars[-1].close == 109
 
 
+def test_a_silence_that_still_lasts_after_the_end_holds_the_bar_back(live):
+    """Is the market quiet, or is the line slow or cut? The next price tells."""
+    play(live, fast(T0 + 10, 100), exact(T0 + 292, 100))
+    assert live.settle(T1 + 1.5) == News()
+    assert live.settle(T1 + 3.4) == News()
+
+    live.on_print(Print(1, Stream.EXACT, 107, T0 + 295, T1 + 3.5))
+
+    assert live.settle(T1 + 3.6).is_final
+    assert live.final_bars[-1] == Bar(T0, 100, 107, 100, 107)
+
+
 def test_a_long_silence_inside_a_bar_is_a_gap_too(live):
     play(live, fast(T0 + 10, 100))
     live.on_print(fast(T0 + 60, 101))
@@ -361,7 +373,7 @@ def test_a_short_pause_is_no_gap(live):
     for moment in range(T0 + 110, T1, 10):
         live.on_print(exact(moment, 100))
 
-    assert live.settle(T1 + 1.5).is_final
+    assert live.on_print(exact(T1, 100)).is_final
 
 
 def test_the_time_before_the_open_is_no_gap(live):
