@@ -261,6 +261,40 @@ async def test_the_exchanges_of_both_accounts_can_sleep(visitor):
         assert states == [OrderState.PENDING, OrderState.WORKING]
 
 
+async def test_of_a_trade_in_another_program_only_the_position_is_told_where_there_was_one(visitor):
+    async with visitor.present():
+        visitor.send(OrderType.MARKET, Side.BUY)
+        await visitor.clock.advance(1)
+        before = {kind: len(events) for kind, events in visitor.told.items()}
+
+        visitor.world.command("elsewhere", {"symbol": "MES", "quantity": -3})
+        await visitor.clock.advance(1)
+
+        news = {kind: events[before[kind] :] for kind, events in visitor.told.items()}
+        assert news == {PAPER: [BrokerPosition(CONTRACT.con_id, -2)], REAL: []}
+
+
+async def test_what_was_traded_in_another_program_during_an_outage_is_in_the_next_reading(visitor):
+    async with visitor.present():
+        visitor.send(OrderType.MARKET, Side.BUY)
+        await visitor.clock.advance(1)
+        visitor.world.command("outage", {"seconds": 20, "what": "orders"})
+        visitor.world.command("elsewhere", {"symbol": "MES", "quantity": 1})
+        await visitor.clock.advance(30)
+
+    assert visitor.heard(Restored)[-1].positions == (BrokerPosition(CONTRACT.con_id, 2),)
+    assert len(visitor.heard(Restored)[-1].fills) == 1
+
+
+async def test_only_in_what_an_account_holds_somebody_can_trade_elsewhere(visitor):
+    async with visitor.present():
+        visitor.send(OrderType.MARKET, Side.BUY)
+        await visitor.clock.advance(1)
+
+        with pytest.raises(ValueError, match="no account holds NQ"):
+            visitor.world.command("elsewhere", {"symbol": "NQ", "quantity": -1})
+
+
 @pytest.mark.parametrize(
     ("name", "more", "readings"),
     [("hold", {}, 1), ("silent", {}, 1), ("degrade", {}, 2), ("outage", {"what": "both"}, 2)],
@@ -302,6 +336,9 @@ async def test_a_trouble_ends_when_it_is_ordered_for_no_time_at_all(visitor, nam
         ("refuse", {"request": "refresh", "count": 1}, "request must be one of place, modify, cancel"),
         ("refuse", {"request": "place", "count": -1}, "count must be a whole number from 0"),
         ("slow", {"latency": -0.1}, "latency must be a number from 0"),
+        ("elsewhere", {"symbol": "MES"}, "elsewhere needs symbol and quantity"),
+        ("elsewhere", {"symbol": "MES", "quantity": 0.5}, "quantity must be a whole number"),
+        ("elsewhere", {"symbol": "MES", "quantity": -1}, "no account holds MES"),
     ],
 )
 async def test_a_command_that_makes_no_sense_is_refused_and_changes_nothing(visitor, name, args, complaint):

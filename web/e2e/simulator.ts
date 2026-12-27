@@ -85,7 +85,7 @@ export class Simulator {
     rmSync(this.#folder, { recursive: true, force: true });
   }
 
-  /** Makes something happen: jump, hold, outage, degrade, refuse, asleep, silent, slow. */
+  /** Makes something happen: jump, hold, outage, degrade, refuse, asleep, silent, slow, elsewhere. */
   async simulate(name: string, args: Record<string, unknown> = {}): Promise<void> {
     const answer = await fetch(`${this.url}/api/sim`, {
       method: "POST",

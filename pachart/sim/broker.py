@@ -188,6 +188,17 @@ class SimBroker:
         """Refuse the next requests of a kind. In a bracket every order counts."""
         self._exchange.refuse_next(request, count)
 
+    def trade_elsewhere(self, symbol: str, quantity: int) -> bool:
+        """Somebody trades so many contracts of a position on this account in another program. False when the
+        account holds none in this symbol."""
+        now = self._clock.now()
+        self._advance(now)
+        is_done = self._exchange.trade_elsewhere(symbol, quantity, now)
+        self._news.extend(self._exchange.take_news())
+        self._save()
+        self._alarm.ring()
+        return is_done
+
     def sleep(self, seconds: float) -> None:
         """The exchange takes neither orders nor cancels for so long, and nothing is filled."""
         now = self._clock.now()

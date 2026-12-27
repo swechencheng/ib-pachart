@@ -3,14 +3,18 @@
 A tester can make things happen in it (`command`). Whatever lasts for some `seconds` ends at once when it is
 ordered again for 0 seconds.
 
-    jump     symbol, ticks    the prices of its family move by so much within a second, and stay there
-    hold     seconds          all prices stand still
-    outage   seconds, what    the gateway is gone, for "data", for "orders" or for "both"
-    degrade  seconds          the gateways are there, but they have lost the exchange
-    refuse   request, count   the next requests are refused: "place" (every order counts), "modify", "cancel"
-    asleep   seconds          the exchanges fill nothing, orders and cancels stay pending until they wake up
-    silent   seconds          no prices arrive, and nobody says why
-    slow     latency          every answer of the brokers takes so many seconds from now on
+    jump       symbol, ticks     the prices of its family move by so much within a second, and stay there
+    hold       seconds           all prices stand still
+    outage     seconds, what     the gateway is gone, for "data", for "orders" or for "both"
+    degrade    seconds           the gateways are there, but they have lost the exchange
+    refuse     request, count    the next requests are refused: "place" (every order counts), "modify",
+                                 "cancel"
+    asleep     seconds           the exchanges fill nothing, orders and cancels stay pending until they
+                                 wake up
+    silent     seconds           no prices arrive, and nobody says why
+    slow       latency           every answer of the brokers takes so many seconds from now on
+    elsewhere  symbol, quantity  somebody buys so many contracts in another program, or sells them when
+                                 it is negative: on every account that holds some
 """
 
 from __future__ import annotations
@@ -63,6 +67,7 @@ class SimWorld:
                 "asleep": (self._sleep, {"seconds": seconds}),
                 "silent": (self.market.silence, {"seconds": seconds}),
                 "slow": (self._slow, {"latency": _number(_LONGEST_LATENCY)}),
+                "elsewhere": (self._elsewhere, {"symbol": _one_of(instruments), "quantity": _contracts}),
             }
         )
 
@@ -102,6 +107,10 @@ class SimWorld:
     def _slow(self, latency: float) -> None:
         for broker in self._brokers.values():
             broker.slow(latency)
+
+    def _elsewhere(self, symbol: str, quantity: int) -> None:
+        if not any([broker.trade_elsewhere(symbol, quantity) for broker in self._brokers.values()]):
+            raise ValueError(f"no account holds {symbol}")
 
 
 # --- reading arguments ----------------------------------------------------------------------------------
@@ -145,3 +154,4 @@ def _whole(lowest: int, highest: int) -> Reader:
 
 _ticks: Final = _whole(-_LARGEST_JUMP, _LARGEST_JUMP)
 _count: Final = _whole(0, _LARGEST_COUNT)
+_contracts: Final = _whole(-_LARGEST_COUNT, _LARGEST_COUNT)

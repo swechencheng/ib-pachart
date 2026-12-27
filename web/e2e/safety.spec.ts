@@ -80,6 +80,28 @@ test("orders that the ledger does not know any more are told, and gone when the 
   await expect.poll(async () => (await desk.trade())?.alerts).toEqual([]);
 });
 
+test("a trade that was closed in another program is booked at the price of the trader, and its orders go", async ({ page, simulator }) => {
+  const desk = await Desk.open(page, simulator.url);
+  await desk.buyOne();
+  await simulator.simulate("hold", { seconds: 120 });
+  const bought = (await desk.trade())?.fills[0]?.price ?? 0;
+
+  await simulator.simulate("elsewhere", { symbol: "MES", quantity: -1 });
+
+  const alert = desk.panel.getByRole("alert").filter({ hasText: /^The account holds 0 MES\w\d, this desk 1: the stop and the target still work/ });
+  await expect(alert).toBeVisible(); // after 5 s: a difference has to last before it is told
+  await desk.press("It was closed elsewhere");
+  await desk.panel.getByRole("textbox", { name: "Price at which it was closed" }).fill(String((bought + 20) / 4));
+  await desk.press("Book it and cancel its orders");
+
+  await desk.flatAndQuiet();
+  await expect(alert).toHaveCount(0);
+  await expect(desk.panel.getByText("Today, 1 trade")).toBeVisible();
+  const day = (await desk.trade())?.day;
+  expect(day).toMatchObject({ trades: 1, losers: 0 });
+  expect((day?.realized ?? 0) + (day?.commission ?? 0)).toBeCloseTo(20 * 1.25);
+});
+
 test("a stop entry that the market has left behind cannot be sent until the price is back", async ({ page, simulator }) => {
   const desk = await Desk.open(page, simulator.url);
   const before = await desk.lastPrice();

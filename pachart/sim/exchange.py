@@ -109,6 +109,17 @@ class Exchange:
         """Refuse so many requests of a kind; every order of a bracket is one."""
         self._to_refuse[request] = count
 
+    def trade_elsewhere(self, symbol: str, quantity: int, now: float) -> bool:
+        """Somebody trades so many contracts of a position in another program. IBKR tells us nothing about
+        that but the position. False when the account holds none in this symbol."""
+        for con_id, held in self._books.positions.items():
+            tape = self._tapes(con_id)
+            if held and tape is not None and tape.contract.contract.symbol == symbol:
+                self._books.positions[con_id] = held + quantity
+                self._tell(now + self.latency / 2, BrokerPosition(con_id, held + quantity))
+                return True
+        return False
+
     def lose_requests(self, now: float) -> None:
         """The connection breaks: what has not arrived yet never does. What has arrived is carried out."""
         books = self._books
