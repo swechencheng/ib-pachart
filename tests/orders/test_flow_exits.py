@@ -95,6 +95,62 @@ def test_a_cancelled_target_that_takes_the_stop_along_gets_the_stop_back(stage):
     assert [(leg.role, leg.price) for leg in stage.groups[0].legs] == [(STOP, 1000)]
 
 
+@pytest.mark.parametrize(
+    ("last", "command", "price"),
+    [
+        (1030, lambda stage: BreakEven("MES"), 1021),
+        (1020, lambda stage: Move((stage.leg(STOP).order_id,), 1008), 1008),
+        (1020, lambda stage: at(1012, SELL, position=1), 1012),
+    ],
+    ids=["break even", "moved", "exit at a price"],
+)
+@pytest.mark.parametrize("is_told", [False, True])
+def test_a_stop_that_is_moved_while_it_ends_with_its_target_comes_back_at_the_new_price(
+    stage, last, command, price, is_told
+):
+    stage.broker.quirks.cancels_spread = True
+    stage.open()
+    stage.price(last)
+    stage.broker.holds_news = True
+
+    stage.do(Cancel((stage.leg(TARGET).order_id,)))
+    if is_told:
+        stage.broker.deliver(1)  # the target is being cancelled
+    stage.do(command(stage))
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(5)
+
+    assert [(leg.role, leg.price) for leg in stage.groups[0].legs] == [(STOP, price)]
+
+
+def test_the_stop_that_comes_back_for_a_target_that_was_taken_away_is_replaced_again_when_it_vanishes(stage):
+    stage.broker.quirks.cancels_spread = True
+    stage.open()
+    stage.do(Cancel((stage.leg(TARGET).order_id,)))
+    stage.wait(5)
+    questions = stage.broker.questions
+
+    stage.broker.end(stage.leg(STOP).order_id, text="cancelled by the exchange")
+    stage.wait(5)
+
+    assert (stage.prices(STOP), stage.broker.questions > questions) == ([1000], True)
+
+
+def test_no_stop_comes_back_when_the_trader_takes_it_away_as_well(stage):
+    stage.broker.quirks.cancels_spread = True
+    stage.open()
+    stage.broker.holds_news = True
+
+    stage.do(Cancel((stage.leg(TARGET).order_id,)))
+    stage.do(Cancel((stage.leg(STOP).order_id,), force=True))
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(20)
+
+    assert (stage.position, stage.groups[0].legs) == (1, ())
+
+
 def test_a_cancelled_target_does_not_take_a_stop_along_that_was_replaced_before(stage):
     stage.broker.quirks.cancels_spread = True
     stage.open()

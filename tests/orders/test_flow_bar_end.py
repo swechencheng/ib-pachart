@@ -277,6 +277,22 @@ def test_a_way_out_that_is_reached_closes_also_what_waits_for_its_new_exits(two,
     assert is_empty(two)
 
 
+@pytest.mark.parametrize("wish", ["exit", "reversal", "trail"])
+def test_the_stop_follows_while_it_ends_with_a_target_that_is_taken_away(two, wish):
+    two.broker.quirks.cancels_spread = True
+    ask_for(two, wish)
+
+    end_bar_amid(two, Cancel(targets(two)), 1012)
+
+    exits = {(leg.role, leg.price) for group in two.groups if group.open for leg in group.legs}
+    assert (two.position, exits, two.alerts) == (2, {(STOP, 1009)}, {})
+    assert two.prices(Role.ENTRY) == ([1009] if wish == "reversal" else [])
+
+
+def targets(stage: Stage) -> tuple[int, ...]:
+    return tuple(leg.order_id for group in stage.groups for leg in group.legs if leg.role is TARGET)
+
+
 def without_targets(stage: Stage) -> None:
     targets = [leg.order_id for group in stage.groups for leg in group.legs if leg.role is TARGET]
     stage.do(Cancel(tuple(targets)))

@@ -345,7 +345,8 @@ beyond the market is still refused, because that is a slip of the hand.
 - An open quantity without a working stop for more than 3 s raises an alarm on the page with "Protect now".
 - A stop that ends although nobody has asked for that is placed again at its last price as soon as the lists of the broker
   confirm its end. This happens once: when the new one goes too, the trader has to act. A fill, a new connection or a target
-  that he takes away (IBKR ends the stop with it) allows it once more.
+  that he takes away allows it once more. IBKR ends the stop with such a target; a new one takes its place without a question
+  to the broker, at the price at which the stop was meant to be by then.
 - A stop is **overdue** when the last price has been beyond it for 3 s without a fill: the market jumped over the
   limit, or the order did not work. When a protective stop is overdue the desk closes the group by itself, as if Close
   had been pressed, and raises an alarm. An entry that is overdue is cancelled with a note; it is never chased. What it has

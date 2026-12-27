@@ -14,6 +14,7 @@ from typing import Final
 from pachart.orders.book import Fill, Group, Leg, LegState, Repair, Terms, Way
 from pachart.orders.broker import OrderReport, OrderState, Refused, Request
 from pachart.orders.model import Role, parse_ref
+from pachart.orders.setups import Exits
 
 CONFIRM_SECONDS: Final = 10.0  # how long an answer may take before the broker is asked again
 RETRY_SECONDS: Final = 10.0  # how long an order is left alone after a refused cancel
@@ -177,7 +178,20 @@ def _ended(group: Group, leg: Leg, state: LegState, now: float) -> Group:
     ended = replace(ended, quiet_since=now)
     if ended.never_opened:
         return _without_unknown(ended)
+    if state is LegState.CANCELLED and leg.aim is not None and _goes_with_target(ended, leg):
+        return replace(ended, mend=Exits(leg.aim, None))
     return ended if leg.role is not Role.EXIT or state is LegState.FILLED else _exit_failed(ended, now)
+
+
+def _goes_with_target(group: Group, stop: Leg) -> bool:
+    """Whether the broker has ended this stop because the trader has taken away the target next to it. Nobody
+    has to ask about that: a new one is due where this one was meant to be."""
+    target = group.newest(Role.TARGET)
+    if stop.role is not Role.STOP or target is None or not target.cancel_wanted:
+        return False
+    is_linked = (stop.parent_id, stop.oca) == (target.parent_id, target.oca)
+    is_settled = group.is_waived or group.is_closing or group.mend is not None
+    return is_linked and group.held > 0 and not is_settled
 
 
 def _without_unknown(group: Group) -> Group:
