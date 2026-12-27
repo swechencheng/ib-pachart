@@ -3,13 +3,18 @@
  * elements by `moveChips` while the chart paints, so that a chip never lags behind its line.
  */
 
-import type { ReadonlySignal } from "@preact/signals";
+import { computed, type ReadonlySignal } from "@preact/signals";
 import type { JSX } from "preact";
 import { useRef } from "preact/hooks";
 import { sentence } from "../format.ts";
+import type { AccountKind } from "../protocol.ts";
+import { trade } from "../state.ts";
+import { isStillOn } from "../trade/actions.ts";
 import { isRecent } from "../ui/aim.ts";
 import type { Places } from "./layout.ts";
 import type { ChipKey, Row } from "./rows.ts";
+
+const activeAccount = computed(() => trade.value?.account);
 
 export function Chips({ rows }: { readonly rows: ReadonlySignal<readonly Row[]> }): JSX.Element {
   return (
@@ -56,21 +61,30 @@ function Result({ amount }: { readonly amount: ReadonlySignal<string> }): JSX.El
   return <span class={look}>{text}</span>;
 }
 
+/** What a press is for. */
+interface Meant {
+  readonly key: ChipKey;
+  readonly account: AccountKind | undefined;
+}
+
 /**
  * Does what it said when the pointer went down, even if the market has changed its words before the release. A press
  * right after such a change was meant for the words before: "Exit at stop" is a new trade once the position is closed.
+ * The same words on the other account are another order too.
  */
 function Key({ shown }: { readonly shown: ChipKey }): JSX.Element {
-  const words = useRef({ text: shown.text, change: -Infinity });
-  if (words.current.text !== shown.text) words.current = { text: shown.text, change: performance.now() };
+  const account = activeAccount.value;
+  const meaning = `${account} ${shown.text}`;
+  const known = useRef({ meaning, change: -Infinity });
+  if (known.current.meaning !== meaning) known.current = { meaning, change: performance.now() };
   /** What a press means that begins now; null when it does not count. */
-  const meantNow = (): ChipKey | null => (shown.obstacle !== "" || isRecent(words.current.change) ? null : shown);
-  const pressed = useRef<ChipKey | null>(null);
+  const meantNow = (): Meant | null => (shown.obstacle !== "" || isRecent(known.current.change) ? null : { key: shown, account });
+  const pressed = useRef<Meant | null>(null);
   const press = ({ detail }: MouseEvent): void => {
     const isFromKeyboard = detail === 0;
     const meant = isFromKeyboard ? meantNow() : pressed.current;
     pressed.current = null;
-    meant?.press();
+    if (meant !== null && isStillOn(meant.account)) meant.key.press();
   };
   return (
     <button

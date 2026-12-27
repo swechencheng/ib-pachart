@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { Chips, moveChips } from "../../src/orders/chips.tsx";
 import type { Place, Places } from "../../src/orders/layout.ts";
 import type { ChipKey, Row } from "../../src/orders/rows.ts";
+import type { AccountKind } from "../../src/protocol.ts";
+import { toasts, trade } from "../../src/state.ts";
+import { EMPTY_TRADE } from "../fake_page.ts";
 import { row, stroke } from "./build.ts";
 
 const rows = signal<readonly Row[]>([]);
@@ -23,6 +26,7 @@ beforeEach(() => {
 afterEach(() => void vi.useRealTimers());
 
 const show = (next: readonly Row[]): void => void act(() => void (rows.value = next));
+const activate = (account: AccountKind): void => void act(() => void (trade.value = { ...EMPTY_TRADE, account }));
 const chipOf = (key: string): HTMLElement => {
   const chip = layer.querySelector<HTMLElement>(`[data-row="${key}"]`);
   if (chip === null) throw new Error(`no chip ${key}`);
@@ -130,6 +134,37 @@ describe("a key on a chip", () => {
     show([row({ keys: [chipKey("Buy stop 1")] })]);
     button().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
 
+    expect(pressed).toEqual(["Buy limit 1"]);
+  });
+
+  test("that went down on one account sends nothing to the other one, and the trader is told", () => {
+    toasts.value = [];
+    activate("paper");
+    show([row({ keys: [chipKey("Buy limit 1")] })]);
+
+    button().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    activate("real");
+    button().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+
+    expect(pressed).toEqual([]);
+    expect(toasts.value.map(({ text }) => text)).toEqual(["The account has changed. Nothing was sent."]);
+  });
+
+  test.each([
+    ["mouse", 1],
+    ["keyboard", 0],
+  ])("does not take a press of the %s that was meant for the account of a moment ago", (_name, detail) => {
+    vi.useFakeTimers();
+    activate("paper");
+    show([row({ keys: [chipKey("Buy limit 1")] })]);
+    activate("real");
+
+    vi.advanceTimersByTime(300);
+    click(detail);
+    expect(pressed).toEqual([]);
+
+    vi.advanceTimersByTime(100);
+    click(detail);
     expect(pressed).toEqual(["Buy limit 1"]);
   });
 

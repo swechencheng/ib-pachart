@@ -48,6 +48,13 @@ export function shownNow(): Shown {
   };
 }
 
+/** Whether the account is still the one a key was pressed for. The same order in the other one is another order. */
+export function isStillOn(account: AccountKind | undefined): boolean {
+  if (trade.peek()?.account === account) return true;
+  notify("warn", "The account has changed. Nothing was sent.");
+  return false;
+}
+
 /** Contracts of the next entry: chosen here, else the server's default. */
 export function quantityNow(): number {
   const limits = trade.value?.limits;

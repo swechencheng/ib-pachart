@@ -3,7 +3,7 @@
 import { type ReadonlySignal, signal } from "@preact/signals";
 import { useMemo, useRef } from "preact/hooks";
 import type { AccountKind } from "../protocol.ts";
-import { notify, trade } from "../state.ts";
+import { isStillOn } from "../trade/actions.ts";
 import { painted } from "./painted.ts";
 import { isSteady } from "./steady.ts";
 
@@ -48,9 +48,7 @@ function createPress(read: ReadDeed): Press {
 
   const take = (isByPointer: boolean): Picture => ({ isByPointer, deed: read(), account: painted.trade.peek()?.account });
   const act = ({ deed, account }: Picture): void => {
-    if (deed === null) return;
-    if (trade.peek()?.account === account) run(deed);
-    else notify("warn", "The account has changed. Nothing was sent.");
+    if (deed !== null && isStillOn(account)) run(deed);
   };
 
   return {
