@@ -86,6 +86,25 @@ async def test_slow_old_bars_hold_up_neither_the_first_picture_nor_the_present(s
     assert stage.market.most_pasts == 2
 
 
+async def test_in_the_week_of_a_roll_the_bars_of_the_old_contract_hold_up_nothing_either(stage_at):
+    stage = stage_at("2026-12-15 10:01", symbols=("ES", "MES", "MNQ"), sessions=5)
+    stage.market.past_seconds = 45
+    junction = at("2026-12-10 18:00")
+
+    await stage.start(3)
+    for symbol in stage.feed.symbols:
+        chart = stage.chart(symbol)
+        assert chart.contract.month == "202703"
+        assert prices(chart.bars[:-1]) == stage.truth(chart.contract, junction)[:-1]
+
+    await stage.until("2026-12-15 10:05", 8)
+    for symbol in stage.feed.symbols:
+        assert stage.page.finals[symbol] == [("10:00", 0.5)]
+        assert stage.feed.final_bars(symbol)[-1].volume > 0, "history has not confirmed it"
+        assert stage.chart(symbol).bars[0].time == at("2026-12-07 18:00")
+        assert stage.page.log.count(f"reset {symbol}") == 2
+
+
 async def test_an_old_piece_that_fails_is_asked_for_later_and_the_others_are_shown(stage_at):
     stage = stage_at("2027-02-25 12:01", sessions=40)
     gone = at("2027-02-10 12:00")
