@@ -57,12 +57,12 @@ test("drags a stop to another price", async ({ page, simulator }) => {
   await desk.flatAndQuiet();
 });
 
-test("says so and closes when the market jumps over the stop", async ({ page, simulator }) => {
+test("closes when the market jumps over the stop, and says why", async ({ page, simulator }) => {
   const desk = await Desk.open(page, simulator.url);
   await desk.buyOne();
   const beyond = ((await desk.stopPrice()) ?? 0) - 60 - (await desk.lastPrice());
   await simulator.simulate("jump", { symbol: "MES", ticks: beyond });
-  await expect.poll(async () => (await desk.trade())?.alerts.map((alert) => alert.kind)).toContain("overdue");
+  await expect(page.locator(".toasts")).toContainText(/MES closed at [\d.]+: the market had jumped over its stop/);
   await desk.flatAndQuiet();
   await expect.poll(async () => (await desk.trade())?.alerts).toEqual([]);
 });
