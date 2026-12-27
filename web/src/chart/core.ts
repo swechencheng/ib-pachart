@@ -72,7 +72,6 @@ export function createCore(canvas: HTMLElement, { role, source, size, averages, 
     onReset(keepView) {
       candles.applyOptions({ priceFormat: priceFormat(grid()) });
       if (keepView) return;
-      chart.clearCrosshairPosition();
       candles.priceScale().setAutoScale(true);
       showLatest();
     },

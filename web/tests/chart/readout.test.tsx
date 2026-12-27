@@ -3,7 +3,8 @@ import { signal } from "@preact/signals";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { showReadout } from "../../src/chart/readout.tsx";
 import { priceText } from "../../src/format.ts";
-import { at, openScene, type Scene, TICK } from "./scene.ts";
+import { closes, OPEN } from "../data/build.ts";
+import { at, openScene, prices, type Scene, TICK } from "./scene.ts";
 import { closeStage } from "./stage.ts";
 
 const name = signal("MESH7 5m");
@@ -118,6 +119,24 @@ test("another contract has another name and other decimals", async () => {
   await frame();
 
   expect(words()).toMatch(/^MBTF7 5m \| .*O 95000 \| H 95050 \| L 94950 \| C 95005 \|/);
+});
+
+test("another contract that comes under a resting mouse is read where the mouse is", async () => {
+  show();
+  scene.chart.timeScale().scrollToPosition(-30, false);
+  scene.settle();
+  const place = xOf(150);
+  scene.point(place, 100);
+  await frame();
+  expect(words()).toContain(`O ${priceText(scene.store.bars[150]?.open ?? 0, grid)}`);
+
+  scene.store.reset(closes(OPEN, prices(200, 3)), false);
+  scene.settle();
+  await frame();
+
+  const under = scene.store.bars.find(({ time }) => time === scene.chart.timeScale().coordinateToTime(place));
+  expect(under?.time).toBeGreaterThan(at(160));
+  expect(words()).toContain(`O ${priceText(under?.open ?? 0, grid)} | H ${priceText(under?.high ?? 0, grid)}`);
 });
 
 test("an empty chart shows only its name", () => {
