@@ -219,9 +219,12 @@ def _answers(floor: IbkrFloor, alert: Alert) -> tuple[Command, ...]:
     if alert.kind != "unknown":
         return ()
     group = next(group for group in floor.desk.view().groups if group.group_id == alert.subject)
-    for leg in group.legs:
-        if leg.status is LegStatus.UNKNOWN and (deals := ibkr.book.deals_of(leg.order_id)):
-            return (Settle(group.group_id, leg.order_id, deals[-1].price),)
+    unknown = [leg.order_id for leg in group.legs if leg.status is LegStatus.UNKNOWN]
+    if any(ibkr.book.orders[number].lives for number in unknown):
+        return ()  # a list lacked it, and the next one will show it
+    for number in unknown:
+        if deals := ibkr.book.deals_of(number):
+            return (Settle(group.group_id, number, deals[-1].price),)
     return (Settle(group.group_id),)
 
 
