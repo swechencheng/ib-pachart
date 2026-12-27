@@ -39,10 +39,17 @@ def link(
 def _paired(group: Group, groups: Sequence[Group]) -> Group:
     """The first fill of one entry ends the other, and so does its end."""
     other = next((item for item in groups if item.pair == group.pair and item is not group), None)
-    is_waiting = other is not None and not (
-        other.entry.is_over or other.entry.cancel_wanted or other.entry.filled or other.entry.missing
-    )
-    return group if is_waiting else group.with_leg(group.entry.unwanted())
+    if other is not None and _has_begun(other):
+        is_wanted = False
+    elif _has_begun(group):
+        is_wanted = True  # it has ended the other one itself, and its rest may still be filled
+    else:
+        is_wanted = other is not None and not (other.entry.is_over or other.entry.cancel_wanted)
+    return group if is_wanted else group.with_leg(group.entry.unwanted())
+
+
+def _has_begun(group: Group) -> bool:
+    return group.entry.filled > 0 or group.entry.missing > 0
 
 
 # --- reversing entries ----------------------------------------------------------------------------------

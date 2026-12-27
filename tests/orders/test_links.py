@@ -51,6 +51,25 @@ def test_an_entry_whose_partner_is_not_known_any_more_ends():
     assert linked(upper)["g1"].entry.cancel_wanted
 
 
+@pytest.mark.parametrize("news", [{"filled": 1}, {"reported": 1}], ids=["filled", "reported as filled"])
+def test_an_entry_that_has_ended_its_partner_goes_on(news):
+    """The end of the partner is its own doing, so it is no reason to give up what is not filled yet."""
+    upper, lower = pair()
+    begun = changed(upper, ENTRY_ID, **news)
+
+    for partner in (changed(lower, 21, cancel_wanted=True), changed(lower, 21, state=LegState.CANCELLED)):
+        assert not linked(begun, partner)["g1"].entry.cancel_wanted
+    assert not linked(begun)["g1"].entry.cancel_wanted  # what is over is forgotten soon
+
+
+def test_two_entries_of_a_pair_that_are_filled_in_part_both_end():
+    upper, lower = pair()
+
+    after = linked(changed(upper, ENTRY_ID, filled=1), changed(lower, 21, filled=1))
+
+    assert [group.entry.cancel_wanted for group in after.values()] == [True, True]
+
+
 def test_two_filled_entries_of_a_pair_are_both_left_alone():
     upper, lower = pair()
 

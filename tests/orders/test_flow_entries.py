@@ -342,6 +342,20 @@ def test_the_first_contract_of_a_pair_is_enough_to_cancel_the_other_entry(stage)
     assert [group.side for group in stage.groups] == [BUY]
 
 
+def test_an_entry_of_a_pair_that_is_filled_in_pieces_gets_all_of_them(stage):
+    stage.do(pair(quantity=3))
+
+    stage.price(1020, size=1)
+    stage.wait(1)
+    stage.price(1020, size=2)
+
+    assert stage.position == 3
+    assert [(leg.role, leg.status, leg.quantity) for leg in stage.groups[0].legs] == [
+        (TARGET, "working", 3),
+        (STOP, "working", 3),
+    ]
+
+
 def test_cancelling_one_side_of_a_pair_cancels_both(stage):
     stage.do(pair())
 

@@ -86,6 +86,13 @@ A trade belongs to the bar of its exchange second (`lastTimestamp`, tick-by-tick
 to 250 ms earlier but carries the gateway host's clock, which is 0.8 s off. Its price is used with our own arrival
 time, except during the first second after a bar boundary, when it is ignored.
 
+**The clock.** Those prices without a time and the end of a bar go by the clock, and the one of this computer can be
+wrong: on 2026-12-27 it was two seconds behind for a while. No trade arrives before it has happened, and the quickest
+ones need 0.2 s from their exchange second. So the trades of the last minute tell how wrong it is. `ExchangeClock` in
+`market/exchange_clock.py` is the clock of this computer as long as it is at most 0.2 s off, and corrects an error of up to
+ten seconds. It needs 20 seconds with trades for that. `ib/data.py` tells it the time of every trade, and the whole
+program goes by it, the countdown of the page as well.
+
 A trade with a price or size of 0 is a halt marker and is dropped.
 
 ### 3.2 The end of a bar
@@ -290,6 +297,8 @@ for NQ and MNQ, once a bar has closed beyond the high between). A trailing stop 
 - A stop is **overdue** when the last price has been beyond it for 3 s without a fill: the market jumped over the
   limit, or the order did not work. When a protective stop is overdue the desk closes the group by itself, as if Close
   had been pressed, and raises an alarm. An entry that is overdue is cancelled with a note; it is never chased.
+- IBKR activates the exits only when the entry has ended. So an entry that is filled in part, also one of a pair, has 3 s
+  for its rest; then the desk cancels the rest with a note, and the stop works for what was filled.
 
 ### 4.6 Limits
 
