@@ -4,7 +4,7 @@ state or asks for new brackets, and it does all of it or raises `CommandRejected
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass, replace
 
 from pachart.errors import CommandRejected
@@ -29,12 +29,13 @@ from pachart.orders.commands import (
     SetTrail,
     ToMarket,
 )
-from pachart.orders.entries import Decision, Draft, decide
+from pachart.orders.entries import Decision, Draft, decide, way_out
 from pachart.orders.facts import Facts
 from pachart.orders.gate import Entry
 from pachart.orders.model import OrderType, Role
 from pachart.orders.outlook import KEEP, OVERRIDE, Outlook
 from pachart.orders.position import break_even, close_all, close_part, involved, opened, set_trail
+from pachart.orders.scene import Sequel
 from pachart.orders.sense import check_exit
 from pachart.orders.sequels import convert
 from pachart.orders.setups import Exits, exits_for, target_price
@@ -107,10 +108,10 @@ def _enter(state: State, command: Entry, outlook: Outlook, last_entry: float) ->
 
 def decided(state: State, decision: Decision) -> Outcome:
     """The state with a decision about an entry in it."""
-    state = state.with_groups(decision.groups)
+    state, notes = _without(state.with_groups(decision.groups), decision.dropped)
     if decision.sequel is not None:
         state = replace(state, sequels=(*state.sequels, decision.sequel))
-    return Outcome(state, decision.drafts)
+    return Outcome(state, decision.drafts, notes)
 
 
 def _to_market(state: State, command: ToMarket, outlook: Outlook) -> Outcome:
@@ -167,10 +168,20 @@ def _cancel(state: State, command: Cancel, outlook: Outlook) -> Outcome:
     strays = tuple(order_id for order_id in dict.fromkeys(command.order_ids) if order_id in state.strangers)
     if not living and not strays:
         raise _gone()
+    dropped = [item for order_id in living for item in _instead_of(state, order_id)]
     for order_id in living:
         group, leg = _find(state, order_id)
         state = state.with_groups([cancel(group, leg, is_sure=command.force)])
-    return Outcome(state, strays=strays)
+    state, notes = _without(state, dropped)
+    return Outcome(state, notes=notes, strays=strays)
+
+
+def _instead_of(state: State, order_id: int) -> tuple[Sequel, ...]:
+    """The market orders that wait to take the place of this entry."""
+    group, leg = _find(state, order_id)
+    if leg.role is not Role.ENTRY:
+        return ()
+    return tuple(item for item in state.sequels if item.exits is not None and group.group_id in item.after)
 
 
 def _living(state: State, order_ids: Iterable[int]) -> tuple[int, ...]:
@@ -189,18 +200,18 @@ def _close(state: State, command: Close, outlook: Outlook) -> Outcome:
     if not trades:
         raise _impossible(f"{command.symbol} has no open position")
     _check_open(outlook, command.symbol)
+    scene = outlook.scene(state, command.symbol)
     if command.quantity is None:
-        state, notes = _without_sequels(state, command.symbol)
-        return Outcome(state.with_groups(close_all(trades, outlook.now)), notes=notes)
-    trades = _shown(opened(trades), command, outlook)
+        return decided(state, way_out(scene, trades))
+    trades = _shown(trades, command, outlook)
     size = abs(sum(group.balance for group in trades))
     if command.quantity < 1:
         raise CommandRejected("bad_request", "the quantity must be at least 1")
     if command.quantity > size:
         raise _impossible(f"only {size} of {command.symbol} are open")
-    is_all = command.quantity == size
-    closed = close_all(trades, outlook.now) if is_all else close_part(trades, command.quantity, outlook.now)
-    return Outcome(state.with_groups(closed))
+    if command.quantity == size:
+        return decided(state, way_out(scene, trades))
+    return Outcome(state.with_groups(close_part(trades, command.quantity, outlook.now)))
 
 
 def _shown(trades: tuple[Group, ...], command: Close, outlook: Outlook) -> tuple[Group, ...]:
@@ -225,7 +236,7 @@ def _flatten(state: State, command: Flatten, outlook: Outlook) -> Outcome:
 def flattened(state: State, symbol: str, now: float, *, pause: float = 0.0) -> Outcome:
     """Out of everything in this symbol: no entry waits any longer, every trade is closed. A close that the
     broker has made impossible is started again only after `pause` seconds."""
-    state, notes = _without_sequels(state, symbol)
+    state, notes = _without(state, [item for item in state.sequels if item.symbol == symbol])
     armed = tuple(item for item in state.armed if item.command.symbol != symbol)
     if armed != state.armed:
         state = replace(state, armed=armed)
@@ -237,15 +248,16 @@ def _was_given_up(group: Group) -> bool:
     return group.closing is None and group.repair in (Repair.BACK, Repair.SPENT)
 
 
-def _without_sequels(state: State, symbol: str) -> tuple[State, tuple[Note, ...]]:
-    dropped = [item for item in state.sequels if item.symbol == symbol]
+def _without(state: State, dropped: Collection[Sequel]) -> tuple[State, tuple[Note, ...]]:
+    """Market entries that waited and are not wanted any more."""
     if not dropped:
         return state, ()
+    market = words.kind(OrderType.MARKET)
     notes = (
-        Note(Level.INFO, f"{symbol} {item.side.word} {words.kind(OrderType.MARKET)} is not sent any more")
-        for item in dropped
+        Note(Level.INFO, f"{item.symbol} {item.side.word} {market} is not sent any more") for item in dropped
     )
-    return replace(state, sequels=tuple(i for i in state.sequels if i.symbol != symbol)), tuple(notes)
+    kept = tuple(item for item in state.sequels if item not in dropped)
+    return replace(state, sequels=kept), tuple(notes)
 
 
 # --- stops ----------------------------------------------------------------------------------------------

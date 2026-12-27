@@ -29,7 +29,7 @@ def opened(groups: Iterable[Group]) -> Groups:
 
 
 def involved(groups: Iterable[Group]) -> Groups:
-    """The groups that are the position now or in a moment: a market order that is on its way cannot be stopped."""
+    """The groups that are the position now or in a moment: nobody can stop a market order on its way."""
     return tuple(group for group in groups if group.is_in or _is_going_in(group.entry))
 
 

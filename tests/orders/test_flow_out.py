@@ -2,8 +2,8 @@
 
 import pytest
 
-from pachart.orders.commands import Close, Flatten
-from pachart.orders.model import Role, Side
+from pachart.orders.commands import Cancel, Close, Flatten, ToMarket
+from pachart.orders.model import OrderType, Role, Side
 from tests.orders.stage import is_empty, now
 
 BUY, SELL = Side.BUY, Side.SELL
@@ -90,3 +90,46 @@ def test_a_reversal_waits_for_the_end_of_a_market_order_that_was_on_its_way(stag
     settle(stage)
 
     assert stage.position == -1
+
+
+# --- what waits for its turn ----------------------------------------------------------------------------
+
+
+@WAYS
+def test_the_market_order_in_place_of_an_added_entry_is_not_sent_after_a_close(stage, command):
+    stage.open()
+    stage.buy(1010, type=OrderType.LIMIT, stop=None, target=None)
+    stage.broker.holds_requests = True
+    stage.do(ToMarket(stage.leg(ENTRY).order_id))
+
+    stage.do(command)
+    settle(stage)
+
+    assert is_empty(stage)
+    assert "MES buy at market is not sent any more" in stage.said
+
+
+@WAYS
+def test_a_close_is_the_last_word_after_a_reversal(stage, command):
+    stage.open()
+    stage.broker.holds_requests = True
+    stage.do(REVERSE)
+
+    stage.do(command)
+    settle(stage)
+
+    assert is_empty(stage)
+    assert "MES sell at market is not sent any more" in stage.said
+
+
+def test_a_cancel_after_fill_now_ends_the_market_order_too(stage):
+    stage.buy(1000, type=OrderType.LIMIT)
+    entry = stage.leg(ENTRY).order_id
+    stage.broker.holds_requests = True
+    stage.do(ToMarket(entry))
+
+    stage.do(Cancel((entry,)))
+    settle(stage)
+
+    assert is_empty(stage)
+    assert "MES buy at market is not sent any more" in stage.said

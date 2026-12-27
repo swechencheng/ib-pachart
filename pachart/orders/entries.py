@@ -56,12 +56,13 @@ class Draft:
 @dataclass(frozen=True, slots=True)
 class Decision:
     """What to do: the groups with new wishes, brackets to send, an entry that has to wait for another group,
-    or a signal that waits for the end of its bar."""
+    a signal that waits for the end of its bar, and waiting entries that are not wanted any more."""
 
     groups: tuple[Group, ...] = ()
     drafts: tuple[Draft, ...] = ()
     sequel: Sequel | None = None
     is_armed: bool = False
+    dropped: tuple[Sequel, ...] = ()
 
 
 def decide(scene: Scene, command: Entry, *, is_fired: bool = False) -> Decision:
@@ -73,6 +74,12 @@ def decide(scene: Scene, command: Entry, *, is_fired: bool = False) -> Decision:
     if scene.position * command.side >= 0:
         return _enter(scene, command, is_fired)
     return _reverse(scene, command, is_fired) if command.reverse else _leave(scene, command, is_fired)
+
+
+def way_out(scene: Scene, groups: Iterable[Group]) -> Decision:
+    """Out of these trades now. It is the last word of the trader: what waits behind something else in this
+    symbol does not come any more."""
+    return Decision(groups=close_all(involved(groups), scene.facts.now), dropped=scene.sequels)
 
 
 def bracket_of(draft: Draft, group_id: str, ids: tuple[int, ...], now: float, *, pair: str = "") -> Group:
@@ -122,7 +129,7 @@ def _leave(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     check_contract(scene, command.con_id)
     check_position(scene, command.position)
     if isinstance(command, EnterMarket):
-        return Decision(groups=close_all(involved(scene.here), scene.facts.now))
+        return way_out(scene, scene.here)
     _check_no_limit(command)
     if any(group.closing is not None for group in scene.trades):
         raise _impossible("the position is being closed")

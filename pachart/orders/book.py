@@ -242,8 +242,8 @@ class Group:
 
     @property
     def is_in(self) -> bool:
-        """Whether it is part of the position, also when the broker calls contracts filled whose executions have
-        not arrived yet."""
+        """Whether it is part of the position, also when the broker calls contracts filled whose executions
+        have not arrived yet."""
         return self.held > 0 or self.entry.missing > 0
 
     @property
