@@ -277,6 +277,48 @@ def test_history_after_the_gap_makes_the_bar_in_progress_whole_again(live):
     assert live.final_bars[-1] == Bar(T0, 100, 120, 80, 104)
 
 
+def test_after_a_cut_history_knows_the_newest_price_until_the_stream_tells_one(live):
+    """Nothing is traded between the return of the prices and the end of the bar."""
+    play(live, fast(T0 + 10, 100))
+    cut(live, back=T0 + 298)
+
+    news = live.absorb(answer(told(T0, 100, 120, 80, 117), asked=T1 + 1, start=T0), T1 + 1.5)
+
+    assert news.is_final
+    assert live.final_bars[-1] == Bar(T0, 100, 120, 80, 117)
+
+
+def test_after_a_silence_nobody_has_reported_history_knows_the_newest_price_too(live):
+    play(live, fast(T0 + 10, 100))
+    live.feel(T0 + 200)
+
+    news = live.absorb(answer(told(T0, 100, 120, 80, 117), asked=T0 + 203, start=T0), T0 + 204)
+
+    assert news == News(changed=(Bar(T0, 100, 120, 80, 117),))
+
+
+@pytest.mark.parametrize("is_timed", [True, False])
+def test_a_price_from_after_the_cut_is_newer_than_what_history_tells(live, is_timed):
+    play(live, fast(T0 + 10, 100))
+    cut(live, back=T0 + 100)
+    for moment, ticks in ((T0 + 100.4, 109), (T0 + 101, 110)):
+        live.on_print(Print(1, Stream.FAST, ticks, int(moment) if is_timed else None, moment + 0.1))
+
+    live.absorb(answer(told(T0, 100, 120, 80, 117), asked=T0 + 104, start=T0), T0 + 105)
+
+    assert live.running_bar == Bar(T0, 100, 120, 80, 110)
+
+
+def test_an_answer_from_before_our_last_price_does_not_pull_the_close_back(live):
+    """It took history long, and meanwhile the prices were gone for a while."""
+    play(live, fast(T0 + 10, 100), fast(T0 + 24, 104))
+    live.feel(T0 + 45)
+
+    live.absorb(answer(told(T0, 100, 102, 99, 101), asked=T0 + 20, start=T0), T0 + 46)
+
+    assert live.running_bar == Bar(T0, 100, 104, 99, 104)
+
+
 def test_history_that_does_not_reach_into_the_live_time_leaves_the_gap(live):
     cut(live, back=T0 + 100)
 
@@ -485,6 +527,19 @@ def test_stored_bars_that_history_has_not_confirmed_are_not_final(archive):
     assert closes(live.final_bars) == [100]
     assert closes(live.bars) == [100, 102]
     assert live.running_bar.time == T1
+
+
+def test_a_start_in_the_middle_of_a_bar_takes_its_newest_price_from_history(archive):
+    """The store knows the bar as it was when the program ended."""
+    before = Tape(MESH7, archive)
+    before.absorb(answer(told(T0, 100, 101, 99, 100), asked=T1 + 6))
+    before.apply(before.series.with_print(T1 + 7, 102, moves_close=True))
+    before.save()
+    live = LiveBars(Tape.load(MESH7, archive, since=0, now=T1 + 60))
+
+    live.absorb(answer(told(T0, 100, 101, 99, 100), told(T1, 100, 105, 99, 104), asked=T1 + 60), T1 + 61)
+
+    assert live.running_bar == Bar(T1, 100, 105, 99, 104)
 
 
 # --- pieces of five seconds -----------------------------------------------------------------------------

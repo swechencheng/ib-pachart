@@ -167,7 +167,8 @@ class LiveBars:
             return self.settle(now)
         self._final_bars = None
         shown = tuple(bar for bar in update.changed if bar.time >= self._begin)
-        return _told(replace(update, changed=shown)).then(self.settle(now))
+        news = _told(replace(update, changed=shown)).then(self._with_told_close(answer))
+        return news.then(self.settle(now))
 
     def settle(self, now: float) -> News:
         """Make the bars final whose time has come. May be called at any moment."""
@@ -222,6 +223,19 @@ class LiveBars:
         if last is None or last.second is None:
             return NOTHING
         return self._keep(self.tape.series.with_print(last.second, last.ticks, moves_close=True))
+
+    def _with_told_close(self, answer: Answer) -> News:
+        """The newest price history knows of an unfinished bar, unless a stream has told one since the last
+        gap or since the question."""
+        ours = {bar.time for bar in self.tape.series.bars[-2:]}
+        since, news = min(int(self._live_since), answer.span.end), NOTHING
+        for bar in answer.bars[-2:]:
+            if bar.end <= answer.span.end or bar.volume <= 0 or bar.time not in ours:
+                continue
+            if self._race is None or self._race.closed_at(bar.time) < since:
+                update = self.tape.series.with_print(bar.time, bar.close, moves_close=True)
+                news = news.then(self._keep(update))
+        return news
 
     # --- small steps ------------------------------------------------------------------------------------
 

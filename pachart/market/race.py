@@ -89,6 +89,11 @@ class StreamRace:
             return self._judge_exact(trade, trade.second)
         return self._judge_sample(trade, trade.second)
 
+    def closed_at(self, bar: int) -> int:
+        """The second of the newest price a stream has told of `bar`, 0 without one."""
+        second, _ = self._closes.get(bar, (0, self._leader))
+        return max(second, self._untimed_until) if bar_start(self._untimed_until) == bar else second
+
     def true_close(self, bar: int) -> Print | None:
         """The last exact trade of a bar that has ended, unless the fast stream has told a newer one. No
         sample moves the close after that."""

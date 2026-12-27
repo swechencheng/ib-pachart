@@ -207,6 +207,20 @@ async def test_after_a_short_cut_history_fills_the_gap_and_the_bar_is_announced(
     assert stage.page.finals["MES"] == [("12:00", pytest.approx(6.4))]
 
 
+async def test_a_bar_that_ends_right_after_a_cut_is_announced_with_the_close_history_knows(stage_at):
+    """Its last trade is from the time of the cut, and there is no other one until it ends."""
+    stage = stage_at("2027-01-20 12:03")
+    await stage.start(15)
+    stage.market.disconnect()
+    await stage.until("2027-01-20 12:04", 57.5)
+
+    stage.market.connect()
+    await stage.until("2027-01-20 12:05", 2)
+
+    assert stage.page.finals["MES"] == [("12:00", pytest.approx(1.4))]
+    assert prices(stage.chart().bars[:-1]) == stage.truth(H7, "2027-01-13 18:00", at("2027-01-20 12:05"))
+
+
 async def test_after_a_long_cut_only_the_present_is_announced(stage_at):
     """An armed order must not act on a bar that ended minutes ago."""
     stage = stage_at("2027-01-20 12:03")
