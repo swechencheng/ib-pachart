@@ -5,7 +5,7 @@ import pytest
 from pachart.market.instruments import CATALOGUE
 from pachart.orders.book import Closing, Group, LegState, Terms, Way
 from pachart.orders.links import link
-from pachart.orders.model import Side
+from pachart.orders.model import Role, Side
 from tests.orders.samples import ENTRY_ID, START, STOP_ID, TARGET_ID, bracket, changed, fill_of, opened
 
 
@@ -157,6 +157,18 @@ def test_a_reversing_entry_that_the_broker_does_not_let_follow_is_cancelled():
     assert linked(position, entry)["g9"].entry.cancel_wanted
     assert said(position, entry) == [
         "MES sell stop 245.00 is cancelled: the broker does not let it follow the stop of the position"
+    ]
+
+
+@pytest.mark.parametrize("role", [Role.STOP, Role.TARGET])
+def test_a_reversing_entry_goes_when_the_broker_leaves_one_of_its_exits_behind(role):
+    """It would risk something else than the trader has seen, or be closed as soon as it is filled."""
+    exit_id = next(leg.order_id for leg in reversing().legs if leg.role is role)
+    entry = changed(reversing(), exit_id, refused=Terms(1, 1005))
+
+    assert linked(opened(bracket()), entry)["g9"].entry.cancel_wanted
+    assert said(opened(bracket()), entry) == [
+        f"MES sell stop 245.00 is cancelled: the broker did not move its {role}"
     ]
 
 

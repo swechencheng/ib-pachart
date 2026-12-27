@@ -131,8 +131,8 @@ def _is_closing(group: Group) -> bool:
 
 def _followed(group: Group, groups: Sequence[Group]) -> tuple[Group, str]:
     """The entry sits where the last stop of the position is, so that the position is out when it is filled.
-    It moves with that stop and takes its own exits along, so that it risks what the trader has seen. It goes
-    when the position ends in any other way. What has joined the position by now is reversed with it."""
+    It moves with that stop, and it goes when the position ends in any other way. What has joined the position
+    by now is reversed with it."""
     price = group.entry.aim
     known = {item.group_id: item for item in groups}
     joined = (item.group_id for item in groups if _is_against(item, group))
@@ -144,16 +144,31 @@ def _followed(group: Group, groups: Sequence[Group]) -> tuple[Group, str]:
     group = replace(group, tied_to=tuple(item.group_id for item in staying))
     stops = [leg.aim for item in staying for leg in item.living(Role.STOP) if leg.aim is not None]
     last = max(stops, key=lambda stop: stop * group.side, default=price)
-    if price is None or last is None or last == price:
-        return group, ""
-    refused = group.entry.refused
-    if refused is not None and refused.price == last:
-        reason = "the broker does not let it follow the stop of the position"
+    return (group, "") if price is None or last is None else _carried(group, last - price)
+
+
+def _carried(group: Group, distance: int) -> tuple[Group, str]:
+    """The whole bracket so many ticks further: it risks what the trader has seen, or it goes."""
+    reason = _hold_up(group, distance)
+    if reason:
         return group.with_leg(group.entry.unwanted()), reason
-    if group.is_in:
-        return group.with_leg(group.entry.unwanted()), "the stop of the position has moved"
+    if distance == 0:
+        return group, ""
     legs = [leg for leg in group.living(Role.ENTRY, Role.STOP, Role.TARGET) if not is_ending(leg)]
-    return group.with_legs(leg.meant_for(leg.aim + last - price) for leg in legs if leg.aim is not None), ""
+    return group.with_legs(leg.meant_for(leg.aim + distance) for leg in legs if leg.aim is not None), ""
+
+
+def _hold_up(group: Group, distance: int) -> str:
+    """Why the bracket cannot move as a whole, empty when it can."""
+    entry, exits = group.entry, group.living(Role.STOP, Role.TARGET)
+    stuck = next((leg for leg in exits if leg.refused is not None), None)
+    if stuck is not None:
+        return f"the broker did not move its {stuck.role}"
+    if distance == 0 or entry.aim is None:
+        return ""
+    if entry.refused is not None and entry.refused.price == entry.aim + distance:
+        return "the broker does not let it follow the stop of the position"
+    return "the stop of the position has moved" if group.is_in else ""
 
 
 def _is_against(item: Group, group: Group) -> bool:

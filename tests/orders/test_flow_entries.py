@@ -303,6 +303,20 @@ def test_a_reversal_that_the_broker_does_not_let_follow_goes(stage):
     assert any("the broker does not let it follow the stop" in text for text in stage.said)
 
 
+def test_a_reversal_does_not_trail_away_from_its_own_exits(stage):
+    stage.open()
+    stage.do(at(1005, SELL, position=1, reverse=True))
+    stage.price(1040)
+    stage.broker.refuse(Request.MODIFY, "price is not possible", role=TARGET, count=1)
+
+    stage.do(Move((stage.leg(STOP, 0).order_id,), 1010))
+    stage.wait(5)
+
+    assert [group.side for group in stage.groups] == [BUY]
+    assert (stage.leg(STOP).price, stage.alerts) == (1010, {})
+    assert "MES sell stop 252.50 is cancelled: the broker did not move its target" in stage.said
+
+
 def test_the_stop_goes_along_when_a_reversal_is_dragged(stage):
     stage.open()
     stage.do(at(1010, SELL, position=1, reverse=True))
