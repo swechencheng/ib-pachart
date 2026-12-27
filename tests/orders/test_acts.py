@@ -41,6 +41,7 @@ from tests.orders.samples import (
     STOP_ID,
     TARGET_ID,
     bracket,
+    failures,
     fill_of,
     opened,
 )
@@ -59,7 +60,7 @@ def market():
 @pytest.fixture
 def outlook(market):
     config = TradingConfig(AccountKind.PAPER, risk=RiskConfig(max_losing_trades=1))
-    return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), is_ready=True)
+    return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), failures(), is_ready=True)
 
 
 def state_of(*groups: Group, **changes) -> State:

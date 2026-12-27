@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from pachart.config import TradingConfig
+from pachart.logs import Failures
 from pachart.market.instruments import Instrument
 from pachart.market.ports import LinkState, MarketView
 from pachart.orders.book import Fill, Group
@@ -84,13 +85,15 @@ class Books:
 
 @dataclass(frozen=True, slots=True)
 class Outlook:
-    """`is_ready`: the broker takes orders, and everything about ours has been read and saved."""
+    """`is_ready`: the broker takes orders, and everything about ours has been read and saved. `failures`
+    hears of a mistake of our own about one trade, while the others go on."""
 
     now: float
     config: TradingConfig
     instruments: Mapping[str, Instrument]
     market: MarketView
     books: Books
+    failures: Failures
     is_ready: bool
     retired: tuple[str, ...] = ()  # symbols that are not configured any more, but that the ledger knows
 

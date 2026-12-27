@@ -474,6 +474,18 @@ def test_the_broker_is_not_asked_more_often_than_every_ten_seconds(stage):
     assert 1 <= stage.broker.questions <= 3
 
 
+@pytest.mark.parametrize("part", ["reconcile.watch", "reconcile.link", "dispatch.plan"])
+def test_a_mistake_of_our_own_does_not_fill_the_log(stage, monkeypatch, caplog, part):
+    stage.open()
+    monkeypatch.setattr(f"pachart.orders.{part}", lambda *_: 1 / 0)
+
+    stage.wait(50)
+    assert caplog.text.count("ZeroDivisionError: ") == 1
+    stage.wait(20)
+
+    assert caplog.text.count("ZeroDivisionError: ") == 2
+
+
 def test_a_question_that_cannot_be_asked_is_asked_later(stage, monkeypatch, caplog):
     caplog.set_level(logging.INFO, "pachart.orders")
     stage.buy()

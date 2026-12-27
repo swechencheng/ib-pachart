@@ -3,7 +3,6 @@ other, and entries whose waiting is over."""
 
 from __future__ import annotations
 
-import logging
 from dataclasses import replace
 from typing import Final
 
@@ -22,8 +21,6 @@ from pachart.orders.watch import watch
 
 _ROUNDS: Final = 4  # a decision about one group can lead to one about another
 _OWN_FAULT: Final = "an error in pachart, see its log"
-
-_log = logging.getLogger("pachart.orders")
 
 
 def settled(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
@@ -46,7 +43,7 @@ def _watched(group: Group, outlook: Outlook) -> tuple[Group, tuple[Note, ...]]:
     try:
         return watch(group, outlook.facts_of(group))
     except Exception:
-        _log.exception("cannot look after the trade %s", group.group_id)
+        outlook.failures.log(f"watch {group.group_id}", "cannot look after the trade %s", group.group_id)
         return group, ()
 
 
@@ -54,7 +51,7 @@ def _linked(state: State, outlook: Outlook) -> tuple[tuple[Group, ...], tuple[No
     try:
         return link(tuple(state.groups.values()), outlook.instruments)
     except Exception:
-        _log.exception("cannot link the trades with each other")
+        outlook.failures.log("link", "cannot link the trades with each other")
         return (), ()
 
 
@@ -72,7 +69,7 @@ def resumed(state: State, outlook: Outlook) -> Outcome:
             state, notes = rest, (*notes, not_sent(sequel.symbol, sequel.side, str(error)))
             continue
         except Exception:
-            _log.exception("cannot go on with an entry that waited")
+            outlook.failures.log("resume", "cannot go on with an entry that waited")
             state, notes = rest, (*notes, not_sent(sequel.symbol, sequel.side, _OWN_FAULT))
             continue
         if decision is not None:

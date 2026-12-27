@@ -15,7 +15,7 @@ from pachart.orders.state import Armed, State
 from pachart.orders.view import Level
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import MES, MES_OLD, MNQ, START, STOP_ID, bracket, fill_of, opened
+from tests.orders.samples import MES, MES_OLD, MNQ, START, STOP_ID, bracket, failures, fill_of, opened
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
 RULE = ExitRule(StopMode.BAR, 20, 2.0)
@@ -31,7 +31,7 @@ def market():
 @pytest.fixture
 def outlook(market):
     config = TradingConfig(AccountKind.PAPER)
-    return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), is_ready=True)
+    return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), failures(), is_ready=True)
 
 
 @pytest.fixture

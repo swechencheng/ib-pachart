@@ -26,16 +26,7 @@ from pachart.orders.view import (
 )
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import (
-    ENTRY_ID,
-    MES,
-    START,
-    STOP_ID,
-    TARGET_ID,
-    bracket,
-    fill_of,
-    opened,
-)
+from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, TARGET_ID, bracket, failures, fill_of, opened
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
 CLOSE_AT = START + 17 * 3600 + 33 * 60 + 20  # 17:00 in New York
@@ -45,7 +36,7 @@ LONG = opened(bracket())
 @pytest.fixture
 def outlook():
     config, market = TradingConfig(AccountKind.PAPER), FakeMarket(FakeClock(START))
-    return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), is_ready=True)
+    return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), failures(), is_ready=True)
 
 
 def state_of(*groups: Group, **changes) -> State:

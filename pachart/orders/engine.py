@@ -314,6 +314,7 @@ class TradingDesk:
             instruments=self._around.instruments,
             market=self._around,
             books=self._books,
+            failures=self._failures,
             is_ready=self._is_ready,
             retired=self._around.retired,
         )

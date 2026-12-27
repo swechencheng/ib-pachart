@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 from dataclasses import replace
 
+from pachart.logs import Failures
 from pachart.market.contracts import FuturesContract
 from pachart.orders.book import Fill, Group, Leg, LegState, Terms
 from pachart.orders.model import OrderType, Role, Side, Tif
+from tests.fakes import FakeClock
 
 MES = FuturesContract(101, "MES", "MESH7", dt.date(2027, 3, 19))
 MES_OLD = FuturesContract(100, "MES", "MESZ6", dt.date(2026, 12, 18))
@@ -16,6 +19,11 @@ START = 1_798_000_000.0
 
 ENTRY_ID, TARGET_ID, STOP_ID = 11, 12, 13
 EXIT_ID = 20
+
+
+def failures() -> Failures:
+    """Where the mistakes of our own code are told, for one test."""
+    return Failures(logging.getLogger("pachart.orders"), FakeClock(START))
 
 
 def bracket(

@@ -17,7 +17,7 @@ from pachart.orders.view import Level
 from pachart.orders.watch import PATIENCE_SECONDS
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import ENTRY_ID, MES, MES_OLD, START, STOP_ID, bracket, fill_of, opened
+from tests.orders.samples import ENTRY_ID, MES, MES_OLD, START, STOP_ID, bracket, failures, fill_of, opened
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
 CLOSE_AT = START + 17 * 3600 + 33 * 60 + 20  # 17:00 in New York
@@ -32,7 +32,7 @@ def market():
 @pytest.fixture
 def outlook(market):
     config = TradingConfig(AccountKind.PAPER)
-    return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), is_ready=True)
+    return Outlook(START, config, INSTRUMENTS, market, Books(INSTRUMENTS), failures(), is_ready=True)
 
 
 def state_of(*groups: Group, **changes) -> State:
@@ -202,7 +202,7 @@ def test_a_trade_in_a_symbol_that_is_not_configured_any_more_is_told(market):
     around.include(["MES"])
     known = around.instruments
     late = Outlook(
-        START, TradingConfig(AccountKind.PAPER), known, around, Books(known), True, retired=around.retired
+        START, TradingConfig(AccountKind.PAPER), known, around, Books(known), failures(), True, around.retired
     )
 
     assert text(state_of(LONG), late) == (

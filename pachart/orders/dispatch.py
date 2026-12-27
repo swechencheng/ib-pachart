@@ -6,7 +6,6 @@ away, `unsent` gives the group without that message, so that it is planned again
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
@@ -20,8 +19,6 @@ from pachart.orders.plan import Action, Ask, Change, Withdraw, ids_needed, plan,
 from pachart.orders.state import State
 
 NextIds = Callable[[int], tuple[int, ...]]
-
-_log = logging.getLogger("pachart.orders")
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +98,8 @@ def packed(state: State, new: Sequence[Group], outlook: Outlook, next_ids: NextI
         try:
             package = prepared(group, outlook.facts_of(group), next_ids)
         except Exception:
-            _log.exception("cannot plan the next step of the trade %s", group.group_id)
+            name = group.group_id
+            outlook.failures.log(f"plan {name}", "cannot plan the next step of the trade %s", name)
             continue
         changed.append(package.group)
         messages += package.messages

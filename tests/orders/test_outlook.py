@@ -13,7 +13,7 @@ from pachart.orders.outlook import KEEP, OVERRIDE, Books, Outlook
 from pachart.orders.state import State
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import ENTRY_ID, MES, MES_OLD, START, STOP_ID, bracket, fill_of, opened
+from tests.orders.samples import ENTRY_ID, MES, MES_OLD, START, STOP_ID, bracket, failures, fill_of, opened
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
 
@@ -34,7 +34,7 @@ def market(clock):
 
 def outlook(market: FakeMarket, *, now: float = START, is_ready: bool = True, **config) -> Outlook:
     trading = TradingConfig(AccountKind.PAPER, **config)
-    return Outlook(now, trading, INSTRUMENTS, market, Books(INSTRUMENTS), is_ready)
+    return Outlook(now, trading, INSTRUMENTS, market, Books(INSTRUMENTS), failures(), is_ready)
 
 
 def loser(group_id: str = "g1", first_id: int = ENTRY_ID, **options):

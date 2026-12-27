@@ -13,7 +13,7 @@ from pachart.orders.setups import ExitRule, Exits
 from pachart.orders.state import State
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, bracket, fill_of, opened
+from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, bracket, failures, fill_of, opened
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
 RULE = ExitRule(StopMode.BAR, 20, 2.0)
@@ -25,7 +25,7 @@ LONG = opened(bracket())
 def outlook():
     """Five seconds after the samples were made, with the last price at 1006."""
     config, market = TradingConfig(AccountKind.PAPER), FakeMarket(FakeClock(START + 5))
-    return Outlook(START + 5, config, INSTRUMENTS, market, Books(INSTRUMENTS), is_ready=True)
+    return Outlook(START + 5, config, INSTRUMENTS, market, Books(INSTRUMENTS), failures(), is_ready=True)
 
 
 def state_of(*groups: Group, **changes) -> State:

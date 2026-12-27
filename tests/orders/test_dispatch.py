@@ -16,7 +16,7 @@ from pachart.orders.setups import Exits
 from pachart.orders.state import State
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, TARGET_ID, bracket, opened
+from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, TARGET_ID, bracket, failures, opened
 
 NOW = START + 5
 LONG = opened(bracket())
@@ -195,7 +195,7 @@ def test_a_bracket_that_is_not_accepted_is_over():
 def outlook():
     config, market = TradingConfig(AccountKind.PAPER), FakeMarket(FakeClock(NOW))
     instruments = {"MES": CATALOGUE["MES"]}
-    return Outlook(NOW, config, instruments, market, Books(instruments), is_ready=True)
+    return Outlook(NOW, config, instruments, market, Books(instruments), failures(), is_ready=True)
 
 
 def test_new_brackets_go_first_and_then_what_the_others_need(outlook):
