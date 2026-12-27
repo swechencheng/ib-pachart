@@ -1,9 +1,12 @@
 /** What an order of either side means at the price that is being chosen, and why it cannot be sent. */
 
 import { computed, type ReadonlySignal } from "@preact/signals";
+import { priceText } from "../format.ts";
 import type { Side } from "../protocol.ts";
 import { isReversing } from "../settings.ts";
-import { draftPrice, lastPrice, market, position, trade } from "../state.ts";
+import { ask, bid, draftPrice, lastPrice, market, position, trade } from "../state.ts";
+import { quantityNow } from "../trade/actions.ts";
+import { exitsObjection, limitObjection, type Plan, reversalObjection, sizeObjection } from "../trade/entry_objection.ts";
 import { intentOf, orderTypeAt } from "../trade/intent.ts";
 import type { Offer } from "./draft_rows.ts";
 import { CLOSING } from "./objection.ts";
@@ -15,10 +18,10 @@ interface Way {
   readonly offer: ReadonlySignal<Offer>;
 }
 
-const isClosing = computed(() => {
-  const contractId = market.value?.contract.id;
-  return trade.value?.groups.some((group) => group.isClosing && group.contractId === contractId) ?? false;
-});
+const groups = computed(() => trade.value?.groups.filter(({ symbol }) => symbol === market.value?.symbol) ?? []);
+/** The trades in the contract on the chart; the symbol may have others in an older one. */
+export const shownGroups = computed(() => groups.value.filter(({ contractId }) => contractId === market.value?.contract.id));
+const isClosing = computed(() => shownGroups.value.some((group) => group.isClosing));
 
 const [buying, selling] = [wayOf(1), wayOf(-1)];
 
@@ -36,10 +39,24 @@ function wayOf(side: Side): Way {
     const general = intent.value === "exit" ? exitObstacle.value : obstacle.value;
     return general || (isClosing.value ? CLOSING : "");
   });
-  const offer = computed<Offer>(() => {
-    const isAgainstPosition = intent.value === "exit" || intent.value === "reverse";
-    const objection = isAgainstPosition && type.value === "LMT" ? "To take profit there, move the target." : "";
-    return { type: type.value, intent: intent.value, obstacle: barrier.value || objection };
-  });
+  const objection = computed(() => objectionAt(side, { intent: intent.value, type: type.value }));
+  const offer = computed<Offer>(() => ({ type: type.value, intent: intent.value, obstacle: barrier.value || objection.value }));
   return { barrier, offer };
+}
+
+/** What speaks against an order of this kind at the chosen price. */
+function objectionAt(side: Side, { intent, type }: Pick<Offer, "intent" | "type">): string {
+  const [price, shown, limits] = [draftPrice.value, market.value, trade.value?.limits];
+  if (price === null || shown === null || limits === undefined) return "";
+  const isAgainstPosition = intent === "exit" || intent === "reverse";
+  if (isAgainstPosition && type === "LMT") return "To take profit there, move the target.";
+  const plan: Plan = { side, intent, quantity: quantityNow(), price };
+  const quote = side === 1 ? ask.value : bid.value;
+  const textOf = (ticks: number): string => priceText(ticks, shown.instrument);
+  return (
+    reversalObjection(plan, shownGroups.value) ||
+    sizeObjection(plan, groups.value, limits.maxContracts) ||
+    (type === "LMT" ? limitObjection(plan, quote, limits.maxChaseTicks, textOf) : "") ||
+    exitsObjection(plan, shownGroups.value, textOf)
+  );
 }

@@ -4,7 +4,7 @@ import type { Status } from "../../src/protocol.ts";
 import { chosenQuantity, isReversing } from "../../src/settings.ts";
 import * as state from "../../src/state.ts";
 import { positionOf } from "../fake_page.ts";
-import { group, leg, longTrade, openGroup, tradeOf, waitingGroup } from "./build.ts";
+import { group, leg, longTrade, openGroup, reversal, tradeOf, waitingGroup } from "./build.ts";
 import { answered, openView, type View } from "./view.ts";
 
 let view: View;
@@ -50,6 +50,17 @@ describe("a price the trader is choosing", () => {
     pressed.press();
 
     expect(view.page.commands).toMatchObject([{ side: 1, type: "LMT", price: 27600 }]);
+  });
+
+  test("is not offered as a limit when the quote has moved far beyond it since the last trade", () => {
+    const why = (): readonly string[] => view.rowOf("draft").keys.slice(0, 2).map(({ obstacle }) => obstacle);
+    state.draftPrice.value = 27635; // the last trade was at 27640
+    state.ask.value = 27631;
+    expect(why()).toEqual(["", ""]);
+
+    state.ask.value = 27630;
+
+    expect(why()).toEqual(["The limit lies 1.25 beyond the market.", ""]);
   });
 
   test("stays after a refusal", async () => {
@@ -161,6 +172,36 @@ describe("a price that is chosen while a position is open", () => {
     expect(view.page.commands).toMatchObject([{ side: -1, type: "STP", position: 2, reverse: true }]);
     state.draftPrice.value = 27660;
     expect(offers()).toEqual([["Buy stop 1", ""], ["Reverse at limit", AGAINST_PROFIT]]);
+  });
+
+  test.each([
+    [27610, "The stop at 6903.50 comes first.", "The stop is already at 6903.50."],
+    [27614, "The stop at 6903.50 comes first.", "The stop is already at 6903.50."],
+    [27615, "", ""],
+    [27670, "", AGAINST_PROFIT],
+    [27671, "The target at 6917.75 comes first.", AGAINST_PROFIT],
+  ])("what the position has already comes before an order beyond it: %s", (price, toAdd, toExit) => {
+    state.draftPrice.value = price;
+
+    expect(offers().map(([, why]) => why)).toEqual([toAdd, toExit]);
+  });
+
+  test("is not turned around behind its stop, nor by a second order", () => {
+    const why = (): string => view.keyOf("draft", "Reverse at stop").obstacle;
+    isReversing.value = true;
+    expect(why()).toBe("");
+
+    state.draftPrice.value = 27610;
+    expect(why()).toBe("The stop at 6903.50 comes first.");
+    state.trade.value = longTrade({ groups: [openGroup(), reversal(27614)] });
+    state.draftPrice.value = 27620;
+    expect(why()).toBe("A reversal is already waiting.");
+  });
+
+  test("more contracts than the account allows are not offered", () => {
+    chosenQuantity.value = 4;
+
+    expect(offers()).toEqual([["Buy limit 4", "That would be 6 contracts, the limit is 5."], ["Exit at stop", ""]]);
   });
 
   test("the limits of the day bar new trades, never the way out", () => {

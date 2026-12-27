@@ -2,21 +2,18 @@
 
 import { computed, type ReadonlySignal } from "@preact/signals";
 import { isPriceTicketOpen, isReversing } from "../settings.ts";
-import { draftPair, draftPrice, lastPrice, market, type PairDraft, position, trade } from "../state.ts";
+import { draftPair, draftPrice, lastPrice, market, type PairDraft, position } from "../state.ts";
 import { enterAt, enterPair, quantityNow, ruleNow, type Shown } from "../trade/actions.ts";
 import type { Busy } from "./busy.ts";
 import { draftRow, pairRows } from "./draft_rows.ts";
-import { buyOffer, sellOffer } from "./offers.ts";
+import { buyOffer, sellOffer, shownGroups } from "./offers.ts";
 import { obstacle } from "./readiness.ts";
 import type { Grip, Row } from "./rows.ts";
 
 const DRAFT = "draft";
 const PAIR = "pair";
 
-const isEntryWaiting = computed(() => {
-  const contractId = market.value?.contract.id;
-  return trade.value?.groups.some((group) => group.contractId === contractId && group.legs.some(({ role }) => role === "entry")) ?? false;
-});
+const isEntryWaiting = computed(() => shownGroups.value.some(({ legs }) => legs.some(({ role }) => role === "entry")));
 
 const pairObstacle = computed<string>(() => {
   const [pair, last] = [draftPair.value, lastPrice.value];
