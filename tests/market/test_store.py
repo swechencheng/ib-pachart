@@ -131,6 +131,11 @@ def test_a_write_that_fails_half_way_changes_nothing(store, path):
     assert store.load_series(1, since=0, now=T0 + 700).closed == (bar(0, 105), bar(1))
 
 
+def test_a_power_cut_does_not_damage_the_database(store):
+    """Its log has to reach the disk before its pages do, and `fsync` of macOS does not promise any order."""
+    assert store._db.execute("PRAGMA fullfsync").fetchone() == (1,)
+
+
 def test_a_lock_that_somebody_holds_does_not_hold_up_the_program(store, path):
     """Everything else waits as long as a write does, the orders of the trader as well."""
     with closing(sqlite3.connect(path, isolation_level=None)) as other:

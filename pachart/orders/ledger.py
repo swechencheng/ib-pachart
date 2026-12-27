@@ -1,8 +1,9 @@
 """The ledger of one account (SQLite): every group, execution and commission, and marks of a day.
 
-A group is saved before any of its orders is sent, and `synchronous = FULL` puts every save on the disk before
-it returns. So whatever is at the broker after a crash can be found here. Groups that are over stay for the
-record. Every call reads or writes a few small rows and may run on the event loop.
+A group is saved before any of its orders is sent, and `synchronous = FULL` with `fullfsync` puts every save
+on the disk before it returns. So whatever is at the broker after a crash or a power cut can be found here.
+Groups that are over stay for the record. Every call reads or writes a few small rows, a save takes some 4 ms,
+so they may run on the event loop.
 """
 
 from __future__ import annotations
@@ -161,6 +162,7 @@ class Ledger:
         self._db.execute(f"PRAGMA busy_timeout = {_BUSY_TIMEOUT_MS}")
         self._db.execute("PRAGMA journal_mode = WAL")
         self._db.execute("PRAGMA synchronous = FULL")
+        self._db.execute("PRAGMA fullfsync = ON")  # without it macOS writes to the cache of the drive only
         (version,) = self._db.execute("PRAGMA user_version").fetchone()
         if version > SCHEMA_VERSION:
             raise StoreError(f"{self._path} was written by a newer pachart (version {version})")

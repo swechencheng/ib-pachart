@@ -235,7 +235,9 @@ def test_a_save_is_complete_or_did_not_happen(ledger):
 
 
 def test_every_save_is_on_the_disk_before_it_returns(ledger):
+    """On macOS `fsync` alone ends in the cache of the drive, and a power cut takes that away."""
     assert ledger._db.execute("PRAGMA synchronous").fetchone() == (2,)
+    assert ledger._db.execute("PRAGMA fullfsync").fetchone() == (1,)
 
 
 def test_only_the_owner_can_read_the_ledger(ledger, tmp_path):
