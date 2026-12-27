@@ -168,15 +168,52 @@ def test_the_close_of_an_ended_bar_does_not_run_through_its_last_second_again(li
 
 
 def test_the_last_exact_trade_is_the_close_even_when_a_sample_of_the_same_second_differs(live):
-    """The sample of 290 came first with 101, the trade after it at 102 was never sampled."""
-    play(live, fast(T0 + 290, 101), exact(T0 + 290, 101), exact(T0 + 290.1, 102))
+    """The sample of 299 came first with 101, the trade after it at 102 was never sampled."""
+    play(live, fast(T0 + 299, 101), exact(T0 + 299, 101), exact(T0 + 299.1, 102))
     assert live.running_bar.close == 101
 
-    news = live.settle(T1 + 1.0)
+    news = live.on_print(exact(T1, 105))
 
-    assert news.changed[-1].close == 102
+    assert news.changed[0].close == 102
     assert news.is_final
     assert live.final_bars[-1].close == 102
+
+
+def test_an_exact_trade_that_no_sample_has_told_is_the_close_when_the_time_is_up(live):
+    play(live, fast(T0 + 298, 100), exact(T0 + 299, 102))
+    assert live.running_bar.close == 100
+
+    assert live.settle(T1 + 1.5).is_final
+    assert live.final_bars[-1].close == 102
+
+
+@pytest.mark.parametrize(
+    "newer", [fast(T0 + 299.8, 104), Print(1, Stream.FAST, 104, None, T0 + 299.9)], ids=["sample", "untimed"]
+)
+def test_when_the_time_is_up_a_late_exact_stream_does_not_pull_the_close_back(live, newer):
+    """It may still have trades of that second to tell."""
+    play(live, Print(1, Stream.FAST, 100, None, T0 + 290), exact(T0 + 298, 100), newer)
+    live.on_print(Print(1, Stream.EXACT, 101, T0 + 299, T1 + 1.4))
+
+    assert live.settle(T1 + 1.5).is_final
+    assert live.final_bars[-1].close == 104
+
+
+def test_a_late_exact_stream_gives_a_bar_its_true_close_after_it_was_final(live):
+    """Its trades do not move the close one after the other. The first one of the next bar settles it."""
+    play(live, exact(T0 + 298, 100), fast(T0 + 299.7, 104), fast(T1 + 0.05, 105))
+    assert live.settle(T1 + 1.5).is_final
+
+    seen = []
+    for ticks in (101, 103):
+        live.on_print(Print(1, Stream.EXACT, ticks, T0 + 299, T1 + 1.6))
+        seen.append(live.final_bars[-1].close)
+    news = live.on_print(Print(1, Stream.EXACT, 105, T1, T1 + 1.7))
+
+    assert seen == [104, 104]
+    assert live.final_bars[-1].close == 103
+    assert news.changed[0] == live.final_bars[-1]
+    assert not news.is_final
 
 
 def test_the_log_tells_when_another_stream_begins_to_lead(live, caplog):

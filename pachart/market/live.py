@@ -150,8 +150,8 @@ class LiveBars:
         )
         if trade.stream is not Stream.EXACT or bar <= self._proven_until:
             return news
-        self._proven_until = bar
-        return news.then(self.settle(trade.arrived))
+        left, self._proven_until = self._proven_until, bar
+        return news.then(self._with_true_close(left)).then(self.settle(trade.arrived))
 
     def on_piece(self, piece: Bar, now: float) -> News:
         """Five seconds of trades. After a cut they come in a burst and repair what the prints missed."""
@@ -179,7 +179,7 @@ class LiveBars:
             ready = bar
         if ready is None:
             return news
-        news = news.then(self._with_true_close(ready))
+        news = news.then(self._with_true_close(ready.time))
         self._final_until = ready.end
         self._final_bars = None
         is_news = self._is_whole(ready) and now <= ready.end + ANNOUNCE_LIMIT
@@ -215,9 +215,9 @@ class LiveBars:
         covered = self.tape.covered
         return 0 if covered is None else covered.end
 
-    def _with_true_close(self, bar: Bar) -> News:
-        """The last exact trade, when the samples have hidden it."""
-        last = None if self._race is None else self._race.true_close(bar.time)
+    def _with_true_close(self, bar: int) -> News:
+        """The last exact trade of a bar, when the samples have hidden it."""
+        last = None if self._race is None else self._race.true_close(bar)
         if last is None or last.second is None:
             return NOTHING
         return self._keep(self.tape.series.with_print(last.second, last.ticks, moves_close=True))
