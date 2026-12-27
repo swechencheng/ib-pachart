@@ -89,6 +89,13 @@ def test_what_has_expired_ends_on_its_last_day_and_is_no_loss(expired, side):
     assert SessionCalendar().trade_date(trip.ended) == MES.last_trade_date
 
 
+def test_the_account_may_hold_what_has_expired_a_little_longer(expired):
+    long_ago = replace(fill_of(bracket(), ENTRY_ID), moment=START)
+    state = state_of(bracket().with_fill(long_ago), account={MES.con_id: 1})
+
+    assert at_tick(at_tick(state, expired).state, expired).state.odd_since == {}
+
+
 def test_an_order_that_is_in_doubt_has_ended_with_its_contract(expired):
     unknown = changed(opened(bracket()), STOP_ID, state=LegState.UNKNOWN)
     waiting = bracket(group_id="g2", first_id=31)
@@ -305,6 +312,15 @@ def test_a_contract_that_was_closed_today_is_still_compared(outlook):
     flat = LONG.with_fill(fill_of(LONG, STOP_ID, price=980))
 
     assert at_tick(state_of(flat, account={MES.con_id: 1}), outlook).state.odd_since == {MES.con_id: START}
+
+
+def test_a_difference_from_the_evening_is_still_told_on_the_next_day(outlook):
+    """Closed by hand somewhere else, and then once more by the desk before the break."""
+    state = state_of(LONG.with_fill(fill_of(LONG, STOP_ID, price=980)), account={MES.con_id: -1})
+    evening, day_after = CLOSE_AT + 3600, CLOSE_AT + 25 * 3600  # 18:00 in New York
+
+    assert at_tick(state, replace(outlook, now=evening)).state.odd_since == {MES.con_id: evening}
+    assert at_tick(state, replace(outlook, now=day_after)).state.odd_since == {}
 
 
 def test_a_contract_in_which_the_ledger_has_lost_a_trade_is_compared_too(outlook):

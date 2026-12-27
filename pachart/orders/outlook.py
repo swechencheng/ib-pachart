@@ -181,11 +181,6 @@ class Outlook:
         """The executions worth showing."""
         return self.books.recent(state, self.dates, self.market)
 
-    def is_today(self, fill: Fill) -> bool:
-        """Whether an execution belongs to the running trade date."""
-        calendar = self.market.calendar(fill.symbol)
-        return calendar.trade_date(fill.moment) == calendar.trade_date(self.now)
-
 
 def _sequels(state: State, symbol: str) -> tuple[Sequel, ...]:
     return tuple(item for item in state.sequels if item.symbol == symbol)

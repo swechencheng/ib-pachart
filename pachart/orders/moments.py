@@ -115,8 +115,8 @@ def at_tick(state: State, outlook: Outlook) -> Outcome:
 
 
 def _without_expired(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
-    """After the last trade date of its contract a trade ends here too. IBKR settles in cash what was open and
-    tells neither an execution nor a price, and nobody can close it any more."""
+    """After the last trade date of its contract a trade ends here too. Nobody can close it any more: IBKR
+    settles in cash what was open, and what it tells of that later on carries no name of ours."""
     dates, notes = outlook.dates, []
     for group in state.living:
         contract = group.contract
@@ -182,12 +182,13 @@ def _vain(armed: Armed, state: State, outlook: Outlook) -> str:
 
 def _odd_since(state: State, outlook: Outlook) -> Mapping[int, float]:
     """The contracts in which the account holds something else than we do, and since when that is so. Others
-    may trade the same ones, so a contract that we have not touched today is none of our business."""
+    may trade the same ones, so a contract that we have not touched today or on the trade date before is none
+    of our business. One that has expired leaves the account hours after us, and that is no order's doing."""
     account = state.account
     if account is None or not outlook.is_ready:
         return {}
     ours = {item.con_id: item.quantity for item in outlook.books.review(state).holdings}
-    traded = {fill.con_id for fill in outlook.recent(state) if outlook.is_today(fill)} | state.forgotten
+    traded = {fill.con_id for fill in outlook.recent(state) if fill.order_id} | state.forgotten
     return {
         con_id: state.odd_since.get(con_id, outlook.now)
         for con_id in sorted(ours.keys() | traded)
