@@ -3,10 +3,10 @@
  * a fill. A mouse may take a line anywhere, a finger only by its chip, so that nobody moves an order while scrolling.
  */
 
-import { effect, type ReadonlySignal, signal } from "@preact/signals";
+import { computed, effect, type ReadonlySignal, signal } from "@preact/signals";
 import type { PriceChart } from "../chart/api.ts";
 import { addKeyHandler, KeyOrder } from "../keys.ts";
-import { activeTool } from "../state.ts";
+import { activeTool, trade } from "../state.ts";
 import { DRAFT_ROW } from "./draft_rows.ts";
 import { choosePrice } from "./drafts.ts";
 import type { PlacedMark } from "./fill_painter.ts";
@@ -87,12 +87,19 @@ function newPrice(y: number, chart: PriceChart, rows: Rows): Found | null {
   return row === undefined ? null : { row, price };
 }
 
-/** What is filled, cancelled or no longer under control falls out of the hand. */
+/**
+ * What is filled, cancelled or no longer under control falls out of the hand. So does everything when the account changes:
+ * each account counts its orders by itself, and the same number can be an order in the other one too.
+ */
 function letGoOfLost(gesture: Gesture, held: ReadonlySignal<string | null>, rows: Rows): () => void {
+  const account = computed(() => trade.value?.account);
+  let known = account.peek();
   return effect(() => {
+    const isSameAccount = account.value === known;
+    known = account.value;
     const isHeld = held.value !== null;
-    const canBeHeld = activeTool.value === null && rows.value.some(({ key, grip }) => key === held.value && grip !== null);
-    if (isHeld && !canBeHeld) gesture.cancel();
+    const isThere = activeTool.value === null && rows.value.some(({ key, grip }) => key === held.value && grip !== null);
+    if (isHeld && !(isThere && isSameAccount)) gesture.cancel();
   });
 }
 

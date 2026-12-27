@@ -21,6 +21,8 @@ import { readPrice, stepPrice, writePrice } from "./prices.ts";
 import { shownGroups, shownInstrument } from "./shown_contract.ts";
 
 const lines = computed(() => listed(orderLines(shownGroups.value, painted.market.value?.contract.id ?? 0)));
+/** Each account counts its orders by itself: the same number in the other one is another order, and another row. */
+const account = computed(() => painted.trade.value?.account);
 
 export function Orders(): JSX.Element | null {
   const wishes = useMemo(createWishes, []);
@@ -29,7 +31,7 @@ export function Orders(): JSX.Element | null {
   return (
     <section class="orders" aria-label="Orders">
       {lines.value.map((line) => (
-        <OrderRow key={line.key} line={line} wishes={wishes} />
+        <OrderRow key={`${account.value} ${line.key}`} line={line} wishes={wishes} />
       ))}
     </section>
   );

@@ -146,6 +146,19 @@ test("an order that is filled while its price is being typed sends nothing", () 
   expect(stage.all(".order-row")).toHaveLength(0);
 });
 
+test("an order of the other account can have the same number: it gets nothing of what is being typed", async () => {
+  const stage = open(longTrade());
+  typeInto(field(stage, "Price of Stop 2"), "6905");
+
+  stage.frame(() => (trade.value = longTrade({ account: "real" })));
+  const stop = field(stage, "Price of Stop 2");
+  expect(stop.value).toBe("6903.50");
+  strike(stop, "Enter");
+  await stage.pass(0);
+
+  expect(stage.server.commands).toEqual([]);
+});
+
 test.each<[string, Partial<Leg>]>([
   ["sending", { status: "sending" }],
   ["cancelling", { status: "cancelling" }],

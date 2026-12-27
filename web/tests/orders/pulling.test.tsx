@@ -100,6 +100,19 @@ describe("pulling a line with the mouse", () => {
     expect(priceOf("stop-12")).toBe(27623);
   });
 
+  test("the line falls out of the hand when the account changes: the other one can have an order with the same number", async () => {
+    mouse.down(chart.element, 300, STOP);
+    mouse.move(300, STOP - 5 * TICK, chart.element);
+
+    state.trade.value = longTrade({ account: "real" });
+    expect(priceOf("stop-12")).toBe(27614);
+    mouse.move(300, STOP - 6 * TICK, chart.element);
+    mouse.up(chart.element);
+
+    expect(await stage.sent()).toEqual([]);
+    expect(chart.isScaleHeld()).toBe(false);
+  });
+
   test("the scale stands still until the line is let go", () => {
     mouse.down(chart.element, 300, STOP);
     expect(chart.isScaleHeld()).toBe(true);
