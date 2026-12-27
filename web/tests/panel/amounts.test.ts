@@ -10,3 +10,10 @@ test("a loss is rounded like the risk that was taken", () => {
   expect([112.5, 122.5].map(shortMoney)).toEqual(["$113", "$123"]); // 9 ticks of ES, 98 of MES
   expect([-112.5, -122.5, 122.5].map(shortResult)).toEqual(["−$113", "−$123", "+$123"]);
 });
+
+test("the noise of an average entry does not take a dollar away", () => {
+  const average = 137933 / 5; // ticks
+  const loss = (27519 - average) * 5 * 1.25;
+  expect(loss).not.toBe(-422.5);
+  expect(shortResult(loss)).toBe("−$423");
+});
