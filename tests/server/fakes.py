@@ -149,6 +149,7 @@ class FakeDesk:
         self.ticks = 0
         self.starts = 0
         self.is_running = False
+        self.rests = True
         self.failing: set[str] = set()
 
     def add_listener(self, listener: DeskListener) -> None:
@@ -172,6 +173,10 @@ class FakeDesk:
     def is_busy(self) -> bool:
         self._maybe_fail("is_busy")
         return bool(self.shown.groups or self.shown.positions or self.shown.armed)
+
+    def is_at_rest(self) -> bool:
+        self._maybe_fail("is_at_rest")
+        return self.rests
 
     def on_final_bar(self, symbol: str) -> None:
         self._maybe_fail("on_final_bar")

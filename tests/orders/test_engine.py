@@ -425,6 +425,70 @@ def test_an_armed_entry_holds_its_contract(stage):
     assert not stage.desk.holds("MES", MES.con_id)
 
 
+# --- whether it can leave ---------------------------------------------------------------------------------
+
+
+def test_a_quiet_trade_and_a_quiet_entry_are_left_to_the_broker(stage):
+    assert stage.desk.is_at_rest()
+    stage.buy()
+    assert stage.desk.is_at_rest()
+    stage.price(1020)
+    stage.wait(3)
+
+    assert (stage.position, stage.desk.is_at_rest()) == (1, True)
+
+
+def test_the_stop_that_ends_with_its_target_comes_back_before_the_desk_leaves(stage):
+    """What IBKR ends along with an order it tells a moment later."""
+    stage.broker.quirks.cancels_spread = True
+    stage.open()
+    stage.wait(3)
+    stage.broker.holds_requests = stage.broker.holds_news = True
+
+    stage.do(Cancel((stage.leg(TARGET).order_id,)))
+    assert not stage.desk.is_at_rest()
+    stage.broker.arrive()
+    stage.broker.deliver(1)
+    assert not stage.desk.is_at_rest()
+    stage.broker.holds_requests = stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(5)
+
+    assert (stage.prices(STOP), stage.desk.is_at_rest()) == ([1000], True)
+
+
+@pytest.mark.parametrize("quantity", [1, None])
+def test_a_close_is_carried_out_before_the_desk_leaves(stage, quantity):
+    stage.open(quantity=2)
+    stage.wait(3)
+    stage.broker.holds_news = True
+
+    stage.shut(quantity)
+    assert not stage.desk.is_at_rest()
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(5)
+
+    assert (stage.position, stage.desk.is_at_rest()) == (1 if quantity else 0, True)
+
+
+def test_a_trade_that_the_trader_wants_without_a_stop_does_not_hold_the_desk(stage):
+    stage.open()
+    stage.do(Cancel((stage.leg(STOP).order_id,), force=True))
+    stage.wait(5)
+
+    assert (stage.leg(STOP), stage.desk.is_at_rest()) == (None, True)
+
+
+def test_without_a_connection_there_is_nothing_to_wait_for(stage):
+    stage.open()
+    stage.do(Cancel((stage.leg(TARGET).order_id,)))
+
+    stage.broker.disconnect()
+
+    assert stage.desk.is_at_rest()
+
+
 # --- symbols of the past --------------------------------------------------------------------------------
 
 

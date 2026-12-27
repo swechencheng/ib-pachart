@@ -42,6 +42,7 @@ from pachart.orders.state import State
 from pachart.orders.surroundings import Surroundings
 from pachart.orders.tidings import tidings, warnings
 from pachart.orders.view import DeskView, Note
+from pachart.orders.watch import is_at_rest
 
 _DAY: Final = 86_400.0
 
@@ -101,6 +102,10 @@ class TradingDesk:
 
     def is_busy(self) -> bool:
         return any(self._state.is_busy(symbol) for symbol in self._around.instruments)
+
+    def is_at_rest(self) -> bool:
+        now = self._clock.now()
+        return not self._is_ready or all(is_at_rest(group, now) for group in self._state.living)
 
     async def run(self) -> None:
         await self._broker.run()

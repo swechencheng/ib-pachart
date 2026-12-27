@@ -25,8 +25,8 @@ from aiohttp import web
 from yarl import URL
 
 from pachart import __version__
+from pachart.accounts import FINISH_SECONDS, Accounts
 from pachart.accounts import STOP_SECONDS as DESKS_STOP_SECONDS
-from pachart.accounts import Accounts
 from pachart.clock import Clock
 from pachart.config import ROOT, AccountKind, Config, ServerConfig
 from pachart.errors import PachartError, StartError
@@ -59,7 +59,7 @@ KNOCK_SECONDS: Final = 1.0  # until an address that does not answer counts as fr
 LINGER_SECONDS: Final = 2.0  # for answers that are on their way when the server stops
 IDLE_SECONDS: Final = 60.0  # until a connection that asks for nothing is closed; aiohttp waits an hour
 OPEN_FILES: Final = 4096  # macOS grants 256, and every connection takes one
-STOP_SECONDS: Final = DESKS_STOP_SECONDS + 2.0  # the accounts wait for their desks themselves
+STOP_SECONDS: Final = FINISH_SECONDS + DESKS_STOP_SECONDS + 2.0  # the accounts wait for their desks
 _ONLY_THIS_USER: Final = 0o077
 _FROM_HERE: Final = {"0.0.0.0": "127.0.0.1", "::": "::1"}  # "every address" is none that a browser can open
 

@@ -25,6 +25,7 @@ from pachart.orders.view import DeskView, Note
 from pachart.supervision import keep_running, stop_tasks
 
 TIMER_SECONDS: Final = 0.5
+FINISH_SECONDS: Final = 5.0  # for what is under way in a desk when the program stops
 STOP_SECONDS: Final = 5.0
 
 _log = logging.getLogger("pachart.accounts")
@@ -130,19 +131,36 @@ class Accounts:
     # --- running ----------------------------------------------------------------------------------------
 
     async def run(self) -> None:
-        """Keep every desk connected and tell it the time until cancelled. The orders stay at the broker."""
+        """Keep every desk connected and tell it the time until cancelled. The orders stay at the broker, but
+        what is under way is finished first: nobody would replace a stop or go on with a close meanwhile."""
         self._is_running = True
         for kind in self._desks:
             self._start(kind)
         try:
             while True:
-                for kind, desk in tuple(self._desks.items()):
-                    self._ask(kind, "on_timer", desk.on_timer)
+                self._tell_time()
                 await self._clock.sleep(TIMER_SECONDS)
         finally:
             self._is_running = False
+            await self._finish()
             await stop_tasks(self._tasks, STOP_SECONDS)
             self._tasks.clear()
+
+    def _tell_time(self) -> None:
+        for kind, desk in tuple(self._desks.items()):
+            self._ask(kind, "on_timer", desk.on_timer)
+
+    async def _finish(self) -> None:
+        end = self._clock.monotonic() + FINISH_SECONDS
+        while restless := [kind for kind, desk in self._desks.items() if not self._is_at_rest(kind, desk)]:
+            if self._clock.monotonic() >= end:
+                _log.warning("the %s desk stops in the middle of something", " and the ".join(restless))
+                return
+            await self._clock.sleep(TIMER_SECONDS)
+            self._tell_time()
+
+    def _is_at_rest(self, kind: AccountKind, desk: Desk) -> bool | None:
+        return self._ask(kind, "is_at_rest", desk.is_at_rest, otherwise=True)
 
     def _open_if_needed(self, kind: AccountKind) -> None:
         try:

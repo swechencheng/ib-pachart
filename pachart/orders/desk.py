@@ -35,6 +35,10 @@ class Desk(Protocol):
     def is_busy(self) -> bool:
         """Whether `holds` is true for any contract."""
 
+    def is_at_rest(self) -> bool:
+        """Whether the broker can look after everything alone. It cannot in the middle of a close, or while a
+        stop is replaced: what is missing then only this desk sends."""
+
     def on_final_bar(self, symbol: str) -> None:
         """One more bar is final: armed entries, trailing stops."""
 

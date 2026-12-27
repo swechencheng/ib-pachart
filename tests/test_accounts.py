@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 
 import pytest
 
-from pachart.accounts import Accounts, OtherDesk
+from pachart.accounts import FINISH_SECONDS, Accounts, OtherDesk
 from pachart.config import AccountKind, TradingConfig
 from pachart.errors import CommandRejected, StoreError
 from pachart.market.ports import LinkState
@@ -327,6 +327,49 @@ async def test_after_the_stop_no_desk_starts_until_everything_runs_again():
 
     async with running(found, clock):
         assert [desk.is_running for desk in desks.desks.values()] == [True, True]
+
+
+async def test_a_stop_waits_until_every_desk_is_at_rest():
+    """A stop that is just being replaced, or a close under way, would stay as it is until the next start."""
+    clock, desks = FakeClock(), FakeDesks(with_open_trades=(REAL,))
+    found, _ = accounts(desks, clock)
+    task = asyncio.create_task(found.run())
+    await clock.settle()
+    desk = desks.desks[REAL]
+    desk.rests = False
+
+    task.cancel()
+    await clock.advance(2)
+    assert (desk.is_running, desk.ticks) == (True, 5)
+    desk.rests = True
+    await clock.advance(1)
+
+    assert (desk.is_running, task.cancelled()) == (False, True)
+
+
+async def test_a_stop_does_not_wait_for_ever(caplog):
+    clock, desks = FakeClock(), FakeDesks()
+    found, _ = accounts(desks, clock)
+    task = asyncio.create_task(found.run())
+    await clock.settle()
+    desks.desks[PAPER].rests = False
+
+    task.cancel()
+    await clock.advance(FINISH_SECONDS + 1)
+
+    assert (desks.desks[PAPER].is_running, task.cancelled()) == (False, True)
+    assert "the paper desk stops in the middle of something" in caplog.text
+
+
+async def test_a_desk_that_cannot_tell_does_not_hold_up_the_stop():
+    clock, desks = FakeClock(), FakeDesks()
+    found, _ = accounts(desks, clock)
+    desks.desks[PAPER].failing.add("is_at_rest")
+
+    async with running(found, clock):
+        pass
+
+    assert not desks.desks[PAPER].is_running
 
 
 async def test_a_failing_desk_does_not_touch_the_other_one(caplog):
