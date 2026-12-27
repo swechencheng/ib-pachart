@@ -126,15 +126,25 @@ class FlattenView:
 
 
 @dataclass(frozen=True, slots=True)
+class Missing:
+    """Contracts of our position that the account does not hold."""
+
+    con_id: int
+    quantity: int
+
+
+@dataclass(frozen=True, slots=True)
 class Alert:
     """A warning that stays until its cause is gone. `subject` is a group id or a symbol to act on.
-    `order_ids`: what `Cancel` needs so that the orders of a `stranger` end."""
+    `order_ids`: what `Cancel` needs so that the orders of a `stranger` end. `missing`: what `ClosedElsewhere`
+    needs when the trader has closed the position of a `mismatch` in another program."""
 
     kind: str
     subject: str
     level: Level
     text: str
     order_ids: tuple[int, ...] = ()
+    missing: Missing | None = None
 
 
 @dataclass(frozen=True, slots=True)

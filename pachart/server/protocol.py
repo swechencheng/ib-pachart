@@ -294,12 +294,14 @@ def _day(item: DayView) -> Json:
 
 
 def _alert(item: Alert) -> Json:
+    lost = item.missing
     return {
         "kind": item.kind,
         "subject": item.subject,
         "level": item.level,
         "text": mask_accounts(item.text),
         "orderIds": list(item.order_ids),
+        "missing": lost and {"contractId": lost.con_id, "quantity": lost.quantity},
     }
 
 

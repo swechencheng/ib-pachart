@@ -5,7 +5,7 @@ import pytest
 from pachart.config import AccountKind, StopMode, TradingConfig
 from pachart.market.instruments import CATALOGUE
 from pachart.orders.alerts import alerts
-from pachart.orders.book import Closing, LegState, Terms
+from pachart.orders.book import Closing, Group, LegState, Terms
 from pachart.orders.commands import EnterSignal, When
 from pachart.orders.elsewhere import ODD_SECONDS
 from pachart.orders.model import Role, Side
@@ -13,7 +13,7 @@ from pachart.orders.outlook import KEEP, Books, Outlook
 from pachart.orders.setups import ExitRule
 from pachart.orders.state import Armed, State, Stranger
 from pachart.orders.surroundings import Surroundings
-from pachart.orders.view import Alert, Level
+from pachart.orders.view import Alert, Level, Missing
 from pachart.orders.watch import PATIENCE_SECONDS
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
@@ -23,6 +23,7 @@ from tests.orders.samples import (
     MES_OLD,
     START,
     STOP_ID,
+    TARGET_ID,
     bracket,
     changed,
     failures,
@@ -235,11 +236,82 @@ def test_a_difference_that_the_last_execution_has_explained_is_not_told_until_th
     assert told(state, outlook) == []
 
 
+def lacking(*groups: Group, account: int = 0) -> State:
+    """The account has held so many contracts for a minute."""
+    return state_of(*groups, account={MES.con_id: account}, odd_since={MES.con_id: START - 60})
+
+
+SHORT = opened(bracket(side=Side.SELL, stop=1020, target=960))
+
+
+@pytest.mark.parametrize(
+    ("group", "account", "missing", "said"),
+    [
+        (LONG, 0, 1, "holds 0 MESH7, this desk 1"),
+        (SHORT, 0, 1, "holds 0 MESH7, this desk -1"),
+        (LONG, -2, 1, "holds -2 MESH7, this desk 1"),
+        (opened(bracket(quantity=3)), 1, 2, "holds 1 MESH7, this desk 3"),
+    ],
+    ids=["long", "short", "more than all", "a part"],
+)
+def test_fewer_contracts_in_the_account_are_bad_news_and_the_trader_can_say_why(
+    outlook, group, account, missing, said
+):
+    """The orders that still work would open a new position."""
+    (alert,) = alerts(lacking(group, account=account), outlook)
+
+    assert (alert.kind, alert.subject, alert.level) == ("mismatch", "MES", Level.BAD)
+    assert alert.missing == Missing(MES.con_id, missing)
+    exits = "the stop and the target still work and would open a new position"
+    assert alert.text == f"the account {said}: {exits}"
+
+
+@pytest.mark.parametrize(
+    ("gone", "said"),
+    [
+        ([TARGET_ID], "the stop still works and would open a new position"),
+        ([STOP_ID], "the target still works and would open a new position"),
+        ([STOP_ID, TARGET_ID], "the rest was closed by hand or by another program"),
+    ],
+    ids=["a stop", "a target", "nothing"],
+)
+def test_the_alert_names_the_orders_that_still_work(outlook, gone, said):
+    group = replace(LONG, is_waived=True)
+    for order_id in gone:
+        group = changed(group, order_id, state=LegState.CANCELLED)
+
+    assert text(lacking(group), outlook) == f"the account holds 0 MESH7, this desk 1: {said}"
+
+
+@pytest.mark.parametrize("state", [LegState.UNKNOWN, LegState.FILLED])
+def test_while_an_order_of_the_trade_is_in_doubt_nobody_is_asked_for_another_reason(outlook, state):
+    group = changed(LONG, STOP_ID, state=state, reported=1)
+
+    alert = next(item for item in alerts(lacking(group), outlook) if item.kind == "mismatch")
+
+    assert (alert.level, alert.missing) == (Level.WARN, None)
+
+
+def test_each_contract_that_is_missing_has_an_alert_about_its_own_orders(outlook):
+    old = opened(bracket(group_id="g2", first_id=21, contract=MES_OLD, target=None))
+    odd = dict.fromkeys((MES.con_id, MES_OLD.con_id), START - 60)
+    state = state_of(LONG, old, account={}, odd_since=odd)
+
+    first, second = (alert for alert in alerts(state, outlook) if alert.kind == "mismatch")
+
+    assert (first.missing, second.missing) == (Missing(MES.con_id, 1), Missing(MES_OLD.con_id, 1))
+    assert ("the stop and the target still work" in first.text, "the stop still works" in second.text) == (
+        True,
+        True,
+    )
+
+
 def test_a_mismatch_in_a_contract_that_is_flat_here(outlook):
     flat = LONG.with_fill(fill_of(LONG, STOP_ID, price=980))
     state = replace(State(fills=flat.fills), account={MES.con_id: -1}, odd_since={MES.con_id: START - 60})
 
-    assert text(state, outlook).startswith("the account holds -1 MESH7, this desk 0")
+    assert text(state, outlook).startswith("the account holds -1 MESH7, this desk 0: the rest was traded")
+    assert alerts(state, outlook)[0].missing is None
 
 
 def test_a_position_that_may_come_from_a_trade_without_a_ledger_is_told_unless_its_orders_are(outlook):

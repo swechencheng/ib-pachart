@@ -28,7 +28,7 @@ test("a field nobody knows yet does no harm", () => {
 
 test("a moment inside a text is read as the time of day where the trader is", () => {
   const [at, end] = [new Date(2027, 0, 5, 9, 55), new Date(2027, 0, 5, 23, 0)].map((day) => day.getTime() / 1000);
-  const alert = { kind: "flatten", subject: "MES", level: "warn", text: `MES is closed at {${at}}, before the break at {${end}}`, orderIds: [] } as const;
+  const alert = { kind: "flatten", subject: "MES", level: "warn", text: `MES is closed at {${at}}, before the break at {${end}}`, orderIds: [], missing: null } as const;
   const note = { t: "note", level: "info", text: `MES is closed before the break at {${end}}`, nowMs: 1 };
 
   const trade = readMessage(JSON.stringify(says.trade({ alerts: [alert] })), NOW);

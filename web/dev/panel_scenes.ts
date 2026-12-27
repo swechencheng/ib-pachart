@@ -25,6 +25,7 @@ const alert = (kind: Alert["kind"], subject: string, level: Alert["level"], text
   level,
   text,
   orderIds,
+  missing: null,
 });
 
 /** The contract on the chart. */

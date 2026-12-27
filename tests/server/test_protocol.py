@@ -338,6 +338,7 @@ def test_a_busy_desk_is_complete():
             "level": "bad",
             "text": "2 MES without a stop",
             "orderIds": [],
+            "missing": None,
         },
         {
             "kind": "stranger",
@@ -345,6 +346,15 @@ def test_a_busy_desk_is_complete():
             "level": "bad",
             "text": "MES target 6930.00 and stop 6902.25 are alive",
             "orderIds": [3, 4],
+            "missing": None,
+        },
+        {
+            "kind": "mismatch",
+            "subject": "MES",
+            "level": "bad",
+            "text": "the account holds 1 MESH7",
+            "orderIds": [],
+            "missing": {"contractId": 750150193, "quantity": 2},
         },
     ]
 

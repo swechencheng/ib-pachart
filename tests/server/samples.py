@@ -23,6 +23,7 @@ from pachart.orders.view import (
     LegStatus,
     LegView,
     Level,
+    Missing,
     PositionView,
 )
 
@@ -151,5 +152,6 @@ def busy_desk(kind: AccountKind = AccountKind.PAPER) -> DeskView:
         alerts=(
             Alert("unprotected", "lq3k4a", Level.BAD, "2 MES without a stop"),
             Alert("stranger", "k9", Level.BAD, "MES target 6930.00 and stop 6902.25 are alive", (3, 4)),
+            Alert("mismatch", "MES", Level.BAD, "the account holds 1 MESH7", missing=Missing(750150193, 2)),
         ),
     )

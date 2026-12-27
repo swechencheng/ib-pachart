@@ -12,7 +12,7 @@ from pachart.orders.model import Role, Side
 from pachart.orders.outlook import Ending, Outlook
 from pachart.orders.position import opened
 from pachart.orders.state import State, Stranger
-from pachart.orders.view import Alert, Level
+from pachart.orders.view import Alert, Level, Missing
 from pachart.orders.watch import PATIENCE_SECONDS
 
 
@@ -132,9 +132,11 @@ def _listed(names: Sequence[str]) -> str:
 
 
 def _mismatches(state: State, outlook: Outlook) -> Iterator[Alert]:
-    """What the account holds besides our trades. The alert about a stranger tells it too."""
+    """What the account holds besides our trades, or does not hold of them. The alert about a stranger tells
+    it too."""
     ours = {item.con_id: item.quantity for item in outlook.books.review(state).holdings}
     told = {item.con_id for item in state.strangers.values()}
+    lacks = missing(state, outlook)
     for con_id, since in state.odd_since.items():
         symbol, name = _names(con_id, state, outlook)
         if state.account is None or not symbol or con_id in told or outlook.now - since < ODD_SECONDS:
@@ -142,12 +144,26 @@ def _mismatches(state: State, outlook: Outlook) -> Iterator[Alert]:
         there, here = state.account.get(con_id, 0), ours.get(con_id, 0)
         if there == here:
             continue  # the execution has just come, and the next look forgets the difference
-        if con_id in state.forgotten:
-            rest = "may be from trades that its ledger does not know"
+        text = f"the account holds {there} {name}, this desk {here}"
+        groups = opened(group for group in state.living if group.contract.con_id == con_id)
+        if con_id in lacks and not any(group.is_in_doubt for group in groups):
+            lost = Missing(con_id, lacks[con_id])
+            yield Alert("mismatch", symbol, Level.BAD, f"{text}: {_still_there(groups)}", missing=lost)
+        elif con_id in state.forgotten:
+            text += ": the rest may be from trades that its ledger does not know"
+            yield Alert("mismatch", symbol, Level.WARN, text)
         else:
-            rest = "was traded by hand or by another program"
-        text = f"the account holds {there} {name}, this desk {here}: the rest {rest}"
-        yield Alert("mismatch", symbol, Level.WARN, text)
+            text += ": the rest was traded by hand or by another program"
+            yield Alert("mismatch", symbol, Level.WARN, text)
+
+
+def _still_there(groups: Iterable[Group]) -> str:
+    """What the orders of trades would do that the account does not hold any more."""
+    roles = {leg.role for group in groups for leg in group.living(Role.STOP, Role.TARGET)}
+    if not roles:
+        return "the rest was closed by hand or by another program"
+    named = " and ".join(f"the {role}" for role in (Role.STOP, Role.TARGET) if role in roles)
+    return f"{named} still {'works' if len(roles) == 1 else 'work'} and would open a new position"
 
 
 def _names(con_id: int, state: State, outlook: Outlook) -> tuple[str, str]:

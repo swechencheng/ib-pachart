@@ -11,7 +11,7 @@ export interface Warning extends Omit<Alert, "kind"> {
 }
 
 const RANKS: Readonly<Record<NoteLevel, number>> = { bad: 0, warn: 1, info: 2, good: 2 };
-const KEPT: Warning = { kind: "kept", subject: "", level: "info", text: "Open positions stay open over the break.", orderIds: [] };
+const KEPT: Warning = { kind: "kept", subject: "", level: "info", text: "Open positions stay open over the break.", orderIds: [], missing: null };
 
 export const warnings = computed<readonly Warning[]>(() => {
   const trade = painted.trade.value;
@@ -22,6 +22,6 @@ export const warnings = computed<readonly Warning[]>(() => {
   return [
     ...alerts.map((alert) => ({ ...alert, text: sentence(alert.text) })),
     ...(isKept && trade.positions.length > 0 ? [KEPT] : []),
-    ...(blocked === "" ? [] : [{ kind: "blocked", subject: "", level: "warn", text: sentence(blocked), orderIds: [] } as const]),
+    ...(blocked === "" ? [] : [{ kind: "blocked", subject: "", level: "warn", text: sentence(blocked), orderIds: [], missing: null } as const]),
   ];
 });

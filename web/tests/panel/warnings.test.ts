@@ -6,7 +6,7 @@ import { trade } from "../../src/state.ts";
 import { EMPTY_TRADE, positionOf } from "../fake_page.ts";
 import { openStage } from "./stage.ts";
 
-const alert = (kind: Alert["kind"], level: NoteLevel, text = "a text"): Alert => ({ kind, subject: "MES", level, text, orderIds: [] });
+const alert = (kind: Alert["kind"], level: NoteLevel, text = "a text"): Alert => ({ kind, subject: "MES", level, text, orderIds: [], missing: null });
 const listFor = (values: Partial<Trade>): readonly string[] => {
   openStage(null, () => (trade.value = { ...EMPTY_TRADE, ...values }));
   return warnings.value.map(({ kind, level, text }) => `${kind} ${level}: ${text}`);

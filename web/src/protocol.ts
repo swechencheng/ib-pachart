@@ -263,6 +263,7 @@ export interface Alert {
    * `overdue`: the market is beyond a stop that was not filled, and the desk closes the group by itself.
    * `stranger`: orders of a trade are alive at the broker, but the ledger does not know them. The desk leaves them alone.
    * `opposed`: trades against each other are open in one contract, so that their sum is a smaller position or none.
+   * `mismatch`: the account holds something else than our trades make.
    * `retired`: a trade is open in a symbol that is not configured any more.
    */
   readonly kind: "unprotected" | "unknown" | "opposed" | "stranger" | "overdue" | "roll" | "mismatch" | "retired" | "flatten";
@@ -275,6 +276,17 @@ export interface Alert {
    * cancelled already, and for every other kind.
    */
   readonly orderIds: readonly number[];
+  /**
+   * For a `mismatch` in which the account holds fewer contracts in the direction of our position: what `closedElsewhere` needs when the
+   * trader has closed them in another program. null when nobody can say that: the account holds more, or an order of ours is in doubt.
+   */
+  readonly missing: Missing | null;
+}
+
+/** So many contracts of our position the account does not hold. */
+export interface Missing {
+  readonly contractId: number;
+  readonly quantity: number;
 }
 
 export interface Limits {

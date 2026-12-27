@@ -20,7 +20,7 @@ test("below them everything that comes and goes, and the day in its own place at
     trade.value = longTrade({
       groups: [openGroup(), older],
       positions: [positionOf(2), { ...positionOf(2), contractId: 10, contract: "MESZ6" }, { ...positionOf(-1), symbol: "ES", contractId: 31 }],
-      alerts: [{ kind: "mismatch", subject: "MES", level: "warn", text: "the account holds something else", orderIds: [] }],
+      alerts: [{ kind: "mismatch", subject: "MES", level: "warn", text: "the account holds something else", orderIds: [], missing: null }],
     });
     if (hello.value !== null) hello.value = { ...hello.value, instruments: [MES, { ...MES, symbol: "ES" }] };
   });
