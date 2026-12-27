@@ -1,9 +1,14 @@
 /** A key that sends a command and is no entry: closing, cancelling, answering a warning. */
 
+import { computed } from "@preact/signals";
 import type { ComponentChildren, JSX } from "preact";
 import { useAsSignal } from "./as_signal.ts";
 import { useFresh } from "./fresh.ts";
+import { painted } from "./painted.ts";
 import { type ReadDeed, usePress } from "./press.ts";
+
+/** The other account can have the same warning and the same orders. With the same words the key means those then. */
+const account = computed(() => painted.trade.value?.account);
 
 interface CommandKeyProps {
   /** Why the key is off, as a sentence; empty when it is on. */
@@ -25,7 +30,7 @@ interface CommandKeyProps {
 
 export function CommandKey(props: CommandKeyProps): JSX.Element {
   const { obstacle, read, isChosen, label, hint = "", meaning = "", children } = props;
-  const isFresh = useFresh(useAsSignal(meaning));
+  const isFresh = useFresh(useAsSignal(`${account.value} ${meaning}`));
   const { isWaiting, handlers } = usePress(() => (obstacle !== "" || isFresh.peek() ? null : read()));
   return (
     <button

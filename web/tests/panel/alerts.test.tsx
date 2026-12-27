@@ -96,6 +96,17 @@ test("the limit of the day can be passed over where the account allows it", asyn
   expect(stage.text(".alert")).toBe("3 losing trades today, no more entries");
 });
 
+test("the other account can have the same warning: a press right after the change was not meant for it", async () => {
+  const day = { ...EMPTY_TRADE.day, blocked: "3 losing trades today, no more entries" };
+  const stage = open({ ...EMPTY_TRADE, day });
+
+  stage.frame(() => (trade.value = { ...EMPTY_TRADE, account: "real", day }));
+  expect(await send(stage, "Trade on today")).toBeUndefined();
+
+  await stage.pass(300);
+  expect(await send(stage, "Trade on today")).toEqual({ c: "override" });
+});
+
 test("without the broker nothing can be sent there, but the desk still listens; without the server nothing works", () => {
   const day = { ...EMPTY_TRADE.day, blocked: "3 losing trades today, no more entries" };
   const alerts = [alert("unprotected", "o"), alert("flatten", "MES")];
