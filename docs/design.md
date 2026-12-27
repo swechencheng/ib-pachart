@@ -259,7 +259,7 @@ moved himself stays.
 |---|---|
 | same direction | a new group; its exits start at the prices of the existing stop and target, held ones included |
 | opposite stop, "exit" (default) | the stops move to that price; nothing new is opened |
-| opposite stop, "reverse" | the stops move there and a new bracket waits at the same price; when the stop moves later, the whole bracket moves by the same distance, so that its risk stays; it is cancelled when the position ends in any other way |
+| opposite stop, "reverse" | the stops move there and a new bracket waits at the same price; when the stop moves later, the whole bracket moves by the same distance, so that its risk stays; it is cancelled when the position ends in any other way, or when the broker does not move one of its orders along |
 | opposite market, "exit" | the same as Close |
 | opposite market, "reverse" | close, wait until flat, then a new market bracket |
 | opposite limit | it is the target of the trades that have none, also with "reverse"; the stop is sent anew with it, because the broker links the two only when they come together. Refused when all have one (drag it instead) or when a trade has no stop |
