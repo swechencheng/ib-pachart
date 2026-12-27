@@ -38,6 +38,10 @@ test("an entry that turns the position around says so and keeps its exits", () =
   ]);
 });
 
+test("more contracts in the direction of the position are an entry with a risk of its own", () => {
+  expect(texts(BUY, { position: positionOf(1, 27620) })).toEqual(texts(BUY));
+});
+
 test("an entry without a stop has no risk to show", () => {
   expect(texts({ ...BUY, stop: null, target: null })).toEqual(["Buy 2 at 6912.00: "]);
 });
