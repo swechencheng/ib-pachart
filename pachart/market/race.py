@@ -33,7 +33,8 @@ _REMEMBERED: Final = 50
 
 @dataclass(frozen=True, slots=True)
 class Verdict:
-    """What a print may do besides widening the range of the bar at `moment`: move its close, set its open."""
+    """What a print may do besides widening the range of the bar at `moment`: move its close, and set its open
+    when it `is_first`, because neither stream has told an earlier trade of this bar."""
 
     moment: float
     moves_close: bool
@@ -59,15 +60,14 @@ def is_plausible(trade: Print) -> bool:
 
 
 class StreamRace:
-    def __init__(self, *, since: float) -> None:
-        """`since`: from this moment on the streams have been open without a break."""
-        self._since = since
+    def __init__(self) -> None:
         self._leader = Stream.FAST
         self._lags: deque[float] = deque(maxlen=COMPARED_SECONDS)
         self._fast = _Track()
         self._exact = _Track()
         self._closes: dict[int, tuple[int, Stream]] = {}  # bar -> second and stream of the price it closes at
         self._newest_bar = 0
+        self._first_samples: dict[int, int] = {}  # bar -> second of the first trade the fast stream told
         self._last_exacts: dict[int, tuple[int, Print]] = {}  # bar -> second of its last exact trade, and it
         self._exact_bar = 0
         self._untimed: deque[Print] = deque(maxlen=_REMEMBERED)
@@ -104,7 +104,7 @@ class StreamRace:
         self._note(self._exact, self._fast, trade, second)
         bar = bar_start(second)
         _keep(self._last_exacts, bar, (second, trade))
-        is_first = bar > self._exact_bar and bar >= self._since
+        is_first = bar > self._exact_bar and second <= self._first_samples.get(bar, second)
         self._exact_bar = max(self._exact_bar, bar)
         is_over = self._is_over(trade, bar)
         wins_ties = is_over or self._leader is Stream.EXACT
@@ -114,9 +114,10 @@ class StreamRace:
     def _judge_sample(self, trade: Print, second: int) -> Verdict | None:
         leads = self._leads(trade, second)
         self._note(self._fast, self._exact, trade, second)
+        bar = bar_start(second)
+        self._sampled(bar, second)
         if not leads:
             return None
-        bar = bar_start(second)
         wins_ties = self._leader is Stream.FAST and not self._is_over(trade, bar)
         may = not self._is_echo(trade)
         return Verdict(second, may and self._takes_close(trade, second, bar, wins_ties=wins_ties))
@@ -130,6 +131,7 @@ class StreamRace:
         if is_repeated or self._leader is Stream.EXACT or trade.arrived - bar < UNPLACED:
             return None
         self._newest_bar = max(self._newest_bar, bar)
+        self._sampled(bar, int(trade.arrived))
         self._untimed.append(trade)
         return Verdict(trade.arrived, moves_close=True)
 
@@ -151,6 +153,9 @@ class StreamRace:
         _keep(self._closes, bar, (second, trade.stream))
         self._newest_bar = max(self._newest_bar, bar)
         return True
+
+    def _sampled(self, bar: int, second: int) -> None:
+        _keep(self._first_samples, bar, min(second, self._first_samples.get(bar, second)))
 
     def _is_over(self, trade: Print, bar: int) -> bool:
         return trade.arrived >= bar + BAR_SECONDS or bar < self._newest_bar

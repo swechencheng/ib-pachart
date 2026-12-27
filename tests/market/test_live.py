@@ -342,6 +342,28 @@ def test_the_first_exact_trade_after_the_open_is_the_open_of_the_session(live):
     assert live.running_bar == Bar(T3, 110, 111, 110, 111)
 
 
+def test_an_exact_stream_that_comes_back_inside_a_bar_leaves_its_open_alone(live):
+    """After an outage it can take half a minute longer than the samples."""
+    play(live, exact(T0 + 280, 100), fast(T1, 105), fast(T1 + 20, 108), exact(T1 + 30, 111))
+
+    assert live.bars[-1] == Bar(T1, 105, 111, 105, 111)
+
+
+@pytest.mark.parametrize("is_reported", [True, False])
+def test_the_first_trade_after_a_cut_leaves_the_open_that_history_has_told(live, is_reported):
+    play(live, fast(T0 + 298, 100), exact(T0 + 298, 100))
+    live.settle(T1 + 1.5)
+    if is_reported:
+        live.interrupt()
+    live.feel(T1 + 100)
+    live.absorb(answer(told(T1, 101, 109, 99, 104), asked=T1 + 104, start=T0), T1 + 105)
+
+    live.on_print(fast(T1 + 106, 105))
+    live.on_print(exact(T1 + 106, 105))
+
+    assert live.running_bar == Bar(T1, 101, 109, 99, 105)
+
+
 def test_prices_that_begin_long_after_the_open_leave_a_gap(live):
     live.interrupt()
 

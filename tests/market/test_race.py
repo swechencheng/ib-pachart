@@ -25,8 +25,7 @@ def untimed(arrived: float, ticks: int = 100) -> Print:
 
 @pytest.fixture
 def race() -> StreamRace:
-    """Streams that were opened long ago."""
-    return StreamRace(since=BAR - 3600)
+    return StreamRace()
 
 
 def run(race: StreamRace, seconds: range, *, lag: float) -> None:
@@ -201,15 +200,17 @@ def test_the_first_exact_print_of_a_bar_is_its_open(race):
     assert race.judge(exact(NEXT, after=0.6)) == Verdict(NEXT, moves_close=False)
 
 
-def test_a_stream_that_was_opened_inside_a_bar_does_not_know_its_open():
-    race = StreamRace(since=BAR + 100)
+@pytest.mark.parametrize("sample", [fast(NEXT + 1), untimed(NEXT + 1.2)])
+def test_an_exact_stream_that_comes_back_inside_a_bar_does_not_know_its_open(warm, sample):
+    """Samples of earlier trades have arrived meanwhile, so this is not the first trade."""
+    warm.judge(exact(BAR + 10))
+    warm.judge(sample)
 
-    first = race.judge(exact(BAR + 120))
-    following = race.judge(exact(NEXT + 2))
+    back, following = warm.judge(exact(NEXT + 40)), warm.judge(exact(NEXT + 302))
 
-    assert first is not None
+    assert back is not None
     assert following is not None
-    assert not first.is_first
+    assert not back.is_first
     assert following.is_first
 
 

@@ -120,7 +120,7 @@ class LiveBars:
         race = self._race
         if race is None:
             self._live_since = now if now - opened > SHORT_QUIET else opened
-            race = self._race = StreamRace(since=self._live_since)
+            race = self._race = StreamRace()
         elif now - max(self._last_life, opened) > QUIET_LIMIT:
             self._live_since = now
         self._last_life = now
@@ -142,15 +142,16 @@ class LiveBars:
         verdict = self._judged(trade, opened)
         if verdict is None:
             return NOTHING
+        bar = bar_start(verdict.moment)
+        is_first = verdict.is_first and bar >= self._live_since
         news = self._keep(
             self.tape.series.with_print(
-                verdict.moment, trade.ticks, moves_close=verdict.moves_close, is_first=verdict.is_first
+                verdict.moment, trade.ticks, moves_close=verdict.moves_close, is_first=is_first
             )
         )
-        reached = bar_start(verdict.moment)
-        if trade.stream is not Stream.EXACT or reached <= self._proven_until:
+        if trade.stream is not Stream.EXACT or bar <= self._proven_until:
             return news
-        self._proven_until = reached
+        self._proven_until = bar
         return news.then(self.settle(trade.arrived))
 
     def on_piece(self, piece: Bar, now: float) -> News:
