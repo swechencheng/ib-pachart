@@ -112,10 +112,12 @@ class Streams:
                     self._ask(ib, wish, kind, now)
 
     def _ask(self, ib: IB, wish: Wish, kind: Kind, now: float) -> None:
-        """Ask for one stream, after its cancel when it is still open. When it is too early, it stays due."""
+        """Ask for one stream, after its cancel when it is still open. When it is too early, it stays due, and
+        what is traded until then is known from the samples of the prices only."""
         key = wish.contract.con_id, kind
         line = self._lines[key]
         if kind is not Kind.FAST and now < self._asked_at.get(key, _AT_ONCE) + _SAME_REQUEST:
+            self._lines[key] = replace(line, has_gap=True)
             return
         if line.cancel is not None and not line.has_gap:
             logger.info("%s, %s: silent, asked for again", wish.contract.local_symbol, kind)

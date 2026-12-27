@@ -195,6 +195,18 @@ async def test_a_contract_that_is_wanted_again_soon_waits_for_all_but_its_prices
     assert await after(1) == ["exact MESH7", "pieces MESH7"]
 
 
+async def test_a_stream_that_begins_later_than_the_prices_tells_of_a_gap(streams, want, after):
+    """Until then there were only samples, which miss a price now and then."""
+    want(MESH7)
+    await after(4)
+    streams.forget()
+    await after(11)
+
+    signs = [streams.felt(MESH7.con_id, kind) for kind in Kind]
+
+    assert signs == [False, True, True]
+
+
 # --- refusals --------------------------------------------------------------------------------------------
 
 

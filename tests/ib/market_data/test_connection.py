@@ -17,9 +17,11 @@ from pachart.market.ports import LinkState
 from tests.ib.fake_gateway import DEMO_ACCOUNT
 from tests.ib.market_data.scene import (
     P_TICKS,
+    Q_TICKS,
     READY,
     SECOND,
     P,
+    Q,
 )
 from tests.ib.market_wire import ESH7, MESH7, MESM7, contract_data
 
@@ -65,10 +67,12 @@ async def test_a_quick_reconnect_lives_from_the_prices_until_ibkr_takes_the_rest
     wire.send(wire.last(P), wire.traded_at(SECOND + 3))
 
     await clock.advance(12)
+    wire.send(wire.trade(Q, SECOND + 15))
 
     assert first == ["fast MESH7"]
-    assert heard.log == ["down", "connecting", "ready", "gap", f"fast {P_TICKS}"]
     assert wire.asked == ["fast MESH7", "exact MESH7", "pieces MESH7"]
+    assert heard.log[:5] == ["down", "connecting", "ready", "gap", f"fast {P_TICKS}"]
+    assert heard.log[5:] == ["gap", f"exact {Q_TICKS}"]
 
 
 async def test_a_gateway_with_a_demo_account_gives_no_prices(source, gateway, wire, clock, heard):
