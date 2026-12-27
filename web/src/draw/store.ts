@@ -11,7 +11,7 @@ import { carrySteps, dropSteps } from "./carry.ts";
 import { createConsent } from "./consent.ts";
 import { readDocument, type StoredDrawings, writeDocument } from "./document.ts";
 import { areSameDrawings, type Drawing } from "./drawing.ts";
-import { type Known, receive } from "./receive.ts";
+import { isUnshifted, type Known, receive } from "./receive.ts";
 import { loadDocument, saveDocument } from "./requests.ts";
 import { createWorker } from "./worker.ts";
 
@@ -62,9 +62,9 @@ export function createStore({ family, tickSize, contractMonth }: StoreOptions): 
   /** The chart has gone over to another month while a change was unsaved. That went first. */
   const isElsewhere = (): boolean => loadedFor !== null && loadedFor !== contractMonth() && !consent.isMissing();
   /** The server may know the shift in a moment. Until then nothing is shown or saved at prices that are wrong. */
-  const isTooEarly = ({ month, shift }: StoredDrawings): boolean => {
+  const isTooEarly = (stored: StoredDrawings): boolean => {
     const now = performance.now();
-    unknownSince = shift === null && month !== known?.month ? (unknownSince ?? now) : null;
+    unknownSince = isUnshifted(stored, known) ? (unknownSince ?? now) : null;
     return unknownSince !== null && now - unknownSince < PATIENCE_MS;
   };
   const send = (month: string, drawings: readonly Drawing[]) =>

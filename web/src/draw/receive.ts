@@ -30,6 +30,13 @@ export interface ReceiveOptions {
   readonly isUnsaved: boolean;
 }
 
+/** Whether drawings stand at the prices of an earlier contract and nobody knows by how much those are off. */
+export function isUnshifted({ month, shift, drawings }: StoredDrawings, before: Known | null): boolean {
+  if (shift !== null) return false;
+  // What is drawn before the first answer has the prices of the chart already.
+  return before === null ? drawings.length > 0 : before.month !== month;
+}
+
 export function receive(book: Book, stored: StoredDrawings, options: ReceiveOptions): Received {
   const { month, damaged } = stored;
   const shift = stored.shift ?? 0;
@@ -41,11 +48,10 @@ export function receive(book: Book, stored: StoredDrawings, options: ReceiveOpti
   else if (hasRolled) book.shift(shift);
   // The newest change of the trader wins, but not with wrong prices over drawings with right ones.
   if (options.before !== null && (!options.isUnsaved || (isOff && drawings.length > 0))) book.open(drawings);
-  const isUnshifted = stored.shift === null && options.before?.month !== month;
   return {
     known: { month, drawings, isDue: shift !== 0 },
     warnings: [
-      ...(isUnshifted ? [UNSHIFTED] : []),
+      ...(isUnshifted(stored, options.before) ? [UNSHIFTED] : []),
       ...(isOff ? [ROLLED_BEFORE_SAVED] : []),
       ...(damaged > 0 ? [damagedText(damaged)] : []),
     ],

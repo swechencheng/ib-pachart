@@ -277,6 +277,27 @@ test("without a known shift they stay where they are, which is said once and sav
   expect(saved()).toEqual(documentOf("202703", line("one", 27_640), line("two")));
 });
 
+test("an empty document of an earlier contract has no prices, so there is nothing to wait for and nothing to say", async () => {
+  put("202612");
+  const store = await loaded();
+
+  add(store, line("one"));
+  await pass(400);
+  expect(saved()).toEqual(documentOf("202703", line("one")));
+
+  await pass(92_000);
+  expect(said()).toEqual([]);
+});
+
+test("a page without a single drawing stays silent after such a roll", async () => {
+  put("202612");
+  await loaded();
+
+  await pass(92_000);
+
+  expect(said()).toEqual([]);
+});
+
 test("a roll in the middle of a change moves everything, also what can be taken back", async () => {
   put("202612", line("one", 27_640));
   server.month = "202612";
