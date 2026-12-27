@@ -203,8 +203,8 @@ class OrderRecord:
                 return replace(self, doubt=_doubt(code), text=said), None
 
     def _open_requests(self) -> Iterator[Request]:
-        """What a refusal can be about. Refused cancels have codes of their own. An order can be changed before
-        IBKR has said anything about it but its copy: the first answer then is about the order itself."""
+        """What a refusal can be about. Refused cancels have codes of their own. An order can be changed when
+        IBKR has only sent its copy: a refusal that comes then is about the order itself."""
         yield Request.CANCEL
         if not self.word:
             yield Request.PLACE
