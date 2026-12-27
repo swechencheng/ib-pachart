@@ -317,6 +317,9 @@ for NQ and MNQ, once a bar has closed beyond the high between). A trailing stop 
   already, and one more would open the opposite position. Flatten closes the other trades and names the one it leaves. An
   entry can always be taken back, and the desk does so by itself when it is the stop of the entry that nobody knows.
 - An open quantity without a working stop for more than 3 s raises an alarm on the page with "Protect now".
+- A stop that ends although nobody has asked for that is placed again at its last price as soon as the lists of the broker
+  confirm its end. This happens once: when the new one goes too, the trader has to act. A fill, a new connection or a target
+  that he takes away (IBKR ends the stop with it) allows it once more.
 - A stop is **overdue** when the last price has been beyond it for 3 s without a fill: the market jumped over the
   limit, or the order did not work. When a protective stop is overdue the desk closes the group by itself, as if Close
   had been pressed, and raises an alarm. An entry that is overdue is cancelled with a note; it is never chased. What it has
