@@ -96,6 +96,9 @@ be filled, but pachart does nothing with them by itself. Press "Cancel them", un
 **The program does not start.** It says why in one line. `check-config` finds mistakes in the configuration. "another pachart already uses ..." names the process that has the same
 client id or data folder. An address that is in use is another program on that port. When the market database cannot be used, delete `data/live/market.db`.
 
+**The log says "the clock of this computer is ... s behind the exchange", or ahead of it.** Nothing to do for the moment: pachart goes by the time of the trades. But look whether
+the system sets the clock by itself (System Settings, General, Date & Time): with more than ten seconds the prices are no longer believed.
+
 **A login of the wrong kind.** The port in `config/paper.json` answers with a real account or the other way round. pachart keeps that desk closed until the port is right.
 
 ## The roll

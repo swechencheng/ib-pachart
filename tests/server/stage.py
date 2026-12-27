@@ -32,6 +32,7 @@ from pachart.config import (
     trading_config,
 )
 from pachart.market.instruments import Instrument
+from pachart.sim.clock import ShiftedClock
 from tests.server.fakes import FakeDesk, FakeFeed
 
 SECONDS = 5.0  # what a start or a stop may take at most
@@ -102,6 +103,7 @@ class Stage:
         self.sources: list[StageSource] = []
         self.worlds: list[StageWorld] = []
         self.open_groups: set[str] = set()  # names of ledger files
+        self.exchange_ahead = 0.0  # of the clock of this computer, in seconds
         self.failures: dict[str, Exception] = {}  # raised by the constructor of a class, or for a ledger file
         self.on_feed_built: Callable[[], None] = lambda: None
         self.on_feed_run: Callable[[], None] = lambda: None
@@ -134,9 +136,10 @@ class StageSource:
     """In the place of `IbMarketData`."""
 
     def __init__(
-        self, stage: Stage, gateway: GatewayConfig, instruments: Mapping[str, Instrument], clock: object
+        self, stage: Stage, gateway: GatewayConfig, instruments: Mapping[str, Instrument], clock: Clock
     ) -> None:
         self.gateway = gateway
+        self.clock = ShiftedClock(stage.exchange_ahead, clock)
         stage.sources.append(self)
 
 
@@ -154,6 +157,7 @@ class StageBroker:
     ) -> None:
         self.gateway = gateway
         self.instruments = instruments
+        self.clock = clock
         self.guard = guard
         stage.brokers.append(self)
 
@@ -223,6 +227,7 @@ class StageDesk(FakeDesk):
         self.market = market
         self.broker = broker
         self.ledger = ledger
+        self.clock = clock
         self._stage = stage
         stage.desks[config.kind] = self
 

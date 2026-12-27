@@ -38,6 +38,7 @@ from pachart.ib.ticks import has_live_prices
 from pachart.logs import Failures, mask_accounts
 from pachart.market.bars import Bar
 from pachart.market.contracts import FuturesContract
+from pachart.market.exchange_clock import ExchangeClock
 from pachart.market.instruments import Instrument
 from pachart.market.ports import LinkState, Listing, MarketListener
 
@@ -58,7 +59,9 @@ _KINDS: Final[Mapping[type[ContractStream], Kind]] = MappingProxyType(
 
 class IbMarketData:
     """`instruments` are those whose bars and streams can be asked for, by symbol. The gateway has to be one
-    with a real account, because only that has live data. The connection is read-only: it sends no orders."""
+    with a real account, because only that has live data. The connection is read-only: it sends no orders.
+
+    `clock` is the time at the exchange, by the trades that arrive here."""
 
     def __init__(
         self,
@@ -69,19 +72,19 @@ class IbMarketData:
         make_ib: Callable[[], IB] = IB,
     ) -> None:
         self._instruments = instruments
-        self._clock = clock
-        self._failures = Failures(logger, clock)
+        self.clock = ExchangeClock(clock)
+        self._failures = Failures(logger, self.clock)
         self._link = Link(
             gateway,
             guard=no_demo_account,
             owner=self,
-            clock=clock,
+            clock=self.clock,
             readonly=True,
             failure=FeedError,
             make_ib=make_ib,
         )
-        self._history = BarHistory(self._link, clock)
-        self._streams = Streams(clock, self._failures)
+        self._history = BarHistory(self._link, self.clock)
+        self._streams = Streams(self.clock, self._failures)
         self._listener: MarketListener  # there is none before `listen`
         self._told = (LinkState.DOWN, "")  # what the listener knows about the link
         self._gap_told_at = float("-inf")
@@ -127,7 +130,7 @@ class IbMarketData:
         """Ask for what has become due, and tell what the listener itself has changed by a call: it hears
         nothing while it is calling."""
         while True:
-            await self._clock.sleep(_LOOK_EVERY)
+            await self.clock.sleep(_LOOK_EVERY)
             self._ask_for_streams()
             self._tell_state()
 
@@ -175,7 +178,7 @@ class IbMarketData:
     # --- what the streams bring --------------------------------------------------------------------------
 
     def _on_tickers(self, tickers: Iterable[Ticker]) -> None:
-        now = self._clock.now()
+        now = self.clock.now()
         for ticker in tickers:
             try:
                 self._read(ticker, now)
@@ -196,6 +199,8 @@ class IbMarketData:
         if prints:
             self._streams.traded(con_id)
         for trade in prints:
+            if trade.second is not None:
+                self.clock.hear(trade.second)
             self._tell(self._listener.on_print, trade)
         if quote is not None:
             self._tell(self._listener.on_quote, con_id, quote)
@@ -247,7 +252,7 @@ class IbMarketData:
             self._tell(self._listener.on_link, state, reason)
 
     def _tell_gap(self) -> None:
-        now = self._clock.monotonic()
+        now = self.clock.monotonic()
         if now - self._gap_told_at >= _ONE_GAP:
             self._gap_told_at = now
             self._tell(self._listener.on_gap)

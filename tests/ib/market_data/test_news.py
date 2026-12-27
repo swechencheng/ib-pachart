@@ -39,6 +39,20 @@ async def test_prices_come_as_prints_and_quotes(begin, wire, clock, heard):
     assert heard.quotes == [(MESH7.con_id, Quote(P_TICKS, Q_TICKS, P_TICKS, now))]
 
 
+async def test_trades_that_seem_to_come_from_the_future_set_the_clock_right(
+    begin, wire, clock, source, heard
+):
+    """The clock of this computer is almost three seconds behind: trades arrive before they have happened."""
+    await begin(MESH7)
+
+    for _ in range(30):
+        await clock.advance(1)
+        wire.send(wire.trade(P, int(clock.now()) + 3))
+
+    assert source.clock.now() == pytest.approx(clock.now() + 3.2)
+    assert heard.prints[-1].arrived == source.clock.now()
+
+
 async def test_two_contracts_in_one_batch_are_told_apart(begin, wire, heard):
     await begin(MESH7, ESH7)
 

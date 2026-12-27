@@ -46,6 +46,7 @@ class SimWorld:
     def __init__(
         self, instruments: Mapping[str, Instrument], clock: Clock, *, seed: int = 7, data_dir: Path
     ) -> None:
+        self.clock = clock
         self.market = SimMarket(instruments, clock, seed=seed, state_path=data_dir / "sim-market.json")
         self._brokers = {
             kind: SimBroker(self.market, clock, state_path=data_dir / f"sim-{kind}.json")

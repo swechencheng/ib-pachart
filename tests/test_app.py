@@ -242,6 +242,18 @@ async def test_a_damaged_real_ledger_does_not_stop_the_paper_account(stage, tmp_
         assert "real.db is damaged" in trade["other"]["text"]
 
 
+async def test_the_whole_program_goes_by_the_clock_of_the_exchange(stage, tmp_path):
+    """The source of the prices knows it. The clock of this computer can be wrong."""
+    stage.exchange_ahead = 80 * DAY
+
+    async with running(setup_in(tmp_path)) as client:
+        _, hello = await open_page(client)
+
+    assert abs(hello["nowMs"] / 1000 - time.time() - 80 * DAY) < SECONDS
+    clock = stage.sources[0].clock
+    assert stage.feed.clock is stage.desks[PAPER].clock is stage.brokers[0].clock is clock
+
+
 # --- the simulation -------------------------------------------------------------------------------------
 
 

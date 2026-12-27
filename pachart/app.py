@@ -132,8 +132,9 @@ async def _run(setup: Setup, stop: asyncio.Event, watchdog: Watchdog) -> None:
 
     kind = "a simulation" if setup.is_simulated else "live"
     _log.info("pachart %s starts %s, the data are in %s", __version__, kind, setup.data_dir)
-    config, clock = setup.config, setup.clock
     world = _world(setup)
+    setup = replace(setup, clock=world.clock)
+    config, clock = setup.config, setup.clock
     with closing(MarketStore(setup.data_dir / "market.db")) as store:
         feed = LiveFeed(config.app, setup.instruments, world.market, store, clock)
         with closing(_Desks(setup, world, feed)) as desks:
@@ -159,10 +160,11 @@ async def _run(setup: Setup, stop: asyncio.Event, watchdog: Watchdog) -> None:
 
 
 class World(Protocol):
-    """What lies outside of the program: the gateways, or `pachart.sim.world.SimWorld`. `command` makes
-    something happen in there; the real world takes no such orders. The brokers know the whole catalogue: a
-    trade can still be open in a symbol that is not configured any more."""
+    """What lies outside of the program: the gateways, or `pachart.sim.world.SimWorld`. `clock` is the time at
+    the exchange. `command` makes something happen in there; the real world takes no such orders. The brokers
+    know the whole catalogue: a trade can still be open in a symbol that is not configured any more."""
 
+    clock: Clock
     market: MarketSource
     command: Simulate | None
 
@@ -186,7 +188,9 @@ class _Gateways:
         from pachart.ib.data import IbMarketData
 
         self._setup = setup
-        self.market: MarketSource = IbMarketData(setup.config.app.gateway, setup.instruments, setup.clock)
+        market = IbMarketData(setup.config.app.gateway, setup.instruments, setup.clock)
+        self.market: MarketSource = market
+        self.clock: Clock = market.clock
 
     def broker(self, kind: AccountKind) -> Broker:
         """Behind a guard: it refuses a gateway that is logged in to the wrong kind of account."""
@@ -195,7 +199,7 @@ class _Gateways:
 
         setup = self._setup
         guard = demo_account_only if kind is AccountKind.PAPER else no_demo_account
-        return IbBroker(setup.config.trading[kind].gateway, setup.catalogue, setup.clock, guard=guard)
+        return IbBroker(setup.config.trading[kind].gateway, setup.catalogue, self.clock, guard=guard)
 
 
 class _Desks:
