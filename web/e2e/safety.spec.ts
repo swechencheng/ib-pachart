@@ -60,6 +60,22 @@ test("a position and its stop outlive a crash of the program", async ({ page, si
   await desk.flatAndQuiet();
 });
 
+test("an order that the exchange has not taken yet is told apart and can be withdrawn", async ({ page, simulator }) => {
+  const desk = await Desk.open(page, simulator.url);
+  await simulator.simulate("hold", { seconds: 120 });
+  await simulator.simulate("asleep", { seconds: 120 });
+  await desk.press(/^Sell stop/);
+  const order = desk.panel.locator("section.orders");
+
+  await expect(order.getByText("not at the exchange yet")).toBeVisible();
+  await expect(order.getByRole("textbox", { name: "Price of Sell stop 1" })).toBeDisabled();
+  await desk.press("Cancel Sell stop 1");
+  await expect(order.getByText("cancelling")).toBeVisible();
+
+  await simulator.simulate("asleep", { seconds: 0 });
+  await desk.flatAndQuiet();
+});
+
 test("two pages show the same trade, and each of them can close it", async ({ context, page, simulator }) => {
   const first = await Desk.open(page, simulator.url);
   const second = await Desk.open(await context.newPage(), simulator.url);
