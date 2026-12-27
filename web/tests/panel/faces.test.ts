@@ -3,6 +3,7 @@ import { beforeEach, expect, test } from "vitest";
 import { type Face, faceOf, reason } from "../../src/panel/faces.ts";
 import { quantityProblem } from "../../src/panel/inputs.ts";
 import type { Armed, Side, Trade } from "../../src/protocol.ts";
+import { server } from "../../src/net/api.ts";
 import { chosenQuantity, exitRule, isReversing } from "../../src/settings.ts";
 import { ask, connection, draftPrice, lastPrice, market, pad, status, trade } from "../../src/state.ts";
 import { EMPTY_TRADE, positionOf, SIGNAL_BAR } from "../fake_page.ts";
@@ -237,6 +238,21 @@ test("the way out at the market needs no finished bar", () => {
   expect(faceOf("market", -1).obstacle.value).toBe("");
   expect(faceOf("market", 1).obstacle.value).toBe("There is no finished bar yet.");
   expect(faceOf("now", -1).obstacle.value).toBe("There is no finished bar yet.");
+});
+
+test("right before the break the desk takes nothing new, unless the trader keeps his positions; the way out stays open", () => {
+  const now = Math.floor(server().nowMs() / 1000);
+  const closes = (at: number, isKept: boolean): void => stage.frame(() => (trade.value = longTrade({ flatten: { at, isKept } })));
+  closes(now + 1, false);
+  expect(reason.value).toBe("");
+
+  closes(now, false);
+  expect(reason.value).toBe("No new trades right before the break.");
+  expect(faceOf("now", 1).obstacle.value).toBe("No new trades right before the break.");
+  expect(faceOf("now", -1).obstacle.value).toBe("");
+
+  closes(now, true);
+  expect(reason.value).toBe("");
 });
 
 test("while the position is being closed nothing is added to it and nothing ends it twice", () => {

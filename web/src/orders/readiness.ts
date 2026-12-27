@@ -2,6 +2,7 @@
 
 import { computed } from "@preact/signals";
 import { connection, market, pad, status, trade } from "../state.ts";
+import { serverSecond } from "../ui/second.ts";
 
 /** Why nothing can be changed at all. */
 export const linkObstacle = computed<string>(() => {
@@ -20,9 +21,15 @@ export const exitObstacle = computed<string>(() => {
   return hours?.isStale === true ? "There are no new prices." : "";
 });
 
+/** Shortly before a break the desk closes what is open, unless the trader keeps it. It begins nothing new then. */
+const isEnding = computed(() => {
+  const flatten = trade.value?.flatten ?? null;
+  return flatten !== null && !flatten.isKept && serverSecond.value >= flatten.at;
+});
+
 /** Why no entry can be sent. The limits of the day bar new trades, never the way out. */
 export const obstacle = computed<string>(() => {
-  const why = exitObstacle.value || (trade.value?.day.blocked ?? "");
+  const why = exitObstacle.value || (trade.value?.day.blocked ?? "") || (isEnding.value ? "No new trades right before the break." : "");
   // The server takes the stop of every entry from the finished bars.
   return why || (pad.value === null ? "There is no finished bar yet." : "");
 });
