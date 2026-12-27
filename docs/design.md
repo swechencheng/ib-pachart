@@ -91,14 +91,19 @@ Two moments, on purpose:
   (1.0 s without an exact stream). Then `feed` reports it once. Armed orders, trailing stops and signal prices
   use only final bars.
 
+A bar with a gap is not final before history has filled the gap. When that comes later than 30 s after its end the bar
+is final too, but nothing is reported any more: an order must not fire on an old bar.
+
 ### 3.3 History has the last word
 
-Six seconds after every boundary (symbols staggered by 0.5 s, the watched one first) the bars since
-`confirmed_until`, at least the last 30 minutes, are requested again. IBKR's bars replace ours: that repairs
-late corrections and every gap, whatever caused it. The same request runs after a reconnect, after 1101 and
+Six seconds after every boundary (symbols staggered by 0.5 s, the default one first) the bars since
+`confirmed_until` are requested again, which is at least one session. IBKR's bars replace ours: that repairs
+late corrections and every gap, whatever caused it. When the bar that has just ended is not in the answer yet, the question
+is repeated half a minute later. The same request runs after a reconnect, after 1101 and
 1102, and after a stream had to be opened again. An empty answer never replaces anything.
 
-First start: 40 sessions in requests of at most 20 days, the default symbol first. Later starts load the
+First start: 40 sessions in requests of at most ten days, the newest first and the default symbol first. IBKR has ten days at
+hand and answers in a second; whatever is older takes it up to a minute. Later starts load the
 database and fetch only what is missing, so a restarted server shows the chart before IBKR has answered.
 
 `market.db` keeps five-minute bars per contract, the bar in progress included (written at most every 2 s), and
@@ -109,19 +114,22 @@ database and fetch only what is missing, so a restarted server shows the chart b
 `ib/link.py` owns one `IB` object and its states:
 
 ```text
-DOWN -> CONNECTING -> GUARDED -> READY <-> DEGRADED
+DOWN -> CONNECTING -> READY <-> DEGRADED
 ```
 
-- `GUARDED`: connected, server version at least 226, account checked. The owner now restores its state and calls
-  the link `READY`.
+- `CONNECTING` ends when the socket is open, the server version is at least 226, the account is of the right kind and the
+  owner has read what it needs: open orders, finished orders, executions and positions for a desk.
 - `DEGRADED`: 1100 or 2110. The socket lives, IBKR does not. No orders, prices are marked as old.
 - Life is judged by traffic. Five silent seconds trigger `reqCurrentTime`; when four seconds later still
   nothing has arrived, the transport is aborted and the link starts again.
 - Reconnect after 3 s, then every 5 s, always with the same client id. 326 (id in use) waits 15 s. An account that
-  does not fit is a permanent error: the link stays down and says why.
-- Every await on ib_async has a time limit. `RaiseRequestErrors` is on. `ib._onError` is detached.
-- After 1101 every stream is cancelled and requested again. After 1102 the same happens when an open market stays
-  silent for ten seconds. A refused stream (10189, 10190, 10197) is cancelled before the next try after 60 s.
+  does not fit is looked at again every minute, and the page says what is wrong: only a person can put that right.
+- Every await on ib_async has a time limit. `RaiseRequestErrors` is on. Each attempt gets a new `IB` object, whose own error
+  handler is removed: after 1101 and 1102 it would ask for an account summary.
+- After 1101 every stream is cancelled and requested again. After 1102 the streams go on by themselves; one that has not
+  done so within half a minute, or a minute while one of IBKR's farms is down, is requested again. A refused stream (10189,
+  10190, 10197) is cancelled before the next try after 60 s. When one stream of a contract tells trades and another stays
+  silent, the silent one is requested again.
 
 Regular outages (Stockholm time): 00:45 for one to two minutes, 06:25 to about 06:32, Sunday around 01:00. They
 are repaired silently; the page shows them in the status light only.
