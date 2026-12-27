@@ -8,7 +8,9 @@ from pathlib import Path
 import pytest
 
 from pachart import cli
+from pachart.app import LINGER_SECONDS, STOP_SECONDS
 from pachart.config import ROOT
+from pachart.server.ws import CLOSE_SECONDS
 
 SAMPLE = ROOT / "launchd" / "com.chencheng.pachart.plist.sample"
 CHECKOUT = "/Users/somebody/pachart"
@@ -42,8 +44,11 @@ def test_it_starts_again_after_a_failure_but_not_after_an_orderly_stop(job):
 
 
 def test_it_is_not_slowed_down_and_gets_the_time_to_stop(job):
+    """When the time is over launchd kills it, maybe while a stop is being replaced."""
+    pages, desks = 2 * CLOSE_SECONDS + LINGER_SECONDS, STOP_SECONDS
+
     assert job["ProcessType"] == "Interactive"
-    assert job["ExitTimeOut"] >= 20
+    assert job["ExitTimeOut"] > pages + desks
 
 
 def test_what_the_program_says_goes_to_a_private_file_that_can_be_written(job):
