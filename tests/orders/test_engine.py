@@ -9,7 +9,7 @@ import pytest
 from pachart.config import AccountKind, StopMode
 from pachart.errors import BrokerError, CommandRejected, NotConnected, StoreError
 from pachart.market.ports import LinkState
-from pachart.orders.broker import LinkChanged, Request, Restored
+from pachart.orders.broker import BrokerPosition, LinkChanged, Request, Restored
 from pachart.orders.commands import Cancel, Disarm, Flatten, KeepPosition, Move, When
 from pachart.orders.model import Role, Side
 from pachart.orders.setups import ExitRule
@@ -385,6 +385,20 @@ def test_after_news_that_cannot_be_handled_everything_is_read_again(stage, monke
 
     assert (stage.position, stage.view.link) == (1, LinkState.READY)
     assert "ZeroDivisionError" in caplog.text
+
+
+def test_a_request_on_its_way_is_not_lost_because_other_news_could_not_be_handled(stage, monkeypatch):
+    stage.open()
+    stage.broker.holds_requests = True
+    stage.do(Move((stage.leg(STOP).order_id,), 1005))
+    with monkeypatch.context() as patch:
+        patch.setattr("pachart.orders.engine.take", lambda *_, **__: 1 / 0)
+        stage.broker._tell(BrokerPosition(MES.con_id, 1))
+
+    stage.broker._tell(stage.broker.reading())  # the change has not reached the broker yet
+
+    assert (stage.view.link, stage.leg(STOP).status) == (LinkState.READY, "changing")
+    assert stage.broker.sent.count("change stop: sell 1 at 1005") == 1
 
 
 def test_a_failure_with_the_time_does_not_keep_the_desk_from_its_trades(stage, monkeypatch, caplog):

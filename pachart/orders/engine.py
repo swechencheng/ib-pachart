@@ -71,6 +71,7 @@ class TradingDesk:
         self._listeners: tuple[DeskListener, ...] = ()
         self._link = LinkChanged(LinkState.DOWN, "not started")
         self._has_read = False  # whether everything the broker knows since the link came up has been taken in
+        self._is_new_link = True  # whether no reading has come on this connection yet
         self._asked = -math.inf  # when it was asked to tell all of it again
         self._is_inside = False
         self._events: deque[BrokerEvent] = deque()
@@ -169,10 +170,10 @@ class TradingDesk:
             if isinstance(event, LinkChanged):
                 outcome = self._link_changed(event)
             else:
-                now, is_new_link = self._clock.now(), not self._has_read
-                outcome = Outcome(take(self._state, event, now, self._keeper, is_new_link=is_new_link))
+                now = self._clock.now()
+                outcome = Outcome(take(self._state, event, now, self._keeper, is_new_link=self._is_new_link))
                 if isinstance(event, Restored):
-                    self._has_read, self._asked = True, now
+                    self._has_read, self._is_new_link, self._asked = True, False, now
             self._follow(outcome, self._outlook())
         except Exception:
             kind = type(event).__name__
@@ -186,7 +187,7 @@ class TradingDesk:
         self._link = event
         if event.state is LinkState.READY:
             return Outcome(self._state)
-        self._has_read = False
+        self._has_read, self._is_new_link = False, True
         reason = "the connection to the broker broke"
         notes = tuple(not_sent(item.symbol, item.side, reason) for item in self._state.sequels)
         return Outcome(replace(self._state, sequels=()), notes=notes)
