@@ -21,7 +21,7 @@ from pachart.market.calendar import Session, SessionCalendar, parse_trading_hour
 from pachart.market.continuous import RESET, ContinuousChart, Piece
 from pachart.market.contracts import FuturesContract
 from pachart.market.handover import Handover
-from pachart.market.history import Answer
+from pachart.market.history import Answer, reach
 from pachart.market.hours import (
     UPKEEP_DELAY,
     Phase,
@@ -282,9 +282,8 @@ class Keeper:
             raise FeedError(f"{contract.local_symbol}: an empty answer")
         news = self._chart.absorb(contract, answer, now)
         if wish.topic in (Topic.NEWEST, Topic.REFRESH) and contract == self.contract:
-            self._refresh.has_heard(
-                self.calendar, answer.span.end, now, is_late=self._is_behind(answer.span.end, now)
-            )
+            is_late = self._is_behind(reach(wish.piece.span.end), now)
+            self._refresh.has_heard(self.calendar, answer.span.end, now, is_late=is_late)
             self._was_asked = True
         return self._seen(news)
 
@@ -307,11 +306,11 @@ class Keeper:
         phase = self._phase_at(now)
         return not phase.is_open and now >= phase.since + UPKEEP_DELAY
 
-    def _is_behind(self, known_until: int, now: float) -> bool:
-        """Whether history does not know our newest bar yet although it should."""
+    def _is_behind(self, asked_until: int, now: float) -> bool:
+        """Whether history does not know the newest bar yet although it should."""
         live = self._chart.live
         covered = None if live is None else live.tape.covered
-        return covered is not None and covered.end < known_until and not self._is_after_hours(now)
+        return covered is not None and covered.end < asked_until and not self._is_after_hours(now)
 
     def _hurry(self, now: float) -> None:
         if self._phase_at(now).is_open:

@@ -25,6 +25,7 @@ from pachart.market.series import Series
 _DAY: Final = 86_400
 LONGEST_REQUEST: Final = 10 * _DAY - 2 * BAR_SECONDS  # a little less, because time goes on meanwhile
 HISTORY_LAG: Final = 3.0  # an answer may miss the trades of the last seconds before the question
+LATE_BAR: Final = 60.0  # and the whole bar that ended last, but not for longer than this
 _OPEN_END: Final = 60.0
 
 
@@ -98,8 +99,18 @@ async def ask(
         bars = await source.history(contract, days=days_to_ask(span, calendar), until=span.end)
     else:
         bars = await source.history(contract, days=days_to_ask(Span(span.start, int(asked)), calendar))
-        span = Span(span.start, reach(asked))
+        span = Span(span.start, _known_until(bars, asked, calendar))
     return Answer(tuple(bars), _told(bars, span, calendar))
+
+
+def _known_until(bars: Sequence[Bar], asked: float, calendar: SessionCalendar) -> int:
+    """Up to when an answer about the present tells every trade. When the bar that has just ended is missing,
+    IBKR may be late with it, and nobody can tell that from five minutes without a trade."""
+    ended = bar_start(asked) - BAR_SECONDS
+    is_missing = calendar.is_open(ended) and all(bar.time != ended for bar in bars[-2:])
+    if is_missing and asked < ended + BAR_SECONDS + LATE_BAR:
+        return next((bar.end for bar in reversed(bars) if bar.time < ended), ended)
+    return reach(asked)
 
 
 def _told(bars: Sequence[Bar], asked: Span, calendar: SessionCalendar) -> Span:

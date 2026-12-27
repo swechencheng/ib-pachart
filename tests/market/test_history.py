@@ -7,7 +7,7 @@ import datetime as dt
 import pytest
 
 from pachart.errors import FeedError
-from pachart.market.bars import Bar
+from pachart.market.bars import Bar, bar_start
 from pachart.market.calendar import NEW_YORK, SessionCalendar
 from pachart.market.contracts import FuturesContract
 from pachart.market.history import (
@@ -172,6 +172,30 @@ async def test_the_newest_bars_are_asked_without_an_end():
 
     assert answer == Answer((bar(at("2026-12-15 10:00")),), Span(start, at("2026-12-15 10:02") - 3))
     assert source.calls == [(MESH7, 1, None)]
+
+
+@pytest.mark.parametrize(
+    ("asked", "told", "known_until"),
+    [
+        ("2026-12-15 10:05:06", "2026-12-15 10:00", "2026-12-15 10:05:03"),
+        ("2026-12-15 10:05:06", "2026-12-15 09:55", "2026-12-15 10:00:00"),
+        ("2026-12-15 10:05:01", "2026-12-15 09:55", "2026-12-15 10:00:00"),
+        ("2026-12-15 10:05:59", "2026-12-15 09:40", "2026-12-15 09:45:00"),
+        ("2026-12-15 10:06:00", "2026-12-15 09:55", "2026-12-15 10:05:57"),  # late for so long? Nobody traded
+        ("2026-12-14 18:02:00", "2026-12-14 16:55", "2026-12-14 18:01:57"),  # nor in the daily break
+    ],
+)
+async def test_the_bar_that_has_just_ended_can_be_missing_because_ibkr_is_late(asked, told, known_until):
+    """Whether another one has begun already does not matter."""
+    now, last, end = (
+        int(dt.datetime.fromisoformat(text).replace(tzinfo=NEW_YORK).timestamp())
+        for text in (asked, told, known_until)
+    )
+    source = Source([bar(last), bar(bar_start(now))])
+
+    answer = await ask(source, FakeClock(now), MESH7, Span(last - 3600, now), CALENDAR)
+
+    assert answer.span == Span(last - 3600, end)
 
 
 async def test_older_bars_are_asked_with_their_end():

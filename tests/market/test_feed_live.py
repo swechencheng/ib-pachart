@@ -92,6 +92,8 @@ async def test_a_time_without_trades_makes_no_bars_and_no_noise(stage_at):
         at("2027-01-20 12:20"),
     ]
     assert [name for name, _ in stage.page.finals["MES"]] == ["12:00", "12:15"]
+    asked = [moment for moment in stage.asked_at("MESH7") if "12:10" <= moment < "12:15"]
+    assert asked == ["12:10:06", "12:10:38", "12:11:10"]  # IBKR could have been late with a bar
 
 
 # --- history has the last word --------------------------------------------------------------------------
@@ -135,6 +137,30 @@ async def test_a_bar_history_does_not_know_yet_is_asked_for_again_after_half_a_m
     await stage.until("2027-01-20 12:09")
 
     assert stage.asked_at("MESH7") == ["12:05:06", "12:05:38"]
+
+
+@pytest.mark.parametrize("known_until", ["", "2027-01-20 11:58"])
+async def test_a_bar_that_neither_we_nor_history_know_yet_is_asked_for_again(stage_at, known_until):
+    """The program begins, or the connection is back, just when a bar has ended and IBKR is late with it."""
+    stage = stage_at("2027-01-20 11:57" if known_until else "2027-01-20 12:05")
+    if known_until:
+        await stage.start()
+        await stage.until(known_until)
+        stage.market.disconnect()
+        await stage.until("2027-01-20 12:05", 1)
+        stage.market.connect()
+    else:
+        await stage.start()
+    stage.market.questions.clear()
+    stage.market.late_by = 25
+
+    await stage.until("2027-01-20 12:05", 10)
+    assert at("2027-01-20 12:00") not in [bar.time for bar in stage.chart().bars]
+    await stage.until("2027-01-20 12:10", 3)
+
+    assert prices(stage.chart().bars) == stage.truth(H7, "2027-01-13 18:00")
+    assert stage.page.finals["MES"][-1] == ("12:05", 0.5)
+    assert len(stage.asked_at("MESH7")) < 5
 
 
 async def test_a_failed_question_is_asked_again_after_half_a_minute(stage_at):
