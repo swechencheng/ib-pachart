@@ -385,13 +385,15 @@ def test_a_later_reading_that_knows_the_orders_ends_the_doubt(stage, lost):
     assert stage.alerts == {}
 
 
-def test_a_close_waits_until_the_doubt_is_settled(stage, lost):
+def test_nothing_is_closed_until_the_doubt_is_settled(stage, lost):
     sent = len(stage.broker.sent)
 
-    stage.do(Close("MES", 2))
+    reason = "first say what became of MES target 265.00: it may have closed the trade already"
+    assert refusal(stage, Close("MES", 2)) == ("not_possible", reason)
     stage.wait(5)
-    assert (len(stage.broker.sent), stage.groups[0].is_closing) == (sent, True)
+    assert (len(stage.broker.sent), stage.groups[0].is_closing) == (sent, False)
     stage.do(Settle(lost.group_id))
+    stage.do(Close("MES", 2))
     stage.wait(5)
 
     assert (stage.position, stage.groups) == (0, ())
@@ -412,8 +414,8 @@ def test_nothing_is_sent_while_an_execution_is_missing_not_even_after_a_restart(
 
     stage.broker.holds_news = False
     stage.restart()
-    assert refusal(stage, now(SELL, position=1, reverse=True))[0] == "not_possible"
-    stage.do(Flatten("MES"))
+    for command in (now(SELL, position=1, reverse=True), Flatten("MES")):
+        assert refusal(stage, command)[0] == "not_possible"
     stage.wait(30)
     assert len(stage.broker.sent) == sent
     assert stage.alerts["unknown"] == (

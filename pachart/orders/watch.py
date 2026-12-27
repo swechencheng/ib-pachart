@@ -2,7 +2,8 @@
 
 `watch` looks at a group at every event and twice a second. It never sends anything: it measures how long
 something has been wrong, and when that has lasted, it wishes what a careful trader would wish. `plan` works
-the wishes off. While an order is in doubt or the link is down it only measures.
+the wishes off. While an order is in doubt or the link is down it only measures; an entry that has lost its
+stop is taken back in doubt too.
 """
 
 from __future__ import annotations
@@ -36,10 +37,9 @@ def watch(group: Group, facts: Facts) -> tuple[Group, tuple[Note, ...]]:
         bare_since=_since(group.covered < group.held, group.bare_since, now),
         passed_since=_since(is_calm and _passed(group, facts) is not None, group.passed_since, now),
     )
-    if not is_calm:
-        return group, ()
+    rules = _RULES if is_calm else (_drop_bare_entry,) if facts.is_ready else ()
     notes = []
-    for rule in _RULES:
+    for rule in rules:
         group, note = rule(group, facts)
         if note is not None:
             notes.append(note)
@@ -117,13 +117,19 @@ def _give_up_rest(group: Group, facts: Facts) -> tuple[Group, Note | None]:
 
 
 def _drop_bare_entry(group: Group, facts: Facts) -> tuple[Group, Note | None]:
-    """An entry never waits without a stop."""
-    is_bare = not group.living(Role.STOP) and facts.now - group.quiet_since >= SETTLE_SECONDS
-    if not _is_waiting(group.entry) or not is_bare:
+    """An entry never waits without a stop, nor with one that nobody knows any more."""
+    entry, stops = group.entry, group.living(Role.STOP)
+    is_bare = all(leg.state is LegState.UNKNOWN for leg in stops)
+    is_settled = facts.now - group.quiet_since >= SETTLE_SECONDS and not entry.is_in_doubt
+    if not _is_waiting(entry) or not is_bare or not is_settled:
         return group, None
-    said = next((leg.note for leg in reversed(group.legs) if leg.role is Role.STOP and leg.note), "")
-    text = f"{words.name(facts.instrument, group.entry)} is cancelled, its stop is gone"
-    return group.with_leg(group.entry.unwanted()), Note(Level.BAD, f"{text}: {said}" if said else text)
+    text = f"{words.name(facts.instrument, entry)} is cancelled"
+    if stops:
+        text += ": nobody knows what became of its stop"
+    else:
+        said = next((leg.note for leg in reversed(group.legs) if leg.role is Role.STOP and leg.note), "")
+        text += f", its stop is gone: {said}" if said else ", its stop is gone"
+    return group.with_leg(entry.unwanted()), Note(Level.BAD, text)
 
 
 def _is_waiting(entry: Leg) -> bool:

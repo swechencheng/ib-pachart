@@ -175,7 +175,15 @@ def _ended(group: Group, leg: Leg, state: LegState, now: float) -> Group:
     if leg.is_over:
         return ended
     ended = replace(ended, quiet_since=now)
+    if ended.never_opened:
+        return _without_unknown(ended)
     return ended if leg.role is not Role.EXIT or state is LegState.FILLED else _exit_failed(ended, now)
+
+
+def _without_unknown(group: Group) -> Group:
+    """The entry has ended without a fill, so no exit that nobody knows can have been filled either."""
+    unknown = (leg for leg in group.living(Role.STOP, Role.TARGET) if leg.state is LegState.UNKNOWN)
+    return group.with_legs(replace(leg, state=LegState.CANCELLED) for leg in unknown)
 
 
 def _exit_failed(group: Group, now: float) -> Group:

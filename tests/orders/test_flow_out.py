@@ -2,9 +2,9 @@
 
 import pytest
 
-from pachart.orders.commands import Cancel, Close, Flatten, ToMarket
+from pachart.orders.commands import Cancel, Close, Flatten, Settle, ToMarket
 from pachart.orders.model import OrderType, Role, Side
-from tests.orders.stage import is_empty, now
+from tests.orders.stage import at, is_empty, now, refusal
 
 BUY, SELL = Side.BUY, Side.SELL
 ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
@@ -133,3 +133,86 @@ def test_a_cancel_after_fill_now_ends_the_market_order_too(stage):
 
     assert is_empty(stage)
     assert "MES buy at market is not sent any more" in stage.said
+
+
+# --- a stop that nobody knows any more ------------------------------------------------------------------
+
+
+def lose_the_stop(stage, seconds: float = 15) -> None:
+    """After an outage the broker's lists do not show the newest stop, and nothing tells what became of it."""
+    stage.broker.forget(stage.leg(STOP).order_id)
+    stage.broker.disconnect()
+    stage.wait(3)
+    stage.broker.connect()
+    stage.wait(seconds)
+
+
+UNANSWERED = "first say what became of MES stop 250.00: it may have closed the trade already"
+
+
+def test_the_desk_takes_back_an_entry_whose_stop_nobody_knows(stage):
+    stage.buy()
+
+    lose_the_stop(stage)
+
+    assert is_empty(stage)
+    text = "MES buy stop 255.00 is cancelled: nobody knows what became of its stop"
+    assert text in stage.said
+
+
+@pytest.mark.parametrize(
+    "press", [lambda entry: Cancel((entry,)), lambda _: FLATTEN], ids=["cancel", "flatten"]
+)
+def test_an_entry_can_be_taken_back_before_it_is_known_what_became_of_its_target(stage, press):
+    stage.buy()
+    entry = stage.leg(ENTRY).order_id
+    stage.broker.forget(stage.leg(TARGET).order_id)
+    stage.broker.disconnect()
+    stage.wait(3)
+    stage.broker.connect()
+    stage.wait(15)
+    assert stage.leg(TARGET).status == "unknown"
+
+    stage.do(press(entry))
+    stage.wait(3)
+
+    assert is_empty(stage)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        CLOSE,
+        SELL_KEY,
+        REVERSE,
+        FLATTEN,
+        Close("MES", 1, 1),
+        at(1005, SELL, position=1, stop=None, target=None),
+    ],
+    ids=["close", "the sell key", "reverse", "flatten", "close one", "exit at a stop"],
+)
+def test_a_trade_is_not_closed_before_it_is_known_what_became_of_its_stop(stage, command):
+    stage.open()
+    lose_the_stop(stage)
+    sent = len(stage.broker.sent)
+
+    assert refusal(stage, command) == ("not_possible", UNANSWERED)
+
+    assert stage.broker.sent[sent:] == []
+    stage.do(Settle(stage.groups[0].group_id))
+    stage.do(CLOSE)
+    stage.wait(3)
+    assert is_empty(stage)
+
+
+def test_flatten_closes_the_other_trades_and_names_the_one_that_it_has_to_leave(stage):
+    stage.open()
+    stage.buy(1030, stop=None, target=None)
+    stage.price(1030)
+    lose_the_stop(stage)
+
+    stage.do(FLATTEN)
+    stage.wait(3)
+
+    assert stage.position == 1
+    assert f"MES: 1 stays open, {UNANSWERED}" in stage.said

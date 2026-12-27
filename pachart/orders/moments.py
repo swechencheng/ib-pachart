@@ -73,7 +73,7 @@ def at_tick(state: State, outlook: Outlook) -> Outcome:
         ending = outlook.ending(state, symbol)
         if ending is None or not ending.is_due:
             continue
-        outcome = flattened(state, symbol, outlook.now, pause=RETRY_SECONDS)
+        outcome = flattened(state, symbol, outlook, pause=RETRY_SECONDS)
         if outcome.state is not state:
             text = f"{symbol} is closed before the break at {words.moment(ending.end)}"
             notes = (*notes, Note(Level.INFO, text), *outcome.notes)

@@ -12,6 +12,7 @@ from dataclasses import replace
 
 from pachart.errors import CommandRejected
 from pachart.market.bars import Bar
+from pachart.market.instruments import Instrument
 from pachart.orders import words
 from pachart.orders.book import Group, Leg
 from pachart.orders.facts import Facts
@@ -38,6 +39,22 @@ def _is_going_in(entry: Leg) -> bool:
 
 
 # --- closing --------------------------------------------------------------------------------------------
+
+
+def unanswered(group: Group, instrument: Instrument) -> str:
+    """Why this trade cannot be closed yet, empty when it can. An order that nobody knows any more may have
+    closed it, and one more would open the opposite position."""
+    leg = next((leg for leg in group.legs if leg.is_unknown), None)
+    if leg is None or not group.is_in:
+        return ""
+    text = f"first say what became of {words.name(instrument, leg)}"
+    return text if leg.role is Role.ENTRY else f"{text}: it may have closed the trade already"
+
+
+def check_known(groups: Iterable[Group], instrument: Instrument) -> None:
+    reason = next(filter(None, (unanswered(group, instrument) for group in groups)), "")
+    if reason:
+        raise CommandRejected("not_possible", reason)
 
 
 def close_all(groups: Iterable[Group], now: float) -> Groups:

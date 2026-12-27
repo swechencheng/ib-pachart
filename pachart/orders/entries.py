@@ -26,7 +26,7 @@ from pachart.orders.gate import (
     check_request,
 )
 from pachart.orders.model import OrderType, Role, Side, Tif, Trail
-from pachart.orders.position import close_all, exit_at, involved, shared_exits
+from pachart.orders.position import check_known, close_all, exit_at, involved, shared_exits
 from pachart.orders.scene import Scene, Sequel
 from pachart.orders.sense import check_bracket, check_entry
 from pachart.orders.setups import Exits, Setup, exits_for, stop_entry, target_price
@@ -76,9 +76,10 @@ def decide(scene: Scene, command: Entry, *, is_fired: bool = False) -> Decision:
     return _reverse(scene, command, is_fired) if command.reverse else _leave(scene, command, is_fired)
 
 
-def way_out(scene: Scene, groups: Iterable[Group]) -> Decision:
+def way_out(scene: Scene, groups: tuple[Group, ...]) -> Decision:
     """Out of these trades now. It is the last word of the trader: what waits behind something else in this
     symbol does not come any more."""
+    check_known(groups, scene.facts.instrument)
     return Decision(groups=close_all(involved(groups), scene.facts.now), dropped=scene.sequels)
 
 
@@ -131,6 +132,7 @@ def _leave(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     if isinstance(command, EnterMarket):
         return way_out(scene, scene.here)
     _check_no_limit(command)
+    check_known(scene.here, scene.facts.instrument)
     if any(group.closing is not None for group in scene.trades):
         raise _impossible("the position is being closed")
     if _waits_for_its_bar(scene, command, is_fired):
@@ -146,6 +148,7 @@ def _reverse(scene: Scene, command: SidedEntry, is_fired: bool) -> Decision:
     check_allowed(scene, {command.side: command.quantity}, command)
     check_double_click(scene, is_fired)
     _check_no_limit(command)
+    check_known(scene.here, scene.facts.instrument)
     if any(group.is_in_doubt for group in scene.trades):
         raise _impossible("first it has to be settled what became of the orders of the position")
     if scene.sequels or any(group.tied_to and not group.entry.is_over for group in scene.here):

@@ -64,13 +64,14 @@ Action = Change | Withdraw | NewExits | MarketExit | Ask
 
 
 def plan(group: Group, facts: Facts) -> tuple[Action, ...]:
-    """The requests that are due now. While something about the group is in doubt, only a question is."""
+    """The requests that are due now. While something about the group is in doubt, only a question is, and the
+    end of an entry: without it nothing can go wrong that could not without it."""
     if not facts.is_ready:
         return ()
     question = _question(group, facts.now)
-    if group.is_in_doubt:
-        return question
     withdrawn = tuple(Withdraw(leg.order_id) for leg in group.living() if _has_to_go(group, leg, facts))
+    if group.is_in_doubt:
+        return (*(action for action in withdrawn if action.order_id == group.entry.order_id), *question)
     gone = {action.order_id for action in withdrawn}
     changes = (_change(group, leg, facts) for leg in group.living() if leg.order_id not in gone)
     return (*withdrawn, *filter(None, changes), *_new_orders(group, facts), *question)

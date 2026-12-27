@@ -34,7 +34,16 @@ from pachart.orders.facts import Facts
 from pachart.orders.gate import Entry
 from pachart.orders.model import OrderType, Role
 from pachart.orders.outlook import KEEP, OVERRIDE, Outlook
-from pachart.orders.position import break_even, close_all, close_part, involved, opened, set_trail
+from pachart.orders.position import (
+    break_even,
+    check_known,
+    close_all,
+    close_part,
+    involved,
+    opened,
+    set_trail,
+    unanswered,
+)
 from pachart.orders.scene import Sequel
 from pachart.orders.sense import check_exit
 from pachart.orders.sequels import convert
@@ -211,6 +220,7 @@ def _close(state: State, command: Close, outlook: Outlook) -> Outcome:
         raise _impossible(f"only {size} of {command.symbol} are open")
     if command.quantity == size:
         return decided(state, way_out(scene, trades))
+    check_known(trades, scene.facts.instrument)
     return Outcome(state.with_groups(close_part(trades, command.quantity, outlook.now)))
 
 
@@ -228,19 +238,33 @@ def _shown(trades: tuple[Group, ...], command: Close, outlook: Outlook) -> tuple
 def _flatten(state: State, command: Flatten, outlook: Outlook) -> Outcome:
     _check_symbol(outlook, command.symbol)
     _check_ready(outlook)
-    if involved(state.of(command.symbol)):
-        _check_open(outlook, command.symbol)
-    return flattened(state, command.symbol, outlook.now)
+    symbol, instrument = command.symbol, outlook.instruments[command.symbol]
+    if involved(state.of(symbol)):
+        _check_open(outlook, symbol)
+    outcome = flattened(state, symbol, outlook)
+    left = [(group, reason) for group in state.of(symbol) if (reason := unanswered(group, instrument))]
+    if left and outcome.state is state:
+        raise _impossible(left[0][1])
+    notes = (
+        Note(Level.WARN, f"{symbol}: {group.held or group.entry.missing} stays open, {reason}")
+        for group, reason in left
+    )
+    return replace(outcome, notes=(*outcome.notes, *notes))
 
 
-def flattened(state: State, symbol: str, now: float, *, pause: float = 0.0) -> Outcome:
-    """Out of everything in this symbol: no entry waits any longer, every trade is closed. A close that the
-    broker has made impossible is started again only after `pause` seconds."""
+def flattened(state: State, symbol: str, outlook: Outlook, *, pause: float = 0.0) -> Outcome:
+    """Out of everything in this symbol: no entry waits any longer, and every trade is closed that is not
+    `unanswered`. A close that the broker has made impossible is started again only after `pause` seconds."""
+    now, instrument = outlook.now, outlook.instruments[symbol]
     state, notes = _without(state, [item for item in state.sequels if item.symbol == symbol])
     armed = tuple(item for item in state.armed if item.command.symbol != symbol)
     if armed != state.armed:
         state = replace(state, armed=armed)
-    due = (item for item in state.of(symbol) if now - item.quiet_since >= pause or not _was_given_up(item))
+    due = (
+        item
+        for item in state.of(symbol)
+        if not unanswered(item, instrument) and (now - item.quiet_since >= pause or not _was_given_up(item))
+    )
     return Outcome(state.with_groups(close_all(due, now)), notes=notes)
 
 

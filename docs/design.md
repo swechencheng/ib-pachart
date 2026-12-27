@@ -286,6 +286,12 @@ price of the target within 3 s, the exits are cancelled first, and when IBKR has
 exactly the open quantity goes out. **Close part** first reduces the exits, waits for the confirmation, then sells the
 difference.
 
+**Out means out.** Close, the opposite market order and Flatten end everything that is the position now or in a moment: what
+is held, what the broker calls filled although its execution is still missing, and a market entry on its way, which nobody
+can stop. The last word of the trader counts: a market order that waits for its turn (a reversal, "Fill now") is not sent
+any more after one of them, nor when he cancels the entry whose place it was to take. **Flatten** also takes back every
+entry of the symbol that waits or is armed.
+
 **Break-even** moves the stops to the average entry price, one tick on the winning side. **Trail**: off, bar (one
 tick behind every final bar), swing (`trail_swing_ticks` behind the newest confirmed higher low, 3 for ES and MES, 10
 for NQ and MNQ, once a bar has closed beyond the high between). A trailing stop only ever tightens.
@@ -300,10 +306,14 @@ for NQ and MNQ, once a bar has closed beyond the high between). A trailing stop 
   adopt what is found. An order that had been acknowledged and is nowhere now is `UNKNOWN`: the group shows a warning,
   blocks nothing but itself, and the user settles it ("It was filled" with the price, or "It is gone"). An order that was never
   acknowledged and is not listed 10 s later is cancelled by its number and never sent again.
+- As long as that is not settled, Close, exit and reverse are refused with this reason: the order may have closed the trade
+  already, and one more would open the opposite position. Flatten closes the other trades and names the one it leaves. An
+  entry can always be taken back, and the desk does so by itself when it is the stop of the entry that nobody knows.
 - An open quantity without a working stop for more than 3 s raises an alarm on the page with "Protect now".
 - A stop is **overdue** when the last price has been beyond it for 3 s without a fill: the market jumped over the
   limit, or the order did not work. When a protective stop is overdue the desk closes the group by itself, as if Close
-  had been pressed, and raises an alarm. An entry that is overdue is cancelled with a note; it is never chased.
+  had been pressed, and raises an alarm. An entry that is overdue is cancelled with a note; it is never chased. What it has
+  got until then stays open, and the time beyond the entry does not count for its stop.
 - By IBKR's own words the exits begin to work only when their entry is filled completely. So an entry that is filled in
   part, also one of a pair, has 3 s for its rest; then the desk cancels the rest with a note, and the stop works for what
   was filled.
