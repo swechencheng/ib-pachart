@@ -12,6 +12,7 @@ from dataclasses import replace
 from typing import Final
 
 from pachart.errors import CommandRejected
+from pachart.market.instruments import Instrument
 from pachart.orders import words
 from pachart.orders.book import Closing, Fill, Group, Repair, Way, by_word
 from pachart.orders.commands import ClosedElsewhere
@@ -172,15 +173,25 @@ def _checked(state: State, command: ClosedElsewhere, outlook: Outlook) -> Facts:
         raise CommandRejected("stale_position", text)
     facts = outlook.facts(holding.symbol, holding.con_id)
     here = [group for group in state.living if group.contract.con_id == command.con_id]
-    check_known(here, facts.instrument)
-    if any(group.is_in_doubt for group in here):
-        text = "it is not known yet what became of an order of this trade: try again in a moment"
-        raise CommandRejected("stale_position", text)
+    _check_orders(here, facts.instrument)
     if facts.is_open and any(group.closing is not None and group.held for group in here):
         raise CommandRejected("not_possible", "the trade is being closed already")
     last = facts.last()
     check_near(command.price, holding.average if last is None else last, facts.instrument)
     return facts
+
+
+def _check_orders(here: Iterable[Group], instrument: Instrument) -> None:
+    """What became of every order of these trades must be known, also of an entry that waits: its fill would
+    change what the account lacks."""
+    here = tuple(here)
+    check_known(here, instrument)
+    unknown = next((leg for group in here for leg in group.legs if leg.is_unknown), None)
+    if unknown is not None:
+        raise CommandRejected("not_possible", f"first say what became of {words.name(instrument, unknown)}")
+    if any(group.is_in_doubt for group in here):
+        text = "it is not known yet what became of an order of this trade: try again in a moment"
+        raise CommandRejected("stale_position", text)
 
 
 def _booked(command: ClosedElsewhere, facts: Facts, *, is_alive: bool) -> str:

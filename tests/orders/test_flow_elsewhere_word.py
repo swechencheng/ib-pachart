@@ -7,7 +7,7 @@ import pytest
 
 from pachart.config import AccountKind, RiskConfig, TradingConfig
 from pachart.market.ports import LinkState
-from pachart.orders.commands import Override, When
+from pachart.orders.commands import Override, Settle, When
 from pachart.orders.model import Role, Side
 from pachart.orders.view import LegStatus
 from tests.orders.by_hand import BREAK, DUE, account, close_by_hand, enter, go_to, lose, ours, said
@@ -321,6 +321,22 @@ def test_an_order_that_nobody_knows_has_to_be_settled_first(stage):
 
     assert code == "not_possible"
     assert text == "first say what became of MES stop 250.00: it may have closed the trade already"
+
+
+def test_an_entry_that_nobody_knows_is_named_because_only_the_trader_can_say_what_became_of_it(stage):
+    enter(stage)
+    stage.do(at(1045, position=1, stop=1000, target=1090))
+    stage.wait(6)
+    close_by_hand(stage)
+    stage.broker.forget(stage.leg(ENTRY).order_id)
+    stage.broker._tell(stage.broker.reading())
+
+    code, text = refusal(stage, said())
+
+    assert (code, text) == ("not_possible", "first say what became of MES buy stop 261.25")
+    stage.do(Settle(stage.groups[1].group_id))
+    stage.do(said())
+    assert stage.position == 0
 
 
 def test_a_number_that_has_just_changed_is_not_taken_because_a_fill_of_ours_may_be_the_reason(stage):
