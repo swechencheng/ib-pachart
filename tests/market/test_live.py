@@ -152,6 +152,21 @@ def test_late_exact_trades_give_the_ended_bar_its_true_range_and_close(live):
     assert live.final_bars[-1] == Bar(T0, 100, 100, 98, 99)
 
 
+def test_the_close_of_an_ended_bar_does_not_run_through_its_last_second_again(live):
+    """The exact stream tells half a second later what the last sample has already shown."""
+    play(live, exact(T0 + 10, 100), fast(T0 + 299.7, 104), fast(T1 + 0.05, 105))
+
+    seen = []
+    for moment, ticks in ((T0 + 299.6, 101), (T0 + 299.7, 104), (T0 + 299.9, 103)):
+        live.on_print(exact(moment, ticks))
+        seen.append(live.running_bar.close)
+    news = live.on_print(exact(T1, 105))
+
+    assert seen == [104, 104, 104]
+    assert news.is_final
+    assert live.final_bars[-1].close == 103
+
+
 def test_the_last_exact_trade_is_the_close_even_when_a_sample_of_the_same_second_differs(live):
     """The sample of 290 came first with 101, the trade after it at 102 was never sampled."""
     play(live, fast(T0 + 290, 101), exact(T0 + 290, 101), exact(T0 + 290.1, 102))

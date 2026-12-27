@@ -217,7 +217,7 @@ class LiveBars:
 
     def _with_true_close(self, bar: Bar) -> News:
         """The last exact trade, when the samples have hidden it."""
-        last = None if self._race is None else self._race.last_exact(bar.time)
+        last = None if self._race is None else self._race.true_close(bar.time)
         if last is None or last.second is None:
             return NOTHING
         return self._keep(self.tape.series.with_print(last.second, last.ticks, moves_close=True))

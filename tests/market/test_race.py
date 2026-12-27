@@ -226,19 +226,23 @@ def test_a_late_print_of_the_bar_before_is_not_an_open(race):
 # --- the end of a bar -----------------------------------------------------------------------------------
 
 
-def test_exact_prints_that_arrive_after_the_end_set_the_close_of_the_ended_bar(race):
-    race.judge(fast(BAR + 299, 100))
-
-    assert race.judge(exact(BAR + 299, 99, after=1.1)) == Verdict(BAR + 299, moves_close=True, is_first=True)
-    assert race.judge(exact(BAR + 299, 101, after=1.2)) == Verdict(BAR + 299, moves_close=True)
-
-
-def test_they_do_so_when_a_sample_has_already_opened_the_next_bar(race):
-    race.judge(exact(BAR + 298))
-    race.judge(fast(BAR + 299))
+def test_exact_trades_that_no_sample_has_told_move_the_close_of_the_ended_bar(race):
+    race.judge(fast(BAR + 298, 100))
     race.judge(fast(NEXT, after=0.1))
 
-    assert moves(race, exact(BAR + 299, after=1.3))
+    assert race.judge(exact(BAR + 299, 99, after=1.2)) == Verdict(BAR + 299, moves_close=True)
+    assert race.judge(exact(BAR + 299, 101, after=1.3)) == Verdict(BAR + 299, moves_close=True)
+
+
+def test_late_exact_trades_do_not_run_through_the_last_second_of_a_bar_again(race):
+    """The sample may be newer than they are. Which of them was the last is known when the bar is final."""
+    race.judge(exact(BAR + 298))
+    race.judge(fast(BAR + 299, 104))
+    race.judge(fast(NEXT, after=0.1))
+
+    assert not moves(race, exact(BAR + 299, 102, after=1.2))
+    assert not moves(race, exact(BAR + 299, 103, after=1.3))
+    assert race.true_close(BAR) == exact(BAR + 299, 103, after=1.3)
 
 
 def test_an_exact_print_that_is_older_than_the_last_sample_does_not_set_the_close(race):
@@ -248,30 +252,39 @@ def test_an_exact_print_that_is_older_than_the_last_sample_does_not_set_the_clos
 
 
 def test_a_late_sample_does_not_overrule_the_exact_close(race):
-    race.judge(fast(BAR + 299))
+    race.judge(fast(BAR + 298))
     race.judge(exact(BAR + 299, after=1.1))
 
     assert not moves(race, fast(BAR + 299, after=1.2))
+
+
+def test_no_sample_moves_the_close_of_a_bar_that_is_final(race):
+    race.judge(fast(BAR + 299, 100, after=0.1))
+    race.judge(exact(BAR + 299, 102, after=0.6))
+    race.true_close(BAR)
+
+    assert not moves(race, fast(BAR + 299, 101, after=1.4))
+    assert moves(race, exact(BAR + 299, 103, after=1.5))
 
 
 def test_the_last_exact_trade_of_a_bar_is_its_true_close(race):
     race.judge(fast(BAR + 299, 100, after=0.1))
     last = exact(BAR + 299, 102, after=0.6)
     race.judge(last)
-    assert race.last_exact(BAR) == last
+    assert race.true_close(BAR) == last
 
     race.judge(exact(NEXT, 105))
 
-    assert race.last_exact(BAR) == last
-    assert race.last_exact(NEXT) is not None
-    assert race.last_exact(BAR - 300) is None
+    assert race.true_close(BAR) == last
+    assert race.true_close(NEXT) is not None
+    assert race.true_close(BAR - 300) is None
 
 
 def test_the_last_exact_trade_does_not_count_when_a_later_second_was_sampled(race):
     race.judge(exact(BAR + 290))
     race.judge(fast(BAR + 299))
 
-    assert race.last_exact(BAR) is None
+    assert race.true_close(BAR) is None
 
 
 # --- prices without an exchange time --------------------------------------------------------------------
@@ -306,6 +319,16 @@ def test_a_price_without_a_time_shows_that_the_fast_stream_lives(warm):
     warm.judge(untimed(BAR + 12.0))
 
     assert not moves(warm, exact(BAR + 12))
+
+
+def test_a_late_exact_trade_can_be_older_than_a_price_without_a_time(warm):
+    warm.judge(fast(BAR + 290, 100))
+    assert moves(warm, untimed(BAR + 299.9, 104))
+
+    late = exact(BAR + 299, 102, after=1.1)
+
+    assert not moves(warm, late)
+    assert warm.true_close(BAR) == late
 
 
 def test_a_sample_does_not_bring_back_a_price_that_is_already_history(warm):

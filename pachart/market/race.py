@@ -4,7 +4,7 @@ The fast stream is a sample of the last price, the exact one reports every trade
 trades, but one of them is ahead, and only that one may move the close: a price that comes second would pull
 the candle back to where the market was a moment ago. So the race measures who reports the first trade of a
 new exchange second first. An exact print has a say in any case in three things: the range of its bar, the
-open, and the close of a bar that has ended.
+open, and the close of a bar that has ended (`true_close`).
 
 A `StreamRace` belongs to one contract and to one uninterrupted life of its streams; after a reconnect a new
 one starts. It sees prints and nothing else, no clock either, so the same prints always give the same answers.
@@ -71,6 +71,7 @@ class StreamRace:
         self._last_exacts: dict[int, tuple[int, Print]] = {}  # bar -> second of its last exact trade, and it
         self._exact_bar = 0
         self._untimed: deque[Print] = deque(maxlen=_REMEMBERED)
+        self._untimed_until = 0  # the candle shows a price without a time from this second or an earlier one
         self._is_first_untimed = True
 
     @property
@@ -88,14 +89,17 @@ class StreamRace:
             return self._judge_exact(trade, trade.second)
         return self._judge_sample(trade, trade.second)
 
-    def last_exact(self, bar: int) -> Print | None:
-        """The last exact trade of a bar, unless the fast stream has seen a later second of it: once the
-        bar has ended this is its true close."""
+    def true_close(self, bar: int) -> Print | None:
+        """The last exact trade of a bar that is final, unless the fast stream has seen a later second of it.
+        No sample moves the close after that."""
         if bar not in self._last_exacts:
             return None
         second, trade = self._last_exacts[bar]
         closed_at, _ = self._closes.get(bar, (0, trade.stream))
-        return trade if second >= closed_at else None
+        if second < closed_at:
+            return None
+        _keep(self._closes, bar, (second, trade.stream))
+        return trade
 
     # --- the kinds of prints ----------------------------------------------------------------------------
 
@@ -106,9 +110,8 @@ class StreamRace:
         _keep(self._last_exacts, bar, (second, trade))
         is_first = bar > self._exact_bar and second <= self._first_samples.get(bar, second)
         self._exact_bar = max(self._exact_bar, bar)
-        is_over = self._is_over(trade, bar)
-        wins_ties = is_over or self._leader is Stream.EXACT
-        may = leads or is_over
+        may = leads or (self._is_over(trade, bar) and second > self._untimed_until)
+        wins_ties = self._leader is Stream.EXACT
         return Verdict(second, may and self._takes_close(trade, second, bar, wins_ties=wins_ties), is_first)
 
     def _judge_sample(self, trade: Print, second: int) -> Verdict | None:
@@ -127,12 +130,12 @@ class StreamRace:
         the streams were opened repeats a trade of unknown age."""
         self._fast.arrived = trade.arrived
         is_repeated, self._is_first_untimed = self._is_first_untimed, False
-        bar = bar_start(trade.arrived)
-        if is_repeated or self._leader is Stream.EXACT or trade.arrived - bar < UNPLACED:
+        if is_repeated or self._leader is Stream.EXACT or _is_unplaced(trade):
             return None
-        self._newest_bar = max(self._newest_bar, bar)
-        self._sampled(bar, int(trade.arrived))
         self._untimed.append(trade)
+        bar, self._untimed_until = bar_start(trade.arrived), int(trade.arrived)
+        self._newest_bar = max(self._newest_bar, bar)
+        self._sampled(bar, self._untimed_until)
         return Verdict(trade.arrived, moves_close=True)
 
     # --- the rules --------------------------------------------------------------------------------------
@@ -197,6 +200,11 @@ class StreamRace:
             self._leader = Stream.EXACT
         elif self._leader is Stream.EXACT and usual > LOSE_LAG:
             self._leader = Stream.FAST
+
+
+def _is_unplaced(trade: Print) -> bool:
+    """Whether a price without an exchange time came too soon after a boundary to be shown."""
+    return trade.arrived - bar_start(trade.arrived) < UNPLACED
 
 
 def _keep[T](by_bar: dict[int, T], bar: int, value: T) -> None:
