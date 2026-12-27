@@ -632,6 +632,7 @@
 /* Large enough for a thumb. */
 .sheet .symbols > button,
 .sheet .choice > button,
+.sheet > .note-key,
 .sheet > .plain-key {
   flex: 1 1 0;
   height: 46px;
