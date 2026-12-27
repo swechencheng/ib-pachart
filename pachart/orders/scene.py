@@ -38,12 +38,15 @@ class Sequel:
 
 def exposure(groups: Iterable[Group], sequels: Iterable[Sequel]) -> dict[Side, int]:
     """The contracts of one symbol per side: what is open, and what can still be filled."""
-    counts = dict.fromkeys(Side, 0)
+    counts, coming = dict.fromkeys(Side, 0), {}
     for group in groups:
         counts[group.direction] += group.held
         counts[group.side] += group.entry.coming
+        coming[group.group_id] = group.entry.coming
     for sequel in sequels:
-        counts[sequel.side] += sequel.quantity
+        # What an entry can still get is not bought once more by the market order that takes its place.
+        counted = 0 if sequel.exits is None else coming.get(sequel.after[0], 0)
+        counts[sequel.side] += max(0, sequel.quantity - counted)
     return counts
 
 

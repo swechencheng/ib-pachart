@@ -367,6 +367,7 @@ symbol and side was accepted less than 0.4 s before (double click).
 
 `max_contracts` counts the contracts of all symbols together: what is open, what the broker calls filled although its execution
 is still missing, and what waits. Of every symbol the larger side counts, because a buy and a sell that wait never add up.
+An entry and the market order that takes its place ("Fill now") are the same contracts and count once.
 
 A fill is often told a moment before its execution arrives, and only the execution changes the position. Until then no new trade
 is taken in that symbol, and none at all when the fill ends a trade, because its result counts for the limits of the day.

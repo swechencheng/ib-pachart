@@ -7,6 +7,7 @@ from pachart.orders.model import Side
 from pachart.orders.scene import Sequel, exposure
 from pachart.orders.setups import Exits
 from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, bracket, changed, fill_of, opened
+from tests.orders.stage import RULE
 
 BUY, SELL = Side.BUY, Side.SELL
 PARTLY = bracket(quantity=3).with_fill(fill_of(bracket(), ENTRY_ID))
@@ -36,6 +37,22 @@ def test_what_is_open_or_can_be_filled_counts_once(group: Group, contracts: int)
 
 def test_every_side_has_its_own_count():
     short = bracket(side=SELL, stop=1020, target=960, group_id="g2", first_id=21)
-    sequel = Sequel("MES", MES, SELL, 2, None, Exits(1020, None), ("g2",), START)
+    reversal = Sequel("MES", MES, SELL, 2, RULE, None, ("g2",), START)
 
-    assert exposure([opened(bracket()), short], [sequel, replace(sequel, side=BUY)]) == {BUY: 3, SELL: 3}
+    assert exposure([opened(bracket()), short], [reversal, replace(reversal, side=BUY)]) == {BUY: 3, SELL: 3}
+
+
+@pytest.mark.parametrize(
+    ("entry", "quantity"),
+    [
+        (bracket(quantity=3), 3),
+        (changed(bracket(quantity=3), ENTRY_ID, state=LegState.CANCELLED), 3),
+        (PARTLY, 2),
+        (changed(PARTLY, ENTRY_ID, state=LegState.CANCELLED), 2),
+    ],
+    ids=["the cancel is on its way", "cancelled", "filled in part", "the rest cancelled"],
+)
+def test_an_entry_and_the_market_order_that_takes_its_place_are_the_same_contracts(entry, quantity):
+    sequel = Sequel("MES", MES, BUY, quantity, None, Exits(1000, None), (entry.group_id,), START)
+
+    assert exposure([entry], [sequel]) == {BUY: 3, SELL: 0}

@@ -7,7 +7,16 @@ import pytest
 
 from pachart.config import AccountKind, FlattenConfig, RiskConfig, StopMode, TradingConfig
 from pachart.orders.broker import Request
-from pachart.orders.commands import Close, EnterMarket, Flatten, KeepPosition, Move, Override, When
+from pachart.orders.commands import (
+    Close,
+    EnterMarket,
+    Flatten,
+    KeepPosition,
+    Move,
+    Override,
+    ToMarket,
+    When,
+)
 from pachart.orders.model import Role, Side
 from pachart.orders.setups import ExitRule
 from pachart.orders.view import Level
@@ -353,6 +362,25 @@ def test_a_way_out_never_asks_for_the_limit(tmp_path):
     stage.wait(3)
 
     assert stage.position == 0
+    stage.close()
+
+
+def test_an_entry_that_makes_way_for_a_market_order_counts_once_for_the_limit(tmp_path):
+    """Long one contract with an add of one: as much as the real account allows."""
+    stage = Stage(tmp_path / "two", TradingConfig(AccountKind.PAPER, risk=RiskConfig(max_contracts=2)))
+    stage.open(target=1100)
+    stage.buy(1045, stop=None, target=None)
+    stage.price(1035)
+    stage.wait(1)
+    stage.broker.holds_requests = True
+    stage.do(ToMarket(stage.leg(ENTRY).order_id))
+
+    stage.do(now(SELL, position=1, reverse=True))
+    stage.broker.holds_requests = False
+    stage.broker.arrive()
+    stage.wait(12)
+
+    assert (stage.position, [group.side for group in stage.groups]) == (-1, [SELL])
     stage.close()
 
 
