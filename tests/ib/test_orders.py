@@ -15,7 +15,7 @@ from pachart.ib.link import demo_account_only
 from pachart.ib.orders import IbBroker
 from pachart.market.instruments import CATALOGUE
 from pachart.market.ports import LinkState
-from pachart.orders.broker import LinkChanged, OrderState, Restored
+from pachart.orders.broker import BrokerEvent, LinkChanged, OrderState, Refused, Restored
 from tests.ib.fake_gateway import DEMO_ACCOUNT
 from tests.ib.order_gateway import REQ_POSITIONS, Sent
 from tests.ib.order_samples import BRACKET, ENTRY, EXIT, STOP, TARGET
@@ -220,6 +220,25 @@ async def test_only_one_change_at_a_time(trade, desk, clock):
 
     desk.confirm(13)
     trade.modify(replace(STOP, price=27630))
+
+
+async def test_the_next_change_can_answer_a_refusal_at_once(trade, desk, clock):
+    """The desk calls back from within the news: the line was moved again while the first change was out."""
+
+    def desk_hears(event: BrokerEvent) -> None:
+        if isinstance(event, Refused):
+            trade.modify(replace(STOP, price=27635))
+
+    trade.listen(desk_hears)
+    trade.modify(MOVED)
+    await clock.settle()
+
+    desk.refuse(13, 201, "Order rejected - reason:The price is too close")
+    await clock.settle()
+
+    assert [sent.trigger for sent in desk.sent] == [6907.25, 6908.75]
+    with pytest.raises(BrokerError, match="order 13: a change is on its way"):
+        trade.modify(MOVED)
 
 
 async def test_an_order_that_is_not_acknowledged_cannot_be_changed(ready, clock):

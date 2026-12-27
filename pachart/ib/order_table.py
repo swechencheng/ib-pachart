@@ -112,9 +112,9 @@ class OrderTable:
                 self._on_late_code(number, code, text)
             return
         after, news = record.answered(code, text)
+        self._remember(after)  # first, because the listener may answer the news with a new request
         if news is not None:
             self._tell(news)
-        self._remember(after)
         is_refused_change = isinstance(news, Refused) and news.request is Request.MODIFY
         self._announce(after, always=is_refused_change)
 
