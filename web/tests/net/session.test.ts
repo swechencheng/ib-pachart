@@ -279,6 +279,14 @@ test.each([
       page.say(says.hello(), says.status());
     },
   ],
+  [
+    "while old prices are on the screen",
+    () => {
+      page.greet();
+      page.say(says.live(3)); // one is missing, and the new snapshot does not come
+      vi.advanceTimersByTime(1000);
+    },
+  ],
 ])("a command %s is refused by the page itself", async (_when, prepare) => {
   prepare();
 
