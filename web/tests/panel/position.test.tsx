@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { expect, test } from "vitest";
+import { followPointer } from "../../src/panel/pointing.ts";
 import { PositionCard } from "../../src/panel/position.tsx";
 import type { Alert, Command, Trade } from "../../src/protocol.ts";
 import { chosenQuantity, isReversing } from "../../src/settings.ts";
-import { connection, lastPrice, market, status, trade } from "../../src/state.ts";
+import { connection, lastPrice, market, preview, status, trade } from "../../src/state.ts";
 import { CONTRACT, EMPTY_TRADE, MES, positionOf, RULE } from "../fake_page.ts";
 import { group, leg, longTrade, openGroup, reversal, tradeOf } from "../orders/build.ts";
-import { click, openStage, pressDown, pressEnter, release, type Stage } from "./stage.ts";
+import { click, openStage, pointAt, pressDown, pressEnter, release, type Stage } from "./stage.ts";
 
 const open = (value: Trade, prepare: () => void = () => {}): Stage =>
   openStage(<PositionCard />, () => {
@@ -284,6 +285,28 @@ test("Reverse closes and opens the other way with the numbers of the ticket, wha
       reverse: true,
     },
   ]);
+});
+
+test("pointing at Reverse shows the trade it opens, although an opposite entry exits, and a press takes the lines away", () => {
+  const stage = open(longTrade());
+  const stop = followPointer();
+
+  pointAt(stage.key("Reverse"));
+  expect(preview.value).toEqual({ side: -1, entry: 27640, stop: 27648, target: 27624, quantity: 1, isReversing: true });
+
+  click(stage.key("Reverse"));
+  expect(preview.value).toBeNull();
+  stop();
+});
+
+test("while Reverse is off it shows nothing", () => {
+  const stage = open(longTrade({ groups: [openGroup(), reversal(27614)] }));
+  const stop = followPointer();
+
+  pointAt(stage.key("Reverse"));
+
+  expect(preview.value).toBeNull();
+  stop();
 });
 
 test("a position that has turned meanwhile is not turned again by an old press", async () => {

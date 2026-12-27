@@ -5,7 +5,7 @@ import type { Armed, Side } from "../protocol.ts";
 import type { Preview } from "../state.ts";
 import { type Intent, intentOf, orderTypeAt } from "../trade/intent.ts";
 import { shortMoney } from "./amounts.ts";
-import { commonObstacle, objectionTo } from "./entry_obstacles.ts";
+import { commonObstacle, objectionTo, reversalObstacle } from "./entry_obstacles.ts";
 import { armedName, entryName, type KeyKind, type Way } from "./names.ts";
 import { isDayOver, serverObstacle } from "./obstacles.ts";
 import { painted } from "./painted.ts";
@@ -60,6 +60,13 @@ export const isReasonMinor = computed(() => (entryObstacle.value === "" || isDay
 export const reason = computed<string>(() => {
   if (isReasonMinor.value) return singleReason.value;
   return isDayOver.value ? "No more entries today." : entryObstacle.value; // the foot of the panel says why the day is over
+});
+
+/** What turning the position around at the market opens, whatever the ticket says about opposite entries. */
+export const reversalPreview = computed<Preview | null>(() => {
+  const side = (painted.position.value?.quantity ?? 0) > 0 ? -1 : 1;
+  const setup = reversalObstacle.value === "" ? setupOf("market", side, factsFor("reverse")) : null;
+  return setup && { side, ...setup, quantity: painted.quantity.value, isReversing: true };
 });
 
 function createFace(kind: KeyKind, side: Side): Face {

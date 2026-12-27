@@ -21,7 +21,8 @@ interface Pointing {
   };
 }
 
-export function usePointing(lines: Lines): Pointing {
+/** `lines` is null for a key that has none. */
+export function usePointing(lines: Lines | null): Pointing {
   const leave = (from: Signal<Lines | null>): void => {
     if (from.peek() === lines) from.value = null;
   };

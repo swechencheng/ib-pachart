@@ -8,6 +8,7 @@ import { breakEven, closePosition, enterMarket, setTrail } from "../trade/action
 import { isStale } from "../ui/stale.tsx";
 import { CommandKey } from "./command_key.tsx";
 import { reversalObstacle } from "./entry_obstacles.ts";
+import { reversalPreview } from "./faces.ts";
 import { positionObstacle } from "./obstacles.ts";
 import * as open from "./open_position.ts";
 import { painted, shownOnPanel } from "./painted.ts";
@@ -83,7 +84,13 @@ function Keys(): JSX.Element {
       <CommandKey obstacle={open.breakEvenObstacle.value} hint={open.breakEvenHint.value} read={toBreakEven}>
         Break even
       </CommandKey>
-      <CommandKey obstacle={reversalObstacle.value} hint={reverseHint.value} meaning={reverseHint.value} read={toReverse}>
+      <CommandKey
+        obstacle={reversalObstacle.value}
+        hint={reverseHint.value}
+        meaning={reverseHint.value}
+        preview={reversalPreview}
+        read={toReverse}
+      >
         Reverse
       </CommandKey>
     </div>
