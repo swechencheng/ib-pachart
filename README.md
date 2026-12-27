@@ -82,7 +82,7 @@ Everything has a default; unknown keys and impossible values stop the start with
 | `orders.stop_mode` | swing | swing | `swing` beyond the swing leg, `bar` beyond the signal bar, `ticks` a fixed distance |
 | `orders.stop_ticks` | ES 20, NQ 80 | ES 20, NQ 80 | the fixed distance, also for the other two modes where the bars are too near |
 | `orders.target_r` | 2 | 2 | target in multiples of the risk, 0 for none |
-| `orders.max_chase_ticks` | ES 4, NQ 16 | ES 4, NQ 16 | a stop entry is still sent when the market is at most this far beyond it |
+| `orders.max_chase_ticks` | ES 4, NQ 16 | ES 4, NQ 16 | a stop entry is still sent when the market is at most this far beyond it and half of the way to its target is left |
 | `orders.trail_swing_ticks` | ES 3, NQ 10 | ES 3, NQ 10 | room behind the swing for the trailing stop |
 | `flatten.enabled`, `flatten.minutes_before_close`, `flatten.warn_minutes` | yes, 5, 5 | yes, 5, 5 | close positions before the daily break |
 
