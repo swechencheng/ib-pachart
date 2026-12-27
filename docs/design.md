@@ -359,6 +359,10 @@ is still missing, and what waits. Of every symbol the larger side counts, becaus
 A fill is often told a moment before its execution arrives, and only the execution changes the position. Until then no new trade
 is taken in that symbol, and none at all when the fill ends a trade, because its result counts for the limits of the day.
 
+At a limit of the day the desk also takes back what waits, in every symbol and with one note: entries, armed signals, reversals
+and market orders that wait for a close. Otherwise it could still be filled or be dragged to the market. What has begun to fill
+keeps its contracts and its exits, and an armed reversal still ends its position. With "Trade on today" everything stays.
+
 **End of session**: `minutes_before_close` before the daily break the desk closes its position and cancels its
 entries. The page warns `warn_minutes` ahead and has "Keep position" for that day.
 

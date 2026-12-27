@@ -35,9 +35,9 @@ def at_final_bar(state: State, symbol: str, outlook: Outlook) -> Outcome:
     due = [item for item in state.armed if item.command.symbol == symbol]
     due = [item for item in due if item.command.bar_time <= bars[-1].time]
     steps = (
-        *(partial(_fired, armed=item, bar_time=bars[-1].time) for item in due if _is_way_out(item)),
+        *(partial(_fired, armed=item, bar_time=bars[-1].time) for item in due if item.is_way_out),
         partial(_trailed, symbol=symbol, bars=bars),
-        *(partial(_fired, armed=item, bar_time=bars[-1].time) for item in due if not _is_way_out(item)),
+        *(partial(_fired, armed=item, bar_time=bars[-1].time) for item in due if not item.is_way_out),
     )
     drafts: list[Draft] = []
     notes: list[Note] = []
@@ -47,10 +47,6 @@ def at_final_bar(state: State, symbol: str, outlook: Outlook) -> Outcome:
         drafts += outcome.drafts
         notes += outcome.notes
     return Outcome(state, tuple(drafts), tuple(notes))
-
-
-def _is_way_out(armed: Armed) -> bool:
-    return armed.command.position * armed.command.side < 0
 
 
 def _fired(state: State, outlook: Outlook, *, armed: Armed, bar_time: int) -> Outcome:
@@ -130,7 +126,7 @@ def _vain(armed: Armed, state: State, outlook: Outlook) -> str:
         return f"the contract is {contract.local_symbol} now"
     if outlook.now > command.bar_time + BAR_SECONDS + FINAL_SECONDS:
         return "its bar did not become final in time"
-    is_there = position * command.position > 0 if _is_way_out(armed) else position == command.position
+    is_there = position * command.position > 0 if armed.is_way_out else position == command.position
     return "" if is_there else "the position has changed since"
 
 

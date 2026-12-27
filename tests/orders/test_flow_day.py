@@ -7,7 +7,7 @@ import pytest
 
 from pachart.config import AccountKind, FlattenConfig, RiskConfig, StopMode, TradingConfig
 from pachart.orders.broker import Request
-from pachart.orders.commands import EnterMarket, Flatten, KeepPosition, Move, Override, When
+from pachart.orders.commands import Close, EnterMarket, Flatten, KeepPosition, Move, Override, When
 from pachart.orders.model import Role, Side
 from pachart.orders.setups import ExitRule
 from pachart.orders.view import Level
@@ -139,17 +139,89 @@ def test_a_desk_that_shall_not_close_leaves_the_position_alone(tmp_path):
 
 
 def test_after_two_losing_trades_only_exits_are_taken(stage):
-    stage.buy(1030, target=1090)
     lose(stage)
-    lose(stage)
+    stage.do(now(quantity=2, rule=ExitRule(StopMode.TICKS, 10, 0)))
+    stage.do(Close("MES", 2, 1))
+    stage.price(990)
+    stage.price(1006)
 
     assert (stage.view.day.losers, stage.view.day.blocked) == (2, "2 losing trades today, no more entries")
     assert refusal(stage, now()) == ("limit", "2 losing trades today, no more entries")
+
+
+def test_at_the_limit_nothing_waits_any_more_that_could_open_a_trade(stage):
+    """Otherwise it could still be filled, or be dragged to the market."""
+    lose(stage)
+    stage.do(at(1030, target=1090))
+    stage.do(at(1030, symbol="MNQ", con_id=MNQ.con_id))
+    bar = stage.market.running["MNQ"].time
+    stage.do(signal(bar, when=When.CLOSE, symbol="MNQ", con_id=MNQ.con_id))
+    before = len(stage.notes)
+    lose(stage)
+    stage.wait(1)
+
+    assert (stage.groups, stage.view.armed) == ((), ())
+    (note,) = [note.text for note in stage.notes[before:] if "no more entries" in note.text]
+    assert note == (
+        "2 losing trades today, no more entries; cancelled: MES buy stop 257.50, MNQ buy stop 257.50, "
+        "MNQ buy at the close"
+    )
     stage.price(1030)
-    assert stage.position == 1  # it had been sent before
-    stage.do(Move((stage.leg(STOP).order_id,), 1020))
-    stage.shut()
     assert stage.position == 0
+
+
+def test_at_the_limit_what_has_begun_to_fill_keeps_its_contracts_and_its_exits(stage):
+    lose(stage)
+    stage.do(at(1010, symbol="MNQ", con_id=MNQ.con_id, quantity=3))
+    stage.price(1010, "MNQ", size=1)
+    lose(stage)
+    stage.wait(5)
+
+    (group,) = stage.groups
+    assert (group.symbol, group.open) == ("MNQ", 1)
+    assert [(leg.role, leg.quantity) for leg in group.legs if leg.role is STOP] == [(STOP, 1)]
+    assert stage.alerts == {}
+
+
+def test_a_reversal_at_market_does_not_come_when_the_trade_before_it_was_the_last_loser(stage):
+    lose(stage)
+    stage.do(now())
+    stage.price(1000)
+    stage.do(now(SELL, position=1, reverse=True))
+    stage.wait(1)
+
+    assert (stage.position, stage.groups, stage.view.day.losers) == (0, (), 2)
+    assert "2 losing trades today, no more entries; cancelled: MES sell at market" in stage.said
+
+
+def test_at_the_limit_an_armed_reversal_still_ends_its_position(stage):
+    stage.do(now())
+    bar = stage.market.running["MES"]
+    stage.do(signal(bar.time, SELL, When.CLOSE, position=1, reverse=True))
+    for _ in range(2):
+        stage.do(now(symbol="MNQ", con_id=MNQ.con_id, rule=ExitRule(StopMode.TICKS, 10, 0)))
+        for last in (1006, 990, 1006):
+            stage.price(last, "MNQ")
+    assert stage.view.day.blocked
+    assert len(stage.view.armed) == 1
+
+    stage.market.finish(replace(bar, low=1003))
+    stage.desk.on_final_bar("MES")
+    stage.wait(1)
+
+    assert [(group.symbol, group.open) for group in stage.groups] == [("MES", 1)]
+    assert stage.leg(STOP).price == 1002
+    assert "MES is not reversed: 2 losing trades today, no more entries" in stage.said
+
+
+def test_an_exception_leaves_what_waits_alone(stage):
+    lose(stage)
+    lose(stage)
+    stage.do(Override())
+    stage.buy()
+    stage.wait(1)
+
+    assert len(stage.groups) == 1
 
 
 def test_the_limits_survive_a_restart_and_so_does_an_exception(stage):

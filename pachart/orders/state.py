@@ -24,6 +24,11 @@ class Armed:
         """There is one per symbol, side and bar."""
         return f"{self.command.symbol.lower()}-{self.command.side.word}-{self.command.bar_time}"
 
+    @property
+    def is_way_out(self) -> bool:
+        """Whether it ends the position it was armed for, as an exit or with a reversal."""
+        return self.command.position * self.command.side < 0
+
 
 @dataclass(frozen=True, slots=True)
 class Stranger:

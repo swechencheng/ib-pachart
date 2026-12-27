@@ -1,5 +1,5 @@
 """Brings all groups of a desk up to date after a change: the desk's own decisions, what groups owe each
-other, and entries whose waiting is over."""
+other, what the day still allows, and entries whose waiting is over."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from pachart.orders.sequels import resume
 from pachart.orders.state import State
 from pachart.orders.view import Level, Note
 from pachart.orders.watch import watch
+from pachart.orders.wishes import is_ending
 
 _ROUNDS: Final = 4  # a decision about one group can lead to one about another
 _OWN_FAULT: Final = "an error in pachart, see its log"
@@ -34,6 +35,8 @@ def settled(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
             state, notes = state.with_groups([after]), (*notes, *heard)
         linked, heard = _linked(state, outlook)
         state, notes = state.with_groups(linked), (*notes, *heard)
+        state, heard = _within_the_day(state, outlook)
+        notes = (*notes, *heard)
         if state is before:
             break
     return state, notes
@@ -53,6 +56,26 @@ def _linked(state: State, outlook: Outlook) -> tuple[tuple[Group, ...], tuple[No
     except Exception:
         outlook.failures.log("link", "cannot link the trades with each other")
         return (), ()
+
+
+def _within_the_day(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
+    """At a limit of the day nothing waits any more that could open a new trade: it could still be filled, or
+    be dragged to the market. An armed reversal goes on waiting, because it ends its position."""
+    limit = outlook.day(state).blocked
+    if not limit:
+        return state, ()
+    entries = [group for group in state.living if not (group.entry.is_over or is_ending(group.entry))]
+    armed = [item.command for item in state.armed if not item.is_way_out]
+    names = [
+        *(words.name(outlook.instruments[group.symbol], group.entry) for group in entries),
+        *(f"{command.symbol} {command.side.word} at the close" for command in armed),
+        *(f"{item.symbol} {item.side.word} {words.kind(OrderType.MARKET)}" for item in state.sequels),
+    ]
+    if not names:
+        return state, ()
+    state = state.with_groups(group.with_leg(group.entry.unwanted()) for group in entries)
+    state = replace(state, armed=tuple(item for item in state.armed if item.is_way_out), sequels=())
+    return state, (Note(Level.WARN, f"{limit}; cancelled: {', '.join(names)}"),)
 
 
 def resumed(state: State, outlook: Outlook) -> Outcome:
