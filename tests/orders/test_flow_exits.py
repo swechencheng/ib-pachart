@@ -151,6 +151,22 @@ def test_no_stop_comes_back_when_the_trader_takes_it_away_as_well(stage):
     assert (stage.position, stage.groups[0].legs) == (1, ())
 
 
+def test_a_close_that_fails_after_the_target_was_taken_away_brings_the_stop_back_and_says_so(stage):
+    stage.broker.quirks.cancels_spread = True
+    stage.open()
+    stage.broker.refuse(Request.PLACE, "margin", role=EXIT, count=5)
+    stage.broker.holds_news = True
+
+    stage.do(Cancel((stage.leg(TARGET).order_id,)))
+    stage.do(Close("MES", 1))
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(60)
+
+    assert (stage.position, stage.prices(STOP), stage.prices(TARGET)) == (1, [1000], [])
+    assert "MES could not be closed, MES stop 250.00 comes back" in stage.said
+
+
 def test_a_cancelled_target_does_not_take_a_stop_along_that_was_replaced_before(stage):
     stage.broker.quirks.cancels_spread = True
     stage.open()
