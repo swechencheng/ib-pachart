@@ -1,0 +1,299 @@
+"""One account at IBKR: what becomes of its orders when prices trade.
+
+This book knows nothing of our code. It does what IBKR's documents say, what the two gateways of this computer
+have shown and what other users of the API have logged. Where nobody knows, or where IBKR does not always do
+the same, `Habits` says which of the likely things happens. Prices are in ticks.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from typing import Final, Protocol
+
+from pachart.clock import Clock
+from pachart.orders.model import Side
+
+PENDING: Final = "PendingSubmit"  # the exchange has not taken it, for hours while the market is closed
+WAITING: Final = "PreSubmitted"  # a stop before its trigger, a child before its parent
+RESTING: Final = "Submitted"
+CANCELLING: Final = "PendingCancel"
+CANCELLED: Final = "Cancelled"
+FILLED: Final = "Filled"
+INACTIVE: Final = "Inactive"
+
+MARKET: Final = "MKT"
+STOP_LIMIT: Final = "STP LMT"
+CANCEL_REST: Final = 1  # what the fill of one order does to the others of its group: type 1
+REDUCE_REST: Final = 3  # and type 3, which IBKR gives to the children of a bracket
+
+FIRST_PERM_ID: Final = 1_000_000_000
+
+
+@dataclass(slots=True)
+class Habits:
+    """The first ones are about what IBKR does, the others about what the gateway says of it."""
+
+    links_after: float = 0.1  # seconds until the other orders of a bracket or group follow a fill or an end
+    exits_start: str = "complete"  # when the entry is "complete", or "gradual" in step with its fills
+    rest_of_entry: str = "cut"  # after an entry is cancelled that was filled in part, its exits are "cut" to
+    # that part, "cancelled", or they work at their "full" size. Nobody has seen it yet.
+    orphans: str = "told"  # the end of the exits of an entry that never filled: "told", "silent", or they
+    # stay "listed" as open for ever (seen by the older tools)
+
+    latency: float = 0.05  # from the gateway to IBKR
+    cancel_takes: float = 0.05  # from "being cancelled" to the end; a fill in between wins
+    repeats: int = 1  # how often an order is told after a change (seen: three times)
+    fill_news: str = "pesc"  # position, execution, status of the order, commission; what lacks is not told
+    execution_after: float = 0.0  # the execution comes so much later than the status (seen: 36 s)
+    end_news: str = "sc"  # the status and code 202 of an order that ends; one or both can be missing
+    late_cancel: int = 10148  # the answer to a cancel after the end; 0: none (seen: 36 of 108 times)
+    says_pending: bool = True  # a new order is `PendingSubmit` first, and a cancelled one `PendingCancel`
+    names_reasons: bool = True  # why an order is held; IBKR leaves it out now and then
+    keeps_refs: bool = True  # executions carry the reference of their order
+    lists_numbers: bool = False  # the finished orders come with their order ids
+    news_after_outage: bool = True  # what has happened during an outage is told at its end
+
+
+@dataclass(slots=True)
+class IbOrder:
+    """An order as IBKR has it. `total` includes what is filled. `may_fill` limits a child whose parent is
+    still being filled. A `ghost` is dead and listed as open all the same."""
+
+    number: int
+    client: int
+    ref: str
+    con_id: int
+    side: Side
+    kind: str
+    total: int
+    limit: int | None
+    trigger: int | None
+    tif: str
+    outside_rth: bool
+    parent: int
+    group: str
+    group_type: int
+    perm_id: int = 0
+    word: str = ""
+    filled: int = 0
+    may_fill: int | None = None
+    is_held: bool = False
+    is_triggered: bool = False
+    is_over: bool = False
+    is_ghost: bool = False
+
+    @property
+    def left(self) -> int:
+        return 0 if self.is_over else self.total - self.filled
+
+    @property
+    def lives(self) -> bool:
+        return not (self.is_over or self.is_ghost)
+
+    @property
+    def why_held(self) -> str:
+        reasons = ("child",) if self.is_held else ()
+        if self.kind == STOP_LIMIT and not self.is_triggered and self.is_held:
+            reasons = (*reasons, "trigger")
+        return ",".join(reasons)
+
+
+@dataclass(frozen=True, slots=True)
+class Deal:
+    """One execution. `so_far` is what its order has got with it. Nobody hears of it before `known_at`."""
+
+    exec_id: str
+    order: IbOrder
+    quantity: int
+    price: int
+    moment: float
+    so_far: int
+    known_at: float
+
+
+class Ears(Protocol):
+    def on_order(self, order: IbOrder) -> None:
+        """It is new, or something about it has changed."""
+
+    def on_deal(self, deal: Deal) -> None: ...
+
+    def on_end(self, order: IbOrder, reason: str) -> None:
+        """It was cancelled."""
+
+
+class Book:
+    """`later` calls a function after some seconds."""
+
+    def __init__(
+        self, clock: Clock, habits: Habits, later: Callable[[float, Callable[[], None]], None], ears: Ears
+    ) -> None:
+        self.orders: dict[int, IbOrder] = {}
+        self.deals: list[Deal] = []
+        self.last: dict[int, int] = {}
+        self.is_open = True
+        self._clock = clock
+        self._habits = habits
+        self._later = later
+        self._ears = ears
+
+    def living(self, con_id: int | None = None) -> list[IbOrder]:
+        return [order for order in self.orders.values() if order.lives and con_id in (None, order.con_id)]
+
+    def children(self, order: IbOrder) -> list[IbOrder]:
+        return [other for other in self.living() if other.parent == order.number]
+
+    def linked(self, order: IbOrder) -> list[IbOrder]:
+        """The living others of its group."""
+        if not order.group:
+            return []
+        return [it for it in self.living() if it.group == order.group and it.number != order.number]
+
+    def position(self, con_id: int) -> int:
+        deals = (deal for deal in self.deals if deal.order.con_id == con_id)
+        return sum(deal.order.side * deal.quantity for deal in deals)
+
+    # --- requests that have arrived ----------------------------------------------------------------------
+
+    def place(self, family: Iterable[IbOrder]) -> None:
+        """New orders, a parent before its children."""
+        family = list(family)
+        for order in family:
+            order.perm_id = FIRST_PERM_ID + order.number
+            parent = self.orders.get(order.parent)
+            if parent is not None:
+                order.is_held = parent.lives
+                order.group, order.group_type = str(parent.perm_id), REDUCE_REST
+                order.total = min(order.total, parent.total)  # IBKR cuts it without a word
+            order.word = self._first_word(order)
+            self.orders[order.number] = order
+            self._ears.on_order(order)
+        for order in family:
+            self._match(order)
+
+    def change(self, order: IbOrder, total: int, limit: int | None, trigger: int | None) -> None:
+        order.total, order.limit, order.trigger = total, limit, trigger
+        self._ears.on_order(order)
+        self._match(order)
+
+    def cancel(self, order: IbOrder, reason: str = "", *, spreads: bool = True) -> None:
+        """The order ends now, whoever wanted it. IBKR cancels a group together, whatever its type is, unless
+        it was the fill of one that ended the other."""
+        order.word, order.is_over = CANCELLED, True
+        self._ears.on_end(order, reason)
+        self._later(self._habits.links_after, lambda: self._after_end(order, spreads))
+
+    def _first_word(self, order: IbOrder) -> str:
+        if not self.is_open and not order.is_held:
+            return PENDING
+        return WAITING if order.is_held or order.kind == STOP_LIMIT else RESTING
+
+    # --- the market --------------------------------------------------------------------------------------
+
+    def trade(self, con_id: int, price: int, size: int | None = None) -> None:
+        """The market trades at `price`; every order gets `size` contracts of it at most."""
+        self.last[con_id] = price
+        for order in self.living(con_id):
+            self._match(order, size)
+
+    def close_market(self) -> None:
+        """The daily break or a weekend: nothing is filled, new orders and cancels wait."""
+        self.is_open = False
+
+    def open_market(self) -> None:
+        self.is_open = True
+        for order in self.living():
+            if order.word == CANCELLING:
+                self.cancel(order)
+            elif order.word == PENDING:
+                order.word = self._first_word(order)
+                self._ears.on_order(order)
+        for order in self.living():
+            self._match(order)
+
+    def end_day(self) -> None:
+        """Orders for the day end with it."""
+        for order in self.living():
+            if order.tif == "DAY":
+                self.cancel(order, "The order has expired at the end of the day")
+
+    def _match(self, order: IbOrder, size: int | None = None) -> None:
+        price = self.last.get(order.con_id)
+        if price is None or not self.is_open or not order.lives or order.is_held:
+            return
+        if order.kind == STOP_LIMIT and not order.is_triggered:
+            if (price - (order.trigger or 0)) * order.side < 0:
+                return
+            order.is_triggered = True
+            if order.word != CANCELLING:
+                order.word = RESTING
+                self._ears.on_order(order)
+        if order.limit is not None and (order.limit - price) * order.side < 0:
+            return  # beyond its limit it only rests, a stop that was jumped over too
+        room = order.left if order.may_fill is None else min(order.left, order.may_fill - order.filled)
+        quantity = min(room, size or room)
+        if quantity > 0:
+            self._fill(order, quantity, price)
+
+    def _fill(self, order: IbOrder, quantity: int, price: int) -> None:
+        order.filled += quantity
+        if order.filled >= order.total:
+            order.word, order.is_over = FILLED, True
+        now = self._clock.now()
+        deal = Deal(
+            exec_id=f"0000e1a7.{len(self.deals) + 1:08x}.01.01",
+            order=order,
+            quantity=quantity,
+            price=price,
+            moment=now,
+            so_far=order.filled,
+            known_at=now + self._habits.execution_after,
+        )
+        self.deals.append(deal)
+        self._ears.on_deal(deal)
+        self._later(self._habits.links_after, lambda: self._after_fill(order, quantity))
+
+    # --- what follows for the others ---------------------------------------------------------------------
+
+    def _after_fill(self, order: IbOrder, quantity: int) -> None:
+        if order.is_over:
+            for child in self.children(order):
+                child.may_fill = None
+                self._release(child)
+        elif self._habits.exits_start == "gradual":
+            for child in self.children(order):
+                child.may_fill = order.filled
+                self._release(child)
+        for other in self.linked(order):
+            if order.group_type == CANCEL_REST or other.left <= quantity:
+                self.cancel(other, spreads=False)
+            else:
+                other.total -= quantity
+                self._ears.on_order(other)
+
+    def _after_end(self, order: IbOrder, spreads: bool) -> None:
+        for child in self.children(order):
+            self._end_child(child, order)
+        for other in self.linked(order) if spreads else ():
+            self.cancel(other)
+
+    def _end_child(self, child: IbOrder, parent: IbOrder) -> None:
+        if parent.filled and self._habits.rest_of_entry != "cancelled":
+            if self._habits.rest_of_entry == "cut":
+                child.total = min(child.total, parent.filled)
+            child.may_fill = None
+            self._release(child)
+        elif parent.filled or self._habits.orphans == "told":
+            self.cancel(child)
+        else:
+            child.is_ghost = self._habits.orphans == "listed"
+            child.is_over = not child.is_ghost
+            child.word = child.word if child.is_ghost else CANCELLED
+
+    def _release(self, child: IbOrder) -> None:
+        """The child works from now on."""
+        child.is_held = False
+        if child.word != CANCELLING:
+            child.word = RESTING if child.is_triggered else self._first_word(child)
+        self._ears.on_order(child)
+        self._match(child)

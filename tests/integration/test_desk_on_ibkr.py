@@ -1,0 +1,378 @@
+"""Every command and every way a trade can go, with the desk on ib_async and an IBKR in memory.
+
+Each test ends with `check`: desk and IBKR have the same position and the same orders, an open trade has
+exactly one stop for all of it, and nothing was sent twice.
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+import pytest
+
+from pachart.config import FlattenConfig, StopMode
+from pachart.market.bars import Bar
+from pachart.orders.commands import BreakEven, Cancel, Flatten, Move, Protect, SetTrail, ToMarket, When
+from pachart.orders.model import OrderType, Role, Side, Trail
+from pachart.orders.setups import ExitRule
+from tests.integration.ibkr_book import CANCEL_REST, STOP_LIMIT
+from tests.integration.ibkr_stand import Stand, paper
+from tests.orders.stage import RULE, at, now, pair, signal
+
+BUY, SELL = Side.BUY, Side.SELL
+ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
+NO_TARGET = ExitRule(StopMode.BAR, 20, 0)
+
+
+# --- entries --------------------------------------------------------------------------------------------
+
+
+async def test_a_signal_becomes_a_bracket_that_ibkr_links_itself(stand):
+    bar = stand.market.bars["MES"][-1]
+    await stand.do(signal(bar.time, quantity=2))
+
+    entry, target, stop = (order for _, order in stand.ibkr.requests)
+    assert (entry.kind, entry.trigger, entry.limit, entry.tif) == (STOP_LIMIT, 1011, 1031, "DAY")
+    assert (target.kind, target.limit, target.tif, target.parent) == ("LMT", 1055, "GTC", entry.number)
+    assert (stop.kind, stop.trigger, stop.limit, stop.tif) == (STOP_LIMIT, 989, 969, "GTC")
+    assert (stop.parent, stop.outside_rth) == (entry.number, True)
+    assert [leg.status for leg in stand.groups[0].legs] == ["working", "held", "held"]
+    await stand.price(1011)
+
+    assert (stand.position, [leg.status for leg in stand.groups[0].legs]) == (2, ["working", "working"])
+    await stand.check()
+
+
+async def test_a_limit_entry_waits_for_its_price(stand):
+    await stand.do(at(1000, type=OrderType.LIMIT, stop=980, target=1040))
+    assert stand.position == 0
+
+    await stand.price(1000)
+
+    assert (stand.position, stand.prices(TARGET, STOP)) == (1, [1040, 980])
+    await stand.check()
+
+
+@pytest.mark.parametrize("news", ["pesc", "pec", "spec", "ec"])
+async def test_a_market_entry_works_with_every_kind_of_news(stand, news):
+    """An order that is filled at once often gets no status at all."""
+    stand.ibkr.habits.fill_news = news
+    await stand.do(now(quantity=2))
+
+    assert (stand.position, [leg.status for leg in stand.groups[0].legs]) == (2, ["working", "working"])
+    await stand.check()
+
+
+async def test_an_entry_that_is_filled_piece_by_piece(stand):
+    await stand.buy(quantity=3)
+    for size in (1, 2, 3):
+        stand.trade(1020, size=1)
+        await stand.wait(1)
+        assert stand.position == size
+
+    await stand.check()
+    assert stand.order(STOP).left == 3
+
+
+@pytest.mark.parametrize("starts", ["complete", "gradual"])
+@pytest.mark.parametrize("rest", ["cut", "cancelled", "full"])
+async def test_an_entry_that_is_filled_in_part_gives_up_its_rest(stand, rest, starts):
+    """Nobody has seen yet what IBKR does with the exits then, so each of the three ways has to be right."""
+    stand.ibkr.habits.rest_of_entry, stand.ibkr.habits.exits_start = rest, starts
+    await stand.buy(quantity=3)
+    await stand.price(1020, size=1)
+    assert stand.position == 1
+
+    await stand.check()
+
+    assert (stand.position, stand.order(STOP).left, stand.order(TARGET).left) == (1, 1, 1)
+    assert (sorted(stand.prices(TARGET, STOP)), stand.alerts) == ([1000, 1060], {})
+
+
+async def test_an_entry_the_market_jumps_over_is_cancelled(stand):
+    await stand.buy()
+
+    await stand.price(1050)
+    await stand.check()
+
+    assert (stand.position, stand.groups, stand.orders()) == (0, (), [])
+
+
+async def test_an_armed_signal_goes_out_with_the_end_of_its_bar(stand):
+    running = stand.market.running["MES"]
+    await stand.do(signal(running.time, when=When.CLOSE, entry=1009, stop=1001))
+    assert stand.ibkr.requests == []
+
+    stand.market.finish(replace(running, high=1012))
+    stand.desk.on_final_bar("MES")
+    await stand.wait(1)
+    assert stand.prices(ENTRY) == [1013]
+    await stand.price(1013)
+
+    assert stand.position == 1
+    await stand.check()
+
+
+async def test_the_first_fill_of_a_pair_ends_the_other_entry(stand):
+    await stand.do(pair(quantity=2))
+    assert {(order.group_type, order.group != "") for order in stand.orders(ENTRY)} == {(CANCEL_REST, True)}
+
+    await stand.price(1020, size=1)
+    assert stand.position == 1
+    await stand.check()
+
+    assert [group.side for group in stand.groups] == [BUY]
+
+
+async def test_both_entries_of_a_pair_are_real_when_both_fill(stand):
+    stand.ibkr.habits.links_after = 0.5
+    await stand.do(pair())
+
+    for price in (1020, 990, 1005):
+        stand.trade(price)
+    await stand.check()
+
+    assert sorted(group.side for group in stand.groups) == [SELL, BUY]
+
+
+async def test_a_trade_is_added_to_the_position(stand):
+    await stand.open()
+    await stand.do(now(position=1, quantity=2))
+
+    assert (stand.position, stand.prices(STOP)) == (3, [1000, 1000])
+    await stand.price(1000)
+    assert stand.position == 0
+    await stand.check()
+
+
+async def test_an_entry_that_waits_goes_to_the_market(stand):
+    await stand.buy(quantity=2)
+    await stand.do(ToMarket(stand.leg(ENTRY).order_id))
+
+    assert (stand.position, stand.prices(STOP)) == (2, [1000])
+    await stand.check()
+
+
+@pytest.mark.parametrize("ends", ["told", "silent", "listed"])
+@pytest.mark.parametrize("news", ["sc", "cs", "s", "c"])
+async def test_a_cancelled_entry_is_gone_however_ibkr_tells_it(stand, ends, news):
+    stand.ibkr.habits.orphans, stand.ibkr.habits.end_news = ends, news
+    await stand.buy()
+
+    await stand.do(Cancel((stand.leg(ENTRY).order_id,)))
+    await stand.check()
+
+    assert (stand.groups, stand.orders()) == ((), [])
+
+
+# --- stops and targets ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("price", "news"), [(1000, "pesc"), (1060, "pesc"), (1000, "spec"), (1060, "ec")])
+async def test_a_trade_ends_at_its_stop_or_its_target(stand, price, news):
+    stand.ibkr.habits.fill_news = news
+    await stand.open(quantity=2)
+
+    await stand.price(price)
+    await stand.check()
+
+    assert (stand.position, stand.groups, stand.orders()) == (0, (), [])
+
+
+async def test_a_target_that_is_filled_in_part_leaves_a_stop_for_the_rest(stand):
+    await stand.open(quantity=3)
+
+    await stand.price(1060, size=1)
+    await stand.price(1020)
+    await stand.check()
+
+    assert (stand.position, stand.order(STOP).left, stand.order(TARGET).left) == (2, 2, 2)
+    assert stand.naked < 1
+
+
+async def test_a_stop_that_is_filled_piece_by_piece_closes_everything(stand):
+    await stand.open(quantity=3)
+
+    for left in (2, 1, 0):
+        await stand.price(1000, size=1)
+        assert (stand.position, stand.order(TARGET).left) == (left, left)
+
+    await stand.check()
+
+
+@pytest.mark.parametrize("rule", [RULE, NO_TARGET])
+async def test_a_stop_the_market_jumps_over_is_replaced_by_a_close(stand, rule):
+    await stand.open(quantity=2, rule=rule, target=1060 if rule is RULE else None)
+
+    await stand.price(970)
+    assert stand.position == 2
+    await stand.wait(5)
+
+    assert stand.position == 0
+    await stand.check()
+
+
+async def test_a_stop_is_dragged_and_works_at_its_new_price(stand):
+    await stand.open()
+    await stand.do(Move((stand.leg(STOP).order_id,), 1010))
+
+    assert (stand.prices(STOP), stand.order(STOP).limit) == ([1010], 990)
+    await stand.price(1010)
+    assert stand.position == 0
+    await stand.check()
+
+
+@pytest.mark.parametrize("late", [10148, 161, 0])
+async def test_a_change_that_comes_too_late_changes_nothing(stand, late):
+    stand.ibkr.habits.late_cancel, stand.ibkr.habits.latency = late, 0.5
+    await stand.open()
+
+    stand.press(Move((stand.leg(STOP).order_id,), 1005))
+    stand.trade(1000)
+    await stand.check()
+
+    assert (stand.position, stand.groups) == (0, ())
+
+
+async def test_the_stop_goes_to_break_even_and_trails(stand):
+    await stand.open()
+    stand.trade(1040)
+    await stand.do(BreakEven("MES"))
+    assert stand.order(STOP).trigger >= 1020
+
+    await stand.do(SetTrail("MES", Trail.BAR))
+    running = stand.market.running["MES"]
+    stand.market.finish(Bar(running.time, 1030, 1045, 1028, 1040))
+    stand.desk.on_final_bar("MES")
+    await stand.wait(2)
+
+    assert (stand.order(STOP).trigger, stand.position) == (1027, 1)
+    await stand.check()
+
+
+async def test_a_target_that_is_taken_away_leaves_a_stop(stand):
+    """IBKR cancels the exits of a bracket together, so the stop goes with the target and has to come back."""
+    await stand.open(quantity=2)
+
+    await stand.do(Cancel((stand.leg(TARGET).order_id,)))
+    await stand.check()
+
+    assert (stand.position, stand.prices(STOP), stand.orders(TARGET)) == (2, [1000], [])
+
+
+async def test_the_trader_protects_a_trade_again(stand):
+    await stand.open(quantity=2)
+    await stand.do(Cancel((stand.leg(STOP).order_id,), force=True))
+    await stand.wait(5)
+    assert (stand.position, stand.orders(STOP), "unprotected" in stand.alerts) == (2, [], True)
+
+    await stand.do(Protect(stand.groups[0].group_id, RULE, 1005))
+    await stand.check()
+
+    assert (stand.prices(STOP), stand.alerts) == ([1005], {})
+
+
+# --- closing --------------------------------------------------------------------------------------------
+
+
+async def test_a_close_moves_the_target_and_ibkr_removes_the_stop(stand):
+    await stand.open(quantity=2)
+    sent = len(stand.ibkr.requests)
+
+    await stand.shut()
+    await stand.check()
+
+    assert (stand.position, stand.orders()) == (0, [])
+    assert [(name, order.total, order.limit) for name, order in stand.ibkr.requests[sent:]] == [
+        ("change", 2, 1000)
+    ]
+
+
+async def test_a_close_without_a_target_goes_to_the_market(stand):
+    await stand.open(quantity=2, target=None, rule=NO_TARGET)
+
+    await stand.shut()
+    await stand.check()
+
+    assert (stand.position, stand.orders(), stand.order(EXIT).filled) == (0, [], 2)
+
+
+@pytest.mark.parametrize("target", [1060, None])
+async def test_a_close_in_a_thin_market_takes_what_is_there(stand, target):
+    await stand.open(quantity=3, target=target, rule=NO_TARGET)
+    stand.ibkr.book.last.clear()  # nothing trades while the order arrives
+
+    await stand.shut()
+    for left in (2, 1, 0):
+        stand.trade(1020, size=1)
+        await stand.wait(0.5)
+        assert stand.position == left
+
+    await stand.check()
+
+
+async def test_a_half_is_closed_and_the_rest_keeps_its_exits(stand):
+    await stand.open(quantity=4)
+    await stand.wait(3)
+
+    await stand.shut(2)
+    await stand.check()
+
+    assert (stand.position, stand.order(STOP).left, stand.order(TARGET).left) == (2, 2, 2)
+
+
+async def test_the_market_reverses_a_position(stand):
+    await stand.open(quantity=2)
+
+    await stand.do(now(SELL, position=2, quantity=2, reverse=True))
+    await stand.wait(3)
+
+    assert (stand.position, len(stand.groups), stand.order(STOP).side) == (-2, 1, BUY)
+    await stand.check()
+
+
+async def test_a_stop_reverses_a_position(stand):
+    await stand.open()
+    await stand.do(at(1010, SELL, position=1, quantity=2, reverse=True))
+    assert stand.prices(STOP, ENTRY) == [1010, 1010, 1030]
+
+    await stand.price(1010)
+
+    assert stand.position == -2
+    await stand.check()
+
+
+async def test_everything_is_closed_at_once(stand):
+    await stand.open(quantity=2)
+    await stand.do(at(990, position=2, type=OrderType.LIMIT, stop=970, target=None))
+
+    await stand.do(Flatten("MES"))
+    await stand.check()
+
+    assert (stand.position, stand.orders(), stand.groups) == (0, [], ())
+
+
+async def test_the_desk_closes_before_the_break(tmp_path):
+    stand = Stand(tmp_path, paper(flatten=FlattenConfig(enabled=True, minutes_before_close=5)))
+    await stand.start()
+    await stand.open(quantity=2)
+    until = stand.view.flatten.at - stand.clock.now()
+    stand.clock._now += until - 30  # nobody has to wait for that
+    await stand.wait(40)
+
+    assert (stand.position, stand.orders()) == (0, [])
+    await stand.check()
+    await stand.kill()
+
+
+async def test_two_exits_that_fill_at_the_same_moment_are_made_good(stand):
+    """Type 3 has no protection against that: both orders are at the exchange."""
+    stand.ibkr.habits.links_after = 1.0
+    await stand.open()
+
+    stand.trade(1060)
+    stand.trade(1000)
+    assert stand.held == -1
+    await stand.check()
+
+    assert (stand.position, stand.orders()) == (0, [])
