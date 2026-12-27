@@ -125,10 +125,10 @@ test("another contract that comes under a resting mouse is read where the mouse 
   show();
   scene.chart.timeScale().scrollToPosition(-30, false);
   scene.settle();
-  const place = xOf(150);
+  const place = xOf(140);
   scene.point(place, 100);
   await frame();
-  expect(words()).toContain(`O ${priceText(scene.store.bars[150]?.open ?? 0, grid)}`);
+  expect(words()).toContain(`O ${priceText(scene.store.bars[140]?.open ?? 0, grid)}`);
 
   scene.store.reset(closes(OPEN, prices(200, 3)), false);
   scene.settle();

@@ -15,6 +15,25 @@ afterEach(() => {
   closeStage();
 });
 
+test("on a narrow chart the room beside the newest bar takes no more than a third", () => {
+  scene.dispose();
+  scene = openScene({ width: 480 });
+  const third = scene.chart.paneSize().width / 3;
+  expect(third).toBeLessThan(ROOM);
+  expect(scene.room()).toBeCloseTo(third, 5);
+
+  scene.lookBack(40);
+  scene.settle();
+  scene.showLatest();
+  scene.settle();
+  expect(scene.room()).toBeCloseTo(third, 5);
+
+  scene.stage.resize(800, 500);
+  scene.store.reset(closes(OPEN, prices(200, 3)), false);
+  scene.settle();
+  expect(scene.room()).toBeCloseTo(ROOM, 5);
+});
+
 test.each([8, 0.5, -0.5])("while a part of the newest bar is in the picture, the next one comes to its place (%f places before the edge)", (places) => {
   scene.lookBack(-places);
   scene.settle();

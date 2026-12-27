@@ -52,11 +52,13 @@ export interface SceneOptions {
   readonly isMain?: boolean;
   readonly isStill?: boolean;
   readonly grid?: Grid;
+  /** Of the whole chart, with its axis. */
+  readonly width?: number;
 }
 
 export function openScene(options: SceneOptions = {}): Scene {
-  const { length = 200, size = 100, isMain = true, isStill = false, grid = { tickSize: TICK, decimals: 2 } } = options;
-  const stage = openStage();
+  const { length = 200, size = 100, isMain = true, isStill = false, grid = { tickSize: TICK, decimals: 2 }, width: whole } = options;
+  const stage = openStage(whole);
   stage.calm(isStill);
   const store = new BarStore();
   const values = new Average(store);

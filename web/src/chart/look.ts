@@ -27,10 +27,10 @@ export type Grid = Pick<InstrumentInfo, "tickSize" | "decimals">;
 export interface Measures {
   /** How wide a candle and the gap beside it are at first, in pixels. */
   readonly spacing: number;
-  /** Between the newest candle and the price axis, in pixels. The chips of position and stop lie there on wide screens. */
+  /** Between the newest candle and the price axis, in pixels. The chips of the orders lie there on wide screens. */
   readonly room: number;
 }
-const WIDE: Measures = { spacing: 9, room: 160 };
+const WIDE: Measures = { spacing: 9, room: 196 };
 const SMALL: Measures = { spacing: 6, room: 24 };
 /** Wide enough for a price like 28000.00 in every font we may get, so that the chart stays where it is with each symbol. */
 const MAIN_AXIS_WIDTH = 68;

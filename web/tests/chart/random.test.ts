@@ -183,6 +183,7 @@ function expectTexts({ stage, bars, candles, chart, mouse, last }: Story, told: 
 test.each(STORIES)("whatever happens, the chart tells the truth when it rests (story %i)", async (seed) => {
   const story = begin(seed);
   const { room } = measuresOf({ isMain: story.isMain, isPhone: false });
+  const roomNow = (): number => Math.min(room, story.chart.paneSize().width / 3);
   const mistakes: string[] = [];
   story.onPaint(() => mistakes.push(...mistakesIn(story)));
 
@@ -195,7 +196,7 @@ test.each(STORIES)("whatever happens, the chart tells the truth when it rests (s
     expectBars(story, told);
     expectTexts(story, told);
     const now = edgeOf(story);
-    if (picture === "new") expect(now.room, told).toBeCloseTo(room, 3);
+    if (picture === "new") expect(now.room, told).toBeCloseTo(roomNow(), 3);
     if (picture === "still" && before.time === null) expect(now.room, told).toBeCloseTo(before.room, 3);
     if (picture === "still" && before.time !== null) expect([now.time, now.part], told).toEqual([before.time, expect.closeTo(before.part, 3)]);
   }

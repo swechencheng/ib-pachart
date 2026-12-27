@@ -36,17 +36,18 @@ test("hours and days on the axis are those of the viewer", () => {
 });
 
 test("beside the newest candle there is room for the chips of the orders, but only where they are", () => {
-  const roomOf = (own: ChartRole): number => {
+  const roomAndCandle = (own: ChartRole): readonly [number, number] => {
     const { chart, dispose } = createLocalChart(stage.root, own);
     const { barSpacing, rightOffset } = chart.timeScale().options();
     dispose();
-    return barSpacing * rightOffset;
+    return [barSpacing * rightOffset, barSpacing];
   };
 
-  // The target is the widest chip of a position. It begins 151 px before the axis.
-  expect(roomOf(role)).toBeGreaterThan(151);
-  expect(roomOf({ ...role, isPhone: true })).toBeLessThan(30);
-  expect(roomOf({ ...role, isMain: false })).toBeLessThan(30);
+  // The widest of the usual chips is the one of a waiting entry with its risk. It begins 187 px before the axis.
+  const [room, candle] = roomAndCandle(role);
+  expect(room - candle / 2).toBeGreaterThan(187);
+  expect(roomAndCandle({ ...role, isPhone: true })[0]).toBeLessThan(30);
+  expect(roomAndCandle({ ...role, isMain: false })[0]).toBeLessThan(30);
 });
 
 test("only the main chart carries the logo, and its link does not name this page", () => {

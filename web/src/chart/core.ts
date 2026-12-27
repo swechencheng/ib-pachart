@@ -19,6 +19,8 @@ import { zoomAboutNewest } from "./zoom.ts";
 
 /** The longer charts need not move with every tick. */
 const CALM_MS = 250;
+/** On a narrow chart the candles matter more than the chips beside them: a part of the pane. */
+const MOST_ROOM = 1 / 3;
 
 export interface CoreOptions {
   readonly role: ChartRole;
@@ -62,7 +64,9 @@ export function createCore(canvas: HTMLElement, { role, source, size, averages, 
   const showLatest = (): void => {
     // A scale that was set by hand stays, unless it does not show the price.
     if (!isPriceShown()) candles.priceScale().setAutoScale(true);
-    view.scrollTo(measuresOf(role).room / chart.timeScale().options().barSpacing);
+    const { room } = measuresOf(role);
+    const { width } = chart.paneSize(); // 0 before the page has been laid out
+    view.scrollTo((width > 0 ? Math.min(room, width * MOST_ROOM) : room) / chart.timeScale().options().barSpacing);
   };
   const repaint = repainterOf(candles);
   const stillness = matchMedia("(prefers-reduced-motion: reduce)");
@@ -79,6 +83,7 @@ export function createCore(canvas: HTMLElement, { role, source, size, averages, 
     },
   });
   hooks.add(feed.painted);
+  showLatest();
   const stopLoading = loadOlderBars(chart, bars);
   const stopZooming = zoomAboutNewest(chart, hooks.add);
 
