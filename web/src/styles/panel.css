@@ -328,6 +328,10 @@
   color: var(--ink-faint);
 }
 
+.order-key:disabled .order-key-risk {
+  color: inherit;
+}
+
 .order-key[data-size="slim"] {
   grid-template: 1fr / 1fr auto;
   align-items: center;
