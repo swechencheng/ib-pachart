@@ -30,9 +30,17 @@ def move(group: Group, leg: Leg, price: int, facts: Facts, *, max_chase: int) ->
             check_way(leg.side, price, next((item.aim for item in group.living(Role.TARGET)), None), facts)
     elif group.held:
         check_exit(leg.role, leg.side, price, facts)
-    if not group.entry.is_over:
-        _check_order(group, leg, price, facts)
-    return group.with_leg(leg.meant_for(price))
+    group = group.with_leg(leg.meant_for(price))
+    check_order(group, facts)
+    return group
+
+
+def check_order(group: Group, facts: Facts) -> None:
+    """An entry that waits stays between its own stop and target."""
+    prices = {leg.role: leg.aim for leg in group.living() if leg.type is not OrderType.MARKET}
+    entry, stop = prices.get(Role.ENTRY), prices.get(Role.STOP)
+    if entry is not None and stop is not None:
+        check_bracket(facts.instrument, group.side, entry, Exits(stop, prices.get(Role.TARGET)))
 
 
 def cancel(group: Group, leg: Leg, *, is_sure: bool) -> Group:
@@ -144,15 +152,6 @@ def _released(leg: Leg, *, is_open: bool) -> Leg:
         return replace(leg.unwanted(), refused=None)
     is_needed = is_open and leg.role is Role.STOP
     return replace(leg, refused=None, wanted=leg.wanted if is_needed else None)
-
-
-def _check_order(group: Group, leg: Leg, price: int, facts: Facts) -> None:
-    """The entry stays between its own stop and target."""
-    prices = {item.role: item.aim for item in group.living() if item.type is not OrderType.MARKET}
-    prices[leg.role] = price
-    entry, stop = prices.get(Role.ENTRY), prices.get(Role.STOP)
-    if entry is not None and stop is not None:
-        check_bracket(facts.instrument, group.side, entry, Exits(stop, prices.get(Role.TARGET)))
 
 
 def _settled_filled(group: Group, leg: Leg, price: int, now: float) -> Group:

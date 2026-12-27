@@ -123,12 +123,13 @@ def exit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:
 
 def take_profit_at(groups: Iterable[Group], price: int, facts: Facts) -> Groups:
     """Give the trades without a target one at `price`."""
+    groups = tuple(groups)
     bare = [group for group in groups if group.mend is not None or not any(_lasting(group, Role.TARGET))]
     if not bare:
         text = "a limit against the position is its target: move the target instead"
         raise CommandRejected("not_possible", text)
     check_exit(Role.TARGET, bare[0].exit_side, price, facts)
-    return tuple(take_profit(group, price) for group in bare)
+    return tuple(take_profit(group, price) if group in bare else group for group in groups)
 
 
 def ends_at(groups: Iterable[Group], price: int) -> bool:

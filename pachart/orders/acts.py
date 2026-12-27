@@ -52,7 +52,7 @@ from pachart.orders.sequels import convert
 from pachart.orders.setups import Exits, exits_for, target_price
 from pachart.orders.state import Armed, State
 from pachart.orders.view import Level, Note
-from pachart.orders.wishes import cancel, is_ending, move, protect, settle
+from pachart.orders.wishes import cancel, check_order, is_ending, move, protect, settle
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,13 +155,13 @@ def _move(state: State, command: Move, outlook: Outlook) -> State:
             continue
         group, leg = _find(state, order_id)
         facts = outlook.facts_of(group)
-        most = chase.of(facts.instrument.family)
         other = partner(group, state.groups.values()) if leg.role is Role.ENTRY else None
-        if other is not None and other.entry.aim is not None:
+        if other is not None:
             group, other = stretched(group, other, command.price)
-            # It stays where it is, but its exits have changed: they are checked like those of a move.
-            state = state.with_groups([move(other, other.entry, other.entry.aim, facts, max_chase=most)])
-        state = state.with_groups([move(group, leg, command.price, facts, max_chase=most)])
+            check_order(other, facts)
+            state = state.with_groups([other])
+        moved = move(group, leg, command.price, facts, max_chase=chase.of(facts.instrument.family))
+        state = state.with_groups([moved])
     along = [group.with_leg(leg.meant_for(command.price)) for group, leg in joining.values()]
     return state.with_groups(along)
 
