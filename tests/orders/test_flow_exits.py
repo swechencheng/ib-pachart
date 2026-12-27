@@ -394,6 +394,27 @@ def test_a_move_that_always_gets_lost_is_given_up(stage):
     assert "the broker did not confirm the change" in stage.said[-1]
 
 
+@pytest.mark.parametrize("change", ["taken", "refused", "lost"])
+def test_nothing_is_under_way_any_more_when_a_move_was_taken_back_before_its_answer(stage, change):
+    stage.open()
+    order_ids = (stage.leg(STOP).order_id,)
+    if change == "refused":
+        stage.broker.refuse(Request.MODIFY, role=STOP)
+    if change == "lost":
+        stage.broker.lose()
+    stage.broker.holds_news = True
+
+    stage.do(Move(order_ids, 1005))
+    stage.do(Move(order_ids, 1000))
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(20)
+
+    stop = stage.leg(STOP)
+    assert (stop.price, stop.asked, stop.status) == (1000, None, "working")
+    assert stage.desk.is_at_rest()
+
+
 # --- stops that follow ----------------------------------------------------------------------------------
 
 

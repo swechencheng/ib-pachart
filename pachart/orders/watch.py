@@ -52,13 +52,13 @@ def is_at_rest(group: Group, now: float) -> bool:
     if group.is_over:
         return True
     is_bare = group.covered < group.held and not group.is_waived
-    is_changing = any(_is_changing(leg) for leg in group.living())
-    return not (is_bare or is_changing or now - group.quiet_since < SETTLE_SECONDS)
+    is_moving = any(_is_moving(leg) for leg in group.living())
+    return not (is_bare or is_moving or now - group.quiet_since < SETTLE_SECONDS)
 
 
-def _is_changing(leg: Leg) -> bool:
+def _is_moving(leg: Leg) -> bool:
     is_ending = leg.cancel_wanted or leg.cancel_sent or leg.type is OrderType.MARKET
-    return is_ending or leg.asked is not None or leg.wanted is not None
+    return is_ending or leg.is_changing
 
 
 def _since(is_so: bool, known: float | None, now: float) -> float | None:

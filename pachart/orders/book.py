@@ -125,6 +125,11 @@ class Leg:
         return self.terms.price if self.asked is None else self.asked.price
 
     @property
+    def is_changing(self) -> bool:
+        """Whether a change is on its way or will be sent. A wish for the price that it has needs none."""
+        return self.asked is not None or self.wanted not in (None, self.terms.price)
+
+    @property
     def is_left_behind(self) -> bool:
         """Whether the broker has declined the price with which it was to go along with another order."""
         return self.is_led and self.refused is not None and self.wanted is None

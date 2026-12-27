@@ -107,6 +107,7 @@ def test_a_trade_that_is_closing_says_so(outlook):
         ({"state": LegState.HELD}, LegStatus.HELD, None),
         ({"state": LegState.WORKING}, LegStatus.WORKING, None),
         ({"wanted": 990}, LegStatus.CHANGING, 990),
+        ({"wanted": 980}, LegStatus.WORKING, None),
         ({"asked": Terms(1, 990)}, LegStatus.CHANGING, 990),
         ({"asked": Terms(1, 990), "wanted": 995}, LegStatus.CHANGING, 995),
         ({"asked": Terms(2, 980)}, LegStatus.CHANGING, None),
