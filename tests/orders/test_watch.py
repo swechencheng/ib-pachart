@@ -186,6 +186,15 @@ def test_nothing_is_done_by_itself_while_an_order_is_in_doubt(state):
     assert (after.closing, after.passed_since, said) == (None, None, [])
 
 
+def test_the_rest_of_an_entry_is_not_given_up_while_it_may_have_been_filled_unnoticed():
+    group = news.filled(bracket(quantity=3), fill_of(bracket(), ENTRY_ID), START)
+    doubtful = changed(group, TARGET_ID, state=LegState.UNSURE)
+
+    for moment in (watch(group, facts(is_ready=False)), watch(doubtful, facts())):
+        assert (moment[0].entry.cancel_wanted, moment[1]) == (False, ())
+    assert watch(group, facts())[0].entry.cancel_wanted
+
+
 # --- a stop that vanished -------------------------------------------------------------------------------
 
 
@@ -206,6 +215,14 @@ def test_a_target_that_vanished_with_the_stop_comes_back_with_it():
     group = changed(without_stop(), TARGET_ID, state=LegState.CANCELLED)
 
     after, _ = over_time(replace(group, repair=Repair.DUE), facts())
+
+    assert after.mend == Exits(980, 1040)
+
+
+def test_a_target_that_the_market_has_reached_meanwhile_comes_back_too():
+    group = changed(without_stop(), TARGET_ID, state=LegState.CANCELLED)
+
+    after, _ = over_time(replace(group, repair=Repair.DUE), facts(last=1050))
 
     assert after.mend == Exits(980, 1040)
 
