@@ -154,6 +154,18 @@ def test_a_trade_that_cannot_be_closed_yet_stays_open_and_the_trader_hears_it(st
     assert any(said.startswith(text) for said in stage.said)
 
 
+def test_a_trailing_stop_that_the_last_bar_of_the_day_reaches_closes_nothing(stage):
+    """An order in a closed market would be filled at the first price of the next session."""
+    stage.do(SetTrail("MES", Trail.BAR))
+    stage.clock.pass_by(17.6 * 3600)
+
+    end_bar(stage, 1009)
+
+    assert (stage.position, stage.prices(TARGET, STOP)) == (1, [1060, 1000])
+    text = "MES stays open although the market has reached the trailing stop: the market is closed"
+    assert text in stage.said
+
+
 def test_a_reversal_at_the_close_comes_before_the_trailing_stop(stage):
     stage.do(SetTrail("MES", Trail.BAR))
     arm(stage, reverse=True)
