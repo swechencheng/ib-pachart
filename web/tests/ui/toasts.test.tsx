@@ -37,14 +37,14 @@ test("messages stand in the order in which they came, each in the colour of its 
 
 test("bad news interrupts a screen reader, good news waits", () => {
   react(() => {
-    notify("info", "a");
-    notify("good", "b");
-    notify("warn", "c");
-    notify("bad", "d");
+    notify("info", "Moved");
+    notify("good", "Filled");
+    notify("warn", "Refused");
+    notify("bad", "Lost");
   });
 
   const roles = page.all("[role]").map((item) => `${item.textContent} ${item.getAttribute("role")}`);
-  expect(roles).toEqual(["a status", "b status", "c alert", "d alert"]);
+  expect(roles).toEqual(["Moved status", "Filled status", "Refused alert", "Lost alert"]);
 });
 
 test("a click takes one away, the others stay where they are", () => {
@@ -57,6 +57,18 @@ test("a click takes one away, the others stay where they are", () => {
   react(() => page.get(".toast").click());
 
   expect(page.all(".toast")).toEqual([second]);
+});
+
+test("every message begins with a capital, also a refusal in the words of the server", () => {
+  react(() => {
+    notify("warn", "the market is closed");
+    notify("good", "MES buy at market filled at 6859.00");
+  });
+
+  expect(page.all(".toast").map((toast) => toast.textContent)).toEqual([
+    "The market is closed",
+    "MES buy at market filled at 6859.00",
+  ]);
 });
 
 test("they leave by themselves", () => {

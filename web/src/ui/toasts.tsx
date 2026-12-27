@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
+import { sentence } from "../format.ts";
 import type { NoteLevel } from "../protocol.ts";
 import { dismissToast, type Toast, toasts } from "../state.ts";
 import { coverPlace, isAimed } from "./aim.ts";
@@ -40,7 +41,7 @@ function Message({ id, level, text }: Toast): JSX.Element {
           if (isAimed(event, since.current)) dismissToast(id);
         }}
       >
-        {text}
+        {sentence(text)}
       </button>
     </div>
   );
