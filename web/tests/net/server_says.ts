@@ -2,10 +2,9 @@
 
 import { type Hello, type Live, PROTOCOL_VERSION, type Snap, type Status, type Trade } from "../../src/protocol.ts";
 import { HOUR, OPEN, session } from "../data/build.ts";
-import { CONTRACT, EMPTY_TRADE, MES } from "../fake_page.ts";
+import { CONTRACT, EMPTY_TRADE, MES, NQ } from "../fake_page.ts";
 
 export const NOW_MS = (OPEN + HOUR) * 1000;
-const NQ = { ...MES, symbol: "NQ", name: "E-mini Nasdaq-100", tickValue: 5, family: "NQ" };
 
 export const hello = (change: Partial<Hello> = {}): Hello => ({
   t: "hello",

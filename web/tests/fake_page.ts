@@ -21,13 +21,19 @@ export const MES = {
   tickValue: 1.25,
   family: "ES",
 } as const;
+export const NQ = { ...MES, symbol: "NQ", name: "E-mini Nasdaq-100", tickValue: 5, family: "NQ" } as const;
 
 export const CONTRACT = { id: 11, name: "MESH7", month: "202703", lastTradeDate: "2027-03-19" } as const;
+/** The chart of another index. */
+export const NASDAQ: state.Market = { symbol: "NQ", instrument: NQ, contract: { ...CONTRACT, id: 22, name: "NQH7" }, roll: null };
 
 /** Entry one tick beyond the bar 6908.00 to 6911.75, stops at its other end. */
 export const SIGNAL_BAR: SignalBar = { time: 3000, buy: [27648, 27631, 27682], sell: [27631, 27648, 27597] };
 /** Both bars are alike; half of one is 8 ticks. */
 export const PAD: Signal = { now: SIGNAL_BAR, close: { ...SIGNAL_BAR, time: 3300 }, nearest: 8 };
+
+/** What the server starts with in MES. */
+export const RULE = { mode: "swing", ticks: 20, r: 2 } as const;
 
 export const EMPTY_TRADE: Trade = {
   t: "trade",
@@ -47,9 +53,11 @@ export const EMPTY_TRADE: Trade = {
     maxLosers: 3,
     maxLossUsd: 500,
     canOverride: true,
-    maxChaseTicks: 4,
     quantity: 1,
-    rule: { mode: "swing", ticks: 20, r: 2 },
+    symbols: {
+      MES: { maxChaseTicks: 4, rule: RULE },
+      NQ: { maxChaseTicks: 16, rule: { ...RULE, ticks: 80 } },
+    },
   },
 };
 
@@ -90,7 +98,7 @@ export function openPage(): FakeServer {
     canTrade: true,
     address: "127.0.0.1",
     isSimulated: true,
-    instruments: [MES],
+    instruments: [MES, NQ],
     defaultSymbol: "MES",
   };
   state.market.value = { symbol: "MES", instrument: MES, contract: CONTRACT, roll: null };

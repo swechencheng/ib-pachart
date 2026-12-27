@@ -3,7 +3,8 @@
 import { computed, type ReadonlySignal } from "@preact/signals";
 import { isPriceTicketOpen, isReversing } from "../settings.ts";
 import { draftPair, draftPrice, lastPrice, market, type PairDraft, position } from "../state.ts";
-import { enterAt, enterPair, quantityNow, ruleNow, type Shown } from "../trade/actions.ts";
+import { enterAt, enterPair, quantityNow, type Shown } from "../trade/actions.ts";
+import { ruleNow } from "../trade/rule.ts";
 import type { Busy } from "./busy.ts";
 import { draftRow, pairRows } from "./draft_rows.ts";
 import { buyOffer, sellOffer, shownGroups } from "./offers.ts";

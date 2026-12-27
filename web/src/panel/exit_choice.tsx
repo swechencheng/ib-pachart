@@ -5,8 +5,8 @@ import type { JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 import type { ExitRule, StopMode } from "../protocol.ts";
 import { exitRule } from "../settings.ts";
-import { trade } from "../state.ts";
-import { ruleNow } from "../trade/actions.ts";
+import { market } from "../state.ts";
+import { ruleNow, usualRule } from "../trade/rule.ts";
 import { Field } from "./field.tsx";
 import { distanceProblem } from "./inputs.ts";
 
@@ -15,7 +15,7 @@ const TARGETS: readonly number[] = [1, 2, 3, 0];
 
 const rule = computed(ruleNow);
 /** The target of the configuration. Its key stays when another one is chosen, or the others would move. */
-const usual = computed(() => trade.value?.limits.rule.r ?? 0);
+const usual = computed(() => usualRule(market.value?.symbol ?? "").r);
 const ticks = computed(() => rule.value.ticks);
 
 const change = (part: Partial<ExitRule>): void => void (exitRule.value = { ...rule.peek(), ...part });

@@ -34,6 +34,6 @@ const feedObstacle = computed(() => ((status.value?.feed ?? "ready") === "ready"
 export const obstacle = computed<string>(() => {
   const blocked = trade.value?.day.blocked ?? "";
   const why = exitObstacle.value || feedObstacle.value || blocked || (isEnding.value ? "No new trades right before the break." : "");
-  // The server takes the stop of every entry from the finished bars.
+  // The server takes the stop of every entry from the bars.
   return why || (pad.value === null ? "There is no finished bar yet." : "");
 });

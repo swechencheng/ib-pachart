@@ -5,7 +5,7 @@ import { live } from "../../src/data/live.ts";
 import { painted, paintWithFrames, shownOnPanel } from "../../src/panel/painted.ts";
 import { chosenQuantity } from "../../src/settings.ts";
 import { ask, bid, lastPrice, market, pad, trade } from "../../src/state.ts";
-import { CONTRACT, EMPTY_TRADE, MES, openPage, PAD, positionOf, SIGNAL_BAR } from "../fake_page.ts";
+import { CONTRACT, EMPTY_TRADE, MES, openPage, PAD, positionOf, RULE, SIGNAL_BAR } from "../fake_page.ts";
 import { BARS } from "./stage.ts";
 
 let stop = (): void => {};
@@ -97,7 +97,7 @@ test("an entry is made of what is painted, whatever has arrived since", () => {
     position: null,
     pad: PAD,
     quantity: 1,
-    rule: EMPTY_TRADE.limits.rule,
+    rule: RULE,
     isReversing: false,
   });
 

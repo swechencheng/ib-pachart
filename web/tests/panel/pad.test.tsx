@@ -116,7 +116,8 @@ test("equal prices are not sent again, so the old ones count as new after half a
   stage.frame(() => choose({ mode: "ticks", ticks: 17 }));
 
   // Every message of the desk brings the default rule again. That is no change.
-  stage.frame(() => (trade.value = { ...EMPTY_TRADE, limits: { ...EMPTY_TRADE.limits, rule: { mode: "bar", ticks: 5, r: 1 } } }));
+  const symbols = { MES: { maxChaseTicks: 4, rule: { mode: "bar", ticks: 5, r: 1 } } } as const;
+  stage.frame(() => (trade.value = { ...EMPTY_TRADE, limits: { ...EMPTY_TRADE.limits, symbols } }));
   expect(isOld(stage)).toBe(true);
   await stage.pass(500);
 

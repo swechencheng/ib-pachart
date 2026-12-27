@@ -3,8 +3,8 @@ import { expect, test } from "vitest";
 import { Ticket } from "../../src/panel/ticket.tsx";
 import { reason } from "../../src/panel/faces.ts";
 import { chosenQuantity, exitRule } from "../../src/settings.ts";
-import { trade } from "../../src/state.ts";
-import { EMPTY_TRADE } from "../fake_page.ts";
+import { market, trade } from "../../src/state.ts";
+import { EMPTY_TRADE, NASDAQ, RULE } from "../fake_page.ts";
 import { longTrade } from "../orders/build.ts";
 import { click, openStage, type Stage, strike, typeInto } from "./stage.ts";
 
@@ -94,8 +94,16 @@ test("the server's rule counts until the trader chooses one", () => {
   expect([isPressed(stage, "Bar"), isPressed(stage, "None"), isPressed(stage, "3R")]).toEqual([true, true, false]);
 });
 
+test("every index starts with a distance of its own", () => {
+  const stage = open();
+
+  stage.frame(() => (market.value = NASDAQ));
+
+  expect([isPressed(stage, "Swing"), isPressed(stage, "80 ticks"), isPressed(stage, "2R")]).toEqual([true, false, true]);
+});
+
 test("a target from the configuration gets a key of its own, which stays when another one is chosen", () => {
-  const limits = { ...EMPTY_TRADE.limits, rule: { mode: "swing", ticks: 20, r: 1.5 } } as const;
+  const limits = { ...EMPTY_TRADE.limits, symbols: { MES: { maxChaseTicks: 4, rule: { ...RULE, r: 1.5 } } } };
   const stage = open(() => (trade.value = { ...EMPTY_TRADE, limits }));
   const names = (): readonly (string | null)[] => stage.all('[aria-label="Target"] > button').map((key) => key.textContent);
   expect(isPressed(stage, "1.5R")).toBe(true);

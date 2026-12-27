@@ -15,6 +15,7 @@ import {
   type SessionRow,
   type SetupRow,
   type Signal,
+  type SymbolLimits,
   type Trade,
 } from "../src/protocol.ts";
 import * as state from "../src/state.ts";
@@ -39,6 +40,9 @@ const others = [
   { ...MES, symbol: "NQ", name: "E-mini Nasdaq-100", tickValue: 5, family: "NQ" },
 ];
 
+const ES_LIMITS: SymbolLimits = { maxChaseTicks: 4, rule: { mode: "swing", ticks: 20, r: 2 } };
+const NQ_LIMITS: SymbolLimits = { maxChaseTicks: 16, rule: { mode: "swing", ticks: 80, r: 2 } };
+
 export const EMPTY_TRADE: Trade = {
   t: "trade",
   account: "paper",
@@ -57,9 +61,8 @@ export const EMPTY_TRADE: Trade = {
     maxLosers: 3,
     maxLossUsd: 500,
     canOverride: true,
-    maxChaseTicks: 4,
     quantity: 1,
-    rule: { mode: "swing", ticks: 20, r: 2 },
+    symbols: { MES: ES_LIMITS, ES: ES_LIMITS, MNQ: NQ_LIMITS, NQ: NQ_LIMITS },
   },
 };
 

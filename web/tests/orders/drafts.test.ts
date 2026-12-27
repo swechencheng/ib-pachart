@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import type { Status } from "../../src/protocol.ts";
 import { chosenQuantity, isReversing } from "../../src/settings.ts";
 import * as state from "../../src/state.ts";
-import { positionOf } from "../fake_page.ts";
+import { NASDAQ, positionOf } from "../fake_page.ts";
 import { group, leg, longTrade, openGroup, reversal, tradeOf, waitingGroup } from "./build.ts";
 import { answered, openView, type View } from "./view.ts";
 
@@ -64,6 +64,18 @@ describe("a price the trader is choosing", () => {
     state.draftPrice.value = 27645;
     state.bid.value = 27650;
     expect(why()).toEqual(["", "The limit lies 1.25 beyond the market."]);
+  });
+
+  test("may lie further beyond the quote in the Nasdaq, which moves faster", () => {
+    const why = (): string | undefined => view.rowOf("draft").keys[0]?.obstacle;
+    state.market.value = NASDAQ;
+    state.draftPrice.value = 27635;
+    state.ask.value = 27619;
+    expect(why()).toBe("");
+
+    state.ask.value = 27618;
+
+    expect(why()).toBe("The limit lies 4.25 beyond the market.");
   });
 
   test("stays after a refusal", async () => {

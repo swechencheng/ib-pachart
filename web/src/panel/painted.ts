@@ -13,7 +13,8 @@ import { exitObstacle, linkObstacle, obstacle } from "../orders/readiness.ts";
 import type { SignalBar } from "../protocol.ts";
 import { isReversing } from "../settings.ts";
 import { ask, bid, connection, draftPair, draftPrice, lastPrice, market, pad, position, trade } from "../state.ts";
-import { quantityNow, ruleNow, type Shown } from "../trade/actions.ts";
+import { quantityNow, type Shown } from "../trade/actions.ts";
+import { ruleNow } from "../trade/rule.ts";
 import { distanceProblem, pairProblem, priceProblem, quantityProblem } from "./inputs.ts";
 
 /** The bars behind the prices of the signal pad. */

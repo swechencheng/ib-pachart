@@ -4,7 +4,7 @@ import { Elsewhere } from "../../src/panel/elsewhere.tsx";
 import { OlderContract } from "../../src/panel/older.tsx";
 import type { Group, Position, Trade } from "../../src/protocol.ts";
 import { connection, hello, trade } from "../../src/state.ts";
-import { answerQuestion, EMPTY_TRADE, MES, positionOf } from "../fake_page.ts";
+import { answerQuestion, MES, positionOf, RULE } from "../fake_page.ts";
 import { group, leg, longTrade, openGroup, tradeOf, waitingGroup } from "../orders/build.ts";
 import { click, openStage, type Stage } from "./stage.ts";
 
@@ -124,7 +124,7 @@ test("a position in another symbol is not forgotten: one key brings it onto the 
 
 test("entries that wait in another symbol are named too, whether sent or armed", () => {
   const waiting = { ...waitingGroup(), symbol: "ES", contractId: 31 };
-  const armed = { id: "a", symbol: "NQ", side: 1, quantity: 1, bar: 3300, rule: EMPTY_TRADE.limits.rule, reverse: false } as const;
+  const armed = { id: "a", symbol: "NQ", side: 1, quantity: 1, bar: 3300, rule: RULE, reverse: false } as const;
   const stage = openElsewhere(tradeOf([waiting], { armed: [armed] }));
 
   expect(stage.all("button").map((key) => key.textContent)).toEqual(["ES orders", "NQ orders"]);

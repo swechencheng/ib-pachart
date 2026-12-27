@@ -56,7 +56,7 @@ function objectionAt(side: Side, { intent, type }: Pick<Offer, "intent" | "type"
   return (
     reversalObjection(plan, shownGroups.value) ||
     sizeObjection(plan, groups.value, limits.maxContracts) ||
-    (type === "LMT" ? limitObjection(plan, quote, limits.maxChaseTicks, textOf) : "") ||
+    (type === "LMT" ? limitObjection(plan, quote, limits.symbols[shown.symbol]?.maxChaseTicks ?? Infinity, textOf) : "") ||
     exitsObjection(plan, shownGroups.value, textOf)
   );
 }

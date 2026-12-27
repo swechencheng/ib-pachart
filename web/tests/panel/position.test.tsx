@@ -4,7 +4,7 @@ import { PositionCard } from "../../src/panel/position.tsx";
 import type { Alert, Command, Trade } from "../../src/protocol.ts";
 import { chosenQuantity, isReversing } from "../../src/settings.ts";
 import { connection, lastPrice, market, status, trade } from "../../src/state.ts";
-import { CONTRACT, EMPTY_TRADE, MES, positionOf } from "../fake_page.ts";
+import { CONTRACT, EMPTY_TRADE, MES, positionOf, RULE } from "../fake_page.ts";
 import { group, leg, longTrade, openGroup, reversal, tradeOf } from "../orders/build.ts";
 import { click, openStage, pressDown, pressEnter, release, type Stage } from "./stage.ts";
 
@@ -259,7 +259,7 @@ test("Reverse closes and opens the other way with the numbers of the ticket, wha
       position: 2,
       quantity: 1,
       side: -1,
-      rule: EMPTY_TRADE.limits.rule,
+      rule: RULE,
       reverse: true,
     },
   ]);

@@ -13,12 +13,12 @@ from decimal import Decimal
 from typing import Any, Final
 
 from pachart.accounts import OtherDesk
-from pachart.config import TradingConfig
+from pachart.config import OrdersConfig, TradingConfig
 from pachart.logs import mask_accounts
 from pachart.market.bars import Bar
 from pachart.market.calendar import Session
 from pachart.market.contracts import FuturesContract
-from pachart.market.instruments import Instrument
+from pachart.market.instruments import CATALOGUE, Instrument
 from pachart.market.ports import ChartView, FeedStatus, RollView
 from pachart.orders.setups import ExitRule, Setup
 from pachart.orders.view import (
@@ -312,10 +312,14 @@ def _limits(config: TradingConfig) -> Json:
         "maxLosers": risk.max_losing_trades,
         "maxLossUsd": _number(risk.max_daily_loss_usd),
         "canOverride": risk.allow_override,
-        "maxChaseTicks": orders.max_chase_ticks.of("ES"),
         "quantity": orders.quantity,
-        "rule": _rule(ExitRule(orders.stop_mode, orders.stop_ticks.of("ES"), orders.target_r)),
+        "symbols": {symbol: _symbol_limits(orders, item.family) for symbol, item in CATALOGUE.items()},
     }
+
+
+def _symbol_limits(orders: OrdersConfig, family: str) -> Json:
+    rule = ExitRule(orders.stop_mode, orders.stop_ticks.of(family), orders.target_r)
+    return {"maxChaseTicks": orders.max_chase_ticks.of(family), "rule": _rule(rule)}
 
 
 def _rule(rule: ExitRule) -> Json:

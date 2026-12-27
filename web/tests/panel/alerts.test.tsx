@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import { Alerts } from "../../src/panel/alerts.tsx";
 import type { Alert, Leg, Trade } from "../../src/protocol.ts";
 import { connection, hello, trade } from "../../src/state.ts";
-import { answerQuestion, EMPTY_TRADE, MES, positionOf } from "../fake_page.ts";
+import { answerQuestion, EMPTY_TRADE, MES, positionOf, RULE } from "../fake_page.ts";
 import { group, leg, longTrade, openGroup, tradeOf } from "../orders/build.ts";
 import { click, openStage, type Stage, strike, typeInto } from "./stage.ts";
 
@@ -33,14 +33,15 @@ test("a position without a stop gets one, or is closed", async () => {
   expect(keys(stage)).toEqual(["Protect now", "Close"]);
   expect(stage.key("Protect now").title).toBe("Places a stop and a target as chosen in the ticket");
 
-  expect(await send(stage, "Protect now")).toEqual({ c: "protect", groupId: "o", rule: EMPTY_TRADE.limits.rule, stop: null });
+  expect(await send(stage, "Protect now")).toEqual({ c: "protect", groupId: "o", rule: RULE, stop: null });
   expect(await send(stage, "Close")).toEqual({ c: "flatten", symbol: "MES" });
 });
 
 test("the keys of a warning act on its own symbol, not on the one on the charts", async () => {
-  const stage = open(tradeOf([{ ...openGroup("n"), symbol: "NQ" }], { alerts: [alert("overdue", "n")] }));
-  expect(keys(stage)).toEqual(["Close"]);
+  const stage = open(tradeOf([{ ...openGroup("n"), symbol: "NQ" }], { alerts: [alert("unprotected", "n")] }));
 
+  const rule = { ...RULE, ticks: 80 }; // 20 ticks are nothing in the Nasdaq
+  expect(await send(stage, "Protect now")).toEqual({ c: "protect", groupId: "n", rule, stop: null });
   expect(await send(stage, "Close")).toEqual({ c: "flatten", symbol: "NQ" });
 });
 

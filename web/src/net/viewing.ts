@@ -3,11 +3,11 @@
  * without a gap from the snapshot of the wanted symbol.
  */
 
-import { effect, untracked } from "@preact/signals";
+import { batch, effect, untracked } from "@preact/signals";
 import type { ExitRule, Live, Snap, Watch } from "../protocol.ts";
 import { watchedSymbol } from "../settings.ts";
 import { connection } from "../state.ts";
-import { ruleNow } from "../trade/actions.ts";
+import { ruleOf } from "../trade/rule.ts";
 import { wantedSymbol } from "./line.ts";
 import { paced } from "./paced.ts";
 import { showChanges, showSnapshot } from "./show.ts";
@@ -38,7 +38,7 @@ export function createViewing(send: (message: Watch) => void): Viewing {
   const tell = (isFresh: boolean): void => {
     const symbol = wantedSymbol.peek();
     if (symbol === null) return;
-    told = { t: "watch", symbol, rule: ruleNow(), fresh: isFresh };
+    told = { t: "watch", symbol, rule: ruleOf(symbol), fresh: isFresh };
     send(told);
   };
   const awaitSnapshot = (): void => {
@@ -69,10 +69,10 @@ export function createViewing(send: (message: Watch) => void): Viewing {
   };
   const isNews = (rule: ExitRule): boolean => told !== null && !isSameRule(told.rule, rule);
   const tellRule = paced(RULE_PAUSE_MS, () => {
-    if (isNews(ruleNow())) tell(false);
+    if (isNews(wantedRule())) tell(false);
   });
   const stopRule = effect(() => {
-    if (isNews(ruleNow())) untracked(tellRule);
+    if (isNews(wantedRule())) untracked(tellRule);
   });
 
   const end = (): void => {
@@ -92,10 +92,13 @@ export function createViewing(send: (message: Watch) => void): Viewing {
     end,
     watch(symbol) {
       if (symbol === wantedSymbol.peek()) return;
-      watchedSymbol.value = symbol;
-      if (told === null) return;
-      awaitSnapshot();
-      tell(false);
+      // At once: another index has another rule, and the server shall not hear of it twice.
+      batch(() => {
+        watchedSymbol.value = symbol;
+        if (told === null) return;
+        awaitSnapshot();
+        tell(false);
+      });
     },
     take(message) {
       const isNext = message.seq === seq + 1;
@@ -109,6 +112,11 @@ export function createViewing(send: (message: Watch) => void): Viewing {
       end();
     },
   };
+}
+
+/** The rule of the symbol the trader wants to see, which the charts may not show yet. */
+function wantedRule(): ExitRule {
+  return ruleOf(wantedSymbol.value ?? "");
 }
 
 function markOld(): void {

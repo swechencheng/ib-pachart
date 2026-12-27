@@ -229,7 +229,8 @@ test("a price that was being set up belongs to its contract", () => {
 test("the exit rule of the server is told back when it differs from what the page assumed", () => {
   vi.advanceTimersByTime(200);
 
-  page.say(says.trade({ limits: { ...says.trade().limits, rule: { mode: "bar", ticks: 20, r: 1 } } }));
+  const symbols = { MES: { maxChaseTicks: 4, rule: { mode: "bar", ticks: 20, r: 1 } } } as const;
+  page.say(says.trade({ limits: { ...says.trade().limits, symbols } }));
 
   expect(page.heard("watch").at(-1)).toEqual({
     t: "watch",
@@ -237,6 +238,28 @@ test("the exit rule of the server is told back when it differs from what the pag
     rule: { mode: "bar", ticks: 20, r: 1 },
     fresh: false,
   });
+});
+
+test("after a refresh with another index on the charts its rule is told as soon as the server has said it", () => {
+  page.session.stop();
+  page = openSession();
+  watchedSymbol.value = "NQ";
+  page.greet();
+  vi.advanceTimersByTime(1000);
+
+  const [first, ...more] = page.heard("watch").filter((message) => !message.fresh);
+  expect([first?.symbol, first?.rule, more]).toEqual(["NQ", { mode: "swing", ticks: 80, r: 2 }, []]);
+});
+
+test("another symbol: the server hears the rule of its index together with it, and only once", () => {
+  vi.advanceTimersByTime(200);
+
+  page.session.watch("NQ");
+  page.say(says.snap(2, NQ));
+  vi.advanceTimersByTime(1000);
+
+  const rule = { mode: "swing", ticks: 80, r: 2 };
+  expect(page.heard("watch").slice(1)).toEqual([{ t: "watch", symbol: "NQ", rule, fresh: false }]);
 });
 
 test("while the trader changes his rule the server hears of it at most every 150 ms, and always the last one", () => {

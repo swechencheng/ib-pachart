@@ -4,7 +4,7 @@ import { chosenQuantity, exitRule, isReversing } from "../../src/settings.ts";
 import { hello, market, pad, question, toasts, trade } from "../../src/state.ts";
 import * as actions from "../../src/trade/actions.ts";
 import type { OrderLine } from "../../src/trade/lines.ts";
-import { answerQuestion, EMPTY_TRADE, type FakeServer, openPage, PAD, positionOf, SIGNAL_BAR } from "../fake_page.ts";
+import { answerQuestion, EMPTY_TRADE, type FakeServer, NASDAQ, openPage, PAD, positionOf, SIGNAL_BAR } from "../fake_page.ts";
 import { group, leg, longTrade } from "../orders/build.ts";
 
 let server: FakeServer;
@@ -84,6 +84,14 @@ test("a signal entry sends exactly what the key showed", async () => {
       reverse: false,
     },
   ]);
+});
+
+test("an entry has the distances of the index on the chart", async () => {
+  market.value = NASDAQ;
+
+  await actions.enterMarket(1);
+
+  expect(server.commands).toMatchObject([{ c: "market", symbol: "NQ", rule: { mode: "swing", ticks: 80, r: 2 } }]);
 });
 
 test("the ticket's choices go into the command, but never more contracts than allowed", async () => {

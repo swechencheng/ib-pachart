@@ -6,7 +6,7 @@ import type { Armed, Side, Trade } from "../../src/protocol.ts";
 import { server } from "../../src/net/api.ts";
 import { chosenQuantity, exitRule, isReversing } from "../../src/settings.ts";
 import { ask, connection, draftPrice, lastPrice, market, pad, status, trade } from "../../src/state.ts";
-import { EMPTY_TRADE, PAD, positionOf, SIGNAL_BAR } from "../fake_page.ts";
+import { EMPTY_TRADE, NASDAQ, PAD, positionOf, RULE, SIGNAL_BAR } from "../fake_page.ts";
 import { leg, longTrade, openGroup, reversal, tradeOf, waitingGroup } from "../orders/build.ts";
 import { openStage, type Stage } from "./stage.ts";
 
@@ -25,7 +25,7 @@ const armed = (values: Partial<Armed> = {}): Armed => ({
   side: 1,
   quantity: 1,
   bar: 3300,
-  rule: EMPTY_TRADE.limits.rule,
+  rule: RULE,
   reverse: false,
   ...values,
 });
@@ -162,13 +162,13 @@ test("an armed entry keeps the rule it was armed with, whatever the ticket says 
 
   // The prices of the pad follow the ticket.
   stage.frame(() => {
-    exitRule.value = { ...EMPTY_TRADE.limits.rule, r: 0 };
+    exitRule.value = { ...RULE, r: 0 };
     pad.value = { ...PAD, close: { ...SIGNAL_BAR, time: 3300, buy: [27648, 27631, null] } };
   });
   expect(lines(1)).toEqual([1, 27648, 27631, 27682]);
 
   // Where the stop of another rule is, only the desk knows.
-  stage.frame(() => (exitRule.value = { ...EMPTY_TRADE.limits.rule, mode: "bar" }));
+  stage.frame(() => (exitRule.value = { ...RULE, mode: "bar" }));
   expect(lines(1)).toEqual([1, 27648, null, null]);
 });
 
@@ -304,10 +304,20 @@ test("the desk does not run after a market that has left the stop behind, and th
 });
 
 test("how far the desk follows the market comes from the server", () => {
-  desk({ limits: { ...EMPTY_TRADE.limits, maxChaseTicks: 0 } });
+  desk({ limits: { ...EMPTY_TRADE.limits, symbols: { MES: { maxChaseTicks: 0, rule: RULE } } } });
   stage.frame(() => (lastPrice.value = 27649));
 
   expect(faceOf("now", 1).obstacle.value).toBe("The market is already 0.25 above 6912.00.");
+});
+
+test("in the Nasdaq the desk follows the market further, as it moves faster", () => {
+  const goes = (price: number): void => stage.frame(() => (lastPrice.value = price));
+  stage.frame(() => (market.value = NASDAQ));
+  goes(27664);
+  expect(faceOf("now", 1).obstacle.value).toBe("");
+
+  goes(27665);
+  expect(faceOf("now", 1).obstacle.value).toBe("The market is already 4.25 above 6912.00.");
 });
 
 test("a stop that ends the position is too late as soon as the market is there, also when it opens the opposite one", () => {

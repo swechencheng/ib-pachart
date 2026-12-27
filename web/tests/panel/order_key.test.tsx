@@ -5,11 +5,10 @@ import { followPointer } from "../../src/panel/pointing.ts";
 import type { Armed } from "../../src/protocol.ts";
 import { chosenQuantity, exitRule, isReversing } from "../../src/settings.ts";
 import { ask, bid, connection, draftPrice, lastPrice, market, pad, preview, toasts, trade } from "../../src/state.ts";
-import { CONTRACT, EMPTY_TRADE, MES, PAD, positionOf, SIGNAL_BAR } from "../fake_page.ts";
+import { CONTRACT, EMPTY_TRADE, MES, PAD, positionOf, RULE, SIGNAL_BAR } from "../fake_page.ts";
 import { longTrade } from "../orders/build.ts";
 import { click, openStage, pointAt, pressDown, pressEnter, release, type Stage } from "./stage.ts";
 
-const RULE = EMPTY_TRADE.limits.rule;
 const base = { symbol: "MES", contractId: CONTRACT.id, position: 0, quantity: 1, rule: RULE, reverse: false };
 const armed = (id: string): Armed => ({ id, symbol: "MES", side: 1, quantity: 1, bar: 3300, rule: RULE, reverse: false });
 

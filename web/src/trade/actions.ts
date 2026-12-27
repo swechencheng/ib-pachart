@@ -17,12 +17,11 @@ import type {
   Signal,
   Trail,
 } from "../protocol.ts";
-import { chosenQuantity, exitRule, isReversing } from "../settings.ts";
+import { chosenQuantity, isReversing } from "../settings.ts";
 import { askTrader, canTrade, type Market, market, notify, pad, position, trade } from "../state.ts";
 import { isLooser } from "./intent.ts";
 import type { OrderLine } from "./lines.ts";
-
-const FALLBACK_RULE: ExitRule = { mode: "swing", ticks: 20, r: 2 };
+import { ruleNow, ruleOf } from "./rule.ts";
 
 /**
  * What an entry is made of. A key that has to do what it said when it went down hands over what it showed then;
@@ -53,10 +52,6 @@ export function quantityNow(): number {
   const limits = trade.value?.limits;
   const wanted = chosenQuantity.value ?? limits?.quantity ?? 1;
   return limits === undefined ? wanted : Math.min(wanted, limits.maxContracts);
-}
-
-export function ruleNow(): ExitRule {
-  return exitRule.value ?? trade.value?.limits.rule ?? FALLBACK_RULE;
 }
 
 /** The stop order beyond the last final bar at once, or beyond the running bar when it has closed. */
@@ -162,9 +157,11 @@ export async function setTrail(mode: Trail, shown: Shown = shownNow()): Promise<
   return symbol !== undefined && (await send({ c: "trail", symbol, mode }));
 }
 
-/** Give a position without a stop a new one, by the rule of the ticket. */
+/** Give a position without a stop a new one, by the rule of the ticket. The trade may be in another index than the charts. */
 export async function protect(groupId: string): Promise<boolean> {
-  return await send({ c: "protect", groupId, rule: ruleNow(), stop: null });
+  const symbol = trade.peek()?.groups.find(({ id }) => id === groupId)?.symbol;
+  const rule = symbol === undefined ? ruleNow() : ruleOf(symbol);
+  return await send({ c: "protect", groupId, rule, stop: null });
 }
 
 /** Tell the server what became of an order the broker no longer knows: filled at `price`, or gone (null). */

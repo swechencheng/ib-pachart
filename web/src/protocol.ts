@@ -280,10 +280,16 @@ export interface Limits {
   readonly maxLosers: number;
   readonly maxLossUsd: number;
   readonly canOverride: boolean;
+  /** What the panel starts with. */
+  readonly quantity: number;
+  /** What differs with the index, for every symbol the server knows. */
+  readonly symbols: Readonly<Record<string, SymbolLimits>>;
+}
+
+export interface SymbolLimits {
   /** How far the market may be beyond a stop entry, or a limit entry beyond the market. The server refuses it when it is more. */
   readonly maxChaseTicks: number;
   /** What the panel starts with. */
-  readonly quantity: number;
   readonly rule: ExitRule;
 }
 

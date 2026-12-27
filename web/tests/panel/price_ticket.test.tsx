@@ -5,7 +5,7 @@ import { live } from "../../src/data/live.ts";
 import { PriceTicket } from "../../src/panel/price_ticket.tsx";
 import { hours, isPriceTicketOpen } from "../../src/settings.ts";
 import { draftPair, draftPrice, lastPrice, market, trade } from "../../src/state.ts";
-import { CONTRACT, EMPTY_TRADE } from "../fake_page.ts";
+import { CONTRACT, EMPTY_TRADE, RULE } from "../fake_page.ts";
 import { closes } from "../data/build.ts";
 import { leg, longTrade, tradeOf, waitingGroup } from "../orders/build.ts";
 import { click, openStage, type Stage, strike, typeInto } from "./stage.ts";
@@ -297,7 +297,7 @@ test("with a position or a waiting entry there is no breakout, and no lines of o
 });
 
 test("an entry that waits for the close of its bar stands in the way of a breakout, in another symbol it does not", () => {
-  const entry = { id: "a", side: 1, quantity: 1, bar: 3300, rule: EMPTY_TRADE.limits.rule, reverse: false } as const;
+  const entry = { id: "a", side: 1, quantity: 1, bar: 3300, rule: RULE, reverse: false } as const;
   const stage = open(() => (trade.value = { ...EMPTY_TRADE, armed: [{ ...entry, symbol: "ES" }] }));
   expect(stage.key("Set both").disabled).toBe(false);
 

@@ -50,7 +50,7 @@ function objectionToPlan(plan: Omit<Plan, "price">): string {
 
 function objectionToPrice(way: Way, plan: Plan): string {
   const quote = plan.side === 1 ? painted.ask.value : painted.bid.value;
-  const most = painted.trade.value?.limits.maxChaseTicks ?? Infinity;
+  const most = painted.trade.value?.limits.symbols[painted.market.value?.symbol ?? ""]?.maxChaseTicks ?? Infinity;
   const ofMarket = way === "limit" ? limitObjection(plan, quote, most, shownPrice) : stopObjection(plan, painted.lastPrice.value, most);
   return ofMarket || exitsObjection(plan, shownGroups.value, shownPrice);
 }

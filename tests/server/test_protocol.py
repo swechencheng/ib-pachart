@@ -366,20 +366,23 @@ def test_the_limits_come_from_the_configuration_of_the_account():
         orders=OrdersConfig(
             quantity=2,
             stop_mode=StopMode.TICKS,
-            stop_ticks=FamilyTicks({"ES": 12}),
+            stop_ticks=FamilyTicks({"ES": 12, "NQ": 50}),
             target_r=1.5,
-            max_chase_ticks=FamilyTicks({"ES": 6}),
+            max_chase_ticks=FamilyTicks({"ES": 6, "NQ": 25}),
         ),
     )
 
-    assert trade(config=config)["limits"] == {
+    limits = trade(config=config)["limits"]
+
+    es = {"maxChaseTicks": 6, "rule": {"mode": "ticks", "ticks": 12, "r": 1.5}}
+    nq = {"maxChaseTicks": 25, "rule": {"mode": "ticks", "ticks": 50, "r": 1.5}}
+    assert limits == {
         "maxContracts": 2,
         "maxLosers": 3,
         "maxLossUsd": 0,
         "canOverride": False,
-        "maxChaseTicks": 6,
         "quantity": 2,
-        "rule": {"mode": "ticks", "ticks": 12, "r": 1.5},
+        "symbols": {"ES": es, "MES": es, "NQ": nq, "MNQ": nq, "MBT": es},
     }
 
 

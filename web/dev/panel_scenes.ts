@@ -6,6 +6,7 @@ import { server } from "../src/net/api.ts";
 import type { Alert, Fill, Group, Leg, MarketStatus, Position, Side, Trade } from "../src/protocol.ts";
 import { isPriceTicketOpen, isReversing } from "../src/settings.ts";
 import * as state from "../src/state.ts";
+import { ruleNow } from "../src/trade/rule.ts";
 import { groupOf, legOf } from "./orders_desk.ts";
 import { EMPTY_TRADE, MES, showPrices } from "./world.ts";
 
@@ -117,7 +118,7 @@ const armed = (side: Side, quantity = 1): Trade["armed"][number] => ({
   side,
   quantity,
   bar: runningBar(),
-  rule: EMPTY_TRADE.limits.rule,
+  rule: ruleNow(),
   reverse: false,
 });
 

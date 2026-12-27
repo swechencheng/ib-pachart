@@ -24,7 +24,7 @@ or PUT also when its `Origin` does not match the `Host`.
 
 1. The page connects. The server answers with `hello`.
 2. When `version` or `build` is not the page's own, the page reloads itself (once; if that does not help it says so).
-3. The page sends `watch` with the symbol it wants and its exit rule.
+3. The page sends `watch` with the symbol it wants and the exit rule for it.
 4. The server sends `status`, then `snap`, then, to a page that may trade, `trade`. While the first bars are still being loaded the `snap` comes
    later, and `trade` does not wait for it.
 
@@ -57,7 +57,8 @@ Only pages whose address is in `server.trading_clients` get `trade`, `ack` and `
 accepted. For all others `signal` is always `null`.
 
 - `trade` is always the complete state of the active account. It is sent on every change, at most every 50 ms. Its `limits` are those the server
-  checks every entry against, so the page can switch off a key beforehand and say why.
+  checks every entry against, so the page can switch off a key beforehand and say why. What differs with the index is in `limits.symbols`, by
+  symbol: how far the market may be beyond an entry, and the exit rule the panel starts with.
 - The `status` of an order is `sending` (no answer yet), `pending` (the broker has it, the exchange has not taken it yet, which can last a
   whole weekend), `held` (an exit that waits for its entry), `working`, `changing`, `cancelling` or `unknown` (nobody knows what became of
   it, the trader has to say so with `settle`). A `pending` order can be cancelled; a new price for it waits until the exchange has it.
