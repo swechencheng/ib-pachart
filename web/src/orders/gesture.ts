@@ -26,9 +26,12 @@ export interface Gesture {
   dispose(): void;
 }
 
-/** Nobody holds a pointer still while clicking, and a tick may be a single pixel. */
-const MOUSE_SLACK = 3;
-const FINGER_SLACK = 8;
+/**
+ * When a press begins to pull. Nobody holds a pointer still while clicking, and a tick may be a single pixel: hence the
+ * slack. Nobody keeps quite level on the way to the side either: hence the slope, the least rise for each pixel aside.
+ */
+const MOUSE = { slack: 3, slope: 1 / 3 } as const;
+const FINGER = { slack: 8, slope: 1 } as const;
 /** What the chart and the drawings would react to. */
 const HIDDEN_FROM_OTHERS = ["mousedown", "mousemove", "touchstart", "touchmove", "wheel"] as const;
 
@@ -72,6 +75,7 @@ export function listenToHolds({ container, grab }: GestureOptions): Gesture {
 interface Active {
   readonly hold: Hold;
   readonly pointerId: number;
+  readonly x: number;
   readonly y: number;
   readonly hasMoved: boolean;
 }
@@ -87,6 +91,12 @@ interface Press extends Pick<Gesture, "cancel"> {
 const isStart = (event: PointerEvent): boolean =>
   // On a Mac the control key makes it the second button.
   event.button === 0 && !event.ctrlKey && event.isPrimary;
+
+function isPull({ clientX, clientY, pointerType }: PointerEvent, { x, y }: Active): boolean {
+  const { slack, slope } = pointerType === "mouse" ? MOUSE : FINGER;
+  const rise = Math.abs(clientY - y);
+  return rise >= slack && rise >= Math.abs(clientX - x) * slope;
+}
 
 /** One press at a time: the pointer that has taken hold of something is the only one that moves it. */
 function createPress(grab: GestureOptions["grab"]): Press {
@@ -105,20 +115,18 @@ function createPress(grab: GestureOptions["grab"]): Press {
     start(event) {
       const hold = active === null && isStart(event) ? grab(event) : null;
       if (hold === null) return false;
-      active = { hold, pointerId: event.pointerId, y: event.clientY, hasMoved: false };
+      active = { hold, pointerId: event.pointerId, x: event.clientX, y: event.clientY, hasMoved: false };
       return true;
     },
     move(event) {
       if (event.pointerId !== active?.pointerId) return;
-      const isMouse = event.pointerType === "mouse";
-      if (isMouse && event.buttons === 0) {
+      if (event.pointerType === "mouse" && event.buttons === 0) {
         finish(false); // the release got lost
         return;
       }
-      const dy = event.clientY - active.y;
-      if (!active.hasMoved && Math.abs(dy) < (isMouse ? MOUSE_SLACK : FINGER_SLACK)) return;
+      if (!active.hasMoved && !isPull(event, active)) return;
       active = { ...active, hasMoved: true };
-      active.hold.move(dy);
+      active.hold.move(event.clientY - active.y);
     },
     end(event) {
       if (event.pointerId === active?.pointerId) finish(event.type === "pointerup");

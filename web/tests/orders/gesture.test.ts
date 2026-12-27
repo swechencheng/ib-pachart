@@ -66,10 +66,11 @@ describe("a press that takes hold of something", () => {
     const hand = createHand();
 
     hand.down(chart, 100, 200);
+    hand.move(100, 215, chart);
     hand.move(900, 230, document.body);
     hand.up(document.body);
 
-    expect(told).toEqual(["move 30", "drop"]);
+    expect(told).toEqual(["move 15", "move 30", "drop"]);
   });
 
   test("keeps the pointer, so that no key it passes on its way shows what it would do", () => {
@@ -115,6 +116,31 @@ describe("a press that takes hold of something", () => {
 
     expect(told).toEqual(["move 12", "move 1", "drop"]);
     expect(passed).toEqual([]);
+  });
+
+  test.each([
+    ["mouse", 250, 20],
+    ["touch", 60, 40],
+  ] as const)("a way to the side pulls nothing, although no hand keeps quite level: %s", (pointerType, dx, dy) => {
+    const hand = createHand({ pointerType });
+
+    hand.down(chart, 300, 200);
+    hand.move(300 - dx / 2, 200 + dy / 2, chart);
+    hand.move(300 - dx, 200 + dy, chart);
+    hand.up(chart);
+
+    expect(told).toEqual(["cancel"]);
+  });
+
+  test("a mouse may go to its price on a slant, and to the side once it pulls", () => {
+    const hand = createHand();
+
+    hand.down(chart, 300, 200);
+    hand.move(280, 210, chart);
+    hand.move(100, 215, chart);
+    hand.up(chart);
+
+    expect(told).toEqual(["move 10", "move 15", "drop"]);
   });
 });
 
