@@ -373,17 +373,19 @@ def test_an_entry_that_is_nowhere_is_not_called_cancelled(stage):
     assert not any("cancelled" in text for text in stage.said)
 
 
-def forgotten_overnight(stage) -> None:
+def forgotten_overnight(stage, *roles: Role) -> None:
     """The program is off when the day of an entry ends, and at night the gateway forgets what is finished."""
     stage.buy()
     stage.restart(is_connected=False)
-    stage.broker.forget(*(leg.order_id for leg in stage.groups[0].legs))
+    stage.broker.forget(*(stage.leg(role).order_id for role in roles or (ENTRY, TARGET, STOP)))
     stage.clock.pass_by(20 * 3600)
 
 
-def test_an_entry_that_is_nowhere_after_its_day_was_never_filled(stage):
-    """The broker repeats the executions of a week, and there is none, also when it is asked again."""
-    forgotten_overnight(stage)
+@pytest.mark.parametrize("gone", [(ENTRY, TARGET, STOP), (ENTRY,)])
+def test_an_entry_that_is_nowhere_after_its_day_was_never_filled(stage, gone):
+    """The broker repeats the executions of a week, and there is none, also when it is asked again. It may go
+    on listing the exits for ever."""
+    forgotten_overnight(stage, *gone)
 
     stage.broker.connect()
     stage.wait(COMPLETE_SECONDS - 5)

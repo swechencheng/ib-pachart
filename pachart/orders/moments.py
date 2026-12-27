@@ -17,6 +17,7 @@ from pachart.orders.acts import Outcome, decided, flattened
 from pachart.orders.book import Fill, Group, LegState
 from pachart.orders.entries import Draft, decide, out_at
 from pachart.orders.model import Role
+from pachart.orders.news import without_dead_exits
 from pachart.orders.outlook import Outlook
 from pachart.orders.position import follow
 from pachart.orders.scene import FINAL_SECONDS
@@ -161,8 +162,9 @@ def _expired(group: Group, end: float) -> Group:
 
 def without_bygone_entries(state: State, outlook: Outlook) -> State:
     """An entry is good for its day, and the broker repeats the executions of a week. So one that no list of
-    the broker contains after its day was never filled, and its exits never worked. When the account holds
-    something else than our trades make, the trader has to look at it all the same."""
+    the broker contains after its day was never filled, and its exits never worked, even when they are still
+    listed. When the account holds something else than our trades make, the trader has to look at it all the
+    same."""
     is_complete = outlook.is_ready and outlook.now - outlook.read_since >= COMPLETE_SECONDS
     if not is_complete or state.account is None:
         return state
@@ -171,7 +173,7 @@ def without_bygone_entries(state: State, outlook: Outlook) -> State:
         return state
     ours = {item.con_id: item.quantity for item in outlook.books.review(state).holdings}
     return state.with_groups(
-        settle(group, None, None, outlook.now)
+        without_dead_exits(settle(group, None, None, outlook.now))
         for group in bygone
         if ours.get(group.contract.con_id, 0) == state.account.get(group.contract.con_id, 0)
     )
@@ -179,8 +181,8 @@ def without_bygone_entries(state: State, outlook: Outlook) -> State:
 
 def _is_bygone(group: Group, outlook: Outlook) -> bool:
     entry = group.entry
-    is_nowhere = all(leg.state is LegState.UNKNOWN for leg in group.living())
-    if entry.state is not LegState.UNKNOWN or not is_nowhere or group.fills or entry.reported:
+    was_idle = all(leg.state in (LegState.UNKNOWN, LegState.HELD) for leg in group.living())
+    if entry.state is not LegState.UNKNOWN or not was_idle or group.fills or entry.reported:
         return False
     calendar = outlook.market.calendar(group.symbol)
     end = session_from(calendar, calendar.trade_date(entry.since)).close
