@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from pachart.market.bars import BAR_SECONDS, Bar, bar_start
+from pachart.market.bars import BAR_SECONDS, Bar, bar_start, index_from
 
 START = 1_798_000_200
 
@@ -62,3 +62,10 @@ def test_same_prices_ignores_the_volume():
 def test_a_bar_whose_range_misses_a_price_is_refused(prices):
     with pytest.raises(ValueError, match="impossible bar"):
         Bar(START, *prices).checked()
+
+
+@pytest.mark.parametrize(("moment", "position"), [(-1, 0), (0, 0), (1, 1), (300, 1), (301, 2), (901, 3)])
+def test_a_series_is_cut_at_the_first_bar_that_starts_at_or_after_a_moment(moment, position):
+    bars = [Bar.first(START + time, 100) for time in (0, 300, 900)]
+
+    assert index_from(bars, START + moment) == position

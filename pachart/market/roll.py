@@ -13,13 +13,12 @@ shifted by the price difference of the two at that moment.
 from __future__ import annotations
 
 import datetime as dt
-from bisect import bisect_left
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from statistics import median_low
 from typing import Final
 
-from pachart.market.bars import Bar
+from pachart.market.bars import Bar, index_from
 from pachart.market.calendar import SessionCalendar
 
 SPREAD_SAMPLES: Final = 12  # one hour of five-minute bars
@@ -70,11 +69,7 @@ def continuous(segments: Iterable[Segment], bars: Mapping[int, Sequence[Bar]]) -
     joined: list[Bar] = []
     for segment in segments:
         own = bars.get(segment.con_id, ())
-        left = bisect_left(own, segment.start, key=_time)
-        right = len(own) if segment.end is None else bisect_left(own, segment.end, key=_time)
+        left = index_from(own, segment.start)
+        right = len(own) if segment.end is None else index_from(own, segment.end)
         joined.extend(bar.shifted(segment.offset) for bar in own[left:right])
     return tuple(joined)
-
-
-def _time(bar: Bar) -> int:
-    return bar.time

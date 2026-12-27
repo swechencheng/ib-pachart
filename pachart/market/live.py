@@ -11,11 +11,10 @@ Nothing here waits or reads a clock; every method gets the time it needs.
 from __future__ import annotations
 
 import logging
-from bisect import bisect_left
 from dataclasses import dataclass, replace
 from typing import Final
 
-from pachart.market.bars import Bar, bar_start
+from pachart.market.bars import Bar, bar_start, index_from
 from pachart.market.history import Answer
 from pachart.market.ports import Print, Stream
 from pachart.market.race import FUTURE_LIMIT, StreamRace, Verdict, is_plausible
@@ -77,14 +76,14 @@ class LiveBars:
     @property
     def bars(self) -> tuple[Bar, ...]:
         own = self.tape.series.bars
-        return (*self._older, *own[_index(own, self._begin) :])
+        return (*self._older, *own[index_from(own, self._begin) :])
 
     @property
     def final_bars(self) -> tuple[Bar, ...]:
         """Built once per change; as long as nothing changes it is the same object."""
         if self._final_bars is None:
             closed = self.tape.series.closed
-            own = closed[_index(closed, self._begin) : _index(closed, self._final_until)]
+            own = closed[index_from(closed, self._begin) : index_from(closed, self._final_until)]
             self._final_bars = (*self._older, *own)
         return self._final_bars
 
@@ -193,7 +192,7 @@ class LiveBars:
         closed = self.tape.series.closed
         if not closed or closed[-1].time < self._final_until:
             return ()
-        return closed[_index(closed, self._final_until) :]
+        return closed[index_from(closed, self._final_until) :]
 
     def _delay(self, now: float) -> float:
         is_exact = self._race is not None and self._race.is_exact_alive(now)
@@ -259,8 +258,3 @@ def _told(update: Update) -> News:
     if update.reset or len(update.changed) > MANY_BARS:
         return News(is_reset=True)
     return News(changed=update.changed) if update.changed else NOTHING
-
-
-def _index(bars: tuple[Bar, ...], moment: int) -> int:
-    """The position of the first bar that starts at or after `moment`."""
-    return bisect_left(bars, moment, key=lambda bar: bar.time)

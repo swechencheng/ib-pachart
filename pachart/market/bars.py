@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -68,3 +70,8 @@ class Bar:
         if not self.low <= min(self.open, self.close) or not self.high >= max(self.open, self.close):
             raise ValueError(f"impossible bar {self}")
         return self
+
+
+def index_from(bars: Sequence[Bar], moment: int) -> int:
+    """The position of the first bar that starts at or after `moment`."""
+    return bisect_left(bars, moment, key=lambda bar: bar.time)

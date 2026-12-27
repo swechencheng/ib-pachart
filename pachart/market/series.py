@@ -12,11 +12,10 @@ browsers, so the callers cannot see a half-applied change.
 
 from __future__ import annotations
 
-from bisect import bisect_left
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 
-from pachart.market.bars import Bar, bar_start
+from pachart.market.bars import Bar, bar_start, index_from
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +52,7 @@ class Series:
 
     def since(self, moment: int) -> Series:
         """The series without the completed bars that start before `moment`."""
-        index = _index(self.closed, moment)
+        index = index_from(self.closed, moment)
         return self if index == 0 else replace(self, closed=self.closed[index:])
 
     # --- trades -----------------------------------------------------------------------------------------
@@ -143,17 +142,12 @@ class Series:
         return Update(replace(self, closed=(*self.closed[:-1], bar)), changed=(bar,))
 
 
-def _index(bars: Sequence[Bar], moment: int) -> int:
-    """The position of the first bar that starts at or after `moment`."""
-    return bisect_left(bars, moment, key=lambda bar: bar.time)
-
-
 def _merge(ours: tuple[Bar, ...], told: tuple[Bar, ...]) -> tuple[tuple[Bar, ...], tuple[Bar, ...], bool]:
     """Our bars with `told` in place of the span it covers, the bars whose prices changed, and whether a bar
     of ours is gone."""
     if not told:
         return ours, (), False
-    left, right = _index(ours, told[0].time), _index(ours, told[-1].time + 1)
+    left, right = index_from(ours, told[0].time), index_from(ours, told[-1].time + 1)
     replaced = {bar.time: bar for bar in ours[left:right]}
     changed = tuple(
         bar for bar in told if bar.time not in replaced or not bar.same_prices(replaced[bar.time])
