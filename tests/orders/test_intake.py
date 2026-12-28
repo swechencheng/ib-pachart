@@ -97,6 +97,33 @@ def test_an_execution_without_a_reference_is_recognised_by_its_number():
 
 
 @pytest.mark.parametrize(
+    ("old", "new", "order_id"),
+    [
+        (LegState.CANCELLED, LegState.WORKING, 14),
+        (LegState.WORKING, LegState.CANCELLED, STOP_ID),
+        (LegState.CANCELLED, LegState.CANCELLED, 14),
+    ],
+)
+def test_an_execution_without_a_number_is_one_of_the_living_order_or_else_of_the_newest(old, new, order_id):
+    group = opened(bracket())
+    stop = group.leg(STOP_ID)
+    other = replace(stop, order_id=15, role=Role.EXIT, state=LegState.CANCELLED)
+    group = group.with_legs([replace(stop, state=old), replace(stop, order_id=14, state=new), other])
+
+    state = take(state_of(group), filled(group, STOP_ID, order_id=0, price=980), NOW, Archive())
+
+    assert (state.fills[-1].order_id, state.groups["g1"].held) == (order_id, 0)
+
+
+def test_a_stop_that_is_filled_while_the_trade_is_being_closed_stays_a_stop():
+    group = replace(opened(bracket()), closing=Closing())
+
+    state = take(state_of(group), filled(group, STOP_ID, price=980), NOW, Archive())
+
+    assert state.fills[-1].role is Role.STOP
+
+
+@pytest.mark.parametrize(
     ("closing", "role"),
     [(None, Role.TARGET), (Closing(), Role.EXIT), (Closing(keep=1, way=Way.MARKET), Role.TARGET)],
 )

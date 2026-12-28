@@ -8,12 +8,25 @@ from pachart.config import AccountKind, FlattenConfig, RiskConfig, TradingConfig
 from pachart.market.calendar import NEW_YORK, SessionCalendar
 from pachart.market.instruments import CATALOGUE
 from pachart.market.ports import LinkState
+from pachart.orders.commands import When
 from pachart.orders.model import Role, Side
 from pachart.orders.outlook import KEEP, OVERRIDE, Books, Outlook
-from pachart.orders.state import State
+from pachart.orders.state import Armed, State
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import ENTRY_ID, MES, MES_OLD, START, STOP_ID, bracket, failures, fill_of, opened
+from tests.orders.samples import (
+    ENTRY_ID,
+    MES,
+    MES_OLD,
+    MNQ,
+    START,
+    STOP_ID,
+    bracket,
+    failures,
+    fill_of,
+    opened,
+)
+from tests.orders.stage import signal
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
 
@@ -218,6 +231,15 @@ def test_a_scene_shows_everything_about_one_symbol(market):
     assert scene.is_market_ready
     assert not scene.is_ending
     assert not scene.is_reduce_only
+
+
+def test_a_signal_that_is_armed_in_another_symbol_is_none_of_this_scene(market):
+    here = signal(START - 300, Side.BUY, When.CLOSE)
+    there = replace(here, symbol="MNQ", con_id=MNQ.con_id, side=Side.SELL)
+
+    scene = outlook(market).scene(State(armed=(Armed(there), Armed(here))), "MES")
+
+    assert scene.armed == (Side.BUY,)
 
 
 def test_a_scene_tells_what_stands_in_the_way(market):

@@ -207,6 +207,15 @@ def test_a_line_whose_orders_are_all_over_is_not_found(outlook):
     assert refusal(state_of(LONG), Move((ENTRY_ID, 99), 990), outlook) == "not_found"
 
 
+def test_a_reversal_can_still_be_dragged_when_its_position_has_just_ended(outlook):
+    """It stays tied for a moment, because the fill of its entry may be on its way."""
+    entry = bracket(side=SELL, entry=980, stop=1011, target=940, group_id="g2", first_id=21)
+
+    state = act(state_of(replace(entry, tied_to=("g1",))), Move((21,), 985), outlook).state
+
+    assert state.groups["g2"].entry.aim == 985
+
+
 def test_nothing_is_moved_when_one_order_cannot_be(outlook):
     state = state_of(LONG, second(replace(second(), closing=Closing())))
 
