@@ -119,6 +119,26 @@ def test_the_trader_is_told_to_close_an_overdue_trade_only_when_the_desk_cannot(
     assert text(state_of(overdue), outlook).endswith(ending)
 
 
+SHORT = opened(bracket(side=Side.SELL, stop=1020, target=960, group_id="g2", first_id=21))
+
+
+@pytest.mark.parametrize(
+    ("other", "seconds", "is_told"),
+    [
+        (SHORT, PATIENCE_SECONDS, True),
+        (SHORT, PATIENCE_SECONDS - 0.1, False),
+        (replace(SHORT, closing=Closing()), PATIENCE_SECONDS, False),
+        (replace(SHORT, contract=MES_OLD), PATIENCE_SECONDS, False),
+        (opened(bracket(group_id="g2", first_id=21)), PATIENCE_SECONDS, False),
+    ],
+    ids=["against it", "just now", "on its way out", "in another contract", "with it"],
+)
+def test_two_trades_that_stay_open_against_each_other_are_told(outlook, other, seconds, is_told):
+    kinds = {kind for kind, _, _ in told(state_of(LONG, other), replace(outlook, now=START + seconds))}
+
+    assert ("opposed" in kinds) is is_told
+
+
 def test_an_order_nobody_knows_is_told_with_the_position_of_the_account(outlook):
     unknown = replace(changed(LONG, STOP_ID, state=LegState.UNKNOWN), bare_since=START - 60)
     state = state_of(unknown, account={MES.con_id: 2})
