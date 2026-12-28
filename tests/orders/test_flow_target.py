@@ -122,6 +122,34 @@ def test_it_waits_neither_for_a_trade_that_is_being_filled_nor_for_one_that_ends
     assert refusal(stage, limit(1051))[1] == "the trade is being closed"
 
 
+def test_it_waits_until_it_is_settled_whether_the_stop_was_filled(stage):
+    """The stop that comes with the target would open a short position if the old one has closed the trade."""
+    stage.broker.quirks.fill_news, stage.broker.holds_news = "rfpc", True
+    stage.broker.fill(stage.leg(STOP).order_id)
+    stage.broker.deliver(1)  # that it is filled, but not yet the execution
+    before = list(stage.broker.sent)
+
+    assert refusal(stage, limit(1050))[1] == "first it has to be settled what became of its orders"
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(3)
+
+    assert is_empty(stage)
+    assert stage.broker.sent == before
+
+
+def test_it_waits_for_the_rest_of_an_entry(stage):
+    """The exits of the bracket make way for the new ones: what is filled later would have no stop."""
+    stage.do(at(1025, position=1, stop=1000, target=None, quantity=2))
+    stage.price(1025, size=1)
+    assert (stage.position, stage.leg(Role.ENTRY).filled) == (2, 1)
+
+    text = refusal(stage, limit(1050, position=2))[1]
+
+    assert text == "the entry of a trade still waits for its rest: cancel that first"
+    assert stage.prices(TARGET) == []
+
+
 def test_a_trade_without_a_stop_is_protected_first(stage):
     stage.do(Cancel((stage.leg(STOP).order_id,), force=True))
     stage.wait(5)

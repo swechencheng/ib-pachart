@@ -217,6 +217,18 @@ def test_a_position_that_is_closing_or_in_doubt_cannot_be_reversed_at_a_stop(pos
     assert refusal(decide, scene(position), command)[0] == "not_possible"
 
 
+@pytest.mark.parametrize("kind", [at(SELL, OrderType.STOP, 980), market(SELL)], ids=["stop", "market"])
+@pytest.mark.parametrize("doubt", [{"state": LegState.UNSURE}, {"state": LegState.FILLED, "reported": 1}])
+def test_a_reversal_waits_until_it_is_settled_whether_the_stop_was_filled(kind, doubt):
+    """It may have closed the position already: the reversal would be a trade that nobody wants."""
+    position, command = changed(LONG, STOP_ID, **doubt), replace(kind, position=1, reverse=True)
+
+    assert refusal(decide, scene(position), command) == (
+        "not_possible",
+        "first it has to be settled what became of the orders of the position",
+    )
+
+
 def test_nothing_is_added_to_a_position_that_is_being_closed():
     assert refusal(decide, scene(replace(LONG, closing=Closing())), market(position=1))[0] == "not_possible"
 
