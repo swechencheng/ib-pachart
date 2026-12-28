@@ -223,8 +223,7 @@ async def test_a_bar_that_ends_right_after_a_cut_is_announced_with_the_close_his
     assert prices(stage.chart().bars[:-1]) == stage.truth(H7, "2027-01-13 18:00", at("2027-01-20 12:05"))
 
 
-async def test_after_a_long_cut_only_the_present_is_announced(stage_at):
-    """An armed order must not act on a bar that ended minutes ago."""
+async def test_after_a_long_cut_the_newest_bar_that_ended_is_announced_and_none_before_it(stage_at):
     stage = stage_at("2027-01-20 12:03")
     await stage.start(5)
     stage.market.disconnect()
@@ -234,7 +233,7 @@ async def test_after_a_long_cut_only_the_present_is_announced(stage_at):
     await stage.until("2027-01-20 12:20", 3)
 
     assert prices(stage.chart().bars) == stage.truth(H7, "2027-01-13 18:00")
-    assert stage.page.finals["MES"] == [("12:15", 0.5)]
+    assert stage.page.finals["MES"] == [("12:10", pytest.approx(62, abs=2)), ("12:15", 0.5)]
 
 
 async def test_a_cut_nobody_reports_is_noticed_and_filled(stage_at):

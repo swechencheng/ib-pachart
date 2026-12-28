@@ -273,7 +273,7 @@ def test_the_newest_bars_are_shown_at_once_and_all_older_ones_together(table):
         assert times(table.chart)[0] == begin
         news.append(table.tell(piece))
 
-    assert first == News(is_reset=True)
+    assert first == News(is_reset=True, is_final=True)
     assert NOW - 10 * DAY <= begin < NOW - 9 * DAY
     assert news == [NOTHING, NOTHING, News(is_reset=True)]
     assert times(table.chart) == [bar.time for bar in table.market.bars(Z6, start, NOW)]
@@ -321,7 +321,7 @@ def test_after_a_long_outage_the_chart_begins_behind_the_hole_until_it_is_filled
     table.open(start)
     assert times(table.chart) == before
     newest = table.chart.newest_piece(NOW)
-    assert table.tell(newest) == News(is_reset=True)
+    assert table.tell(newest) == News(is_reset=True, is_final=True)
     assert newest.span.start <= times(table.chart)[0] < newest.span.start + DAY
     while (piece := table.chart.older_piece(NOW)) is not None:
         news = table.tell(piece)

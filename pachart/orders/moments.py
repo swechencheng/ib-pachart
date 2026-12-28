@@ -76,18 +76,24 @@ def _fired(state: State, outlook: Outlook, *, armed: Armed, bar_time: int) -> Ou
 
 def _trailed(state: State, outlook: Outlook, *, symbol: str, bars: Sequence[Bar]) -> Outcome:
     """The trailing stops after this bar. One that the market has reached already would be filled at once, so
-    the position is closed instead. When the account does not hold all of it, the stop stays where it is."""
+    the position is closed instead. It stays where it is when the account does not hold all of the position,
+    and when the bar has ended long ago: the market has moved on since, and the next bar decides."""
     scene = outlook.scene(state, symbol)
     offset = outlook.config.orders.trail_swing_ticks.of(scene.facts.instrument.family)
     groups, reached = follow(scene.here, bars, scene.facts, offset=offset)
-    lacks = lacking(state, outlook, is_sure=True)
-    if reached is None or any(group.contract.con_id in lacks for group in scene.here):
+    is_late, lacks = _is_late(bars[-1].time, outlook), lacking(state, outlook, is_sure=True)
+    if reached is None or is_late or any(group.contract.con_id in lacks for group in scene.here):
         return Outcome(state.with_groups(groups))
     try:
         return decided(state, out_at(scene, reached))
     except CommandRejected as error:
         text = f"{symbol} stays open although the market has reached the trailing stop: {error}"
         return Outcome(state.with_groups(groups), notes=(Note(Level.WARN, text),))
+
+
+def _is_late(bar_time: int, outlook: Outlook) -> bool:
+    """Whether the bar of this time has ended so long ago that no order may come of it any more."""
+    return outlook.now > bar_time + BAR_SECONDS + FINAL_SECONDS
 
 
 def _dropped(armed: Armed, reason: str) -> Note:
@@ -201,7 +207,7 @@ def _vain(armed: Armed, state: State, outlook: Outlook) -> str:
     contract = outlook.market.contract(command.symbol)
     if contract is not None and contract.con_id != command.con_id:
         return f"the contract is {contract.local_symbol} now"
-    if outlook.now > command.bar_time + BAR_SECONDS + FINAL_SECONDS:
+    if _is_late(command.bar_time, outlook):
         return "its bar did not become final in time"
     is_there = position * command.position > 0 if armed.is_way_out else position == command.position
     return "" if is_there else "the position has changed since"

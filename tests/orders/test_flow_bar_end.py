@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from pachart.market.bars import Bar
+from pachart.market.bars import BAR_SECONDS, Bar, bar_start
 from pachart.orders.commands import Cancel, Close, Command, Move, SetTrail, ToMarket, When
 from pachart.orders.model import OrderType, Role, Side, Trail
 from tests.orders.stage import Stage, at, is_empty, now, refusal, signal
@@ -158,6 +158,17 @@ def test_a_trailing_stop_that_the_market_has_reached_closes_at_market(stage, tra
     assert "MES is closed at market: 252.25 was reached already when the bar ended" in stage.said
 
 
+@pytest.mark.parametrize(("last", "stop"), [(1012, 1009), (1009, 1000)], ids=["it waits", "it is reached"])
+def test_a_bar_that_became_final_late_moves_a_trailing_stop_and_closes_nothing(stage, last, stop):
+    """After an outage. Where the market is now says little about the bar: the next one decides."""
+    stage.do(SetTrail("MES", Trail.BAR))
+    stage.clock.pass_by(BAR_SECONDS + 60)
+
+    end_bar(stage, last)
+
+    assert (stage.position, stage.leg(STOP).price) == (1, stop)
+
+
 def test_a_trade_that_cannot_be_closed_yet_stays_open_and_the_trader_hears_it(stage):
     stage.do(SetTrail("MES", Trail.BAR))
     stage.broker.disconnect()
@@ -177,6 +188,9 @@ def test_a_trailing_stop_that_the_last_bar_of_the_day_reaches_closes_nothing(sta
     """An order in a closed market would be filled at the first price of the next session."""
     stage.do(SetTrail("MES", Trail.BAR))
     stage.clock.pass_by(17.6 * 3600)
+    last = bar_start(stage.clock.now())
+    stage.clock.pass_by(last + BAR_SECONDS + 1.5 - stage.clock.now())
+    stage.market.running["MES"] = replace(stage.market.running["MES"], time=last)
 
     end_bar(stage, 1009)
 

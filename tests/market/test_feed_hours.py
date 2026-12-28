@@ -204,7 +204,7 @@ async def test_the_last_bars_of_a_session_are_fetched_after_an_outage_over_the_c
     await stage.clock.advance(5)
 
     assert prices(stage.chart().bars[-1:]) == stage.truth(H7, "2027-01-20 16:55")
-    assert stage.page.finals["MES"] == []
+    assert [start for start, _ in stage.page.finals["MES"]] == ["16:55"]
 
 
 async def test_after_the_close_late_history_is_waited_for_a_few_minutes_and_not_longer(stage_at):

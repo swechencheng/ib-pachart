@@ -136,15 +136,14 @@ def test_after_an_outage_only_the_newest_bar_is_announced(live):
     assert closes(live.final_bars) == [92, 100, 101, 102]
 
 
-def test_a_bar_that_ended_long_ago_is_not_announced(live):
-    """An armed order must not fire on an old bar."""
+def test_a_bar_that_ended_long_ago_is_announced_when_it_is_whole(live):
+    """A trailing stop follows it still. An armed order looks at the clock itself."""
     play(live, fast(T0 + 10, 100))
-    cut(live, back=T1 + 40)
+    cut(live, back=T1 + 200)
 
-    news = live.absorb(answer(told(T0, 100, 101, 99, 100), asked=T1 + 44, start=T0), T1 + 45)
+    news = live.absorb(answer(told(T0, 100, 101, 99, 100), asked=T1 + 204, start=T0), T1 + 205)
 
-    assert news.is_reset
-    assert not news.is_final
+    assert news.is_final
     assert live.final_bars[-1].time == T0
 
 

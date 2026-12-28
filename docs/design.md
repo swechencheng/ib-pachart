@@ -108,9 +108,11 @@ Two moments, on purpose:
   final bars.
 
 A bar with a gap is not final before history has filled the gap. The same holds when neither a price nor a quote came in
-the last three seconds of the bar: a quiet market looks like a broken line, so the next price or history decides. When
-that comes later than 30 s after its end the bar is final too, but nothing is reported any more: an order must not fire
-on an old bar. As long as the signal pad waits for such a bar, from three seconds after its end, its prices are dimmed.
+the last three seconds of the bar: a quiet market looks like a broken line, so the next price or history decides. However
+late that is, the bar is reported then, and a trailing stop makes up for it. An armed order looks at the clock itself: it does
+not fire later than 10 s after the end of its bar. A gap that history has not filled 30 s after the prices are back stays one,
+and its bar becomes final without a report. As long as the signal pad waits for such a bar, from three seconds after its end,
+its prices are dimmed.
 
 ### 3.3 History has the last word
 

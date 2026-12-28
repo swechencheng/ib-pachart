@@ -3,8 +3,9 @@
 A bar is final when no trade of it can be missing any more: the exact stream has reported a trade of a later
 bar, or the clock says that late trades would have arrived, in a market that still tells prices. Armed orders
 and trailing stops act on that moment, so it comes once per bar, and never for a bar with a gap. After an
-interruption history has to fill the gap first. When it cannot, the bar becomes final without an announcement,
-and nothing acts on it.
+interruption history has to fill the gap first. However late that is, a trailing stop makes up for the bar;
+an armed order looks at the clock itself. When history cannot fill the gap, the bar becomes final without an
+announcement, and nothing acts on it.
 
 Nothing here waits or reads a clock; every method gets the time it needs.
 """
@@ -23,7 +24,7 @@ from pachart.market.series import Update
 from pachart.market.tape import Tape
 
 FINAL_DELAY: Final = 1.5  # after the end of a bar: the last trades and five seconds have come by then
-ANNOUNCE_LIMIT: Final = 30.0  # an armed order must not fire on a bar that ended longer ago
+HISTORY_LIMIT: Final = 30.0  # what history has not filled by then stays a gap
 QUIET_LIMIT: Final = 12.0  # longer without any price is a gap: a cut that nobody has reported
 SHORT_QUIET: Final = 3.0  # hardly ever is a market quiet for longer, but it happens
 MANY_BARS: Final = 12  # when more change at once, a new picture is cheaper than the differences
@@ -187,8 +188,8 @@ class LiveBars:
         news = news.then(self._with_true_close(ready.time))
         self._final_until = ready.end
         self._final_bars = None
-        is_news = self._is_whole(ready) and now <= ready.end + ANNOUNCE_LIMIT
-        return news.then(News(is_reset=not is_news, is_final=is_news))
+        is_whole = self._is_whole(ready)
+        return news.then(News(is_reset=not is_whole, is_final=is_whole))
 
     # --- final or not -----------------------------------------------------------------------------------
 
@@ -210,7 +211,7 @@ class LiveBars:
 
     def _is_given_up(self, bar: Bar, now: float) -> bool:
         """History had its time to fill the gap, counted from when prices were back."""
-        return self._race is not None and now >= max(bar.end, self._live_since) + ANNOUNCE_LIMIT
+        return self._race is not None and now >= max(bar.end, self._live_since) + HISTORY_LIMIT
 
     def _covered_until(self) -> int:
         covered = self.tape.covered
