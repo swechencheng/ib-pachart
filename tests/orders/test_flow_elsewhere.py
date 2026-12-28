@@ -390,7 +390,6 @@ def test_the_trader_is_asked_to_close_an_overdue_trade_as_long_as_its_stop_does_
 
 def test_a_trade_that_was_closed_while_its_stop_is_being_replaced_is_not_closed_again(stage):
     """IBKR has ended the stop together with the target, and the market is where the stop was."""
-    stage.broker.quirks.cancels_spread = True
     enter(stage)
     stage.broker.by_hand(-1)
     stage.broker.holds_news = True
@@ -642,7 +641,6 @@ def test_what_was_called_off_over_there_is_left_alone_when_an_outage_ends_shortl
 def test_what_was_called_off_over_there_is_left_alone_while_the_other_trade_gets_new_exits(stage):
     """IBKR may end the stop together with the target that the trader takes away."""
     two_of_which_the_newer_was_called_off(stage)
-    stage.broker.quirks.cancels_spread = True
 
     target = next(leg for leg in stage.groups[0].legs if leg.role is TARGET)
     stage.do(Cancel((target.order_id,)))

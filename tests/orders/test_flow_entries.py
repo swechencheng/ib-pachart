@@ -417,7 +417,6 @@ def test_the_first_fill_of_a_pair_cancels_the_other_entry(stage):
 
 
 def test_the_first_contract_of_a_pair_is_enough_to_cancel_the_other_entry(stage):
-    stage.broker.quirks.shares_reduce = True
     stage.do(pair(quantity=3))
 
     stage.price(1020, size=1)
@@ -453,7 +452,6 @@ def test_when_both_entries_of_a_pair_fill_both_are_real(stage):
     stage.do(pair())
     stage.broker.holds_requests = True
     first, second = (stage.leg(ENTRY, index).order_id for index in (0, 1))
-    stage.broker.quirks.shares_reduce = True
     stage.broker.orders[second].spec = replace(stage.broker.orders[second].spec, oca="")
 
     stage.broker.fill(first, price=1020)

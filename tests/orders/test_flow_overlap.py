@@ -141,7 +141,7 @@ def test_a_dragged_stop_takes_along_the_one_of_an_add_that_was_filled_a_moment_a
     stage.buy(1045, stop=None, target=None)
     stage.broker.holds_news = True
     stage.price(1045)
-    stage.broker.deliver(1)
+    stage.broker.deliver(2)  # the position and the execution
     assert (stage.position, [group.legs[-1].status for group in stage.groups]) == (2, ["working", "held"])
 
     drag(stage, stage.leg(STOP, 0), 1015)
@@ -395,7 +395,6 @@ def test_a_stop_of_the_trader_brings_the_target_back_that_has_just_vanished_with
 
 def test_a_stop_of_the_trader_comes_alone_when_he_has_taken_the_old_one_away(stage):
     stage.open()
-    stage.broker.quirks.cancels_spread = True
     stage.do(Cancel((stage.leg(STOP).order_id,), force=True))
     settle(stage)
 

@@ -517,6 +517,7 @@ def test_no_trade_is_opened_in_any_symbol_while_the_result_of_the_last_one_is_on
     stage = Stage(tmp_path / "one", TradingConfig(AccountKind.PAPER, risk=risk))
     stage.open()
     report_only(stage, 1000)
+    stage.broker.deliver(1)  # the first news were about the target
 
     assert refusal(stage, nasdaq(1020))[0] == "stale_position"
     stage.broker.holds_news = False

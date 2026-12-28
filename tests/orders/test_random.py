@@ -54,10 +54,11 @@ class Chaos:
         quirks.tells_twice = dice.random() < 0.2
         quirks.keeps_children = dice.random() < 0.3
         quirks.children_end = dice.choice(("told", "silent", "listed"))
-        quirks.cancels_spread = dice.random() < 0.2
+        quirks.cancels_spread = dice.random() < 0.8
+        quirks.says_cancelling = dice.random() < 0.3
         quirks.has_numbers = dice.random() < 0.8
         quirks.shares_reduce = dice.random() < 0.8
-        quirks.links_first = dice.random() < 0.5
+        quirks.links_first = dice.random() < 0.8
         quirks.keeps_apart = dice.random() < 0.5
         self.diary.append(str(quirks))
 

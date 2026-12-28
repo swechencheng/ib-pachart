@@ -457,8 +457,8 @@ def test_a_quiet_trade_and_a_quiet_entry_are_left_to_the_broker(stage):
 
 
 def test_the_stop_that_ends_with_its_target_comes_back_before_the_desk_leaves(stage):
-    """What IBKR ends along with an order it tells a moment later."""
-    stage.broker.quirks.cancels_spread = True
+    """What IBKR ends along with an order it may tell a moment later."""
+    stage.broker.quirks.links_first = False
     stage.open()
     stage.wait(3)
     stage.broker.holds_requests = stage.broker.holds_news = True
@@ -466,7 +466,7 @@ def test_the_stop_that_ends_with_its_target_comes_back_before_the_desk_leaves(st
     stage.do(Cancel((stage.leg(TARGET).order_id,)))
     assert not stage.desk.is_at_rest()
     stage.broker.arrive()
-    stage.broker.deliver(2)
+    stage.broker.deliver(1)
     assert (stage.leg(TARGET), stage.prices(STOP)) == (None, [1000])
     assert not stage.desk.is_at_rest()
     stage.broker.holds_requests = stage.broker.holds_news = False

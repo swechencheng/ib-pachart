@@ -16,7 +16,6 @@ ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
 
 def test_a_cancelled_target_that_takes_the_stop_along_gets_the_stop_back(stage):
     """Seen with IBKR: cancelling one child of a bracket cancelled the other one too."""
-    stage.broker.quirks.cancels_spread = True
     stage.open()
 
     stage.do(Cancel((stage.leg(TARGET).order_id,)))
@@ -38,14 +37,14 @@ def test_a_cancelled_target_that_takes_the_stop_along_gets_the_stop_back(stage):
 def test_a_stop_that_is_moved_while_it_ends_with_its_target_comes_back_at_the_new_price(
     stage, last, command, price, is_told
 ):
-    stage.broker.quirks.cancels_spread = True
+    stage.broker.quirks.says_cancelling = True
     stage.open()
     stage.price(last)
     stage.broker.holds_news = True
 
     stage.do(Cancel((stage.leg(TARGET).order_id,)))
     if is_told:
-        stage.broker.deliver(1)  # the target is being cancelled
+        stage.broker.deliver(1)
     stage.do(command(stage))
     stage.broker.holds_news = False
     stage.broker.deliver()
@@ -55,7 +54,6 @@ def test_a_stop_that_is_moved_while_it_ends_with_its_target_comes_back_at_the_ne
 
 
 def test_the_stop_that_comes_back_for_a_target_that_was_taken_away_is_replaced_again_when_it_vanishes(stage):
-    stage.broker.quirks.cancels_spread = True
     stage.open()
     stage.do(Cancel((stage.leg(TARGET).order_id,)))
     stage.wait(5)
@@ -70,7 +68,6 @@ def test_the_stop_that_comes_back_for_a_target_that_was_taken_away_is_replaced_a
 @pytest.mark.parametrize("last", [1000, 960], ids=["to the stop", "far beyond it"])
 @pytest.mark.parametrize("way", ["the target is taken away", "a target is given"])
 def test_a_trade_is_closed_when_the_market_reaches_its_stop_while_that_is_being_replaced(stage, way, last):
-    stage.broker.quirks.cancels_spread = True
     stage.open(target=1060 if way == "the target is taken away" else None, rule=ExitRule(StopMode.BAR, 20, 0))
     stage.broker.holds_news = True
     stage.do(
@@ -107,7 +104,6 @@ def test_a_stop_that_still_lives_does_its_work_itself_while_it_makes_way(stage):
 
 def test_a_stop_that_was_being_replaced_when_the_market_closed_is_placed_all_the_same(stage):
     """The market order would wait for the open too, and only this program could send it then."""
-    stage.broker.quirks.cancels_spread = True
     stage.open()
     stage.broker.holds_news = True
     stage.do(Cancel((stage.leg(TARGET).order_id,)))
@@ -122,7 +118,6 @@ def test_a_stop_that_was_being_replaced_when_the_market_closed_is_placed_all_the
 
 
 def test_no_stop_comes_back_when_the_trader_takes_it_away_as_well(stage):
-    stage.broker.quirks.cancels_spread = True
     stage.open()
     stage.broker.holds_news = True
 
@@ -136,7 +131,6 @@ def test_no_stop_comes_back_when_the_trader_takes_it_away_as_well(stage):
 
 
 def test_a_close_that_fails_after_the_target_was_taken_away_brings_the_stop_back_and_says_so(stage):
-    stage.broker.quirks.cancels_spread = True
     stage.open()
     stage.broker.refuse(Request.PLACE, "margin", role=EXIT, count=5)
     stage.broker.holds_news = True
@@ -152,7 +146,6 @@ def test_a_close_that_fails_after_the_target_was_taken_away_brings_the_stop_back
 
 
 def test_a_cancelled_target_does_not_take_a_stop_along_that_was_replaced_before(stage):
-    stage.broker.quirks.cancels_spread = True
     stage.open()
     stage.broker.end(stage.leg(STOP).order_id)
     stage.wait(10)
@@ -168,6 +161,7 @@ def test_a_cancelled_target_does_not_take_a_stop_along_that_was_replaced_before(
 def test_a_target_stays_while_the_market_is_closed_when_a_stop_would_go_with_it(stage, has_stop):
     stage.open()
     if not has_stop:
+        stage.broker.quirks.cancels_spread = False
         stage.do(Cancel((stage.leg(STOP).order_id,), force=True))
     stage.clock.pass_by(17.6 * 3600)
     take_away = Cancel((stage.leg(TARGET).order_id,))
@@ -183,7 +177,6 @@ def test_a_target_stays_while_the_market_is_closed_when_a_stop_would_go_with_it(
 @pytest.mark.parametrize("way", ["the target is taken away", "a target is given"])
 def test_a_stop_stays_when_the_market_closes_before_it_could_make_way(stage, way):
     """The line is cut when the trader presses, and it comes back in the daily break."""
-    stage.broker.quirks.cancels_spread = True
     is_given = way == "a target is given"
     stage.open(target=None if is_given else 1060, rule=ExitRule(StopMode.BAR, 20, 0))
     stage.do(KeepPosition(True))
@@ -209,7 +202,8 @@ def test_a_stop_stays_when_the_market_closes_before_it_could_make_way(stage, way
     assert stage.prices(TARGET) == ([1070] if is_given else [])
 
 
-def test_a_cancelled_target_leaves_the_stop_alone(stage):
+def test_a_cancelled_target_leaves_a_stop_alone_that_the_broker_does_not_end(stage):
+    stage.broker.quirks.cancels_spread = False
     stage.open()
 
     stage.do(Cancel((stage.leg(TARGET).order_id,)))

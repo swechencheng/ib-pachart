@@ -298,7 +298,6 @@ def test_a_way_out_that_is_reached_closes_also_what_waits_for_its_new_exits(two,
 
 @pytest.mark.parametrize("wish", ["exit", "reversal", "trail"])
 def test_the_stop_follows_while_it_ends_with_a_target_that_is_taken_away(two, wish):
-    two.broker.quirks.cancels_spread = True
     ask_for(two, wish)
 
     end_bar_amid(two, Cancel(targets(two)), 1012)
