@@ -21,8 +21,8 @@ def enter_again(stage: Stage, price: int) -> None:
     stage.wait(10)
 
 
-def call_off_newest(stage: Stage) -> None:
-    stage.broker.by_hand(-1)
+def call_off_newest(stage: Stage, side: Side = Side.BUY) -> None:
+    stage.broker.by_hand(-side)
     stage.wait(1)
     for leg in stage.groups[-1].legs:
         stage.broker.end(leg.order_id)
@@ -59,21 +59,23 @@ def test_nothing_comes_back_for_it_when_the_target_of_the_other_trade_is_filled(
 
 @pytest.mark.parametrize("pause", [0, 0.5], ids=["at once", "half a second apart"])
 @pytest.mark.parametrize("news", ["pfrc", "frcp"])
-def test_nothing_comes_back_for_it_when_the_trader_buys_again(stage, news, pause):
+@pytest.mark.parametrize("side", [Side.BUY, Side.SELL])
+def test_nothing_comes_back_for_it_when_the_trader_enters_again(stage, side, news, pause):
     """The account tells the new position before the execution: for a moment it seems to hold everything."""
-    enter(stage)
-    call_off_newest(stage)
-    stage.do(at(1030, position=1, stop=1010, target=1070))
+    enter(stage, side)
+    call_off_newest(stage, side)
+    price = stage.market.quotes["MES"].last + 10 * side
+    stage.do(at(price, side, position=side, stop=price - 20 * side, target=price + 40 * side))
     stage.broker.quirks.fill_news = news
     before = len(stage.broker.sent)
 
-    one_by_one(stage, 1030, pause=pause)
+    one_by_one(stage, price, pause=pause)
     stage.wait(10)
 
     assert stage.broker.sent[before:] == []
-    assert (account(stage), stage.position, alive(stage)) == (1, 2, [TARGET, STOP])
-    stage.do(said(price=1025))
-    assert (stage.position, len(stage.groups), stage.alerts) == (1, 1, {})
+    assert (account(stage), stage.position, alive(stage)) == (side, 2 * side, [TARGET, STOP])
+    stage.do(said(price=price))
+    assert (stage.position, len(stage.groups), stage.alerts) == (side, 1, {})
 
 
 def buy_half_told(stage: Stage) -> None:
