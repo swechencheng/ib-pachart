@@ -512,12 +512,13 @@ the hand no press reaches the orders.
 From top to bottom: countdown; the **signal pad**, two rows (buy above, sell below) by two columns ("Last bar": a stop entry one
 tick beyond the bar that has just ended; "This bar": the same for the running bar, sent when it closes), every key with its entry
 price and the risk in dollars (from the quote when the market has passed the entry already) and the bar itself between them; one
-line that says why a key is off; quantity, stop mode, target; market keys; orders at a price and the breakout pair; the position
-card; working orders; what is left in the old contract before a roll; at the foot warnings, what is open in another symbol, and
-the day. The account is chosen in the header. When the account in the background has open trades, a mark beside the key says what
+line that says why a key is off; quantity, stop mode, target; market keys; orders at a price and, without a position, the
+breakout pair; the position card; working orders; what is left in the old contract before a roll; at the foot warnings, what is
+open in another symbol, and the day. The account is chosen in the header. When the account in the background has open trades, a mark beside the key says what
 is open in it, after its worst warning if there is one; it is red when a trade there may have lost its stop.
 
 Hovering a key shows its entry, stop and target on the chart before anything is sent. No keyboard shortcut sends an order.
+Escape ends a drag, else it lets go of a drawing, else it takes the prices that are being chosen off the chart.
 
 The browser remembers the stop mode and the target the trader likes, for every symbol. A distance in ticks that he types counts for the
 index on the chart alone: 40 in MNQ changes NQ too, but not ES and MES. The number of contracts counts for the account it was
