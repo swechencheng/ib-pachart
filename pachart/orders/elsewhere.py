@@ -15,7 +15,7 @@ from typing import Final
 from pachart.errors import CommandRejected
 from pachart.market.instruments import Instrument
 from pachart.orders import words
-from pachart.orders.book import Closing, Fill, Group, Repair, Way, by_word
+from pachart.orders.book import Fill, Group, Repair, Way, by_word
 from pachart.orders.commands import ClosedElsewhere
 from pachart.orders.facts import Facts
 from pachart.orders.model import Role, Side
@@ -181,21 +181,23 @@ def _rank(group: Group) -> int:
 
 def reconsidered(state: State, outlook: Outlook, *, is_new_link: bool = False) -> State:
     """A close did not come through, because the broker has refused it or because the link was away, which is
-    back now. Whoever has closed the trade somewhere else instead does not want that once more."""
+    back now. Whoever has closed the trade somewhere else instead does not want that once more, nor the new
+    exits that were still to come."""
     parts = by_trade(state, (lacking if is_new_link else missing)(state, outlook))
     due = (group for group in state.living if group.group_id in parts)
     return state.with_groups(
-        _without(group, parts[group.group_id], group.closing)
+        _without(group, parts[group.group_id])
         for group in due
-        if group.closing is not None and (is_new_link or group.closing.refusals)
+        if is_new_link or (group.closing is not None and group.closing.refusals)
     )
 
 
-def _without(group: Group, count: int, closing: Closing) -> Group:
-    """So many contracts of it stay out of the close."""
-    if closing.keep >= count:
-        return group
-    return replace(group, closing=replace(closing, keep=count, way=Way.MARKET))
+def _without(group: Group, count: int) -> Group:
+    """So many contracts of it stay out of the close, and what is gone as a whole gets no new exits."""
+    closing = group.closing
+    if closing is not None and closing.keep < count:
+        closing = replace(closing, keep=count, way=Way.MARKET)
+    return replace(group, closing=closing, mend=None if count >= group.held else group.mend)
 
 
 def _lack(here: Sequence[int], there: int) -> int:

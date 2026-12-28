@@ -262,6 +262,27 @@ def test_orders_that_nobody_knows_any_more_are_not_placed_again_for_a_trade_that
     assert (stage.position, stage.groups) == (0, ())
 
 
+@pytest.mark.parametrize("arrives", [False, True], ids=["the cancel is lost", "the cancel arrives"])
+@pytest.mark.parametrize("is_closed", [True, False], ids=["it was closed", "it is still open"])
+def test_the_stop_that_goes_with_its_target_in_an_outage_comes_back_only_for_what_the_account_holds(
+    stage, is_closed, arrives
+):
+    """The trader takes the target away, and in that moment the line breaks."""
+    enter(stage)
+    stage.broker.holds_requests = True
+    stage.do(Cancel((stage.leg(TARGET).order_id,)))
+    stage.broker.disconnect(arrives=arrives)
+    stage.broker.holds_requests = False
+    if is_closed:
+        stage.broker.by_hand(-1)
+        call_off(stage)
+
+    stage.broker.connect()
+    stage.wait(12)
+
+    assert (account(stage), stage.position, alive(stage)) == ((0, 1, []) if is_closed else (1, 1, [STOP]))
+
+
 def test_the_trader_can_give_a_stop_to_a_trade_that_only_looks_closed(stage):
     """Another program holds the same contract the other way round."""
     enter(stage)
