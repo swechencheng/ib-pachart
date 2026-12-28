@@ -2,9 +2,10 @@ from dataclasses import replace
 
 import pytest
 
-from pachart.orders.book import Fill, Group, LegState, Terms, by_word
+from pachart.orders.book import Closing, Fill, Group, LegState, Repair, Terms, by_word
 from pachart.orders.model import Role, Side
-from tests.orders.samples import ENTRY_ID, START, STOP_ID, TARGET_ID, bracket, fill_of, opened
+from pachart.orders.setups import Exits
+from tests.orders.samples import ENTRY_ID, START, STOP_ID, TARGET_ID, bracket, changed, fill_of, opened
 
 
 def leg_of(group, order_id, **changes):
@@ -211,6 +212,25 @@ def test_an_older_execution_explains_contracts_that_were_called_closed_without_a
     assert (corrected.held, corrected.fills[-1].price) == (held, 981)
 
 
+def test_one_older_execution_can_explain_several_words():
+    group = without_order(1)
+    group = group.with_fill(by_word(group, 1, 991, START))
+
+    after = group.with_fill(fill_of(group, STOP_ID, quantity=2, exec_id="r.1.01", moment=START - 3))
+
+    assert (after.held, len(after.fills)) == (1, 2)
+
+
+def test_an_older_execution_explains_neither_the_word_about_another_order_nor_a_real_execution():
+    group = opened(bracket(quantity=3))
+    group = group.with_fill(by_word(group, 1, 1040, START, group.leg(TARGET_ID)))
+    group = group.with_fill(replace(fill_of(group, STOP_ID, exec_id="s.01"), order_id=0, role=Role.EXIT))
+
+    after = group.with_fill(fill_of(group, STOP_ID, exec_id="r.1.01", moment=START - 3))
+
+    assert (after.held, len(after.fills)) == (0, 4)
+
+
 def test_an_execution_from_after_the_word_closes_the_trade_a_second_time():
     group = without_order(3)
 
@@ -239,6 +259,41 @@ def test_every_word_has_a_number_of_its_own():
     word = by_word(group, 1, 992, START)
 
     assert word.exec_id not in {fill.exec_id for fill in group.fills}
+
+
+def told_stopped(quantity: int) -> Group:
+    """Long 3, of which the trader says that the stop has closed so many."""
+    group = changed(opened(bracket(quantity=3)), STOP_ID, state=LegState.UNKNOWN)
+    return group.with_fill(by_word(group, quantity, 980, START, group.leg(STOP_ID)))
+
+
+def test_the_word_of_the_trader_is_taken_back_when_the_broker_knows_better():
+    """The broker lists the stop as open, so it was not filled. Words about other orders stay."""
+    group = told_stopped(2)
+    group = group.with_fill(by_word(group, 1, 1040, START, group.leg(TARGET_ID)))
+
+    after = group.without_wrong_word(STOP_ID, 0)
+
+    stop = after.leg(STOP_ID)
+    assert (after.held, stop.state, stop.filled, stop.reported) == (2, LegState.UNKNOWN, 0, 0)
+    assert group.without_wrong_word(STOP_ID, 2) == group
+
+
+def test_an_order_that_only_a_word_had_filled_is_open_again_after_the_first_real_execution():
+    group = changed(told_stopped(3), STOP_ID, reported=3)
+    group = group.with_fill(fill_of(group, STOP_ID, price=979, exec_id="r.1.01"))
+
+    after = group.without_wrong_word(STOP_ID, 1)
+
+    stop = after.leg(STOP_ID)
+    assert (group.held, group.leg(STOP_ID).state) == (2, LegState.FILLED)
+    assert (after.held, stop.state, stop.filled, stop.reported) == (2, LegState.UNKNOWN, 1, 1)
+
+
+def test_an_open_order_whose_execution_is_missing_goes_on_missing_it():
+    group = changed(opened(bracket(quantity=3)), STOP_ID, reported=1)
+
+    assert group.without_wrong_word(STOP_ID, 0) == group
 
 
 def test_an_order_is_filled_when_its_executions_say_so_even_after_a_cancel():
@@ -338,6 +393,32 @@ def test_a_new_order_is_appended_and_a_known_one_replaced():
 
     assert [leg.order_id for leg in changed.legs] == [ENTRY_ID, TARGET_ID, STOP_ID, 20]
     assert changed.leg(20).note == "x"
+
+
+LOST = changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED)
+
+
+def closed_twice(group: Group) -> Group:
+    group = group.with_fill(fill_of(group, TARGET_ID, price=1040))
+    return group.with_fill(fill_of(group, TARGET_ID, price=1040, exec_id="twice.01"))
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        opened(bracket()),
+        replace(LOST, is_waived=True),
+        replace(LOST, closing=Closing()),
+        replace(LOST, mend=Exits(985, None)),
+        replace(LOST, repair=Repair.SPENT),
+        replace(LOST, fills=()),
+        closed_twice(LOST),
+    ],
+    ids=["it lives", "the trader wants none", "closing", "a new one is due", "given up", "flat", "turned"],
+)
+def test_a_stop_counts_as_lost_only_while_the_desk_is_to_bring_it_back(group):
+    assert LOST.lost_stop == LOST.leg(STOP_ID)
+    assert group.lost_stop is None
 
 
 def test_only_working_stops_cover_the_open_quantity():

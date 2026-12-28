@@ -52,9 +52,10 @@ def test_a_position_is_whatever_shares_its_stop():
     add = replace(bracket(group_id="add", first_id=31), is_added=True)
     coming = bracket(type=OrderType.MARKET, entry=None, group_id="market", first_id=41)
     refused = changed(replace(coming, group_id="refused"), 41, state=LegState.REJECTED)
+    late = changed(replace(add, group_id="late"), 31, state=LegState.CANCELLED)
     alone = bracket(group_id="alone", first_id=51)
     short = opened(bracket(side=Side.SELL, stop=1020, target=960, group_id="short", first_id=61))
-    groups = (trade, leaving, add, coming, refused, alone, short)
+    groups = (trade, leaving, add, coming, refused, late, alone, short)
 
     assert position.members(groups, 1) == (trade, add, coming)
     assert position.members(groups, -1) == (short,)

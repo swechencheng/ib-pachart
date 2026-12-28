@@ -5,8 +5,10 @@ from dataclasses import replace
 import pytest
 
 from pachart.orders import news
-from pachart.orders.book import Closing, LegState, Repair, Terms, Way
+from pachart.orders.book import Closing, Group, LegState, Repair, Terms, Way
 from pachart.orders.broker import OrderState, Refused, Request
+from pachart.orders.model import Role
+from pachart.orders.setups import Exits
 from tests.orders.samples import (
     ENTRY_ID,
     EXIT_ID,
@@ -343,6 +345,14 @@ def test_what_the_exits_fill_during_a_partial_close_does_not_stay_open():
     assert rest.closing.keep == 0
 
 
+def test_a_partial_close_becomes_a_full_one_when_the_exits_fill_more_than_was_to_stay():
+    group = replace(opened(bracket(quantity=3)), closing=Closing(keep=1, way=Way.MARKET))
+
+    after = news.filled(group, fill_of(group, TARGET_ID, quantity=2, price=1040), NOW)
+
+    assert (after.held, after.closing.keep) == (1, 0)
+
+
 def test_a_late_fill_of_the_entry_stays_open_during_a_partial_close():
     group = bracket(quantity=3)
     group = replace(
@@ -360,6 +370,49 @@ def test_the_market_order_of_a_partial_close_does_not_change_what_stays_open():
     after = news.filled(group, fill_of(group, EXIT_ID, price=990), NOW)
 
     assert (after.held, after.closing.keep) == (2, 2)
+
+
+# --- the stop that ends with its target -------------------------------------------------------------------
+
+
+def without_target(**changes) -> Group:
+    """The trader has taken the target away, and the broker is about to end the stop with it."""
+    return replace(changed(opened(bracket()), TARGET_ID, cancel_wanted=True), **changes)
+
+
+def test_a_new_stop_is_due_at_once_where_the_one_was_meant_to_be_that_ends_with_the_target():
+    group = changed(without_target(), STOP_ID, wanted=985)
+
+    after = news.reported(group, report_of(group, STOP_ID, OrderState.CANCELLED), NOW)
+
+    assert after.mend == Exits(985, None)
+
+
+@pytest.mark.parametrize(
+    ("group", "state"),
+    [
+        (without_target(), OrderState.FILLED),
+        (without_target(), OrderState.REJECTED),
+        (without_target().with_fill(fill_of(opened(bracket()), TARGET_ID, price=1040)), OrderState.CANCELLED),
+        (without_target(is_waived=True), OrderState.CANCELLED),
+        (without_target(mend=Exits(990, None)), OrderState.CANCELLED),
+    ],
+    ids=["filled, the execution comes later", "refused", "the target was filled", "waived", "due already"],
+)
+def test_no_other_stop_that_ends_is_replaced_without_asking(group, state):
+    after = news.reported(
+        group, report_of(group, STOP_ID, state, filled=int(state is OrderState.FILLED)), NOW
+    )
+
+    assert after.mend == group.mend
+
+
+def test_a_new_stop_that_is_still_on_its_way_lives_on_when_the_trade_is_closed():
+    """It has to be cancelled: at the exchange it would open a position."""
+    group = changed(opened(bracket()), STOP_ID, state=LegState.PENDING)
+    group = with_exit(group).with_fill(fill_of(with_exit(group), EXIT_ID, price=1010))
+
+    assert news.without_dead_exits(group).living(Role.STOP)
 
 
 # --- refusals -------------------------------------------------------------------------------------------
@@ -480,6 +533,14 @@ def test_a_market_exit_the_broker_cancels_counts_as_refused():
     after = news.reported(group, report_of(group, EXIT_ID, OrderState.CANCELLED), NOW)
 
     assert after.closing.refusals == 1
+
+
+def test_a_market_exit_that_is_filled_is_no_refusal_although_its_execution_is_missing():
+    group = with_exit(replace(opened(bracket()), closing=Closing(way=Way.MARKET, refusals=4)))
+
+    after = news.reported(group, report_of(group, EXIT_ID, OrderState.FILLED, filled=1), NOW)
+
+    assert (after.held, after.closing) == (1, group.closing)
 
 
 def test_a_market_exit_that_dies_after_the_close_is_over_changes_nothing_else():
