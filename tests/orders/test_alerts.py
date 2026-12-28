@@ -96,6 +96,29 @@ def test_an_overdue_trade_that_could_not_be_closed_is_left_to_the_trader(outlook
     assert "close it by hand" in text(state_of(overdue), outlook)
 
 
+@pytest.mark.parametrize(
+    ("keep", "refused", "is_by_hand"),
+    [
+        (0, None, False),
+        (0, Terms(1, 980), False),
+        (1, None, False),
+        (1, Terms(2, 985), False),
+        (1, Terms(1, 980), True),
+    ],
+    ids=["all of it", "all, beside any stop", "a part", "a price was refused", "the size was refused"],
+)
+def test_the_trader_is_told_to_close_an_overdue_trade_only_when_the_desk_cannot(
+    outlook, keep, refused, is_by_hand
+):
+    """Both of them closing it would open the opposite position. A part can only be closed when the stop gets
+    smaller, and that is what the broker has refused here."""
+    group = changed(opened(bracket(quantity=2)), STOP_ID, refused=refused)
+    overdue = replace(group, is_overdue=True, closing=Closing(keep=keep))
+
+    ending = "close it by hand" if is_by_hand else "the desk is closing the trade"
+    assert text(state_of(overdue), outlook).endswith(ending)
+
+
 def test_an_order_nobody_knows_is_told_with_the_position_of_the_account(outlook):
     unknown = replace(changed(LONG, STOP_ID, state=LegState.UNKNOWN), bare_since=START - 60)
     state = state_of(unknown, account={MES.con_id: 2})
