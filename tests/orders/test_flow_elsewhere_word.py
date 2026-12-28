@@ -12,7 +12,7 @@ from pachart.orders.model import Role, Side
 from pachart.orders.view import LegStatus
 from tests.orders.by_hand import BREAK, DUE, account, close_by_hand, enter, go_to, lose, ours, said
 from tests.orders.samples import MES
-from tests.orders.stage import Stage, alive, at, refusal, signal
+from tests.orders.stage import Stage, alive, at, now, refusal, signal
 
 BUY, SELL = Side.BUY, Side.SELL
 ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
@@ -50,6 +50,22 @@ def test_a_loss_that_was_made_elsewhere_counts_for_the_limit_of_the_day(tmp_path
 
     assert (stage.view.day.losers, stage.view.day.blocked) == (1, "1 losing trade today, no more entries")
     stage.close()
+
+
+@pytest.mark.parametrize("side", [BUY, SELL])
+def test_a_trade_from_after_it_keeps_its_own_price_and_result_when_the_word_comes_late(stage, side):
+    """The word is about what was there before, whatever has been bought or sold since."""
+    enter(stage, side)
+    close_by_hand(stage, side=side)
+    stage.price(1005 + side * 25)
+    stage.do(now(side, position=side))
+    stage.wait(8)
+
+    stage.do(said(price=1005 + side * 20))
+
+    assert [(item.quantity, item.average) for item in stage.view.positions] == [(side, 1005 + side * 25)]
+    assert (stage.view.day.trades, stage.view.day.losers) == (1, 0)
+    assert stage.view.day.realized == Decimal("6.25") - Decimal("0.62") * 2
 
 
 def test_a_part_that_was_closed_elsewhere_makes_the_exits_smaller(stage):

@@ -51,3 +51,4 @@ def test_the_word_of_the_trader_leaves_the_new_trade_with_its_exits(stage):
 
     assert (account(stage), stage.position, alive(stage)) == (-1, -1, [TARGET, STOP])
     assert (len(stage.groups), stage.alerts) == (1, {})
+    assert (stage.view.positions[0].average, stage.view.day.trades) == (1000, 1)

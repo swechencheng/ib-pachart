@@ -340,6 +340,31 @@ def test_the_word_makes_a_new_situation_in_which_a_stop_may_be_repaired_again(ou
 
 
 @pytest.mark.parametrize(
+    ("bought", "since", "moment"),
+    [
+        (START - 30, START - 60, START - 31),
+        (START - 30, START - 29.5, START - 31),
+        (START - 90, START - 60, START),
+        (START - 30, 0, START - 31),
+        (START - 90, 0, START),
+    ],
+    ids=["since", "the account has told it in between", "before", "since an outage", "before an outage"],
+)
+def test_the_word_stands_before_what_another_trade_has_done_since_the_account_lacks_this_one(
+    outlook, bought, since, moment
+):
+    old, new = filled_at(trade("g1", age=300), START - 300), filled_at(trade("g2", age=90), bought)
+    state = state_of(old, new, account={MES.con_id: 1}, odd_since={MES.con_id: START - 60})
+    state = replace(state, lacks={MES.con_id: (Lack(1, since),)})
+
+    after, _ = closed_elsewhere(
+        state, ClosedElsewhere(MES.con_id, 1, 1003), replace(outlook, read_since=START - 60)
+    )
+
+    assert [fill.moment for fill in after.fills if fill.is_word] == [moment]
+
+
+@pytest.mark.parametrize(
     ("contract", "near", "far"), [(MES, 1207, 1208), (MES, 805, 804), (MES_OLD, 1200, 1201)]
 )
 def test_the_price_must_be_near_the_last_one_and_where_nobody_knows_that_near_the_entry(

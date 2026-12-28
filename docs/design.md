@@ -360,7 +360,8 @@ seems to hold for a moment what is gone. What we have just got does not count as
 bar, where a way out would be lost for good. When the difference has lasted for 5 s the page says it in red, with the orders
 that still work, and asks; one that began while an order of ours was being filled, perhaps in many parts, has to last for 5 s
 after the last of them. **"It was closed elsewhere"** is the word of the trader, with the number the page has shown and the
-price: the desk books an exit that was no order of ours, and what follows is as after every other exit. The orders of a flat
+price: the desk books an exit that was no order of ours, before anything that other trades have done since the account began to
+lack the contracts, so that those keep their average and result. What follows is as after every other exit: the orders of a flat
 trade are cancelled, those of a smaller one get smaller, and an add or a reversal that waits for the position goes with it. No
 limit, block or closed market stands against it, because nothing is bought or sold. It is refused when the number is another one
 by now, and while an order of the trade is in doubt or a close is on its way, because that may be the reason of it all. An

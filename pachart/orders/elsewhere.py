@@ -219,15 +219,26 @@ def closed_elsewhere(state: State, command: ClosedElsewhere, outlook: Outlook) -
     after every other exit: the orders of a trade that is flat go, those of a smaller one get smaller. No
     order of ours was filled, so nothing has to settle at the broker before."""
     facts = _checked(state, command, outlook)
-    booked = []
-    for name, count in shares(state, command.con_id, missing(state, outlook)[command.con_id]).items():
+    gone, booked = shares(state, command.con_id, missing(state, outlook)[command.con_id]), []
+    moment = _moment(state, command.con_id, gone, outlook)
+    for name, count in gone.items():
         group = state.groups[name]
-        word = by_word(group, count, command.price, outlook.now)
+        word = by_word(group, count, command.price, moment)
         booked.append(replace(group.with_fill(word), repair=Repair.READY))
     is_alive = any(group.living() for group in booked)
     lacks = {con_id: known for con_id, known in state.lacks.items() if con_id != command.con_id}
     state = replace(state.with_groups(booked), lacks=lacks)
     return state, Note(Level.INFO, _booked(command, facts, is_alive=is_alive))
+
+
+def _moment(state: State, con_id: int, gone: Iterable[str], outlook: Outlook) -> float:
+    """When these trades were closed: before anything that the others have bought or sold since the account
+    began to lack them, because average and result follow the order of the executions."""
+    known = state.lacks.get(con_id)
+    since = known[-1].since if known else 0.0
+    since = (since or outlook.read_since) - ODD_SECONDS  # it may begin anew while an order of ours is filled
+    later = [it.moment for it in _fills(state, con_id) if it.group_id not in gone and it.moment >= since]
+    return min(later) - _BEFORE_SECONDS if later else outlook.now
 
 
 def _checked(state: State, command: ClosedElsewhere, outlook: Outlook) -> Facts:
