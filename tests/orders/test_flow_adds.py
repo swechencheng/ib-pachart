@@ -125,6 +125,21 @@ def test_an_add_is_taken_back_when_the_stop_of_the_position_reaches_it(stage, ti
     assert sum(text.startswith("change stop") for text in stage.broker.sent) == 1
 
 
+def test_an_add_whose_stop_was_grabbed_together_with_another_one_does_not_hold_that_back(stage):
+    """The page shows the stops of two adds that wait as one line, and one add is filled during the drag."""
+    stage.open(target=1100)
+    stage.buy(1030, stop=None, target=None)
+    stage.buy(1010, type=OrderType.LIMIT, stop=None, target=None)
+    line = stage.leg(STOP, 1).order_id, stage.leg(STOP, 2).order_id
+    stage.price(1030)
+
+    stage.do(Move(line, 1015))
+    stage.wait(1)
+
+    assert (stage.position, stage.prices(STOP)) == (2, [1015, 1015])
+    assert "MES buy limit 252.50 is cancelled: the stop of the position has reached it" in stage.said
+
+
 # --- the end of the position ----------------------------------------------------------------------------
 
 

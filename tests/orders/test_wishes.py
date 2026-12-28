@@ -83,10 +83,17 @@ def test_exits_of_a_short_trade_stay_on_their_side_too():
 
 
 @pytest.mark.parametrize("quote", [None, Quote(arrived=NOW)], ids=["no quote", "no price in it"])
-def test_without_a_price_only_the_broker_can_judge(quote):
-    group = moved(opened(bracket()), STOP_ID, 1100, facts(quote=quote))
+@pytest.mark.parametrize(
+    ("group", "order_id", "price"),
+    [(opened(bracket()), STOP_ID, 1100), (bracket(), ENTRY_ID, 985)],
+    ids=["exit", "entry"],
+)
+def test_without_a_price_only_the_broker_can_judge(group, order_id, price, quote):
+    assert refusal(moved, group, order_id, price)[0] == "not_possible"
 
-    assert group.leg(STOP_ID).wanted == 1100
+    after = moved(group, order_id, price, facts(quote=quote))
+
+    assert after.leg(order_id).wanted == price
 
 
 @pytest.mark.parametrize(
