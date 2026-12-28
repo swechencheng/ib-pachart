@@ -1,10 +1,10 @@
 /** Why a key that changes orders or the position is off, as a sentence; empty when it is on. */
 
 import { computed } from "@preact/signals";
+import { sentence } from "../format.ts";
 import type { Group } from "../protocol.ts";
 import { restObjection } from "../trade/closing.ts";
 import { isInDoubt } from "../trade/exits.ts";
-import { sentence } from "./names.ts";
 import { painted } from "./painted.ts";
 import { shownGroups } from "./shown_contract.ts";
 

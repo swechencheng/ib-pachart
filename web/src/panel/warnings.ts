@@ -1,8 +1,8 @@
 /** What the trader has to know or to decide, the worst first. */
 
 import { computed } from "@preact/signals";
+import { sentence } from "../format.ts";
 import type { Alert, NoteLevel } from "../protocol.ts";
-import { sentence } from "./names.ts";
 import { painted } from "./painted.ts";
 
 export interface Warning extends Omit<Alert, "kind"> {

@@ -5,11 +5,12 @@
 
 import type { ISeriesPrimitive, Time } from "lightweight-charts";
 import type { PriceChart } from "../chart/api.ts";
+import { isInPane } from "../chart/primitives.ts";
 import { theme } from "../theme.ts";
 import { createAxisLabels, type Label } from "./axis_labels.ts";
 import type { Places } from "./layout.ts";
 import { CHIP_MARGIN } from "./measures.ts";
-import { isInPane, paneLayer, type Scope } from "./pane_layer.ts";
+import { paneLayer, type Scope } from "./pane_layer.ts";
 import type { Tint } from "./preview_rows.ts";
 import type { Row, Stroke, Tone } from "./rows.ts";
 

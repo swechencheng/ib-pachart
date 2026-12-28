@@ -2,9 +2,10 @@
 
 import type { ISeriesPrimitive, Time } from "lightweight-charts";
 import type { PriceChart } from "../chart/api.ts";
+import { isInPane } from "../chart/primitives.ts";
 import { theme } from "../theme.ts";
 import type { FillMark } from "./fills.ts";
-import { isInPane, paneLayer, type Scope } from "./pane_layer.ts";
+import { paneLayer, type Scope } from "./pane_layer.ts";
 
 /** A mark and its tip, in CSS pixels. */
 export interface PlacedMark {

@@ -14,5 +14,3 @@ export function paneLayer(name: string, layer: "bottom" | "normal" | "top", draw
   };
   return { zOrder: () => layer, renderer: () => renderer };
 }
-
-export const isInPane = (y: number | null, height: number): y is number => y !== null && y >= 0 && y <= height;
