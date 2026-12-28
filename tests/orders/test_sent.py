@@ -36,6 +36,16 @@ def test_a_change_is_remembered_until_it_is_confirmed():
     assert after.closing is None
 
 
+def test_only_a_change_of_the_target_counts_as_the_last_step_of_a_close_with_it():
+    """The next step comes a moment after the last one, whatever the stop does in the meantime."""
+    group = replace(opened(bracket()), closing=Closing(since=NOW - 1))
+
+    along = sent(group, Change(STOP_ID, Terms(1, 985)), NOW)
+    step = sent(group, Change(TARGET_ID, Terms(1, 1005)), NOW)
+
+    assert (along.closing.chased, step.closing.chased) == (0.0, NOW)
+
+
 def test_a_question_changes_nothing():
     assert sent(bracket(), Ask(URGENT_SECONDS), NOW) == bracket()
 
