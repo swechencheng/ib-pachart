@@ -77,8 +77,9 @@ def test_the_time_without_a_stop_is_measured_in_doubt_and_without_a_link_too():
 # --- entries --------------------------------------------------------------------------------------------
 
 
-def test_an_entry_that_is_filled_only_in_part_gives_up_the_rest():
-    group = news.filled(bracket(quantity=3), fill_of(bracket(), ENTRY_ID), NOW)
+@pytest.mark.parametrize(("type", "price"), [(OrderType.STOP, 1000), (OrderType.MARKET, None)])
+def test_an_entry_that_is_filled_only_in_part_gives_up_the_rest(type, price):
+    group = news.filled(bracket(quantity=3, type=type, entry=price), fill_of(bracket(), ENTRY_ID), NOW)
 
     early, silence = over_time(group, facts(now=NOW + PATIENCE_SECONDS - 0.1))
     late, said = over_time(early, facts(now=NOW + PATIENCE_SECONDS), facts(now=NOW + PATIENCE_SECONDS + 1))
