@@ -326,6 +326,16 @@ def test_every_connection_allows_to_replace_a_lost_stop_once_more(is_told, is_ne
     assert (after.leg(STOP_ID).state, after.repair) == (state, repair)
 
 
+def test_a_new_connection_does_not_try_again_for_a_trade_whose_new_stop_was_lost_too():
+    group = replace(opened(bracket()), repair=Repair.SPENT)
+    group = group.with_leg(replace(group.leg(STOP_ID), state=LegState.CANCELLED))
+    news = report(group, TARGET_ID)
+
+    after = take(state_of(group), news, NOW, Archive(), is_new_link=True)
+
+    assert after.groups["g1"].repair is Repair.SPENT
+
+
 def test_a_reading_brings_back_a_finished_group_whose_order_lives():
     group = over(bracket())
     reading = replace(NOTHING, open=(report(group, ENTRY_ID),))
