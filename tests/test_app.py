@@ -24,6 +24,7 @@ from pachart.errors import LockHeld, StartError, StoreError
 from pachart.lock import client_lock, data_lock, hold_locks
 from pachart.market.instruments import CATALOGUE
 from pachart.orders.view import Level
+from pachart.server.ws import PageSockets
 from pachart.sim.clock import ShiftedClock
 from tests.server import samples
 from tests.server.stage import SECONDS, Stage, answer, running, setup_in, stop_by
@@ -484,13 +485,20 @@ def terminal():
 
 @pytest.mark.usefixtures("terminal")
 @pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT, signal.SIGHUP])
-async def test_a_signal_stops_everything_in_order(stage, tmp_path, number):
+async def test_a_signal_stops_everything_in_order(stage, tmp_path, monkeypatch, number):
     """First the pages, so that no command comes in any more; the files last. SIGHUP comes when the window of
     the terminal is closed."""
+    say_goodbye = PageSockets.close
+
+    async def close(sockets: PageSockets) -> None:
+        await say_goodbye(sockets)
+        stage.events.append("the page is closed")
+
+    monkeypatch.setattr(PageSockets, "close", close)
     async with running(setup_in(tmp_path), number) as client:
         page, _ = await open_page(client)
         await page.until("trade")
-        reader = asyncio.create_task(_read_to_the_end(page, stage.events))
+        reader = asyncio.create_task(page.is_closed_with())
         started = list(stage.events)
 
     assert await reader == WSCloseCode.GOING_AWAY
@@ -500,12 +508,6 @@ async def test_a_signal_stops_everything_in_order(stage, tmp_path, number):
     assert set(ended[1:-1]) == {"the feed has saved its bars", "the paper desk has stopped"}
     assert signal.getsignal(signal.SIGTERM) is signal.SIG_DFL
     assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
-
-
-async def _read_to_the_end(page: Page, events: list[str]) -> int | None:
-    code = await page.is_closed_with()
-    events.append("the page is closed")
-    return code
 
 
 async def test_under_nohup_the_program_outlives_its_terminal(stage, tmp_path):
