@@ -400,7 +400,7 @@ class FakeBroker:
         self._tell()
         order.coming = 0
         order.filled += count
-        if order.left == 0:
+        if order.filled == order.quantity:  # otherwise it stays cancelled when a cancel came in between
             order.state = OrderState.FILLED
         con_id = spec.contract.con_id
         self.positions[con_id] = self.positions.get(con_id, 0) + spec.side * count

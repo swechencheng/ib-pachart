@@ -6,6 +6,7 @@ from dataclasses import replace
 import pytest
 
 from pachart.config import StopMode
+from pachart.orders.broker import Request
 from pachart.orders.commands import BreakEven, Cancel, Close, Move, SetTrail, ToMarket, When
 from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.setups import ExitRule
@@ -526,3 +527,23 @@ def test_a_reversal_is_as_large_as_ordered_when_an_entry_is_filled_faster_than_i
     settle(stage)
 
     assert (stage.position, len(stage.groups)) == (-2, 1)
+
+
+def test_a_rest_that_is_taken_back_while_one_more_contract_is_bought_leaves_no_question(stage):
+    """The size of the exits is the first sign of a fill. The cancel goes out before the execution is told."""
+    stage.buy(quantity=3)
+    stage.price(1020, size=1)
+    stage.broker.refuse(Request.CANCEL)
+    stage.wait(4)
+    stage.clock.pass_by(12)  # by now the cancel may be sent once more, and the next news bring that about
+    sent = len(stage.broker.sent)
+
+    stage.price(1020, size=1)
+    stage.wait(12)
+
+    assert stage.broker.sent[sent:] == ["cancel entry"]
+    assert (stage.position, stage.alerts) == (2, {})
+    assert [(leg.role, leg.quantity, leg.status) for leg in stage.groups[0].legs] == [
+        (TARGET, 2, "working"),
+        (STOP, 2, "working"),
+    ]
