@@ -5,8 +5,8 @@ import pytest
 
 from pachart.orders.commands import Cancel, Close
 from pachart.orders.model import OrderType, Role, Side
-from tests.orders.by_hand import account, call_off, enter
-from tests.orders.stage import alive, at
+from tests.orders.by_hand import account, call_off, enter, said
+from tests.orders.stage import alive, at, now
 
 SELL = Side.SELL
 
@@ -60,6 +60,29 @@ def test_of_two_trades_whose_close_got_lost_only_one_is_closed_after_the_other_w
     stage.wait(60)
 
     assert (account(stage), stage.position, alive(stage)) == (0, 1, [])
+
+
+@pytest.mark.parametrize("sold", [1, 2], ids=["closed over there", "reversed over there"])
+@pytest.mark.parametrize("says", [True, False])
+def test_a_reversal_that_got_lost_goes_with_the_position(stage, sold, says):
+    """The trader has taken the phone instead. What the desk would sell now nobody wants any more."""
+    enter(stage)
+    stage.broker.holds_requests = True
+    stage.do(now(SELL, position=1, reverse=True))
+    stage.wait(4)
+    stage.broker.inbox.clear()
+    stage.broker.holds_requests = False
+    stage.broker.by_hand(-sold)
+    call_off(stage)
+    stage.wait(7)
+
+    if says:
+        stage.do(said())
+    stage.wait(60)
+
+    assert (account(stage), stage.position) == (1 - sold, 0 if says else 1)
+    (told,) = (text for text in stage.said if text.startswith("MES sell at market is not sent: "))
+    assert told.endswith("was closed elsewhere" if says else "within 30 s")
 
 
 # --- other exits ----------------------------------------------------------------------------------------

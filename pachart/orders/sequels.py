@@ -63,6 +63,8 @@ def resume(scene: Scene, sequel: Sequel) -> Decision | None:
         return None
     scene = replace(scene, sequels=tuple(item for item in scene.sequels if item != sequel))
     groups = [group for group in scene.groups if group.group_id in sequel.after]
+    if any(group.told > sequel.since for group in groups):
+        raise CommandRejected("stale_position", "the position was closed elsewhere")
     if sequel.exits is not None:
         return _instead(scene, sequel, sequel.exits, groups)
     if sequel.rule is None or any(group.is_holding for group in groups):
