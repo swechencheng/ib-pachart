@@ -28,6 +28,7 @@ from pachart.orders.commands import (
 )
 from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.outlook import KEEP, OVERRIDE, Books, Outlook
+from pachart.orders.scene import Sequel
 from pachart.orders.setups import ExitRule, Exits
 from pachart.orders.state import Armed, State, Stranger
 from pachart.orders.view import Level
@@ -155,6 +156,23 @@ def test_all_orders_of_a_line_are_moved(outlook):
     assert [group.living(Role.STOP)[0].wanted for group in state.living] == [990, 990]
 
 
+def test_a_line_takes_no_trade_of_another_contract_along(outlook):
+    """During a roll both may have a stop at the same price."""
+    state = act(state_of(LONG, second(contract=MES_OLD)), Move((STOP_ID,), 990), outlook).state
+
+    assert [group.living(Role.STOP)[0].wanted for group in state.living] == [990, None]
+
+
+def test_an_entry_of_a_pair_is_not_dragged_beyond_the_other_one(outlook):
+    """Its own stop would allow that here, but it is the stop of the other one."""
+    upper = replace(bracket(entry=1020, stop=950, target=1060), pair="p")
+    lower = bracket(side=SELL, entry=990, stop=1020, target=950, group_id="g2", first_id=21)
+    state = state_of(upper, replace(lower, pair="p"))
+
+    assert act(state, Move((ENTRY_ID,), 1010), outlook).state.groups["g2"].leg(23).wanted == 1010
+    assert refusal(state, Move((ENTRY_ID,), 985), outlook) == "not_possible"
+
+
 def test_a_stop_is_not_dragged_beyond_the_market_while_the_execution_of_its_entry_is_missing(outlook):
     """The broker calls the entry filled, so the stop works already and would be filled at once."""
     assert refusal(state_of(LONG), Move((STOP_ID,), 1100), outlook) == "not_possible"
@@ -232,6 +250,24 @@ def test_a_stop_goes_only_when_the_trader_insists(outlook):
     assert act(state_of(LONG), Cancel((STOP_ID,), force=True), outlook).state.groups["g1"].is_waived
 
 
+def test_a_stop_that_is_taken_away_takes_no_other_one_along(outlook):
+    state = act(state_of(LONG, second()), Cancel((STOP_ID,), force=True), outlook).state
+
+    assert [group.living(Role.STOP)[0].cancel_wanted for group in state.living] == [True, False]
+
+
+def test_a_cancelled_entry_takes_the_market_order_along_that_was_to_replace_it(outlook):
+    """A reversal that waits for the same trade, and what replaces another entry, are not meant."""
+    instead, other = (
+        Sequel("MES", MES, BUY, 1, None, Exits(980, 1040), (name,), START) for name in ("g1", "g2")
+    )
+    reversal = Sequel("MES", MES, SELL, 1, RULE, None, ("g1",), START)
+    state = state_of(bracket(), sequels=(instead, other, reversal))
+
+    assert act(state, Cancel((ENTRY_ID,)), outlook).state.sequels == (other, reversal)
+    assert act(state, Cancel((TARGET_ID,)), outlook).state.sequels == state.sequels
+
+
 def lost(name: str, first_id: int) -> dict[int, Stranger]:
     """The orders of a trade that the ledger does not know."""
     roles = (Role.ENTRY, Role.TARGET, Role.STOP)
@@ -306,6 +342,15 @@ def test_a_part_of_a_position_in_an_old_contract_is_closed(outlook):
     assert act(state_of(old), Close("MES", 3, 1), outlook).state.groups["g1"].closing.keep == 2
 
 
+def test_a_number_of_contracts_is_closed_in_the_contract_on_the_chart_first(outlook):
+    """One is open in each of two contracts, and the page shows a position of one."""
+    old = second(contract=MES_OLD)
+
+    state = act(state_of(old, LONG), Close("MES", 1, 1), outlook).state
+
+    assert [name for name, group in state.groups.items() if group.closing] == ["g1"]
+
+
 def test_a_part_is_not_closed_before_it_is_known_what_became_of_the_stop(outlook):
     """The stop may have been filled: one more sale would open the opposite position."""
     lost = changed(opened(bracket(quantity=2)), STOP_ID, state=LegState.UNKNOWN)
@@ -341,14 +386,15 @@ def test_a_flatten_leaves_nothing_behind(outlook, market):
     other = EnterSignal("MNQ", 201, 0, BUY, 1, When.CLOSE, bar, 1009, 1001, RULE)
     waiting = bracket(group_id="w", first_id=41)
     unknown = changed(bracket(group_id="u", first_id=51), 51, state=LegState.UNKNOWN)
-    state = state_of(LONG, waiting, unknown, armed=(Armed(arming), Armed(other)))
+    reversals = tuple(Sequel(item.symbol, item, SELL, 1, RULE, None, ("g1",), START) for item in (MES, MNQ))
+    state = state_of(LONG, waiting, unknown, armed=(Armed(arming), Armed(other)), sequels=reversals)
 
     state = act(state, Flatten("MES"), outlook).state
 
     assert state.groups["g1"].closing
     assert state.groups["w"].entry.cancel_wanted
     assert state.groups["u"].entry.cancel_wanted
-    assert state.armed == (Armed(other),)
+    assert (state.armed, state.sequels) == ((Armed(other),), reversals[1:])
 
 
 def test_a_flatten_is_fine_when_there_is_nothing(outlook):
@@ -372,6 +418,14 @@ def test_break_even_uses_the_average_of_the_position(outlook):
     state = act(state_of(LONG, group), BreakEven("MES"), outlook).state
 
     assert [group.living(Role.STOP)[0].wanted for group in state.living] == [1003, 1003]
+
+
+def test_break_even_does_not_mix_the_contracts_of_a_symbol(outlook):
+    old = opened(bracket(contract=MES_OLD, group_id="old", first_id=31), price=1003)
+
+    state = act(state_of(old, LONG), BreakEven("MES"), outlook).state
+
+    assert [group.living(Role.STOP)[0].wanted for group in state.living] == [None, 1001]
 
 
 @pytest.mark.parametrize("groups", [(), (bracket(),), (replace(LONG, closing=Closing()),)])

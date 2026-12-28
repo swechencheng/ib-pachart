@@ -7,7 +7,7 @@ from pachart.market.bars import Bar
 from pachart.market.calendar import SessionCalendar
 from pachart.market.instruments import CATALOGUE
 from pachart.orders.acts import Outcome
-from pachart.orders.book import Closing, LegState, Repair
+from pachart.orders.book import Closing, LegState, Repair, Way
 from pachart.orders.commands import EnterSignal, When
 from pachart.orders.elsewhere import ODD_SECONDS
 from pachart.orders.model import Side, Trail
@@ -343,6 +343,31 @@ def test_a_close_that_was_given_up_is_tried_again_after_a_minute(outlook, repair
     outcome = at_tick(state_of(failed), replace(outlook, now=now))
 
     assert (outcome.state.groups["g1"].closing is not None) is is_closing
+
+
+TWO = opened(bracket(quantity=2))
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        replace(LONG, repair=Repair.SPENT),
+        replace(with_exit(LONG, state=LegState.FILLED), repair=Repair.SPENT),
+        replace(with_exit(LONG, state=LegState.REJECTED), repair=Repair.READY),
+        replace(
+            with_exit(TWO, state=LegState.REJECTED),
+            repair=Repair.SPENT,
+            closing=Closing(keep=1, way=Way.MARKET),
+        ),
+    ],
+    ids=["its stop was replaced", "a part was closed", "news since then", "a part is being closed"],
+)
+def test_every_other_trade_is_closed_in_time(outlook, group):
+    now = CLOSE_AT - 200
+
+    outcome = at_tick(state_of(replace(group, quiet_since=now - 1)), replace(outlook, now=now))
+
+    assert outcome.state.groups["g1"].closing.keep == 0
 
 
 def test_the_desk_does_not_close_a_moment_earlier(outlook):
