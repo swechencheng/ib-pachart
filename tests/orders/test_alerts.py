@@ -307,6 +307,16 @@ def test_while_an_order_of_the_trade_is_in_doubt_nobody_is_asked_for_another_rea
     assert (alert.level, alert.missing) == (Level.WARN, None)
 
 
+def test_a_doubt_about_another_contract_does_not_keep_the_trader_from_giving_his_word(outlook):
+    other = opened(bracket(group_id="g2", first_id=21, contract=MES_OLD))
+    other = changed(other, 23, state=LegState.UNKNOWN)
+    state = state_of(LONG, other, account={MES_OLD.con_id: 1}, odd_since={MES.con_id: START - 60})
+
+    alert = next(item for item in alerts(state, outlook) if item.kind == "mismatch")
+
+    assert (alert.level, alert.missing) == (Level.BAD, Missing(MES.con_id, 1))
+
+
 def test_each_contract_that_is_missing_has_an_alert_about_its_own_orders(outlook):
     old = opened(bracket(group_id="g2", first_id=21, contract=MES_OLD, target=None))
     odd = dict.fromkeys((MES.con_id, MES_OLD.con_id), START - 60)

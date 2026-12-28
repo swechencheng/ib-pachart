@@ -263,6 +263,9 @@ def test_at_the_limit_an_armed_reversal_still_ends_its_position(stage):
             stage.price(last, "MNQ")
     assert stage.view.day.blocked
     assert len(stage.view.armed) == 1
+    assert [text for text in stage.said if "cancelled: " in text] == [
+        "2 losing trades today, no more entries; cancelled: MNQ buy stop 260.00"
+    ]
 
     stage.market.finish(replace(bar, low=1003))
     stage.desk.on_final_bar("MES")

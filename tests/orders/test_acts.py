@@ -119,6 +119,14 @@ def test_a_signal_at_the_close_is_armed(outlook, market):
     assert refusal(outcome.state, command, outlook) == "duplicate"
 
 
+def test_the_same_side_can_be_armed_in_both_indices(outlook, market):
+    bar = market.running["MES"].time
+    arming = EnterSignal("MES", MES.con_id, 0, BUY, 1, When.CLOSE, bar, 1009, 1001, RULE)
+    other = Armed(replace(arming, symbol="MNQ", con_id=MNQ.con_id))
+
+    assert act(state_of(armed=(other,)), arming, outlook).state.armed == (other, Armed(arming))
+
+
 def test_a_double_click_is_recognised(outlook):
     with pytest.raises(CommandRejected) as caught:
         act(State(), MARKET, outlook, last_entry=START - 0.1)

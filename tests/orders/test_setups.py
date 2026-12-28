@@ -288,3 +288,4 @@ def test_the_swing_trail_is_mirrored_for_a_short():
     )
 
     assert swing_trail(down, Side.SELL, offset=3) == 1000 - ticks(101) + 3
+    assert swing_trail(down[:-1], Side.SELL, offset=3) is None  # no close beyond B yet

@@ -7,6 +7,7 @@ from pachart.orders.model import Side
 from pachart.orders.scene import Sequel, exposure
 from pachart.orders.setups import Exits
 from tests.orders.samples import ENTRY_ID, MES, START, STOP_ID, bracket, changed, fill_of, opened
+from tests.orders.scenes import scene
 from tests.orders.stage import RULE
 
 BUY, SELL = Side.BUY, Side.SELL
@@ -33,6 +34,15 @@ PARTLY = bracket(quantity=3).with_fill(fill_of(bracket(), ENTRY_ID))
 )  # fmt: skip
 def test_what_is_open_or_can_be_filled_counts_once(group: Group, contracts: int):
     assert exposure([group], []) == {BUY: contracts, SELL: 0}
+
+
+def test_a_trade_against_the_position_is_none_of_its_trades():
+    long = opened(bracket(quantity=2))
+    short = opened(bracket(side=SELL, stop=1020, target=960, group_id="g2", first_id=21))
+
+    known = scene(long, short, bracket(group_id="g3", first_id=31))
+
+    assert (known.position, known.trades) == (1, (long,))
 
 
 def test_every_side_has_its_own_count():
