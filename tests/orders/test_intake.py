@@ -93,7 +93,7 @@ def test_an_execution_without_a_reference_is_recognised_by_its_number():
 
     state = take(state_of(group), filled(group, ENTRY_ID, ref=""), NOW, Archive())
 
-    assert state.groups["g1"].entry.filled == 1
+    assert (state.groups["g1"].entry.filled, state.fills[0].role) == (1, Role.ENTRY)
 
 
 @pytest.mark.parametrize(
@@ -113,6 +113,15 @@ def test_an_execution_without_a_number_is_one_of_the_living_order_or_else_of_the
     state = take(state_of(group), filled(group, STOP_ID, order_id=0, price=980), NOW, Archive())
 
     assert (state.fills[-1].order_id, state.groups["g1"].held) == (order_id, 0)
+
+
+def test_an_execution_without_a_number_counts_although_the_group_knows_no_such_order():
+    group = opened(bracket())
+    event = filled(group, STOP_ID, order_id=0, ref=order_ref("g1", Role.EXIT))
+
+    state = take(state_of(group), event, NOW, Archive())
+
+    assert (state.fills[-1].role, state.groups["g1"].held) == (Role.EXIT, 0)
 
 
 def test_a_stop_that_is_filled_while_the_trade_is_being_closed_stays_a_stop():
@@ -173,7 +182,8 @@ def test_an_execution_of_a_trade_that_the_ledger_has_lost_is_logged_and_its_cont
 
 
 def test_an_execution_that_is_not_ours_is_only_logged(caplog):
-    state = State()
+    """Its number can be the same as one of ours."""
+    state = state_of(bracket())
 
     assert take(state, filled(bracket(), ENTRY_ID, ref="manual"), NOW, Archive()) is state
     assert "manual" in caplog.text
@@ -231,18 +241,22 @@ def test_the_orders_of_a_trade_without_a_ledger_are_remembered_while_they_live()
     assert state.forgotten == {MES.con_id}
 
 
-def test_an_unknown_order_in_a_known_group_is_a_stranger_too():
+@pytest.mark.parametrize("is_listed", [False, True], ids=["in a report", "in the lists"])
+def test_an_unknown_order_in_a_known_group_is_a_stranger_too(is_listed):
     group = opened(bracket())
     extra = report(group, STOP_ID, order_id=99, perm_id=5)
+    known = (report(group, TARGET_ID), report(group, STOP_ID))
 
-    state = take(state_of(group), extra, NOW, Archive())
+    state = take(
+        state_of(group), replace(NOTHING, open=(*known, extra)) if is_listed else extra, NOW, Archive()
+    )
 
     assert state.groups["g1"] == group
     assert state.strangers[99].group_id == "g1"
 
 
 def test_a_report_that_says_nothing_about_us_is_ignored():
-    state = State()
+    state = state_of(bracket())
 
     assert take(state, report(bracket(), ENTRY_ID, ref="manual"), NOW, Archive()) is state
 

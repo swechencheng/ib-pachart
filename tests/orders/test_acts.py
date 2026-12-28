@@ -171,13 +171,25 @@ def test_a_line_takes_no_trade_of_another_contract_along(outlook):
     assert [group.living(Role.STOP)[0].wanted for group in state.living] == [990, None]
 
 
-def test_an_entry_of_a_pair_is_not_dragged_beyond_the_other_one(outlook):
-    """Its own stop would allow that here, but it is the stop of the other one."""
+def test_only_exits_are_one_line_the_rest_of_an_entry_is_dragged_alone(outlook):
+    waiting = bracket(quantity=2, type=OrderType.LIMIT)
+    other = bracket(quantity=2, type=OrderType.LIMIT, group_id="g2", first_id=21)
+    partly = (group.with_fill(fill_of(group, group.entry.order_id)) for group in (waiting, other))
+
+    state = act(state_of(*partly), Move((ENTRY_ID,), 1002), outlook).state
+
+    assert [group.entry.aim for group in state.living] == [1002, 1000]
+
+
+def test_an_entry_of_a_pair_is_not_dragged_beyond_the_other_one(outlook, market):
+    """Its own stop would allow that here, and so does the market while the fill of the other one is on its
+    way. But it is the stop of the other one."""
     upper = replace(bracket(entry=1020, stop=950, target=1060), pair="p")
     lower = bracket(side=SELL, entry=990, stop=1020, target=950, group_id="g2", first_id=21)
     state = state_of(upper, replace(lower, pair="p"))
 
     assert act(state, Move((ENTRY_ID,), 1010), outlook).state.groups["g2"].leg(23).wanted == 1010
+    market.trade(980)
     assert refusal(state, Move((ENTRY_ID,), 985), outlook) == "not_possible"
 
 

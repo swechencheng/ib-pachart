@@ -22,9 +22,11 @@ from tests.orders.samples import (
     START,
     STOP_ID,
     bracket,
+    changed,
     failures,
     fill_of,
     opened,
+    state_of,
 )
 from tests.orders.stage import signal
 
@@ -189,6 +191,13 @@ def test_the_limits_of_the_day_are_told_until_they_are_overridden(market):
     assert (allowed.losers, allowed.blocked) == (2, "")
 
 
+def test_no_limit_is_lifted_before_one_is_reached(market):
+    """The mark of the trader stays when a corrected execution makes a loser a winner."""
+    state = State(marks=frozenset({("2026-12-23", OVERRIDE)}))
+
+    assert not outlook(market).day(state).is_lifted
+
+
 def test_a_new_trade_date_starts_with_nothing(market):
     state = State().with_groups([loser(), loser("g2", 21)])
 
@@ -240,6 +249,20 @@ def test_a_signal_that_is_armed_in_another_symbol_is_none_of_this_scene(market):
     scene = outlook(market).scene(State(armed=(Armed(there), Armed(here))), "MES")
 
     assert scene.armed == (Side.BUY,)
+
+
+@pytest.mark.parametrize(
+    ("contract", "order_id", "is_settling"),
+    [(MES, ENTRY_ID, True), (MNQ, ENTRY_ID, False), (MNQ, STOP_ID, True)],
+    ids=["an entry here", "an entry in the other symbol", "a way out in the other symbol"],
+)
+def test_a_new_trade_waits_for_the_execution_of_a_fill_that_matters_to_it(
+    market, contract, order_id, is_settling
+):
+    """An entry changes the position in its own symbol, a way out the result of the day."""
+    group = changed(opened(bracket(contract=contract)), order_id, reported=2)
+
+    assert outlook(market).scene(state_of(group), "MES").is_settling is is_settling
 
 
 def test_a_scene_tells_what_stands_in_the_way(market):
