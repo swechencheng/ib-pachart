@@ -13,7 +13,7 @@ from typing import Final
 
 from pachart.orders.book import Fill, Group, Leg, LegState, Repair, Terms, Way
 from pachart.orders.broker import OrderReport, OrderState, Refused, Request
-from pachart.orders.model import Role, parse_ref
+from pachart.orders.model import OrderType, Role, parse_ref
 from pachart.orders.setups import Exits
 
 CONFIRM_SECONDS: Final = 10.0  # how long an answer may take before the broker is asked again
@@ -134,12 +134,19 @@ def _living(leg: Leg, report: OrderReport, now: float) -> Leg:
     state = LegState(report.state.value)
     if leg.asked is not None and _confirms(leg.terms, leg.asked, terms):
         leg = replace(leg, asked=None, refused=None, tries=0)
-    if state is LegState.CANCELLING and leg.state is not state and not leg.cancel_sent:
+    if leg.state is not state and _is_beginning(leg, state):
         leg = replace(leg, since=now)
     if leg.state is LegState.LOST:
         leg = replace(leg, cancel_wanted=True)  # given up already, something else may stand in its place
     is_fulfilled = leg.asked is None and leg.wanted == terms.price
     return replace(leg, state=state, terms=terms, wanted=None if is_fulfilled else leg.wanted)
+
+
+def _is_beginning(leg: Leg, state: LegState) -> bool:
+    """Whether its time counts from this word: a cancel that is not ours, or an order at market that works and
+    has to be filled now."""
+    is_due = state is LegState.WORKING and leg.type is OrderType.MARKET
+    return not leg.cancel_sent and (is_due or state is LegState.CANCELLING)
 
 
 def _confirms(old: Terms, asked: Terms, new: Terms) -> bool:

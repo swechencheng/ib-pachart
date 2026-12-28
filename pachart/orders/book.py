@@ -73,7 +73,7 @@ class Leg:
     tries: int = 0  # changes in a row that got lost
     cancel_wanted: bool = False  # by the trader, or because of another group
     cancel_sent: bool = False
-    since: float = 0.0  # when the last request about it was sent
+    since: float = 0.0  # when the last request about it was sent, or something new began
     not_before: float = 0.0  # it is left alone until then
     note: str = ""  # the broker's last words about it
 

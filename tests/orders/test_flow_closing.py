@@ -411,6 +411,31 @@ def test_an_entry_at_market_that_waits_is_taken_back(stage):
     assert "MES buy at market is not filled, it is taken back" in stage.said
 
 
+def test_a_slow_line_is_no_reason_to_take_an_order_at_market_back(stage):
+    """The word that it works and its fill come right after each other, so its time begins with the first."""
+    stage.broker.holds_news = True
+    stage.do(now())
+    stage.wait(3)
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(3)
+
+    assert (stage.position, stage.broker.sent.count("cancel entry")) == (1, 0)
+    assert not any("is not filled" in text for text in stage.said)
+
+
+def test_an_order_at_market_has_its_time_when_the_exchange_wakes_up(stage):
+    """It was sent into a halt of the exchange, and is filled as soon as that is over."""
+    stage.broker.sleep()
+    stage.do(now())
+    stage.wait(5)
+
+    stage.broker.wake()
+    stage.wait(3)
+
+    assert (stage.position, stage.broker.sent.count("cancel entry")) == (1, 0)
+
+
 # --- partial fills --------------------------------------------------------------------------------------
 
 
