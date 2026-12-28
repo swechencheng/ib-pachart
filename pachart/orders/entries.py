@@ -193,7 +193,7 @@ def _turn_or_leave(scene: Scene, command: SidedEntry) -> Decision:
         return _reverse(scene, command, is_fired=True)
     except CommandRejected as error:
         note = Note(Level.WARN, f"{command.symbol} is not reversed: {error}")
-    left = _leave(scene, replace(command, reverse=False), is_fired=True)
+    left = _leave(scene, command, is_fired=True)
     return replace(left, notes=(*left.notes, note))
 
 
@@ -360,13 +360,11 @@ def _waits_for_its_bar(scene: Scene, command: SidedEntry, is_fired: bool) -> boo
     """Whether a signal still has to wait for the end of its bar."""
     if is_fired or not isinstance(command, EnterSignal) or command.when is When.NOW:
         return False
-    if scene.running is not None and scene.running.time == command.bar_time:
-        if command.side in scene.armed:
-            raise CommandRejected("duplicate", f"a {command.side.word} at the close is already waiting")
-        return True
-    if scene.bars and scene.bars[-1].time == command.bar_time:
-        return False
-    raise CommandRejected("stale_price", "this bar is not the running one any more")
+    if scene.running is None or scene.running.time != command.bar_time:
+        return False  # its bar has just ended, or `_check_button` refuses it
+    if command.side in scene.armed:
+        raise CommandRejected("duplicate", f"a {command.side.word} at the close is already waiting")
+    return True
 
 
 def _check_button(scene: Scene, command: SidedEntry, *, is_exact: bool) -> None:
