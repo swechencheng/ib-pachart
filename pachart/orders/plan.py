@@ -254,7 +254,7 @@ def _new_orders(group: Group, facts: Facts) -> tuple[Action, ...]:
         return ()
     if group.closing is not None:
         return _market_exit(group, group.closing, facts)
-    if group.mend is None or group.living():
+    if group.mend is None or group.living() or facts.lacks >= group.held:
         return ()
     return (NewExits(group.mend, group.held),)
 

@@ -271,6 +271,7 @@ class Group:
     bare_since: float | None = None  # since when the open quantity lacks a working stop
     passed_since: float | None = None  # since when the market is beyond a stop that works
     told: float = 0.0  # when the trader has said last that some of it was closed somewhere else
+    renewed: float = 0.0  # when he has last wished other exits, for which the present ones have to go
 
     @property
     def symbol(self) -> str:

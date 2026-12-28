@@ -98,6 +98,7 @@ def everything() -> Group:
         bare_since=START + 4,
         passed_since=START + 5,
         told=START + 6,
+        renewed=START + 7,
     )
 
 

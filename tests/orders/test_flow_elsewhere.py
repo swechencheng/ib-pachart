@@ -9,7 +9,7 @@ from pachart.config import StopMode
 from pachart.errors import CommandRejected
 from pachart.orders.broker import BrokerPosition, Filled, Request
 from pachart.orders.commands import Cancel, Settle, SetTrail, When
-from pachart.orders.model import Role, Side, Trail
+from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.setups import ExitRule
 from pachart.orders.view import Level
 from tests.orders.by_hand import BREAK, DUE, account, call_off, enter, go_to, said, tell_account
@@ -305,6 +305,33 @@ def test_the_trader_can_give_a_stop_to_a_trade_that_only_looks_closed(stage):
     stage.wait(12)
 
     assert (set(alive(stage)), stage.prices(STOP), stage.position) == ({STOP, TARGET}, [989], 1)
+
+
+@pytest.mark.parametrize("trades", [1, 2])
+def test_a_trade_that_only_looks_closed_keeps_a_stop_when_its_target_is_taken_away(stage, trades):
+    enter(stage)
+    if trades == 2:
+        stage.do(at(1025, position=1, stop=1000, target=1060))
+        stage.price(1025)
+    stage.broker.by_hand(-trades)
+    stage.wait(12)
+
+    stage.do(Cancel((stage.leg(TARGET, 0).order_id,)))
+    stage.wait(12)
+
+    assert (account(stage), stage.position, alive(stage)) == (0, trades, [STOP] * trades)
+
+
+def test_a_trade_that_only_looks_closed_can_be_given_a_target(stage):
+    enter(stage)
+    stage.do(Cancel((stage.leg(TARGET).order_id,)))
+    stage.broker.by_hand(-1)
+    stage.wait(12)
+
+    stage.do(at(1050, SELL, OrderType.LIMIT, position=1))
+    stage.wait(12)
+
+    assert (account(stage), stage.prices(STOP, TARGET)) == (0, [1000, 1050])
 
 
 def test_the_part_that_stays_has_its_stop_again_after_the_word_of_the_trader(stage):

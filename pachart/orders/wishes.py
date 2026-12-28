@@ -68,7 +68,7 @@ def cancel(group: Group, leg: Leg, facts: Facts, *, is_sure: bool) -> Group:
     if leg.role is Role.TARGET:  # the broker ends the stop with it, so the desk must be free to replace that
         _check_replaceable(group, facts)
         mend = None if group.mend is None else replace(group.mend, target=None)
-        group = replace(group, mend=mend, repair=Repair.READY)
+        group = replace(group, mend=mend, repair=Repair.READY, renewed=facts.now)
     if leg.role is not Role.STOP:
         return group.with_leg(leg.unwanted())
     if group.held == 0:
@@ -119,7 +119,7 @@ def take_profit(group: Group, price: int, facts: Facts) -> Group:
     if stop is None:
         raise _impossible('a trade is without a stop: "Protect now" brings a target too')
     _check_replaceable(group, facts)
-    return replace(group, mend=Exits(stop, price), repair=Repair.READY)
+    return replace(group, mend=Exits(stop, price), repair=Repair.READY, renewed=facts.now)
 
 
 def protect(group: Group, exits: Exits, facts: Facts) -> Group:
@@ -135,7 +135,7 @@ def protect(group: Group, exits: Exits, facts: Facts) -> Group:
         raise _impossible("a new stop is on its way already")
     if group.is_in_doubt:
         raise _impossible("first it has to be settled what became of its orders")
-    return replace(group, mend=exits, is_waived=False, repair=Repair.SPENT)
+    return replace(group, mend=exits, is_waived=False, repair=Repair.SPENT, renewed=facts.now)
 
 
 def settle(group: Group, order_id: int | None, price: int | None, now: float) -> Group:

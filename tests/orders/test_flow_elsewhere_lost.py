@@ -1,11 +1,14 @@
-"""A close gets lost because IBKR does not hear the gateway for a while, and the gateway does not say so. The
-trader takes his phone instead. When IBKR hears it again, the desk goes on with what is left to close."""
+"""A wish gets lost because IBKR does not hear the gateway for a while, and the gateway does not say so. The
+trader takes his phone instead. When IBKR hears it again, the desk goes on only with what is still there."""
 
 import pytest
 
-from pachart.orders.commands import Close
+from pachart.orders.commands import Cancel, Close
+from pachart.orders.model import OrderType, Role, Side
 from tests.orders.by_hand import account, call_off, enter
 from tests.orders.stage import alive, at
+
+SELL = Side.SELL
 
 
 @pytest.mark.parametrize("seconds", [4, 11, 60])
@@ -57,3 +60,64 @@ def test_of_two_trades_whose_close_got_lost_only_one_is_closed_after_the_other_w
     stage.wait(60)
 
     assert (account(stage), stage.position, alive(stage)) == (0, 1, [])
+
+
+# --- other exits ----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("deed", ["closed and called off", "closed", "nothing"])
+@pytest.mark.parametrize("arrives", [False, True], ids=["lost", "late"])
+@pytest.mark.parametrize("wish", ["target away", "new target"])
+def test_new_exits_are_placed_only_when_the_trade_was_not_closed_over_there_meanwhile(
+    stage, wish, arrives, deed
+):
+    enter(stage)
+    target = stage.leg(Role.TARGET).order_id
+    if wish == "new target":
+        stage.do(Cancel((target,)))
+        stage.wait(12)
+    stage.broker.holds_requests = stage.broker.holds_news = True
+    stage.do(Cancel((target,)) if wish == "target away" else at(1050, SELL, OrderType.LIMIT, position=1))
+    stage.wait(4)
+    if deed != "nothing":
+        stage.broker.by_hand(-1)
+    if deed == "closed and called off":
+        call_off(stage)
+    stage.wait(4)
+    placed = stage.broker.sent.count("place stop: sell 1 at 1000")
+    if not arrives:
+        stage.broker.inbox.clear()
+    stage.broker.holds_requests = stage.broker.holds_news = False
+    stage.broker.arrive()
+    stage.broker.deliver()
+
+    stage.wait(60)
+
+    is_open = deed == "nothing"
+    assert (account(stage), stage.position) == (int(is_open), 1)
+    assert stage.broker.sent.count("place stop: sell 1 at 1000") == placed + is_open
+
+
+@pytest.mark.parametrize("is_told", [False, True])
+def test_no_trade_gets_a_new_stop_when_both_were_closed_while_their_target_was_to_go(stage, is_told):
+    """The trader sees one target for the two. What the broker is asked for again after the outage is not."""
+    enter(stage)
+    stage.do(at(1025, position=1, stop=1000, target=1060))
+    stage.price(1025)
+    stage.broker.holds_requests = stage.broker.holds_news = True
+    stage.do(Cancel((stage.leg(Role.TARGET, 0).order_id,)))
+    stage.wait(4)
+    stage.broker.by_hand(-2)
+    before = len(stage.broker.sent)
+    if is_told:
+        stage.broker.disconnect()
+    stage.broker.inbox.clear()
+    stage.broker.holds_requests = stage.broker.holds_news = False
+    if is_told:
+        stage.broker.connect()
+    stage.broker.deliver()
+
+    stage.wait(60)
+
+    assert (account(stage), stage.position) == (0, 2)
+    assert not [text for text in stage.broker.sent[before:] if text.startswith("place")]

@@ -526,6 +526,8 @@ def test_new_exits_protect_what_is_open():
     flat = group.with_fill(fill_of(group, STOP_ID, price=980, quantity=2))
 
     assert plan(group, facts()) == (NewExits(Exits(985, 1040), 2),)
+    assert plan(group, facts(lacks=1)) == (NewExits(Exits(985, 1040), 2),)
+    assert plan(group, facts(lacks=2)) == ()  # the account does not hold any of it
     assert plan(flat, facts()) == ()
 
 

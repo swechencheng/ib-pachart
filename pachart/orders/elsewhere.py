@@ -185,16 +185,14 @@ def _rank(group: Group) -> int:
 
 
 def lost(state: State, lacks: Mapping[int, int]) -> dict[str, int]:
-    """What the account has ceased to hold of each trade since its close was wished: somebody has closed it
-    elsewhere instead. What was missing before says nothing: "Close" is the word of the trader."""
+    """What the account has ceased to hold of each trade since its close or other exits for it were wished:
+    somebody has closed it elsewhere instead. What was missing before says nothing: the trader knows it."""
     parts, found = by_trade(state, lacks), {}
-    for group in state.living:
-        if group.closing is None or group.group_id not in parts:
-            continue
-        con_id = group.contract.con_id
-        before = _count_at(state.lacks.get(con_id, ()), group.closing.since)
-        if _is_more(lacks[con_id], before):
-            found[group.group_id] = parts[group.group_id]
+    for name, count in parts.items():
+        group = state.groups[name]
+        con_id, since = group.contract.con_id, group.renewed if group.closing is None else group.closing.since
+        if _is_more(lacks[con_id], _count_at(state.lacks.get(con_id, ()), since)):
+            found[name] = count
     return found
 
 
@@ -206,12 +204,17 @@ def reconsidered(state: State, outlook: Outlook, *, is_new_link: bool = False) -
 
 
 def _without(group: Group, count: int) -> Group:
-    """So many contracts of it count as closed, and what is gone as a whole gets no new exits."""
+    """So many contracts of it count as closed. What is gone as a whole gets no new exits, and its target need
+    not go any more: the stop would end with it, and a new one would follow."""
     closing = group.closing
     if closing is not None and closing.gone < count:
         keep = min(group.held, closing.keep + count - closing.gone)
         closing = replace(closing, keep=keep, gone=count, way=Way.MARKET)
-    return replace(group, closing=closing, mend=None if count >= group.held else group.mend)
+    group = replace(group, closing=closing)
+    if count < group.held:
+        return group
+    targets = (replace(leg, cancel_wanted=False) for leg in group.living(Role.TARGET))
+    return replace(group.with_legs(targets), mend=None)
 
 
 def _lack(here: Sequence[int], there: int) -> int:
