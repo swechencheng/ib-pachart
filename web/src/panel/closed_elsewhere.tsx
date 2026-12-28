@@ -3,7 +3,7 @@
 import { useSignal } from "@preact/signals";
 import type { JSX } from "preact";
 import { priceText } from "../format.ts";
-import type { InstrumentInfo, Missing, Position } from "../protocol.ts";
+import type { Group, InstrumentInfo, Missing, Position } from "../protocol.ts";
 import { lastPrice, market } from "../state.ts";
 import { closedElsewhere } from "../trade/actions.ts";
 import { CommandKey } from "./command_key.tsx";
@@ -15,9 +15,12 @@ import { instrumentOf } from "./shown_contract.ts";
 
 export function ClosedElsewhere({ missing }: { readonly missing: Missing }): JSX.Element | null {
   const isAsking = useSignal(false);
-  const position = painted.trade.value?.positions.find(({ contractId }) => contractId === missing.contractId);
-  const instrument = position === undefined ? null : instrumentOf(position.symbol);
-  if (position === undefined || instrument === null) return null;
+  const { positions = [], groups = [] } = painted.trade.value ?? {};
+  const isMeant = ({ contractId }: Position | Group): boolean => contractId === missing.contractId;
+  const position = positions.find(isMeant); // none when the reversal of that trade has been filled: the two make zero
+  const symbol = position?.symbol ?? groups.find(isMeant)?.symbol;
+  const instrument = symbol === undefined ? null : instrumentOf(symbol);
+  if (instrument === null) return null;
   return (
     <>
       {isAsking.value && <PriceForm missing={missing} position={position} instrument={instrument} />}
@@ -32,7 +35,7 @@ export function ClosedElsewhere({ missing }: { readonly missing: Missing }): JSX
 
 interface FormProps {
   readonly missing: Missing;
-  readonly position: Position;
+  readonly position: Position | undefined;
   readonly instrument: InstrumentInfo;
 }
 
@@ -50,7 +53,7 @@ function PriceForm({ missing, position, instrument }: FormProps): JSX.Element {
         counts="at once"
         value={price}
         write={(ticks) => priceText(ticks, instrument)}
-        read={(text) => readPriceNear(text, instrument, marketPrice(contractId) ?? position.average)}
+        read={(text) => readPriceNear(text, instrument, marketPrice(contractId) ?? position?.average ?? null)}
         step={stepPrice}
         apply={(ticks) => (price.value = ticks)}
         onWrong={(is) => (isWrong.value = is)}
@@ -63,7 +66,7 @@ function PriceForm({ missing, position, instrument }: FormProps): JSX.Element {
           return ticks === null ? null : () => closedElsewhere(missing, ticks);
         }}
       >
-        {quantity < Math.abs(position.quantity) ? "Book it and reduce its orders" : "Book it and cancel its orders"}
+        {quantity < Math.abs(position?.quantity ?? 0) ? "Book it and reduce its orders" : "Book it and cancel its orders"}
       </CommandKey>
     </div>
   );

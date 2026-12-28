@@ -96,6 +96,17 @@ test("nonsense is not sent", async () => {
   }
 });
 
+test("the trader can say it when the reversal of that trade has been filled and the two make zero here", async () => {
+  const [long] = longTrade().groups;
+  const stage = open(closed(2, { positions: [], groups: [{ ...long!, id: "g2", side: -1 }, long!] }));
+  await ask(stage);
+
+  click(stage.key(BOOK));
+  await stage.pass(0);
+
+  expect(stage.server.commands).toEqual([{ c: "closedElsewhere", contractId: 11, quantity: 2, price: 27640 }]);
+});
+
 const older = (position: Partial<Position> = {}): Trade =>
   longTrade({ positions: [{ ...positionOf(1), ...OLD, ...position }], alerts: [lacks(1, OLD.contractId)] });
 
@@ -133,6 +144,6 @@ test("without the broker nobody knows what the account holds", async () => {
 });
 
 test("there is nothing to say about a position that has just gone, or whose index is not set up here", () => {
-  expect(names(open(closed(2, { positions: [] })))).toEqual([]);
+  expect(names(open(closed(2, { positions: [], groups: [] })))).toEqual([]);
   expect(names(open(older({ symbol: "CL" })))).toEqual([]);
 });
