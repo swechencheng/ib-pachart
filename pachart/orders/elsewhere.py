@@ -246,14 +246,17 @@ def closed_elsewhere(state: State, command: ClosedElsewhere, outlook: Outlook) -
     return state, Note(Level.INFO, _booked(command, facts, is_alive=is_alive))
 
 
-def _moment(state: State, con_id: int, gone: Iterable[str], outlook: Outlook) -> float:
-    """When these trades were closed: before anything that the others have bought or sold since the account
-    began to lack them, because average and result follow the order of the executions."""
+def _moment(state: State, con_id: int, gone: Mapping[str, int], outlook: Outlook) -> float:
+    """When these trades were closed: after their entries, and before anything that the others have bought or
+    sold since the account began to lack them. Average and result follow the order of the executions."""
     known = state.lacks.get(con_id)
     since = known[-1].since if known else 0.0
     since = (since or outlook.read_since) - ODD_SECONDS  # it may begin anew while an order of ours is filled
-    later = [it.moment for it in _fills(state, con_id) if it.group_id not in gone and it.moment >= since]
-    return min(later) - _BEFORE_SECONDS if later else outlook.now
+    entries = (it.moment for name in gone for it in state.groups[name].fills if it.role is Role.ENTRY)
+    begun = max(entries, default=0.0)
+    others = (it.moment for it in _fills(state, con_id) if it.group_id not in gone)
+    later = [moment for moment in others if moment >= max(since, begun)]
+    return max(begun, min(later) - _BEFORE_SECONDS) if later else outlook.now
 
 
 def _checked(state: State, command: ClosedElsewhere, outlook: Outlook) -> Facts:

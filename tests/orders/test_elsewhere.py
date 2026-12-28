@@ -372,6 +372,20 @@ def test_the_word_stands_before_what_another_trade_has_done_since_the_account_la
 
 
 @pytest.mark.parametrize(
+    ("bought", "moment"), [(START - 62, START), (START - 60, START - 60), (START - 50, START - 51)]
+)
+def test_the_word_never_stands_before_the_trade_itself(outlook, bought, moment):
+    """The trade was closed three seconds after its entry, and another one began in the same minute."""
+    gone, other = filled_at(trade("g1", age=300), START - 60), filled_at(trade("g2", age=90), bought)
+    state = state_of(gone, other, account={MES.con_id: 1}, odd_since={MES.con_id: START - 57})
+    state = replace(state, lacks={MES.con_id: (Lack(1, START - 57),)})
+
+    after, _ = closed_elsewhere(state, ClosedElsewhere(MES.con_id, 1, 1003), outlook)
+
+    assert [fill.moment for fill in after.fills if fill.is_word] == [moment]
+
+
+@pytest.mark.parametrize(
     ("contract", "near", "far"), [(MES, 1207, 1208), (MES, 805, 804), (MES_OLD, 1200, 1201)]
 )
 def test_the_price_must_be_near_the_last_one_and_where_nobody_knows_that_near_the_entry(
