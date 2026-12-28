@@ -8,7 +8,7 @@ from pachart.market.ports import Quote
 from pachart.orders import position
 from pachart.orders.book import Closing, Group, LegState, Repair, Way
 from pachart.orders.facts import Facts
-from pachart.orders.model import Side, Trail
+from pachart.orders.model import OrderType, Side, Trail
 from pachart.orders.setups import Exits
 from tests.orders.samples import (
     ENTRY_ID,
@@ -43,6 +43,22 @@ def trades(*sizes: int, **options) -> tuple[Group, ...]:
 
 def keeps(groups: tuple[Group, ...]) -> dict[str, int]:
     return {group.group_id: group.closing.keep for group in groups if group.closing}
+
+
+def test_a_position_is_whatever_shares_its_stop():
+    """An entry that waits alone keeps its own stop, and so does a trade on the other side."""
+    (trade, leaving) = trades(1, 1)
+    leaving = replace(leaving, closing=Closing())
+    add = replace(bracket(group_id="add", first_id=31), is_added=True)
+    coming = bracket(type=OrderType.MARKET, entry=None, group_id="market", first_id=41)
+    refused = changed(replace(coming, group_id="refused"), 41, state=LegState.REJECTED)
+    alone = bracket(group_id="alone", first_id=51)
+    short = opened(bracket(side=Side.SELL, stop=1020, target=960, group_id="short", first_id=61))
+    groups = (trade, leaving, add, coming, refused, alone, short)
+
+    assert position.members(groups, 1) == (trade, add, coming)
+    assert position.members(groups, -1) == (short,)
+    assert position.involved(groups) == (trade, leaving, coming, short)
 
 
 # --- closing --------------------------------------------------------------------------------------------
@@ -81,7 +97,13 @@ def test_a_partial_close_ignores_trades_in_the_other_direction():
     longs = trades(2)
     short = opened(bracket(side=Side.SELL, stop=1020, target=960, group_id="s", first_id=91))
 
-    assert keeps(position.close_part((*longs, short), 1, NOW)) == {"g1": 1}
+    assert keeps(position.close_part((*longs, replace(short, created=NOW)), 1, NOW)) == {"g1": 1}
+
+
+def test_a_part_of_a_short_position_is_closed_in_the_same_way():
+    shorts = trades(1, 1, side=Side.SELL, stop=1020, target=960)
+
+    assert keeps(position.close_part(shorts, 1, NOW)) == {"g2": 0}
 
 
 def test_a_second_partial_close_waits_for_the_first():
@@ -143,6 +165,26 @@ def test_an_exit_at_a_price_gives_a_stop_to_a_trade_without_one():
 
     assert after.mend == Exits(985, 1040)
     assert not after.is_waived
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"closing": Closing()},
+        {"fills": ()},
+        {"legs": changed(trades(1, 1)[1], 22, state=LegState.UNKNOWN).legs},
+    ],
+    ids=["closing", "not open", "in doubt"],
+)
+def test_an_exit_leaves_a_trade_as_it_is_that_cannot_get_a_stop_now(change):
+    """The stops of the others move all the same."""
+    trade, other = trades(1, 1)
+    bare = changed(replace(other, is_waived=True, **change), 23, state=LegState.CANCELLED)
+
+    after = position.exit_at((trade, bare), 985, facts())
+
+    assert [group.leg(leg_id).wanted for group, leg_id in zip(after, (13, 23), strict=True)] == [985, None]
+    assert after[1] == bare
 
 
 @pytest.mark.parametrize(
@@ -250,10 +292,13 @@ def test_the_swing_trail_waits_for_a_confirmed_swing():
 
 @pytest.mark.parametrize("change", [{"trail": Trail.OFF}, {"closing": Closing()}], ids=["off", "closing"])
 def test_some_trades_are_not_trailed(change):
+    """The bars have a swing low at 984 and end above it, so either way of trailing would move the stop."""
     (group,) = position.set_trail(trades(1), Trail.BAR)
     group = replace(group, **change)
+    lows = [990, 985, 982, 988, 991, 986, 984, 989, 990, 995]
+    bars = tuple(bar(number, low, low + 6) for number, low in enumerate(lows))
 
-    assert position.follow((group,), (bar(0, 990, 1005),), facts(), offset=3) == ((group,), None)
+    assert position.follow((group,), bars, facts(), offset=3) == ((group,), None)
 
 
 @pytest.mark.parametrize(("stop", "after"), [(970, 989), (995, 995)])
@@ -274,6 +319,12 @@ def test_a_trailing_stop_that_the_market_has_reached_is_told_and_not_wished(last
 
     assert price == reached
     assert after.leg(STOP_ID).wanted == (989 if last == 990 else None)
+
+
+def test_a_trailing_stop_of_an_add_that_still_waits_closes_nothing():
+    (group,) = position.set_trail((replace(bracket(), is_added=True),), Trail.BAR)
+
+    assert position.follow((group,), (bar(0, 990, 1005),), facts(980), offset=3) == ((group,), None)
 
 
 def test_a_stop_that_is_there_already_is_not_reached_once_more():

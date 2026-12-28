@@ -123,22 +123,65 @@ def test_an_entry_is_not_moved_far_behind_the_market(type, price, quote):
     assert "1.25" in text
 
 
+GONE = "this order does not exist any more"
+IN_DOUBT = "it is not known what became of this order"
+ENDING = "this order is being cancelled"
+AT_MARKET = bracket(type=OrderType.MARKET, entry=None)
+
+
 @pytest.mark.parametrize(
-    ("group", "order_id", "code"),
+    ("group", "order_id", "text"),
     [
-        (changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED), STOP_ID, "not_found"),
-        (changed(opened(bracket()), STOP_ID, state=LegState.UNKNOWN), STOP_ID, "not_possible"),
-        (changed(opened(bracket()), STOP_ID, state=LegState.UNSURE), STOP_ID, "not_possible"),
-        (changed(opened(bracket()), TARGET_ID, cancel_wanted=True), TARGET_ID, "not_possible"),
-        (changed(opened(bracket()), TARGET_ID, state=LegState.CANCELLING), TARGET_ID, "not_possible"),
-        (with_exit(opened(bracket())), EXIT_ID, "not_possible"),
-        (replace(opened(bracket()), closing=Closing()), STOP_ID, "not_possible"),
-        (replace(opened(bracket()), mend=Exits(985, None)), TARGET_ID, "not_possible"),
+        (changed(opened(bracket()), TARGET_ID, state=LegState.CANCELLED), TARGET_ID, GONE),
+        (changed(opened(bracket()), TARGET_ID, state=LegState.UNKNOWN), TARGET_ID, IN_DOUBT),
+        (changed(opened(bracket()), TARGET_ID, state=LegState.UNSURE), TARGET_ID, IN_DOUBT),
+        (changed(opened(bracket()), TARGET_ID, state=LegState.ABSENT), TARGET_ID, IN_DOUBT),
+        (changed(opened(bracket()), TARGET_ID, cancel_wanted=True), TARGET_ID, ENDING),
+        (changed(opened(bracket()), TARGET_ID, cancel_sent=True), TARGET_ID, ENDING),
+        (changed(opened(bracket()), TARGET_ID, state=LegState.CANCELLING), TARGET_ID, ENDING),
+        (AT_MARKET, ENTRY_ID, "a market order has no price"),
+        (replace(opened(bracket()), closing=Closing()), TARGET_ID, "the trade is being closed"),
+        (
+            replace(opened(bracket()), mend=Exits(985, None)),
+            TARGET_ID,
+            "the exits are being replaced, try again in a moment",
+        ),
     ],
-    ids=["over", "unknown", "unsure", "unwanted", "cancelling", "market order", "closing", "being replaced"],
+    ids=[
+        "over",
+        "unknown",
+        "unsure",
+        "in no list",
+        "unwanted",
+        "cancel sent",
+        "cancelling",
+        "market order",
+        "closing",
+        "being replaced",
+    ],
 )
-def test_an_order_that_is_about_to_change_or_end_is_not_moved(group, order_id, code):
-    assert refusal(moved, group, order_id, 985)[0] == code
+def test_an_order_that_is_about_to_change_or_end_is_not_moved(group, order_id, text):
+    code = "not_found" if text == GONE else "not_possible"
+
+    assert refusal(moved, group, order_id, 1030) == (code, text)
+
+
+@pytest.mark.parametrize(
+    ("role", "old", "new", "mend"),
+    [
+        (Role.STOP, 985, 990, Exits(990, 1040)),
+        (Role.TARGET, 1040, 1050, Exits(985, 1050)),
+        (Role.TARGET, 1040, None, Exits(985, None)),
+        (Role.STOP, 980, 990, Exits(985, 1040)),
+        (Role.TARGET, 1060, 1050, Exits(985, 1040)),
+        (Role.TARGET, 985, 990, Exits(985, 1040)),
+        (Role.STOP, 1040, 1050, Exits(985, 1040)),
+    ],
+)
+def test_a_dragged_line_takes_the_new_exits_along_that_are_to_stand_there(role, old, new, mend):
+    group = replace(opened(bracket(stop=970, target=1060)), mend=Exits(985, 1040))
+
+    assert wishes.shift(group, role, old, new).mend == mend
 
 
 # --- cancelling -----------------------------------------------------------------------------------------
@@ -177,6 +220,7 @@ def test_a_waiting_entry_keeps_its_stop():
         (replace(opened(bracket()), closing=Closing()), TARGET_ID, "not_possible"),
         (changed(opened(bracket()), TARGET_ID, state=LegState.UNKNOWN), TARGET_ID, "not_possible"),
         (changed(opened(bracket()), TARGET_ID, state=LegState.FILLED), TARGET_ID, "not_found"),
+        (changed(bracket(), TARGET_ID, state=LegState.CANCELLED, cancel_wanted=True), TARGET_ID, "not_found"),
     ],
 )
 def test_some_orders_cannot_be_cancelled(group, order_id, code):
@@ -187,6 +231,24 @@ def test_a_cancel_that_is_asked_for_twice_is_the_same_as_once():
     group = changed(opened(bracket()), TARGET_ID, state=LegState.CANCELLING, cancel_wanted=True)
 
     assert wishes.cancel(group, group.leg(TARGET_ID), facts(), is_sure=False) == group
+
+
+def test_the_target_of_a_waiting_entry_goes_also_while_the_market_is_closed():
+    """No stop of an open trade ends with it."""
+    after = wishes.cancel(bracket(), bracket().leg(TARGET_ID), facts(is_open=False), is_sure=False)
+
+    assert after.leg(TARGET_ID).cancel_wanted
+
+
+def test_the_stop_that_ends_with_its_target_may_be_placed_again():
+    """Also when the desk has done that once before in this trade."""
+    group = replace(opened(bracket()), repair=Repair.SPENT)
+    bare = opened(bracket(target=None))
+
+    after = wishes.cancel(group, group.leg(TARGET_ID), facts(), is_sure=False)
+    replaced = wishes.take_profit(replace(bare, repair=Repair.SPENT), 1040, facts())
+
+    assert (after.repair, replaced.repair) == (Repair.READY, Repair.READY)
 
 
 def test_a_target_that_is_taken_away_does_not_come_back_with_the_new_exits():
@@ -238,6 +300,12 @@ def test_a_partial_close_keeps_the_wishes_for_what_stays_open():
     assert (after.leg(STOP_ID).wanted, after.leg(TARGET_ID).wanted) == (990, 1050)
 
 
+def test_a_partial_close_keeps_the_new_exits_for_what_stays_open():
+    group = replace(opened(bracket(quantity=3)), mend=Exits(985, 1050))
+
+    assert wishes.close(group, NOW, keep=2).mend == Exits(985, 1050)
+
+
 def test_a_second_close_is_harmless():
     group = replace(opened(bracket()), closing=Closing(way=Way.MARKET, since=NOW - 5, refusals=2))
 
@@ -265,8 +333,19 @@ def test_a_full_close_takes_over_from_a_partial_one():
         (opened(bracket(side=Side.SELL, stop=1020, target=960)), 1025, None),
         (changed(opened(bracket()), STOP_ID, state=LegState.CANCELLING), 985, None),
         (changed(opened(bracket()), STOP_ID, state=LegState.UNKNOWN), 985, None),
+        (changed(opened(bracket()), STOP_ID, state=LegState.ABSENT), 985, None),
     ],
-    ids=["nearer", "same", "further", "nearer wish", "short nearer", "short further", "ending", "unknown"],
+    ids=[
+        "nearer",
+        "same",
+        "further",
+        "nearer wish",
+        "short nearer",
+        "short further",
+        "ending",
+        "unknown",
+        "in no list",
+    ],
 )
 def test_a_stop_is_only_ever_tightened(group, price, wanted):
     assert wishes.tighten(group, price).leg(STOP_ID).wanted == wanted
@@ -371,6 +450,16 @@ def test_the_trader_can_say_at_which_price_an_order_was_filled():
     assert after.is_over
 
 
+@pytest.mark.parametrize("word", [(STOP_ID, 978), (None, None)], ids=["filled", "not filled"])
+def test_after_the_word_of_the_trader_the_desk_begins_anew(word):
+    """What was lost before counts no more: a stop may be placed again, and a moment is left for the news."""
+    group = replace(unknown(STOP_ID, group=opened(bracket(quantity=2))), repair=Repair.SPENT)
+
+    after = wishes.settle(group, *word, NOW)
+
+    assert (after.repair, after.quiet_since) == (Repair.READY, NOW)
+
+
 def test_the_word_of_the_trader_covers_only_what_is_not_known():
     group = changed(
         opened(bracket(quantity=3)), STOP_ID, state=LegState.FILLED, reported=3, is_unexplained=True
@@ -390,6 +479,7 @@ def test_the_word_about_an_order_that_still_works_covers_only_what_the_broker_ca
 
     assert (after.fills[-1].quantity, after.held, after.covered) == (1, 2, 2)
     assert not after.is_in_doubt
+    assert changed(after, STOP_ID, reported=2).leg(STOP_ID).is_settling  # the next one is waited for again
 
 
 def test_the_word_about_a_lost_order_covers_first_what_the_broker_has_called_filled():
@@ -419,6 +509,7 @@ def test_the_trader_can_say_that_nothing_was_filled():
     assert after.held == 2
     assert after.leg(STOP_ID).state is LegState.CANCELLED
     assert after.leg(TARGET_ID).state is LegState.WORKING
+    assert changed(after, TARGET_ID, reported=1).leg(TARGET_ID).is_settling  # a fill now is waited for again
 
 
 def test_real_executions_correct_the_word_of_the_trader():
