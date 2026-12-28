@@ -154,8 +154,8 @@ def _mismatches(state: State, outlook: Outlook) -> Iterator[Alert]:
         text = f"the account holds {there} {name}, this desk {here}"
         groups = opened(group for group in state.living if group.contract.con_id == con_id)
         if con_id in lacks and not any(group.is_in_doubt for group in groups):
-            lost = Missing(con_id, lacks[con_id])
-            gone = [state.groups[name] for name in shares(state, con_id, lost.quantity)]
+            lost = Missing(con_id, abs(lacks[con_id]))
+            gone = [state.groups[name] for name in shares(state, con_id, lacks[con_id])]
             yield Alert("mismatch", symbol, Level.BAD, f"{text}: {_still_there(gone)}", missing=lost)
         elif con_id in state.forgotten:
             text += ": the rest may be from trades that its ledger does not know"
@@ -235,7 +235,7 @@ def _are_gone(groups: Iterable[Group], state: State, outlook: Outlook) -> bool:
     """Whether the account holds nothing of these trades, so that the desk leaves them alone."""
     lacks = missing(state, outlook)
     here = {group.contract.con_id for group in groups}
-    return sum(lacks.get(con_id, 0) for con_id in here) == sum(group.held for group in groups)
+    return sum(abs(lacks.get(con_id, 0)) for con_id in here) == sum(group.held for group in groups)
 
 
 def _rolls(state: State, outlook: Outlook) -> Iterator[Alert]:

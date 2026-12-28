@@ -65,6 +65,19 @@ def filled_at(group: Group, moment: float) -> Group:
 
 
 @pytest.mark.parametrize(
+    ("longs", "shorts", "theirs", "count"),
+    [(1, 1, 0, 0), (1, 1, -1, 1), (1, 1, 1, -1), (1, 1, -5, 1), (2, 1, -1, 2), (2, 1, 0, 1), (1, 2, 1, -2)],
+)
+def test_with_trades_on_both_sides_the_account_tells_which_of_them_is_missing(
+    outlook, longs, shorts, theirs, count
+):
+    state = state_of(trade("g1", BUY, longs), trade("g2", SELL, shorts), account={MES.con_id: theirs})
+
+    assert lacking(state, outlook) == ({MES.con_id: count} if count else {})
+    assert shares(state, MES.con_id, count) == ({"g1" if count > 0 else "g2": abs(count)} if count else {})
+
+
+@pytest.mark.parametrize(
     ("side", "ours", "theirs", "count"),
     [
         (BUY, 1, 1, 0),
@@ -74,9 +87,9 @@ def filled_at(group: Group, moment: float) -> Group:
         (BUY, 2, -1, 2),
         (SELL, 1, -1, 0),
         (SELL, 2, -5, 0),
-        (SELL, 2, -1, 1),
-        (SELL, 1, 0, 1),
-        (SELL, 3, 2, 3),
+        (SELL, 2, -1, -1),
+        (SELL, 1, 0, -1),
+        (SELL, 3, 2, -3),
     ],
 )
 def test_what_the_account_lacks_is_counted_in_the_direction_of_our_position(
@@ -216,7 +229,7 @@ def test_every_contract_is_looked_at_by_itself(outlook):
         account={MES.con_id: 1, MES_OLD.con_id: 1},
     )
 
-    assert lacking(state, outlook) == {MES.con_id: 1, MES_OLD.con_id: 1}
+    assert lacking(state, outlook) == {MES.con_id: 1, MES_OLD.con_id: -1}
 
 
 def test_nobody_says_that_something_is_missing_before_the_account_is_known(outlook):

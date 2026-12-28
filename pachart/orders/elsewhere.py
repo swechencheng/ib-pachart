@@ -18,7 +18,7 @@ from pachart.orders import words
 from pachart.orders.book import Closing, Fill, Group, Repair, Way, by_word
 from pachart.orders.commands import ClosedElsewhere
 from pachart.orders.facts import Facts
-from pachart.orders.model import Role
+from pachart.orders.model import Role, Side
 from pachart.orders.outlook import Outlook
 from pachart.orders.plan import SETTLE_SECONDS
 from pachart.orders.position import check_known
@@ -38,13 +38,13 @@ def odd_since(state: State, outlook: Outlook) -> Mapping[int, float]:
     account = state.account
     if account is None or not outlook.is_ready:
         return {}
-    ours = _ours(state, outlook)
+    ours = _ours(state)
     traded = {fill.con_id for fill in outlook.recent(state) if fill.order_id} | state.forgotten
     lacks = lacking(state, outlook)
     return {
         con_id: state.odd_since.get(con_id, outlook.now)
         for con_id in sorted(ours.keys() | traded)
-        if ours.get(con_id, 0) != account.get(con_id, 0) or con_id in lacks
+        if sum(ours.get(con_id, ())) != account.get(con_id, 0) or con_id in lacks
     }
 
 
@@ -56,10 +56,10 @@ def lacks_since(
     account, now = state.account, outlook.now
     if account is None or not outlook.is_ready:
         return {}
-    ours, found = _ours(state, outlook), {}
+    ours, found = _ours(state), {}
     for con_id in ours.keys() | state.lacks.keys():
-        here, known = ours.get(con_id, 0), state.lacks.get(con_id, ())
-        count = _lack(here, account.get(con_id, 0)) * (1 if here > 0 else -1)
+        here, known = ours.get(con_id, ()), state.lacks.get(con_id, ())
+        count = _lack(here, account.get(con_id, 0))
         if count != (known[-1].count if known else 0):
             known = (*known, Lack(count, 0.0 if is_new_link else now))
         recent = (lack for lack, after in pairwise(known) if after.since > now - _MEMORY_SECONDS)
@@ -70,18 +70,18 @@ def lacks_since(
 
 
 def lacking(state: State, outlook: Outlook, *, is_sure: bool = False) -> dict[int, int]:
-    """By contract: how much of our position the account does not hold in the same direction. Nothing is said
-    while nobody knows what it holds. `is_sure` leaves out what fills of ours may explain that have just
-    come: for a decision that cannot wait until the account has told them."""
+    """By contract: how much of our trades the account does not hold, long contracts above zero and short ones
+    below. Nothing is said while nobody knows what it holds. `is_sure` leaves out what fills of ours may
+    explain that have just come: for a decision that cannot wait until the account has told them."""
     account, now = state.account, outlook.now
     if account is None or not outlook.is_ready:
         return {}
     lacks = {}
-    for con_id, here in _ours(state, outlook).items():
+    for con_id, here in _ours(state).items():
         calm = _before_fills(state, con_id, now)
         count = _lack(here, account.get(con_id, 0)) if calm is None or not is_sure else 0
-        lacks[con_id] = max(count, 0 if calm is None else _lacked(state, con_id, here, calm))
-    return {con_id: count for con_id, count in lacks.items() if count > 0}
+        lacks[con_id] = max(count, 0 if calm is None else _lacked(state, con_id, here, calm), key=abs)
+    return {con_id: count for con_id, count in lacks.items() if count}
 
 
 def lacking_lately(state: State, outlook: Outlook, *, is_sure: bool = False) -> dict[int, int]:
@@ -89,9 +89,9 @@ def lacking_lately(state: State, outlook: Outlook, *, is_sure: bool = False) -> 
     fill. The account tells its new position before the execution of an entry, so for that moment it seems to
     hold what is gone, and nothing may be placed or closed because of that."""
     lacks, now = lacking(state, outlook, is_sure=is_sure), outlook.now
-    for con_id, here in _ours(state, outlook).items():
+    for con_id, here in _ours(state).items():
         before = _lacked(state, con_id, here, now - SETTLE_SECONDS)
-        if before > lacks.get(con_id, 0) and _before_fills(state, con_id, now) is None:
+        if abs(before) > abs(lacks.get(con_id, 0)) and _before_fills(state, con_id, now) is None:
             lacks[con_id] = before
     return lacks
 
@@ -113,12 +113,11 @@ def missing(state: State, outlook: Outlook) -> dict[int, int]:
     return {con_id: count for con_id, count in lacking(state, outlook).items() if con_id in known}
 
 
-def _lacked(state: State, con_id: int, here: int, moment: float) -> int:
+def _lacked(state: State, con_id: int, here: Sequence[int], moment: float) -> int:
     """What was missing at an earlier moment, before fills of ours. An execution and the new position of the
     account come one after the other, and until both are there nobody can tell what is missing. But our own
     fills do not change it: it is what it was before."""
-    count = _count_at(state.lacks.get(con_id, ()), moment)
-    return min(abs(count), abs(here)) if count * here > 0 else 0
+    return _within(here, _count_at(state.lacks.get(con_id, ()), moment))
 
 
 def _count_at(known: Sequence[Lack], moment: float) -> int:
@@ -142,8 +141,13 @@ def _fills(state: State, con_id: int) -> Iterable[Fill]:
     return (fill for fill in state.fills if fill.con_id == con_id and not fill.is_word)
 
 
-def _ours(state: State, outlook: Outlook) -> dict[int, int]:
-    return {item.con_id: item.quantity for item in outlook.books.review(state).holdings}
+def _ours(state: State) -> dict[int, list[int]]:
+    """By contract, what each of our trades holds, a short one below zero."""
+    found: dict[int, list[int]] = {}
+    for group in state.living:
+        if group.held:
+            found.setdefault(group.contract.con_id, []).append(group.balance)
+    return found
 
 
 def by_trade(state: State, lacks: Mapping[int, int]) -> dict[str, int]:
@@ -153,16 +157,15 @@ def by_trade(state: State, lacks: Mapping[int, int]) -> dict[str, int]:
 
 
 def shares(state: State, con_id: int, count: int) -> dict[str, int]:
-    """How so many contracts of our position spread over its trades. One whose orders were called off comes
-    first, because whoever closes a trade somewhere else does that there; then the oldest one."""
-    here = [group for group in state.living if group.contract.con_id == con_id]
-    position = sum(group.balance for group in here)
-    found = {}
+    """How so many contracts, long ones above zero, spread over our trades on that side. One whose orders were
+    called off comes first, because whoever closes a trade somewhere else does that there; then the oldest."""
+    here = [group for group in state.living if group.contract.con_id == con_id and group.balance * count > 0]
+    found, left = {}, abs(count)
     for group in sorted(here, key=lambda item: (_rank(item), item.created)):
-        part = min(count, group.held) if group.balance * position > 0 else 0
+        part = min(left, group.held)
         if part:
             found[group.group_id] = part
-        count -= part
+        left -= part
     return found
 
 
@@ -195,9 +198,16 @@ def _without(group: Group, count: int, closing: Closing) -> Group:
     return replace(group, closing=replace(closing, keep=count, way=Way.MARKET))
 
 
-def _lack(here: int, there: int) -> int:
-    side = 1 if here > 0 else -1
-    return max(0, abs(here) - max(0, there * side))
+def _lack(here: Sequence[int], there: int) -> int:
+    """How many contracts of these trades an account does not hold that holds so many."""
+    return _within(here, sum(here) - there)
+
+
+def _within(here: Sequence[int], count: int) -> int:
+    """Never more is missing than there is on that side. Both sides are open when a trade was closed somewhere
+    else and its reversal is filled: together they make zero, and still the first one is missing."""
+    long, short = (sum(balance for balance in here if balance * side > 0) for side in Side)
+    return max(short, min(long, count))
 
 
 # --- the word of the trader -----------------------------------------------------------------------------
@@ -209,7 +219,7 @@ def closed_elsewhere(state: State, command: ClosedElsewhere, outlook: Outlook) -
     order of ours was filled, so nothing has to settle at the broker before."""
     facts = _checked(state, command, outlook)
     booked = []
-    for name, count in shares(state, command.con_id, command.quantity).items():
+    for name, count in shares(state, command.con_id, missing(state, outlook)[command.con_id]).items():
         group = state.groups[name]
         word = by_word(group, count, command.price, outlook.now)
         booked.append(replace(group.with_fill(word), repair=Repair.READY))
@@ -223,22 +233,20 @@ def _checked(state: State, command: ClosedElsewhere, outlook: Outlook) -> Facts:
     """The contract, when nothing stands against the word of the trader. The page may show what was true a
     moment ago, and an order of ours that is being filled could be the reason of it all."""
     count = missing(state, outlook).get(command.con_id, 0)
-    holdings = outlook.books.review(state).holdings
-    holding = next((item for item in holdings if item.con_id == command.con_id), None)
-    if holding is None or count != command.quantity:
-        text = f"the account lacks {count} of our contracts now, the page showed {command.quantity}"
+    if not count or abs(count) != command.quantity:
+        text = f"the account lacks {abs(count)} of our contracts now, the page showed {command.quantity}"
         raise CommandRejected("stale_position", text)
     known = state.lacks.get(command.con_id)
-    if known and abs(_count_at(known, outlook.now - ODD_SECONDS)) != count:
+    if known and _count_at(known, outlook.now - ODD_SECONDS) != count:
         text = "what the account holds has just changed: try again in a moment"
         raise CommandRejected("stale_position", text)
-    facts = outlook.facts(holding.symbol, holding.con_id)
     here = [group for group in state.living if group.contract.con_id == command.con_id]
+    facts = outlook.facts(here[0].symbol, command.con_id)
     _check_orders(here, facts.instrument)
     if facts.is_open and any(group.closing is not None and group.held for group in here):
         raise CommandRejected("not_possible", "the trade is being closed already")
-    last = facts.last()
-    check_near(command.price, holding.average if last is None else last, facts.instrument)
+    last, paid = facts.last(), next(fill.price for group in here for fill in group.fills)
+    check_near(command.price, paid if last is None else last, facts.instrument)
     return facts
 
 
