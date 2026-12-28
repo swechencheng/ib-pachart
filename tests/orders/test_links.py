@@ -316,6 +316,14 @@ def test_a_reversing_entry_moves_with_the_stop_and_takes_its_exits_along():
     assert not after["g9"].entry.cancel_wanted
 
 
+def test_the_exits_of_a_reversing_entry_that_is_being_withdrawn_stay_where_they_are():
+    """Its fill can be faster than the cancel, and then they belong to the price at which it still stood."""
+    position = changed(opened(bracket()), STOP_ID, wanted=985)
+    withdrawn = changed(reversing(), 91, cancel_wanted=True, cancel_sent=True)
+
+    assert linked(position, withdrawn)["g9"] == withdrawn
+
+
 @pytest.mark.parametrize("order_id", [91, 92, 93], ids=["entry", "target", "stop"])
 @pytest.mark.parametrize("state", [LegState.UNSURE, LegState.UNKNOWN])
 def test_a_reversing_entry_moves_as_a_whole_while_one_of_its_orders_is_in_doubt(order_id, state):

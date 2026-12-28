@@ -165,6 +165,8 @@ def _followed(group: Group, groups: Sequence[Group], now: float) -> tuple[Group,
         return after, _ENDS_ANOTHER_WAY
     if any(item.is_waived for item in staying):
         return _given_up(group), _ENDS_ANOTHER_WAY
+    if entry.cancel_wanted:
+        return group, ""  # its fill can be faster than the cancel, so its exits stay with its price
     group = replace(group, tied_to=tuple(item.group_id for item in staying))
     stops = [stop for item in staying for stop in item.stop_prices]
     last = max(stops, key=lambda stop: stop * group.side, default=entry.aim)
