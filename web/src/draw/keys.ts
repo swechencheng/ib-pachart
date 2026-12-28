@@ -1,13 +1,11 @@
 /** The keys of the drawings. */
 
 import type { KeyHandler } from "../keys.ts";
-import { question } from "../state.ts";
 import type { Commands } from "./commands.ts";
 import { toolForKey } from "./tools.ts";
 
 export function drawingKeys(commands: Commands): KeyHandler {
   return (event) => {
-    if (question.peek() !== null) return false; // the keys belong to the dialog
     const tool = toolForKey(event);
     if (tool !== null) {
       if (!event.repeat) commands.toggleTool(tool.kind);

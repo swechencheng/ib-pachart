@@ -8,7 +8,7 @@ import type { PriceChart } from "../chart/api.ts";
 import { addKeyHandler, KeyOrder } from "../keys.ts";
 import { activeTool, trade } from "../state.ts";
 import { DRAFT_ROW } from "./draft_rows.ts";
-import { choosePrice } from "./drafts.ts";
+import { choosePrice, dropDrafts } from "./drafts.ts";
 import type { PlacedMark } from "./fill_painter.ts";
 import { createFinder, type Found } from "./finder.ts";
 import { type Gesture, type Hold, listenToHolds } from "./gesture.ts";
@@ -63,6 +63,7 @@ export function createPointer({ chart, rows, fillAt, hadOther }: PointerOptions)
   const endings = [
     followMouse(root, (event) => see(event === null ? null : finder.spotOf(event))),
     addKeyHandler(KeyOrder.drag, ({ key }) => key === "Escape" && gesture.cancel()),
+    addKeyHandler(KeyOrder.page, ({ key }) => key === "Escape" && dropDrafts()),
     letGoOfLost(gesture, held, rows),
   ];
   return {

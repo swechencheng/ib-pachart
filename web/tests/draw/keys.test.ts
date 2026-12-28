@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Commands } from "../../src/draw/commands.ts";
 import { drawingKeys } from "../../src/draw/keys.ts";
 import { addKeyHandler, KeyOrder, listenToKeys } from "../../src/keys.ts";
-import { question } from "../../src/state.ts";
 
 const commands = {
   toggleTool: vi.fn(),
@@ -26,7 +25,6 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const off of stop) off();
-  question.value = null;
 });
 
 /** True when the page used the key up. */
@@ -84,13 +82,6 @@ test("keys of the browser and plain letters stay what they are", () => {
     expect(key(init), JSON.stringify(init)).toBe(false);
 
   for (const command of Object.values(commands)) expect(command).not.toHaveBeenCalled();
-});
-
-test("while a dialog asks something its keys do not reach the drawings", () => {
-  question.value = { title: "", text: "", yes: "", isHeld: false, answer: () => undefined };
-
-  expect(key({ key: "Escape" })).toBe(false);
-  expect(commands.escape).not.toHaveBeenCalled();
 });
 
 test("nothing happens while the trader types", () => {

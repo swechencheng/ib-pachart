@@ -28,6 +28,11 @@ function isTyping(target: EventTarget | null): boolean {
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
+/** The keys belong to a dialog as long as it is open: Escape closes it, and that is all. */
+function hasDialog(): boolean {
+  return document.querySelector("dialog[open]") !== null;
+}
+
 /**
  * A key that stays down would go on pressing whatever has the focus by then. Who holds the space bar to trade the real
  * account would be back on paper at once, because the account key gets the focus again when the question has gone.
@@ -40,7 +45,8 @@ function pressesAgain({ repeat, key, target }: KeyboardEvent): boolean {
 export function listenToKeys(target: Window): () => void {
   const onKey = (event: KeyboardEvent): void => {
     if (event.isComposing || isTyping(event.target)) return;
-    if (pressesAgain(event) || entries.some((entry) => entry.handler(event))) event.preventDefault();
+    const isUsed = !hasDialog() && entries.some((entry) => entry.handler(event));
+    if (isUsed || pressesAgain(event)) event.preventDefault();
   };
   target.addEventListener("keydown", onKey);
   return () => target.removeEventListener("keydown", onKey);

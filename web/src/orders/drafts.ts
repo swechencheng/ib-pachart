@@ -1,6 +1,6 @@
 /** The prices the trader is choosing for an order, as rows. The panel shows the same signals in its fields. */
 
-import { computed, type ReadonlySignal } from "@preact/signals";
+import { batch, computed, type ReadonlySignal } from "@preact/signals";
 import { isPriceTicketOpen, isReversing } from "../settings.ts";
 import { draftPair, draftPrice, lastPrice, market, type PairDraft, position } from "../state.ts";
 import { enterAt, enterPair, quantityNow, type Shown } from "../trade/actions.ts";
@@ -44,6 +44,16 @@ const shown = computed<Shown>(() => ({
 export function choosePrice(price: number): void {
   draftPrice.value = price;
   isPriceTicketOpen.value = true;
+}
+
+/** Takes the prices the trader was choosing off the chart. Returns whether there were any. */
+export function dropDrafts(): boolean {
+  const hadSome = draftPrice.peek() !== null || draftPair.peek() !== null;
+  batch(() => {
+    draftPrice.value = null;
+    draftPair.value = null;
+  });
+  return hadSome;
 }
 
 export function createDrafts(busy: Busy): ReadonlySignal<readonly Row[]> {

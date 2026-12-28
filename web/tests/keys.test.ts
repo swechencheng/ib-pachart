@@ -42,6 +42,26 @@ test("keys belong to the field while the trader types", () => {
   expect(heard).toEqual([]);
 });
 
+test("while a dialog is open the keys belong to it, wherever the focus is", () => {
+  const heard: string[] = [];
+  const dialog = document.body.appendChild(document.createElement("dialog"));
+  const button = dialog.appendChild(document.createElement("button"));
+  cleanUps.push(
+    listenToKeys(window),
+    addKeyHandler(KeyOrder.page, (event) => (heard.push(event.key), true)),
+    () => dialog.remove(),
+  );
+  dialog.showModal();
+
+  expect(press("Escape", button).defaultPrevented).toBe(false);
+  expect(press("Escape").defaultPrevented).toBe(false);
+  expect(heard).toEqual([]);
+
+  dialog.close();
+  press("Escape");
+  expect(heard).toEqual(["Escape"]);
+});
+
 test("a handler that was taken away hears nothing", () => {
   const heard: string[] = [];
   cleanUps.push(listenToKeys(window));

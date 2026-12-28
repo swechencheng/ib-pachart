@@ -253,6 +253,17 @@ describe("where the mouse is after a drag", () => {
   });
 });
 
+test("Escape takes the prices the trader was choosing off the chart, and is no use without them", () => {
+  state.draftPrice.value = 27600;
+  state.draftPair.value = { upper: 27650, lower: 27610 };
+
+  expect(pressKey("Enter").defaultPrevented).toBe(false);
+  expect(pressKey("Escape").defaultPrevented).toBe(true);
+
+  expect([state.draftPrice.value, state.draftPair.value]).toEqual([null, null]);
+  expect(pressKey("Escape").defaultPrevented).toBe(false);
+});
+
 describe("a drag ends early", () => {
   beforeEach(() => {
     mouse.down(chart.element, 300, STOP);
