@@ -11,6 +11,7 @@ from pachart.orders.elsewhere import (
     ODD_SECONDS,
     closed_elsewhere,
     lacking,
+    lacking_lately,
     lacks_since,
     missing,
     reconsidered,
@@ -48,6 +49,12 @@ def trade(name: str, side: Side = BUY, quantity: int = 1, *, age: float = 0, **c
     first_id = 100 * int(name.removeprefix("g"))
     group = opened(bracket(group_id=name, side=side, quantity=quantity, first_id=first_id, **changes))
     return replace(group, created=START - age)
+
+
+def called_off(group: Group) -> Group:
+    """The trader has cancelled one of its exits over there, and IBKR ends the other one with it."""
+    exits = group.living(Role.STOP, Role.TARGET)
+    return group.with_legs(replace(leg, state=LegState.CANCELLED) for leg in exits)
 
 
 def filled_at(group: Group, moment: float) -> Group:
@@ -103,6 +110,37 @@ def test_what_was_missing_before_a_fill_of_ours_is_missing_until_the_account_has
     assert found == ({MES.con_id: count} if count else {})
 
 
+@pytest.mark.parametrize(
+    ("lacks", "count"),
+    [
+        ((Lack(1, START - 60),), 1),
+        ((Lack(1, START - 60), Lack(0, START - 0.9)), 1),
+        ((Lack(1, START - 60), Lack(0, START - 1)), 0),
+        ((Lack(-1, START - 60),), 0),
+        ((), 0),
+    ],
+    ids=["nobody has looked since", "a moment ago", "for a second already", "of the other side", "never"],
+)
+def test_what_was_missing_a_second_ago_is_left_alone_although_the_account_seems_to_hold_it(
+    outlook, lacks, count
+):
+    """It tells the new position of an entry before the execution. The trader is not asked by that."""
+    group = filled_at(trade("g1", BUY, 2), START - 60)
+    state = state_of(group, account={MES.con_id: 2}, lacks={MES.con_id: lacks})
+
+    assert lacking_lately(state, outlook).get(MES.con_id, 0) == count
+    assert lacking(state, outlook) == {}
+
+
+def test_a_part_of_ours_that_was_sold_a_second_ago_is_not_missing(outlook):
+    """The account told its new position first, and just then somebody has looked."""
+    group = filled_at(trade("g1", BUY, 2), START - 1.2)
+    lacks = (Lack(1, START - 1.3), Lack(0, START - 0.8))
+    state = state_of(group, account={MES.con_id: 2}, lacks={MES.con_id: lacks})
+
+    assert lacking_lately(state, outlook).get(MES.con_id, 0) == 0
+
+
 def test_what_the_account_holds_again_was_not_missing_before_the_next_fill(outlook):
     """It has told a position late, once. After that the desk closes and protects everything again."""
     state = state_of(trade("g1", BUY, 2), account={MES.con_id: 1})
@@ -133,10 +171,8 @@ def test_what_the_trader_says_about_an_order_explains_what_was_missing(outlook):
     assert lacking(state, replace(outlook, now=START + 61)) == {}
 
 
-def test_a_trade_without_a_stop_is_gone_before_an_older_one_that_has_one():
-    group = trade("g2", age=10)
-    called_off = changed(group, group.newest(Role.STOP).order_id, state=LegState.CANCELLED)
-    state = state_of(trade("g1", age=30), called_off)
+def test_a_trade_whose_orders_were_called_off_is_gone_before_an_older_one():
+    state = state_of(trade("g1", age=30), called_off(trade("g2", age=10)))
 
     assert shares(state, MES.con_id, 1) == {"g2": 1}
     assert shares(state, MES.con_id, 2) == {"g2": 1, "g1": 1}
@@ -148,15 +184,20 @@ def test_a_trade_without_a_stop_is_gone_before_an_older_one_that_has_one():
         ({"state": LegState.FILLED, "reported": 1}, {}),
         ({"state": LegState.CANCELLED}, {"mend": Exits(1000, 1060)}),
         ({"state": LegState.CANCELLED}, {"closing": Closing()}),
+        ({"state": LegState.CANCELLED}, {}),
     ],
-    ids=["its execution is not here yet", "new exits are on their way", "it is being closed"],
+    ids=[
+        "its execution is not here yet",
+        "new exits are on their way",
+        "it is being closed",
+        "its target is being filled, and IBKR tells the end of the stop first",
+    ],
 )
 def test_a_trade_of_ours_that_has_no_stop_for_a_moment_was_not_called_off(stop, trade_is):
     older, newer = trade("g1", age=30), trade("g2", age=10)
     older = replace(changed(older, older.newest(Role.STOP).order_id, **stop), **trade_is)
-    newer = changed(newer, newer.newest(Role.STOP).order_id, state=LegState.CANCELLED)
 
-    assert shares(state_of(older, newer), MES.con_id, 1) == {"g2": 1}
+    assert shares(state_of(older, called_off(newer)), MES.con_id, 1) == {"g2": 1}
 
 
 def test_a_trade_whose_target_was_just_filled_was_not_called_off():
@@ -164,9 +205,8 @@ def test_a_trade_whose_target_was_just_filled_was_not_called_off():
     older, newer = trade("g1", age=30), trade("g2", age=10)
     older = changed(older, older.newest(Role.STOP).order_id, state=LegState.CANCELLED)
     older = changed(older, older.newest(Role.TARGET).order_id, state=LegState.FILLED, reported=1)
-    newer = changed(newer, newer.newest(Role.STOP).order_id, state=LegState.CANCELLED)
 
-    assert shares(state_of(older, newer), MES.con_id, 1) == {"g2": 1}
+    assert shares(state_of(older, called_off(newer)), MES.con_id, 1) == {"g2": 1}
 
 
 def test_every_contract_is_looked_at_by_itself(outlook):

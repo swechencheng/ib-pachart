@@ -77,10 +77,22 @@ def lacking(state: State, outlook: Outlook, *, is_sure: bool = False) -> dict[in
         return {}
     lacks = {}
     for con_id, here in _ours(state, outlook).items():
-        is_told = not is_sure or _before_fills(state, con_id, now) is None
-        count = _lack(here, account.get(con_id, 0)) if is_told else 0
-        lacks[con_id] = max(count, _still_lacking(state, con_id, here, now))
+        calm = _before_fills(state, con_id, now)
+        count = _lack(here, account.get(con_id, 0)) if calm is None or not is_sure else 0
+        lacks[con_id] = max(count, 0 if calm is None else _lacked(state, con_id, here, calm))
     return {con_id: count for con_id, count in lacks.items() if count > 0}
+
+
+def lacking_lately(state: State, outlook: Outlook) -> dict[int, int]:
+    """The same, and what was missing a second ago as well while we know of no fill. The account tells its new
+    position before the execution of an entry, so for that moment it seems to hold what is gone: nothing may
+    be placed or closed because of that."""
+    lacks, now = lacking(state, outlook), outlook.now
+    for con_id, here in _ours(state, outlook).items():
+        if _before_fills(state, con_id, now) is None:
+            before = _lacked(state, con_id, here, now - _BEFORE_SECONDS)
+            lacks[con_id] = max(lacks.get(con_id, 0), before)
+    return lacks
 
 
 def lasting(state: State, outlook: Outlook) -> tuple[int, ...]:
@@ -100,13 +112,11 @@ def missing(state: State, outlook: Outlook) -> dict[int, int]:
     return {con_id: count for con_id, count in lacking(state, outlook).items() if con_id in known}
 
 
-def _still_lacking(state: State, con_id: int, here: int, now: float) -> int:
-    """An execution of ours and the new position of the account come one after the other, and until both are
-    there nobody can tell what is missing. But our own fills do not change it: it is what it was before."""
-    calm = _before_fills(state, con_id, now)
-    if calm is None:
-        return 0
-    count = _count_at(state.lacks.get(con_id, ()), calm)
+def _lacked(state: State, con_id: int, here: int, moment: float) -> int:
+    """What was missing at an earlier moment, before fills of ours. An execution and the new position of the
+    account come one after the other, and until both are there nobody can tell what is missing. But our own
+    fills do not change it: it is what it was before."""
+    count = _count_at(state.lacks.get(con_id, ()), moment)
     return min(abs(count), abs(here)) if count * here > 0 else 0
 
 
@@ -158,10 +168,9 @@ def shares(state: State, con_id: int, count: int) -> dict[str, int]:
 def _rank(group: Group) -> int:
     """First a trade whose orders were called off, so that nothing of ours protects or closes it; then one
     that is so because the desk is closing it; then the others. A stop or target that was just filled has
-    closed its trade, although the execution may not be here yet."""
+    closed its trade, although the execution may not be here yet, and the broker ends the other one first."""
     exits = [leg for leg in group.legs if leg.role is not Role.ENTRY]
-    is_closed = any(leg.missing for leg in exits)
-    if is_closed or group.mend is not None or group.living(Role.STOP, Role.EXIT):
+    if group.mend is not None or any(leg.missing or not leg.is_over for leg in exits):
         return 2
     return 0 if group.closing is None else 1
 

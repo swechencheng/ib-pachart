@@ -10,7 +10,7 @@ from pachart.errors import CommandRejected
 from pachart.orders import words
 from pachart.orders.acts import Outcome, decided
 from pachart.orders.book import Group
-from pachart.orders.elsewhere import by_trade, lacking
+from pachart.orders.elsewhere import by_trade, lacking_lately
 from pachart.orders.entries import Draft
 from pachart.orders.links import link
 from pachart.orders.model import OrderType, Side
@@ -34,7 +34,7 @@ def settled(state: State, outlook: Outlook) -> tuple[State, tuple[Note, ...]]:
     notes = (*expired, *vain)
     for _ in range(_ROUNDS):
         before = state
-        lacks = by_trade(state, lacking(state, outlook))
+        lacks = by_trade(state, lacking_lately(state, outlook))
         for group in state.living:
             after, heard = _watched(group, outlook, lacks.get(group.group_id, 0))
             state, notes = state.with_groups([after]), (*notes, *heard)
