@@ -21,6 +21,7 @@ from tests.orders.samples import (
     ENTRY_ID,
     MES,
     MES_OLD,
+    MNQ,
     START,
     STOP_ID,
     TARGET_ID,
@@ -119,16 +120,16 @@ def test_the_trader_is_told_to_close_an_overdue_trade_only_when_the_desk_cannot(
     assert text(state_of(overdue), outlook).endswith(ending)
 
 
-SHORT = opened(bracket(side=Side.SELL, stop=1020, target=960, group_id="g2", first_id=21))
+AGAINST = opened(bracket(side=Side.SELL, stop=1020, target=960, group_id="g2", first_id=21))
 
 
 @pytest.mark.parametrize(
     ("other", "seconds", "is_told"),
     [
-        (SHORT, PATIENCE_SECONDS, True),
-        (SHORT, PATIENCE_SECONDS - 0.1, False),
-        (replace(SHORT, closing=Closing()), PATIENCE_SECONDS, False),
-        (replace(SHORT, contract=MES_OLD), PATIENCE_SECONDS, False),
+        (AGAINST, PATIENCE_SECONDS, True),
+        (AGAINST, PATIENCE_SECONDS - 0.1, False),
+        (replace(AGAINST, closing=Closing()), PATIENCE_SECONDS, False),
+        (replace(AGAINST, contract=MES_OLD), PATIENCE_SECONDS, False),
         (opened(bracket(group_id="g2", first_id=21)), PATIENCE_SECONDS, False),
     ],
     ids=["against it", "just now", "on its way out", "in another contract", "with it"],
@@ -382,6 +383,22 @@ def test_a_mismatch_in_a_contract_that_is_flat_here(outlook):
     assert alerts(state, outlook)[0].missing is None
 
 
+def test_a_contract_that_is_not_traded_here_any_more_has_the_symbol_of_its_executions(outlook):
+    old = opened(bracket(contract=replace(MNQ, con_id=200, local_symbol="MNQZ6")))
+    state = State(
+        fills=(*LONG.fills, *old.fills), account={MES.con_id: 1, 200: 3}, odd_since={200: START - 60}
+    )
+
+    assert text(state, outlook).startswith("the account holds 3 MNQ, this desk 1: the rest was traded")
+
+
+def test_a_mismatch_is_told_before_the_contract_of_the_symbol_is_known(outlook, market):
+    del market.contracts["MES"]
+    state = State(fills=LONG.fills, account={MES.con_id: 3}, odd_since={MES.con_id: START - 60})
+
+    assert text(state, outlook).startswith("the account holds 3 MES, this desk 1: the rest was traded")
+
+
 def test_a_position_that_may_come_from_a_trade_without_a_ledger_is_told_unless_its_orders_are(outlook):
     state = State(
         account={MES.con_id: 1}, odd_since={MES.con_id: START - 60}, forgotten=frozenset({MES.con_id})
@@ -428,8 +445,17 @@ def test_an_entry_that_waits_is_announced_too(outlook):
     command = EnterSignal("MES", 101, 0, Side.BUY, 1, When.CLOSE, 5, 1, 1, ExitRule(StopMode.BAR, 20, 2.0))
 
     assert told(state_of(bracket()), late) == [("flatten", "MES", Level.WARN)]
+    assert text(state_of(bracket()), late).startswith("MES is closed at ")
     assert told(State(armed=(Armed(command),)), late) == [("flatten", "MES", Level.WARN)]
     assert told(State(), late) == []
+
+
+def test_what_the_trader_keeps_is_announced_as_kept_even_when_the_account_lacks_it(outlook):
+    state = replace(lacking(LONG), marks=frozenset({("2026-12-23", KEEP)}))
+
+    found = told(state, replace(outlook, now=CLOSE_AT - 59))
+
+    assert found == [("mismatch", "MES", Level.BAD), ("flatten", "MES", Level.INFO)]
 
 
 def test_a_waiting_entry_in_the_last_minute_is_not_called_open(outlook):
