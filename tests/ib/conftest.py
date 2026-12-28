@@ -33,8 +33,8 @@ class Owner:
         names = tuple(LinkState)
         return [words for words in self.heard if words.startswith(names)]
 
-    def attach(self, ib: IB, epoch: int) -> None:
-        self.heard.append(f"attach {epoch}")
+    def attach(self, ib: IB) -> None:
+        self.heard.append("attach")
         ib.disconnectedEvent += self.on_disconnected
 
     async def restore(self, ib: IB) -> None:

@@ -54,7 +54,7 @@ class LinkOwner(Protocol):
     """The adapter that a link works for. Only the link calls these methods, and all but `restore` have to
     return at once."""
 
-    def attach(self, ib: IB, epoch: int) -> None:
+    def attach(self, ib: IB) -> None:
         """A new IB object is about to be connected: subscribe to its events now. What comes before `restore`
         may be from a gateway that the guard turns away. When the connection ends the link takes all listeners
         off `ib.events` before it says DOWN: they hear neither an old connection nor the library clearing up.
@@ -113,7 +113,6 @@ class Link:
         self._name = f"gateway {gateway.port}, client {gateway.client_id}"
         self._state = LinkState.DOWN
         self._reason = "not started"
-        self._epoch = 0
         self._connection: Connection | None = None
         self._is_retrying = False
         self._logged: dict[str, float] = {}
@@ -125,11 +124,6 @@ class Link:
     @property
     def reason(self) -> str:
         return self._reason
-
-    @property
-    def epoch(self) -> int:
-        """The number of the current try; each one has its own IB object."""
-        return self._epoch
 
     @property
     def ib(self) -> IB | None:
@@ -181,7 +175,6 @@ class Link:
 
     async def _attempt(self) -> float:
         """One connection from the first try to its end. Returns the pause before the next one."""
-        self._epoch += 1
         ib = self._make_ib()
         if self._readonly:
             forbid_orders(ib)  # the library's own `readonly` only leaves out some requests at the start
@@ -202,7 +195,7 @@ class Link:
     async def _open(self, connection: Connection) -> None:
         """Make the connection and check where it leads."""
         ib = connection.ib
-        self._owner.attach(ib, self._epoch)
+        self._owner.attach(ib)
         connection.listen()
         connecting = ib.connectAsync(
             self._gateway.host,

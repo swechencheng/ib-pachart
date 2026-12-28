@@ -141,7 +141,7 @@ class IbMarketData:
 
     # --- the link ----------------------------------------------------------------------------------------
 
-    def attach(self, ib: IB, epoch: int) -> None:
+    def attach(self, ib: IB) -> None:
         self._is_new_connection = True
         ib.pendingTickersEvent += self._on_tickers
         ib.barUpdateEvent += self._on_bars

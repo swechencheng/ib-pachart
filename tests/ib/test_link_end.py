@@ -29,7 +29,7 @@ async def test_a_loss_is_told_at_once_and_repaired_after_three_seconds(start, li
     await clock.advance(2.9)
     assert len(gateway.tries) == 1
     await clock.advance(0.1)
-    assert owner.heard == [CLOSED, "connecting", "attach 2", "restore", "ready"]
+    assert owner.heard == [CLOSED, "connecting", "attach", "restore", "ready"]
     assert link.ib is gateway.ib is not first
 
 
@@ -168,7 +168,7 @@ async def test_a_loss_around_the_end_of_restore_is_never_followed_by_ready(start
     assert owner.states[-1] == CLOSED
 
 
-async def test_an_ib_object_that_somebody_disconnects_is_replaced(start, link, clock):
+async def test_an_ib_object_that_somebody_disconnects_is_replaced(start, link, gateway, clock):
     """Nobody but the link should do so."""
     await start()
 
@@ -177,7 +177,7 @@ async def test_an_ib_object_that_somebody_disconnects_is_replaced(start, link, c
     await clock.advance(5)
     assert link.state is LinkState.DOWN
     await clock.advance(3)
-    assert (link.state, link.epoch) == (LinkState.READY, 2)
+    assert (link.state, len(gateway.tries)) == (LinkState.READY, 2)
 
 
 async def test_nobody_hears_an_old_connection(start, owner, gateway, clock):
@@ -198,8 +198,8 @@ async def test_nobody_hears_an_old_connection(start, owner, gateway, clock):
 async def test_the_owner_hears_the_message_that_ends_a_connection_before_the_end(start, owner, gateway):
     attach = owner.attach
 
-    def attach_and_listen(ib, epoch):
-        attach(ib, epoch)
+    def attach_and_listen(ib):
+        attach(ib)
         ib.errorEvent += lambda _request, code, *_: owner.heard.append(f"message {code}")
 
     owner.attach = attach_and_listen
@@ -306,4 +306,4 @@ async def test_a_link_can_run_again_after_it_was_stopped(start, owner, gateway, 
 
     await start()
 
-    assert owner.heard == ["connecting", "attach 2", "restore", "ready"]
+    assert owner.heard == ["connecting", "attach", "restore", "ready"]

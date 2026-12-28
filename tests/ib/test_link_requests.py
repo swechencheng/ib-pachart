@@ -55,7 +55,7 @@ async def test_nothing_is_asked_before_the_guard_has_passed(start, link, owner, 
     """The library is ready a moment before the link has looked at the accounts."""
     asked = []
 
-    def attach(ib, _epoch):
+    def attach(ib):
         ib.connectedEvent += lambda: asked.append(asyncio.ensure_future(open_orders(link)))
 
     owner.attach = attach
@@ -178,7 +178,7 @@ async def test_a_request_that_outlives_its_connection_leaves_the_next_one_alone(
     with pytest.raises(FeedError):
         await asked
     assert owner.states[-1] == "ready"
-    assert link.epoch == 2
+    assert len(gateway.tries) == 2
 
 
 async def test_a_request_that_outlives_the_link_says_nothing_after_the_end(start, link, owner, clock, caplog):

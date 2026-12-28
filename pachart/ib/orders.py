@@ -218,7 +218,7 @@ class IbBroker:
 
     # --- what the link tells -----------------------------------------------------------------------------
 
-    def attach(self, ib: IB, _epoch: int) -> None:
+    def attach(self, ib: IB) -> None:
         self._picture = self._new_picture()
         self._picture.attach(ib)
         self._early = []

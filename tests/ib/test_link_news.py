@@ -66,7 +66,7 @@ async def test_nothing_is_restored_while_the_gateway_has_no_ibkr(start, link, ow
     gateway.greeting = [(2110, BROKEN_AT_START)]
     await start()
     await clock.advance(60)
-    assert owner.heard == ["connecting", "attach 1", WITHOUT_IBKR]
+    assert owner.heard == ["connecting", "attach", WITHOUT_IBKR]
     assert link.ib is gateway.ib
 
     gateway.line.error(1102, BACK)
@@ -328,4 +328,4 @@ async def test_an_owner_that_fails_to_listen_does_not_break_the_link(
     assert "a bug" in caplog.text
     gateway.line.hang_up()
     await clock.advance(3)
-    assert (link.state, link.epoch) == (LinkState.READY, 2)
+    assert (link.state, len(gateway.tries)) == (LinkState.READY, 2)

@@ -24,28 +24,26 @@ async def reset() -> None:
 async def test_a_connection_is_announced_checked_and_restored(start, link, owner, gateway):
     await start()
 
-    assert owner.heard == ["connecting", "attach 1", "restore", "ready"]
-    assert (link.state, link.reason, link.epoch) == (LinkState.READY, "", 1)
+    assert owner.heard == ["connecting", "attach", "restore", "ready"]
+    assert (link.state, link.reason) == (LinkState.READY, "")
     assert link.ib is gateway.ib
     assert gateway.tries == [("127.0.0.1", 4001)]
 
 
 def test_before_the_start_there_is_no_connection(link):
-    assert (link.state, link.ib, link.epoch) == (LinkState.DOWN, None, 0)
+    assert (link.state, link.ib) == (LinkState.DOWN, None)
 
 
 async def test_the_owner_gets_an_ib_object_that_is_set_up_and_not_connected_yet(start, owner, monkeypatch):
     seen = {}
 
-    def attach(ib, epoch):
-        seen.update(
-            epoch=epoch, connected=ib.isConnected(), zone=ib.TimezoneTWS, raises=ib.RaiseRequestErrors
-        )
+    def attach(ib):
+        seen.update(connected=ib.isConnected(), zone=ib.TimezoneTWS, raises=ib.RaiseRequestErrors)
 
     monkeypatch.setattr(owner, "attach", attach)
     await start()
 
-    assert seen == {"epoch": 1, "connected": False, "zone": "UTC", "raises": True}
+    assert seen == {"connected": False, "zone": "UTC", "raises": True}
 
 
 async def test_the_owner_restores_with_a_connected_and_checked_ib_object(start, link, owner):
@@ -146,7 +144,7 @@ async def test_a_wrong_login_is_asked_again_once_a_minute_and_never_restored(
     gateway.accounts = DEMO_ACCOUNT
     await start()
 
-    assert owner.heard == ["connecting", "attach 1", "down: the gateway is logged in to a demo account"]
+    assert owner.heard == ["connecting", "attach", "down: the gateway is logged in to a demo account"]
     assert link.ib is None
     assert gateway.line.closed_by == "abort"
 
@@ -155,7 +153,7 @@ async def test_a_wrong_login_is_asked_again_once_a_minute_and_never_restored(
 
     gateway.accounts = REAL_ACCOUNT
     await clock.advance(0.1)
-    assert owner.heard[3:] == ["attach 2", "connecting", "restore", "ready"]
+    assert owner.heard[3:] == ["attach", "connecting", "restore", "ready"]
 
 
 async def test_a_gateway_that_the_library_finds_too_old_is_asked_again_once_a_minute(
@@ -277,8 +275,8 @@ async def test_a_connection_that_closes_right_after_the_start_is_a_failed_attemp
 async def test_a_connection_that_closes_just_after_the_librarys_last_look_is_noticed(start, owner, gateway):
     attach = owner.attach
 
-    def attach_and_close(ib, epoch):
-        attach(ib, epoch)
+    def attach_and_close(ib):
+        attach(ib)
         ib.connectedEvent += lambda: asyncio.get_running_loop().call_soon(gateway.line.hang_up)
 
     owner.attach = attach_and_close
@@ -339,7 +337,7 @@ async def test_a_time_limit_of_the_owners_own_is_an_ordinary_failure(start, owne
 async def test_a_bug_in_the_owner_is_logged_with_its_trace_and_tried_again(
     start, owner, clock, caplog, monkeypatch, place
 ):
-    def attach(_ib, _epoch):
+    def attach(_ib):
         raise KeyError("a bug")
 
     async def restore(_ib):
