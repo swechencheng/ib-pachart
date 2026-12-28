@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from pachart.orders.book import Closing, Group, LegState
+from pachart.orders.book import Closing, Group, LegState, Terms
 from pachart.orders.entries import Decision, Draft
 from pachart.orders.model import OrderType, Side, Trail
 from pachart.orders.scene import Sequel
@@ -114,6 +114,36 @@ def test_only_the_unfilled_part_goes_to_the_market_and_keeps_its_trail():
     assert (draft.quantity, draft.trail) == (2, Trail.BAR)
 
 
+def test_the_exits_go_along_that_were_moved_or_taken_away_while_the_entry_was_withdrawn():
+    sequel = convert(scene(waiting()), waiting()).sequel
+    moved = changed(waiting(), ENTRY_ID, state=LegState.CANCELLED)
+    moved = changed(changed(moved, STOP_ID, wanted=995), TARGET_ID, wanted=1060)
+    without = changed(moved, TARGET_ID, cancel_wanted=True)
+
+    assert resume(scene(moved), sequel).drafts[0].exits == Exits(995, 1060)
+    assert resume(scene(without), sequel).drafts[0].exits == Exits(995, None)
+
+
+@pytest.mark.parametrize(("stop", "expected"), [(980, 990), (985, 990), (995, 995)])
+def test_an_add_goes_along_when_the_stop_of_its_position_has_moved_meanwhile(stop, expected):
+    """Its own stop at 990 is nearer than that of the position at 980, and it stays while it is."""
+    add = replace(waiting(group_id="g2", first_id=21), is_added=True)
+    sequel = convert(scene(LONG, add), add).sequel
+    position = changed(LONG, STOP_ID, terms=Terms(1, stop))
+
+    (draft,) = resume(scene(position, changed(add, 21, state=LegState.CANCELLED)), sequel).drafts
+
+    assert (draft.exits.stop, draft.is_added) == (expected, True)
+
+
+@pytest.mark.parametrize("last", [985, 1060], ids=["beyond the stop", "beyond the target"])
+def test_nothing_goes_to_a_market_that_has_passed_an_exit_meanwhile(last):
+    sequel = convert(scene(waiting()), waiting()).sequel
+    gone = changed(waiting(), ENTRY_ID, state=LegState.CANCELLED)
+
+    assert refusal(resume, scene(gone, last=last), sequel)[0] == "not_possible"
+
+
 def test_an_entry_that_cannot_be_found_any_more_is_not_replaced():
     sequel = convert(scene(waiting()), waiting()).sequel
 
@@ -179,6 +209,7 @@ def test_an_entry_whose_last_fill_is_missing_is_waited_for():
         (waiting(), scene(last=1060), "not_possible"),
         (waiting(), scene(blocked="2 losing trades today"), "limit"),
         (waiting(contract=MES_OLD), scene(), "wrong_contract"),
+        (waiting(), scene(is_reduce_only=True), "wrong_contract"),
         (waiting(), with_facts(scene(), is_open=False), "market_closed"),
         (waiting(), with_facts(scene(), is_ready=False), "not_ready"),
     ],
@@ -190,10 +221,12 @@ def test_some_entries_cannot_go_to_the_market(group, known, code):
 def test_the_other_half_of_a_pair_must_be_gone_too():
     upper = replace(waiting(), pair="p")
     lower = replace(waiting(side=SELL, group_id="g2", first_id=21), pair="p")
-    sequel = convert(scene(upper, lower), upper).sequel
+    alone = waiting(group_id="g3", first_id=31)
+    sequel = convert(scene(alone, upper, lower), upper).sequel
     upper_gone = changed(upper, ENTRY_ID, state=LegState.CANCELLED)
     lower_filled = lower.with_fill(fill_of(lower, 21, quantity=3))
 
     assert sequel.after == ("g1", "g2")
+    assert convert(scene(alone, upper, lower), alone).sequel.after == ("g3",)
     assert resume(scene(upper_gone, lower), sequel) is None
     assert refusal(resume, scene(upper_gone, lower_filled), sequel)[0] == "stale_position"

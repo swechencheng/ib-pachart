@@ -32,6 +32,7 @@ from tests.orders.samples import (
     MNQ,
     START,
     STOP_ID,
+    TARGET_ID,
     bracket,
     changed,
     failures,
@@ -99,6 +100,17 @@ def test_what_has_expired_ends_on_its_last_day_and_is_no_loss(expired, side):
     assert SessionCalendar().trade_date(trip.ended) == MES.last_trade_date
 
 
+def test_what_was_closed_before_the_contract_expired_keeps_its_result(expired):
+    """The rest counts as closed at the price of the entry, whatever the first part has brought."""
+    group = opened(bracket(quantity=3), price=1000)
+    group = group.with_fill(fill_of(group, TARGET_ID, quantity=1, price=1040))
+
+    state, _ = without_expired(state_of(group), expired)
+
+    (trip,) = expired.books.review(state).trips
+    assert trip.result == 40
+
+
 def test_nothing_has_expired_before_the_broker_has_told_what_became_of_it(expired):
     state = state_of(opened(bracket()))
 
@@ -114,12 +126,14 @@ def test_the_account_may_hold_what_has_expired_a_little_longer(expired):
 
 def test_an_order_that_is_in_doubt_has_ended_with_its_contract(expired):
     unknown = changed(opened(bracket()), STOP_ID, state=LegState.UNKNOWN)
+    unexplained = changed(bracket(group_id="g3", first_id=41), 41, reported=1, is_unexplained=True)
     waiting = bracket(group_id="g2", first_id=31)
 
-    state, notes = without_expired(state_of(unknown, waiting), expired)
+    state, notes = without_expired(state_of(unknown, unexplained, waiting), expired)
 
     assert state.living == ()
-    assert len(notes) == 1  # nothing was open in the other one
+    assert not any(group.is_in_doubt for group in state.groups.values())
+    assert len(notes) == 1  # nothing was open in the others
 
 
 def test_a_late_execution_takes_the_place_of_what_the_desk_has_said_about_the_end(expired):
@@ -143,7 +157,7 @@ def nowhere(group):
 
 def is_left(group, outlook, *, now: float, account: int = 0) -> bool:
     state = state_of(group, account={MES.con_id: account} if account else {})
-    return bool(without_bygone_entries(state, replace(outlook, now=now)).living)
+    return without_bygone_entries(state, replace(outlook, now=now)) == state
 
 
 def test_an_entry_that_is_nowhere_after_its_day_has_ended(outlook):
@@ -152,6 +166,8 @@ def test_an_entry_that_is_nowhere_after_its_day_has_ended(outlook):
     assert is_left(group, outlook, now=CLOSE_AT - 1)
     assert not is_left(group, outlook, now=CLOSE_AT)
     assert not is_left(group, outlook, now=CLOSE_AT + 5 * 86_400)
+    after = without_bygone_entries(state_of(group, account={}), replace(outlook, now=CLOSE_AT))
+    assert after.living == ()
 
 
 def test_nothing_is_said_about_an_entry_of_which_something_is_known_or_nobody_can_know(outlook):
