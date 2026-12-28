@@ -110,7 +110,7 @@ few trade). IBKR plays the exchange there, so fills come easier than at CME; the
 
 | | What goes wrong | What pachart does | Where |
 |---|---|---|---|
-| F1 | The position arrives before the fill (41 of 41 times), so "was I flat before?" got the wrong answer. | Counts only its own executions. | `orders/stats.py` |
+| F1 | The position arrives before the fill (41 of 41 times), so "was I flat before?" got the wrong answer. And after the next purchase the account seems to hold for a moment what the trader had closed in TWS: its stop came back. | Counts only its own executions. What was missing two seconds ago is still left alone. | `orders/stats.py`, `orders/elsewhere.py` `lacking_lately` |
 | F2 | A position is a sum without an owner: other programs trade the same account, and so does the trader in TWS or the app. | Never derives an order from it. Shows a difference as a message, leaves alone what the account does not hold, and asks the trader what became of it. | `orders/alerts.py` `_mismatches`, `orders/elsewhere.py` `lacking`, `closed_elsewhere` |
 | F3 | Corrections of a fill count twice. | The newest version of an execution id replaces the older one. | `ib/executions.py`, `orders/ledger.py` |
 | F4 | The gateway tells only today's executions unless asked for more (`lastNDays`, seven at most, more gives nothing without an error), and forgets finished orders at a restart. | Asks for seven days after every connect, and keeps its own ledger, written before anything is sent. | `ib/order_reading.py` `_DAYS_BACK`, `orders/ledger.py` |
