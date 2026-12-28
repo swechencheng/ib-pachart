@@ -28,7 +28,7 @@ from pachart.orders.broker import BrokerListener, Restored
 
 logger = logging.getLogger("pachart.ib")
 
-# Limits for the answers, in seconds. The first list of executions of a gateway's day takes up to 6 s.
+# Limits for the answers, in seconds. After a restart of the gateway the first list of executions took 9 s.
 _LIST_LIMIT: Final = 10.0
 _EXECUTIONS_LIMIT: Final = 20.0
 
