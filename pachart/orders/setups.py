@@ -48,10 +48,6 @@ class Setup:
     stop: int
     target: int | None
 
-    @property
-    def risk(self) -> int:
-        return abs(self.entry - self.stop)
-
 
 def stop_entry(bars: Sequence[Bar], side: Side, rule: ExitRule) -> Setup | None:
     """The stop entry one tick beyond the last of `bars`; None without bars. The trader has chosen this bar,
@@ -99,7 +95,7 @@ def target_price(side: Side, *, entry: int, stop: int, target_r: float) -> int |
     return entry + side * max(1, math.floor(abs(entry - stop) * target_r))
 
 
-def swing_extreme(bars: Sequence[Bar], side: Side, *, max_bars: int = SWING_MAX_BARS) -> int:
+def swing_extreme(bars: Sequence[Bar], side: Side) -> int:
     """The far end of the leg the signal bar belongs to.
 
     For a buy: the lowest low of the bull bars in a row that end with the last bar. A doji continues a leg.
@@ -107,7 +103,7 @@ def swing_extreme(bars: Sequence[Bar], side: Side, *, max_bars: int = SWING_MAX_
     """
     leg = [bars[-1]]
     if _closes_with(bars[-1], side):
-        for bar in reversed(bars[-max_bars:-1]):
+        for bar in reversed(bars[-SWING_MAX_BARS:-1]):
             if not _closes_with(bar, side):
                 break
             leg.append(bar)

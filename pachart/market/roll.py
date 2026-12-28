@@ -21,7 +21,7 @@ from typing import Final
 from pachart.market.bars import Bar, index_from
 from pachart.market.calendar import SessionCalendar
 
-SPREAD_SAMPLES: Final = 12  # one hour of five-minute bars
+_SPREAD_SAMPLES: Final = 12  # one hour of five-minute bars
 _ONE_DAY: Final = dt.timedelta(days=1)
 
 
@@ -50,9 +50,7 @@ def reduce_only_from(last_trade_date: dt.date, *, business_days: int, calendar: 
     return day
 
 
-def spread_ticks(
-    front: Sequence[Bar], following: Sequence[Bar], *, until: int, samples: int = SPREAD_SAMPLES
-) -> int | None:
+def spread_ticks(front: Sequence[Bar], following: Sequence[Bar], *, until: int) -> int | None:
     """How many ticks the next contract trades above the old one just before `until`.
 
     The median over the last common bars, because single closes of a thin contract can be stale. None when
@@ -60,7 +58,7 @@ def spread_ticks(
     """
     old = {bar.time: bar.close for bar in front if bar.time < until}
     new = {bar.time: bar.close for bar in following if bar.time < until}
-    common = sorted(old.keys() & new.keys())[-samples:]
+    common = sorted(old.keys() & new.keys())[-_SPREAD_SAMPLES:]
     return median_low(new[time] - old[time] for time in common) if common else None
 
 

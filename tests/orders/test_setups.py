@@ -64,7 +64,7 @@ def test_a_leg_reaches_back_a_limited_number_of_bars():
     """A long trend must not put the stop at its very beginning."""
     trend = bars(*[(100 + n, 101.5 + n, 99.5 + n, 101 + n) for n in range(40)])
 
-    assert swing_extreme(trend, Side.BUY, max_bars=5) == ticks(99.5 + 35)
+    assert swing_extreme(trend, Side.BUY) == ticks(99.5 + 20)
 
 
 # --- stop entries ---------------------------------------------------------------------------------------
@@ -76,7 +76,6 @@ def test_a_buy_stop_waits_one_tick_above_the_signal_bar():
     assert setup.bar_time == 600
     assert setup.entry == ticks(3305.75)
     assert setup.stop == ticks(3300.75)
-    assert setup.risk == ticks(5)
     assert setup.target == ticks(3315.75)
 
 
@@ -113,7 +112,7 @@ def test_the_stop_of_a_signal_may_be_as_near_as_its_bar_is_small():
 
     setup = stop_entry(small, Side.BUY, ExitRule(StopMode.BAR, stop_ticks=20, target_r=1))
 
-    assert nearest(small) > setup.risk == 3
+    assert nearest(small) > setup.entry - setup.stop == 3
 
 
 def test_without_bars_there_is_no_setup():

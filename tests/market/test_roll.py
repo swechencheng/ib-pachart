@@ -66,11 +66,11 @@ def closes(start: int, *values: int) -> list[Bar]:
     return [Bar(start + 300 * index, value, value, value, value, 1) for index, value in enumerate(values)]
 
 
-def test_the_spread_is_the_median_of_the_last_common_bars():
-    front = closes(0, 100, 101, 102, 103)
-    following = closes(0, 350, 351, 372, 353)
+def test_the_spread_is_the_median_of_the_last_twelve_common_bars():
+    front = closes(0, *[100] * 32)
+    following = closes(0, *[300] * 20, *[350] * 7, *[372] * 5)
 
-    assert spread_ticks(front, following, until=1200, samples=3) == 250
+    assert spread_ticks(front, following, until=32 * 300) == 250
 
 
 def test_only_common_bars_before_the_roll_count():
