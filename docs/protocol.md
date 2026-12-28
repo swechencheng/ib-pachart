@@ -73,6 +73,7 @@ accepted; the answer to all others is an `ack` with `not_allowed`. For them `sig
 - An alert of the kind `mismatch` says that the account holds something else than our trades make. Its `missing` is there when the account has
   held fewer contracts in the direction of our position for 5 s, also after the last fill of ours: which contract, and how many. The orders
   that still work would then open a new position. It is `null` when the account holds more, and while an order of these trades is in doubt.
+  When the reversal of a trade that was closed there has been filled, `positions` has no entry for the contract, because the two make zero.
 - `closedElsewhere` is the answer to that, the word of the trader that these contracts were closed in TWS or in IBKR's app: contract and number
   as in `missing`, and the price. The desk books them as an exit, first of a trade whose orders were called off, then of the oldest one, and
   then does what it does after every exit: the orders of a flat trade are cancelled, those of a smaller one get smaller. No limit and no closed
