@@ -58,8 +58,8 @@ export const targetWords = exitWords("target");
 export const isStopMissing = computed(() => facts.value !== null && !isProtected(facts.value.position, facts.value.groups));
 
 /**
- * Other programs and orders by hand trade in the same account. After every fill the two differ for a moment, because the
- * account answers later: only the desk knows when that has lasted too long.
+ * Other programs and orders by hand trade in the same account. At every fill the two differ for a moment, because the
+ * account and the order tell of it one after the other: only the desk knows when that has lasted too long.
  */
 export const accountWords = textOf(({ position: { symbol, atBroker, quantity } }) => {
   const isWarned = painted.trade.value?.alerts.some(({ kind, subject }) => kind === "mismatch" && subject === symbol) === true;

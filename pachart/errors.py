@@ -36,7 +36,7 @@ class StartError(PachartError):
 
 
 class LockHeld(PachartError):
-    """Another pachart process already uses the same gateway client ids."""
+    """Another pachart process already uses the same data folder or the same client ids of a gateway."""
 
 
 class CommandRejected(PachartError):
