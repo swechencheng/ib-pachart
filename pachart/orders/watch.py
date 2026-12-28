@@ -147,8 +147,8 @@ def _is_waiting(entry: Leg) -> bool:
 
 def _end_waiting(group: Group, facts: Facts) -> tuple[Group, Note | None]:
     """IBKR does not let two orders of one account meet. It holds one at market a tick before ours on the
-    other side, and there it stays when the market runs away. An exit is sent again, after longer and longer
-    pauses in case the way is still not free. An entry is given up: late it would be another trade."""
+    other side, as long as ours waits there. An exit is sent again, after longer and longer pauses in case the
+    way is still not free. An entry is given up: late it would be another trade."""
     leg = next((leg for leg in group.living() if leg.type is OrderType.MARKET), None)
     if leg is None or leg.state is not LegState.WORKING or leg.cancel_wanted:
         return group, None

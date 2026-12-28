@@ -327,8 +327,8 @@ position. Nothing is added to it, and the orders of a trade that is getting smal
 knows both: `isClosing` is a trade that goes as a whole, `isShrinking` one of which a part goes.
 
 **At market is not always at once.** IBKR does not let two orders of one account meet. One that would trade is held a tick
-before our limit order on the other side, and when that has the best price, even a market order rests there and stays while
-the market runs away. So a market order that closes and gets nothing for 2 s is withdrawn and sent again, the next one after
+before our limit order on the other side, and when that has the best price, even a market order waits there until ours is
+filled or taken back. So a market order that closes and gets nothing for 2 s is withdrawn and sent again, the next one after
 4 s, then 8 s and so on, as long as prices come. A target that was moved through the market goes a tick further after the same
 pauses. An entry at market is taken back after 2 s: late it would be another trade.
 

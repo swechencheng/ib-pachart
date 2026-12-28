@@ -81,6 +81,30 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 | O27 | A refusal can come without the number of the order, or a change gets no answer at all. A close that waits for it keeps the trade open. | After three seconds the exits make way for a market order. | `orders/watch.py` `ANSWER_SECONDS` |
 | O28 | IBKR tells what a fill does to linked orders before the fill itself: the other exit gets smaller, or the other entry of a pair is cancelled, some 10 ms earlier. Who answers that at once makes the exit larger again, or cancels the very entry that is being filled. | After such a sign the desk waits two seconds for the fill. | `orders/news.py` `_announces_fill`, `orders/links.py` `_paired` |
 | O29 | CME wants to know whether a person or a program sends an order (rules 536-B and 576). IBKR has a field for it, `manualOrderIndicator`, and its web API refuses US futures orders without it. | The gateway takes orders without it (paper account, December 2026), so none carries it. Should IBKR refuse one for that, `orders.manual_indicator` in the file of the account puts the mark on every order and every cancel. | `ib/order_wire.py` `ibkr_order`, `ib/orders.py` `cancel` |
+| O30 | IBKR keeps orders of one account apart: one that would meet a limit order of ours on the other side is held a tick before it, with a notice 399 ("repriced so as not to cross a related resting order"). When ours has the best price, even a market order waits there, until ours is filled or taken back or the market comes: half of a trade was to be closed next to a waiting entry, and one contract was open without a stop for two seconds. | A market order that closes is sent again when it gets nothing for two seconds, a target that closes goes a tick further, an entry at market is taken back. | `orders/watch.py` `_end_waiting`, `orders/plan.py` `_marketable` |
+
+### Measured
+
+On 28 December 2026, after the Sunday opening, every kind of order went from the page to the paper account (MES, one and two contracts, and MBT, where
+few trade). IBKR plays the exchange there, so fills come easier than at CME; the messages, their order and the delays are those of the gateway.
+
+| | From the key, or the end of the bar, to the news |
+|---|---|
+| All three orders of a bracket are acknowledged | 0.25 to 0.38 s |
+| Market entry is filled and its exits work | 0.35 to 0.43 s |
+| A price is changed, an order is cancelled | 0.05 to 0.24 s |
+| Close; Close half of two; Reverse | 0.15 s; 0.43 s; 0.43 s |
+| Fill now | 0.41 s |
+| An armed entry goes out, the trailing stop moves | 0.6 s after the end of the bar |
+| A target is taken away or replaced | the trade has no stop for 0.06 to 0.15 s |
+
+- **Stops at night.** Four protective stops were hit between 00:03 and 00:33 Stockholm time, fifteen hours before the regular session. All were filled at
+  once, at their price or up to three ticks beyond it.
+- **The nightly restart** of the gateways, with a trade open: the lines were cut at 00:45:00, the page was live again after 67 s, and the trade, its stop
+  and its target were as before. The first list of executions took nine seconds.
+- **An entry that is filled in part** (five times): IBKR gives both exits the size of the part that is filled. The target works after 0.07 s, the stop only
+  when the entry is over, filled or cancelled. So the rest of an entry is cancelled after three seconds.
+- **An order that is held back** (O30) was filled 17 ms after ours had been cancelled, and 42 ms after ours had been filled.
 
 ## Fills and positions
 
