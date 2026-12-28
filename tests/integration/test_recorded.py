@@ -1,5 +1,5 @@
-"""What the real gateway said in the first hour of 28 December 2026 (paper account, MES). The IBKR in memory
-says the same, in the same order. A test that needs another IBKR changes one of its habits."""
+"""What the real gateway said in the first two hours of 28 December 2026 (paper account, MES and MBT). The
+IBKR in memory says the same, in the same order. A test that needs another IBKR changes one of its habits."""
 
 from __future__ import annotations
 
@@ -195,4 +195,70 @@ async def test_one_entry_of_a_pair_is_filled(stand):
         "target PreSubmitted 0/1",
         "stop PreSubmitted 0/1 trigger",
         "target Submitted 0/1",
+    ]
+
+
+async def test_an_entry_is_filled_in_two_parts(stand):
+    """The exits have the size of what is filled. The target works at once, the stop when all is there."""
+    await stand.do(at(1000, type=OrderType.LIMIT, quantity=2, stop=980, target=1040))
+    heard(stand)
+
+    await stand.price(1000, size=1)
+    await stand.price(1000)
+
+    on_its_way = ("target PreSubmitted 0/1", "target PreSubmitted 0/2")  # IBKR does not say that here
+    assert [text for text in heard(stand) if text not in on_its_way] == [
+        "target PreSubmitted 0/1 child",
+        "stop PreSubmitted 0/1 child,trigger",
+        "position 1",
+        "entry trades 1",
+        "entry Submitted 1/1",
+        "commission",
+        "target Submitted 0/1",
+        "target PreSubmitted 0/2 child",
+        "stop PreSubmitted 0/2 child,trigger",
+        "position 2",
+        "entry trades 1",
+        "entry Filled 2/0",
+        "commission",
+        "stop PreSubmitted 0/2 trigger",
+        "target Submitted 0/2",
+    ]
+
+
+async def test_the_rest_of_an_entry_is_cancelled(stand):
+    """Nobody says a word about its exits. They live, and the stop is armed: the market was there."""
+    await stand.do(at(1000, type=OrderType.LIMIT, quantity=2, stop=980, target=1040))
+    await stand.price(1000, size=1)
+    heard(stand)
+
+    await stand.wait(4)
+    assert heard(stand) == ["entry Cancelled 1/1", "entry code 202"]
+
+    await stand.do(Move((stand.leg(STOP).order_id,), 985))
+    assert heard(stand) == ["stop PreSubmitted 0/1 trigger"]
+
+    await stand.price(985)
+    assert "stop Filled 1/0" in heard(stand)
+
+
+async def test_an_order_that_is_held_back_for_one_of_ours_is_let_go_when_that_one_has_ended(stand):
+    stand.ibkr.habits.keeps_apart = True
+    await stand.open(quantity=2)
+    await stand.do(at(1019, type=OrderType.LIMIT, position=2))
+    bid = stand.leg(ENTRY).order_id
+    stand.press(Close("MES", 2, 1))
+    await stand.wait(1)
+    assert (stand.position, stand.leg(Role.EXIT, 0).status) == (2, "working")
+    heard(stand)
+
+    stand.press(Cancel((bid,)))
+    await stand.wait(0.5)
+
+    assert heard(stand) == [
+        *BRACKET_ENDS,
+        "position 1",
+        "exit trades 1",
+        "exit Filled 1/0",
+        "commission",
     ]

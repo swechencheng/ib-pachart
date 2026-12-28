@@ -125,17 +125,6 @@ def test_a_close_cancels_the_rest_of_the_entry_first(stage):
     assert stage.broker.sent[sent:][0] == "cancel entry"
 
 
-def test_a_close_works_when_the_children_of_a_partly_filled_entry_live_on(stage):
-    stage.broker.quirks.keeps_children = True
-    stage.buy(quantity=3)
-    stage.price(1020, size=1)
-
-    stage.shut()
-    stage.wait(5)
-
-    assert is_empty(stage)
-
-
 @pytest.mark.parametrize("size", [None, 1])
 def test_an_entry_that_is_filled_while_everything_is_being_closed_is_closed_too(stage, size):
     stage.buy(quantity=2)
@@ -318,8 +307,9 @@ def test_a_part_needs_the_position_the_page_showed(stage):
 @pytest.fixture
 def held_back(stage):
     """Half of the trade is being closed while the trader bids for one more at the best price. IBKR does not
-    let the two orders meet: the one at market waits at the ask."""
-    stage.broker.quirks.keeps_apart = True
+    let the two orders meet: the one at market waits at the ask. In the worst case it stays there when the
+    bid has ended."""
+    stage.broker.quirks.keeps_apart, stage.broker.quirks.lets_go = True, False
     stage.open(quantity=2)
     stage.wait(3)
     stage.do(at(1019, type=OrderType.LIMIT, position=2))
@@ -380,8 +370,9 @@ def test_a_market_order_is_left_alone_while_the_market_is_closed(held_back):
 @pytest.fixture
 def closing_late(stage):
     """All of the trade is being closed while a bid of the trader has the best price. The bid is withdrawn at
-    the same time, too late for the target that goes through the market: IBKR holds it at the ask."""
-    stage.broker.quirks.keeps_apart = True
+    the same time, too late for the target that goes through the market: IBKR holds it at the ask, and in the
+    worst case it stays there."""
+    stage.broker.quirks.keeps_apart, stage.broker.quirks.lets_go = True, False
     stage.open()
     stage.do(at(1019, type=OrderType.LIMIT, position=1))
     stage.shut()

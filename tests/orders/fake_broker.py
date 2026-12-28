@@ -84,7 +84,6 @@ class Quirks:
 
     fill_news: str = "pfrc"  # the order of the position, an execution, the report and the commission
     tells_twice: bool = False
-    keeps_children: bool = False  # after a partly filled entry the exits work at their full size
     children_end: str = "told"  # of an entry that was never filled: "told", "silent", or still "listed"
     cancels_spread: bool = True  # a cancel of one exit ends the other one too
     says_cancelling: bool = False  # before the end of an order that is cancelled; a sleeping exchange does
@@ -93,6 +92,7 @@ class Quirks:
     shares_reduce: bool = True  # a fill reduces the other exit of an `oca` group, instead of ending it
     links_first: bool = True  # what becomes of the linked orders is told before the fill or end of the one
     keeps_apart: bool = False  # two orders of ours never meet, even one at market waits then, as at IBKR
+    lets_go: bool = True  # an order that waits for that reason meets the market when the other one has ended
 
 
 @dataclass(slots=True)
@@ -352,7 +352,7 @@ class FakeBroker:
 
     def _arrive(self, order: FakeOrder) -> None:
         """It meets the market, unless it would meet another order of ours there: one with the best price of
-        its side, a tick from the last one. Then it rests a tick before that, whatever becomes of that one."""
+        its side, a tick from the last one. Then it rests a tick before that."""
         side, last = order.spec.side, self.last.get(order.spec.contract.con_id)
         limit = order.price if order.spec.type is OrderType.LIMIT else None
         order.cap = None
@@ -362,6 +362,12 @@ class FakeBroker:
             order.cap = (min if side > 0 else max)(caps, default=None)
         if order.cap is None:
             self._look(order)
+
+    def _let_go(self, order: FakeOrder) -> None:
+        """This one stands in nobody's way any more."""
+        for other in list(self.orders.values()):
+            if other.cap is not None and other.spec.side is not order.spec.side and self.quirks.lets_go:
+                self._arrive(other)
 
     def _across(self, order: FakeOrder) -> list[int]:
         """The prices of our limit orders on the other side of the market."""
@@ -390,7 +396,7 @@ class FakeBroker:
         if price is None:
             price = order.price if order.price is not None else self.last[spec.contract.con_id]
         order.coming = count
-        used_up = self._shrink_linked(order, count) if self.quirks.links_first else []
+        used_up = self._tell_linked(order, count) if self.quirks.links_first else []
         self._tell()
         order.coming = 0
         order.filled += count
@@ -405,12 +411,14 @@ class FakeBroker:
         position = BrokerPosition(con_id, self.positions[con_id])
         news = {"f": fill, "r": order.report(), "p": position, "c": _commission(fill)}
         self._note(*(news[letter] for letter in self.quirks.fill_news))
-        self._release_children(order)
         if not self.quirks.links_first:
-            used_up = self._shrink_linked(order, count)
+            used_up = self._tell_linked(order, count)
+        self._release_children(order)
         for other in used_up:
             self.end(other.order_id)
         self._tell()
+        if not order.is_alive:
+            self._let_go(order)
 
     def by_hand(self, quantity: int, con_id: int = 101) -> None:
         """The trader buys, or sells with a negative number, in TWS or in the app. IBKR tells the position and
@@ -432,19 +440,34 @@ class FakeBroker:
         if not order.is_silent:
             self._tell(order.report())
         for child in children:
-            if order.filled and self.quirks.keeps_children:
-                self._release(child, child.quantity)
-            elif order.filled or self.quirks.children_end == "told":
+            if order.filled:
+                self._release(child)
+                self._tell()
+            elif self.quirks.children_end == "told":
                 self.end(child.order_id)
             elif self.quirks.children_end == "silent":
                 child.state, child.is_silent = OrderState.CANCELLED, True
+        self._let_go(order)
 
     # --- linked orders ----------------------------------------------------------------------------------
 
+    def _tell_linked(self, order: FakeOrder, count: int) -> list[FakeOrder]:
+        """What a fill does to the others. The exits become as large as what their entry has got, and they
+        wait again while it gets more. Returns the orders whose end is still to come."""
+        family = [item for item in self.orders.values() if item.spec.parent_id == order.order_id]
+        for child in self._children(order):
+            closed = sum(other.filled for other in family if other is not child)
+            terms = (order.filled + order.coming - closed, OrderState.HELD)
+            if child.state is not OrderState.CANCELLING and terms != (child.quantity, child.state):
+                child.quantity, child.state = terms
+                self._note(child.report())
+        return self._shrink_linked(order, count)
+
     def _release_children(self, order: FakeOrder) -> None:
-        if order.state is OrderState.FILLED:
-            for child in self._children(order):
-                self._release(child, min(child.quantity, order.quantity))
+        """A target works for the part that is there, a stop waits for the end of the entry."""
+        for child in self._children(order):
+            if order.state is OrderState.FILLED or child.spec.type is OrderType.LIMIT:
+                self._release(child)
 
     def _shrink_linked(self, order: FakeOrder, count: int) -> list[FakeOrder]:
         """Returns the orders of which nothing is left and whose end is still to come. A stop waits at the
@@ -467,10 +490,10 @@ class FakeBroker:
         """Of two entries the first contract of one ends the other."""
         return bool(order.spec.parent_id) or (self.quirks.shares_reduce and order.role is not Role.ENTRY)
 
-    def _release(self, child: FakeOrder, quantity: int) -> None:
-        if not child.is_alive:
-            return  # its sibling was released first, was filled at once and has ended it
-        child.state, child.quantity = self._taken, quantity
+    def _release(self, child: FakeOrder) -> None:
+        if child.state is not OrderState.HELD:
+            return  # it works already, or its sibling was released first, was filled at once and has ended it
+        child.state = self._taken
         self._note(child.report())
         self._look(child)
 

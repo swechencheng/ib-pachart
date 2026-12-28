@@ -41,8 +41,7 @@ CALMS: Final = 8  # what is unknown is asked for again after a minute
 
 HABITS: Final = {
     "links_after": (0.02, 0.1, 0.5, 1.5),
-    "exits_start": ("complete", "complete", "gradual"),
-    "rest_of_entry": ("cut", "cancelled", "full"),
+    "stop_waits": (True, True, False),
     "orphans": ("told", "silent", "listed"),
     "depth": (None, None, 1, 2),
     "pieces": (1, 1, 2, 3),
@@ -65,6 +64,7 @@ HABITS: Final = {
     "rests_after": (0.0, 0.08, 0.5),
     "ends_first": ("partner", "partner", "own"),
     "keeps_apart": (True, True, False),
+    "lets_go": (True, True, False),
 }
 PLACE_CODES: Final = ((201, "echo"), (201, "alone"), (110, "alone"), (10318, "alone"))
 CHANGE_CODES: Final = (

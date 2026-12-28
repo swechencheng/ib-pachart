@@ -24,7 +24,7 @@ from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.setups import ExitRule
 from pachart.orders.view import Level
 from tests.orders.samples import MES, MES_OLD, MNQ
-from tests.orders.stage import Stage, at, now, pair, signal
+from tests.orders.stage import Stage, at, is_empty, now, pair, signal
 
 BUY, SELL = Side.BUY, Side.SELL
 ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
@@ -156,25 +156,45 @@ def test_a_bracket_the_broker_refuses_in_part_leaves_no_entry_without_a_stop(sta
 
 
 def test_a_partly_filled_entry_gives_up_its_rest_so_that_the_stop_can_work(stage):
+    """IBKR gives the exits the size of what is filled. The target works at once, the stop when the entry has
+    ended."""
     stage.buy(quantity=3)
+    sent = len(stage.broker.sent)
     stage.price(1020, size=1)
+    assert [(leg.quantity, leg.status) for leg in stage.groups[0].legs[1:]] == [(1, "working"), (1, "held")]
+
     stage.wait(4)
 
     assert stage.position == 1
-    assert (stage.leg(STOP).quantity, stage.leg(STOP).status) == (1, "working")
-    assert stage.leg(ENTRY) is None
+    assert [(leg.quantity, leg.status) for leg in stage.groups[0].legs] == [(1, "working"), (1, "working")]
+    assert stage.broker.sent[sent:] == ["cancel entry"]
     assert "MES: only 1 of 3 bought, the rest is cancelled so that the stop can work" in stage.said
 
 
-def test_exits_that_work_at_their_full_size_after_a_partial_entry_are_reduced(stage):
-    """IBKR keeps the children of a partly filled entry whose rest was cancelled; the test plays both ways."""
-    stage.broker.quirks.keeps_children = True
+def test_a_target_that_is_filled_while_the_entry_waits_for_its_rest_takes_the_rest_along(stage):
     stage.buy(quantity=3)
-    stage.price(1020, size=2)
-    stage.wait(8)
+    stage.price(1020, size=1)
 
-    assert stage.position == 2
-    assert [(leg.role, leg.quantity) for leg in stage.groups[0].legs] == [(TARGET, 2), (STOP, 2)]
+    stage.price(1060)
+    stage.wait(3)
+
+    assert is_empty(stage)
+
+
+def test_a_rest_that_is_filled_when_the_target_of_the_first_contract_is_gets_a_stop_of_its_own(stage):
+    """The exits have ended with the first contract."""
+    stage.do(at(1000, type=OrderType.LIMIT, quantity=3))
+    stage.price(1000, size=1)
+    stage.broker.holds_requests = True
+    stage.price(1040)
+
+    stage.price(1000)
+    stage.broker.holds_requests = False
+    stage.broker.arrive()
+    stage.wait(5)
+
+    assert (stage.position, stage.prices(STOP)) == (2, [980])
+    assert (stage.leg(STOP).quantity, stage.leg(STOP).status) == (2, "working")
 
 
 # --- in the direction of the position -------------------------------------------------------------------

@@ -344,7 +344,7 @@ def test_an_entry_that_is_jumped_over_after_its_first_contract_loses_only_its_re
     beyond_the_entry(stage, 12)
 
     assert stage.position == 1
-    assert stage.prices(STOP, TARGET) == [1000, 1060]
+    assert stage.prices(TARGET, STOP) == [1060, 1000]
     assert stage.alerts == {}
     assert not any("closed" in text for text in stage.said)
 
@@ -375,7 +375,7 @@ def test_a_cancel_of_a_triggered_entry_that_is_refused_once_does_not_close_what_
     beyond_the_entry(stage, 20)
 
     assert stage.position == 1
-    assert stage.prices(STOP, TARGET) == [1000, 1060]
+    assert stage.prices(TARGET, STOP) == [1060, 1000]
 
 
 # --- moving ---------------------------------------------------------------------------------------------

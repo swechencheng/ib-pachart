@@ -74,11 +74,7 @@ async def test_an_entry_that_is_filled_piece_by_piece(stand):
     assert stand.order(STOP).left == 3
 
 
-@pytest.mark.parametrize("starts", ["complete", "gradual"])
-@pytest.mark.parametrize("rest", ["cut", "cancelled", "full"])
-async def test_an_entry_that_is_filled_in_part_gives_up_its_rest(stand, rest, starts):
-    """Nobody has seen yet what IBKR does with the exits then, so each of the three ways has to be right."""
-    stand.ibkr.habits.rest_of_entry, stand.ibkr.habits.exits_start = rest, starts
+async def test_an_entry_that_is_filled_in_part_gives_up_its_rest(stand):
     await stand.buy(quantity=3)
     await stand.price(1020, size=1)
     assert stand.position == 1
@@ -468,8 +464,9 @@ async def test_a_half_is_closed_and_the_rest_keeps_its_exits(stand):
 
 
 async def test_a_half_is_closed_although_ibkr_holds_the_order_back_for_a_bid_of_ours(stand):
-    """Seen on the paper account with a notice 399: the order at market rests at the ask."""
-    stand.ibkr.habits.keeps_apart = True
+    """Seen on the paper account with a notice 399: the order at market rests at the ask. In the worst case it
+    stays there when the bid has ended."""
+    stand.ibkr.habits.keeps_apart, stand.ibkr.habits.lets_go = True, False
     await stand.open(quantity=2)
     await stand.wait(3)
     await stand.do(at(1019, type=OrderType.LIMIT, position=2))
@@ -484,7 +481,8 @@ async def test_a_half_is_closed_although_ibkr_holds_the_order_back_for_a_bid_of_
 
 
 async def test_a_close_does_not_stay_behind_a_bid_of_ours_that_is_withdrawn_with_it(stand):
-    stand.ibkr.habits.keeps_apart, stand.ibkr.habits.cancel_takes = True, 0.3
+    stand.ibkr.habits.keeps_apart, stand.ibkr.habits.lets_go = True, False
+    stand.ibkr.habits.cancel_takes = 0.3
     await stand.open()
     await stand.do(at(1019, type=OrderType.LIMIT, position=1))
     stand.press(Close("MES", 1, None))

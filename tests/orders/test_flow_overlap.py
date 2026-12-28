@@ -247,7 +247,6 @@ def test_a_target_that_is_taken_away_does_not_come_for_a_trade_that_is_still_to_
 
 def test_a_dragged_stop_takes_along_the_rest_of_an_entry_that_goes_to_the_market(stage):
     """It is no add, because the entry was given while nothing was open, but in a moment it is filled."""
-    stage.broker.quirks.keeps_children = True
     stage.buy(1045, quantity=3, stop=1025, target=1085)
     stage.price(1045, size=1)
     stage.broker.holds_requests = True

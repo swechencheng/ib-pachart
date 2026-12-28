@@ -52,7 +52,6 @@ class Chaos:
         dice, quirks = self.dice, self.stage.broker.quirks
         quirks.fill_news = "".join(dice.sample("frpc", 4))
         quirks.tells_twice = dice.random() < 0.2
-        quirks.keeps_children = dice.random() < 0.3
         quirks.children_end = dice.choice(("told", "silent", "listed"))
         quirks.cancels_spread = dice.random() < 0.8
         quirks.says_cancelling = dice.random() < 0.3
@@ -60,6 +59,7 @@ class Chaos:
         quirks.shares_reduce = dice.random() < 0.8
         quirks.links_first = dice.random() < 0.8
         quirks.keeps_apart = dice.random() < 0.5
+        quirks.lets_go = dice.random() < 0.7
         self.diary.append(str(quirks))
 
     def step(self) -> None:

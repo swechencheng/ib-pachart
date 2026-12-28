@@ -43,13 +43,13 @@ class Habits:
     # the lists do not know the fill either until then (seen: 8 to 150 ms). 0: the partners follow the fill
     partners: str = "told"  # the end of an exit that goes with its cancelled partner: "told" or "silent"
     ends_first: str = "partner"  # which end comes first then: that of the "partner" (seen) or its "own"
-    exits_start: str = "complete"  # when the entry is "complete", or "gradual" in step with its fills
-    rest_of_entry: str = "cut"  # after an entry is cancelled that was filled in part, its exits are "cut" to
-    # that part, "cancelled", or they work at their "full" size. Nobody has seen it yet.
+    stop_waits: bool = True  # for the end of an entry that is filled in part. The gateway says so, but nobody
+    # has seen the market at such a stop
     orphans: str = "told"  # the end of the exits of an entry that never filled: "told", "silent", or they
     # stay "listed" as open for ever (seen by the older tools)
     keeps_apart: bool = False  # an order that would meet one of ours at the best price rests a tick before
-    # that, even one at market (seen, with a notice 399), and stays there; a stop that is triggered too
+    # that, even one at market (seen, with a notice 399); a stop that is triggered too
+    lets_go: bool = True  # and it meets the market as soon as ours has ended (seen: 17 and 42 ms later)
     depth: int | None = None  # contracts that an order gets at one price; None: all it wants
     pieces: int = 1  # executions of one fill
 
@@ -74,8 +74,7 @@ class Habits:
 @dataclass(slots=True)
 class IbOrder:
     """An order as IBKR has it. `total` includes what is filled; what is `coming` is filled at the exchange
-    already, but nobody has heard of it. `may_fill` limits a child whose parent is still being filled. A
-    `ghost` is dead and listed as open all the same."""
+    already, but nobody has heard of it. A `ghost` is dead and listed as open all the same."""
 
     number: int
     client: int
@@ -95,7 +94,6 @@ class IbOrder:
     word: str = ""
     filled: int = 0
     coming: int = 0
-    may_fill: int | None = None
     is_held: bool = False
     is_triggered: bool = False
     cap: int | None = None  # it is held here, away from another order of ours
@@ -287,7 +285,7 @@ class Book:
 
     def _match(self, order: IbOrder, size: int | None = None) -> None:
         price = self.last.get(order.con_id)
-        if price is None or not self.is_open or not order.lives or order.is_held or order.coming:
+        if price is None or not self.is_open or not order.lives or order.coming or self._waits(order):
             return
         if order.kind == LIMIT and order.word == WAITING:
             return
@@ -304,17 +302,23 @@ class Book:
         limit = order.limit if order.cap is None else order.cap
         if limit is not None and (limit - price) * order.side < 0:
             return  # beyond its limit it only rests, a stop that was jumped over too
-        room = order.left if order.may_fill is None else min(order.left, order.may_fill - order.filled)
-        quantity = min(room, size or self._habits.depth or room)
+        quantity = min(order.left, size or self._habits.depth or order.left)
         if quantity > 0:
             self._fill(order, quantity, price)
 
+    def _waits(self, order: IbOrder) -> bool:
+        """An exit whose entry has nothing yet, or is still being filled."""
+        parent = self.orders.get(order.parent)
+        is_early = order.kind == STOP_LIMIT and not self._habits.stop_waits
+        return order.is_held and not (is_early and parent is not None and parent.filled)
+
     def _fill(self, order: IbOrder, quantity: int, price: int) -> None:
         lead, moment = self._habits.sign_before, self._clock.now()
-        if not lead or not self.linked(order):
+        if not lead or not (self.linked(order) or self.children(order)):
             self._tell_fill(order, quantity, price, moment)
             return
         order.coming = quantity
+        self._size_children(order)
         self._reduce_partners(order, quantity)
         self._later(lead, partial(self._tell_fill, order, quantity, price, moment))
 
@@ -345,15 +349,23 @@ class Book:
     def _after_fill(self, order: IbOrder, quantity: int) -> None:
         """`quantity` is what the partners have not heard of yet."""
         if order.is_over:
-            for child in self.children(order):
-                child.may_fill = None
-                self._release(child)
-        elif self._habits.exits_start == "gradual":
-            for child in self.children(order):
-                child.may_fill = order.filled
-                self._release(child)
+            self._let_go(order)
         if quantity:
+            self._size_children(order)
             self._reduce_partners(order, quantity)
+        for child in self.children(order):
+            if order.is_over or (child.kind == LIMIT and not order.coming):
+                self._release(child)
+
+    def _size_children(self, entry: IbOrder) -> None:
+        """Its exits become as large as what an entry has got, and they wait again while it gets more."""
+        family = [order for order in self.orders.values() if order.parent == entry.number]
+        for child in self.children(entry):
+            closed = sum(other.filled + other.coming for other in family if other is not child)
+            total = entry.filled + entry.coming - closed
+            if child.word != CANCELLING and (child.total, child.is_held) != (total, True):
+                child.total, child.is_held, child.word = total, True, WAITING
+                self._ears.on_order(child)
 
     def _reduce_partners(self, order: IbOrder, quantity: int) -> None:
         """What still waits at IBKR ends at once, with its whole size. When nothing is left of one that rests
@@ -369,11 +381,18 @@ class Book:
                 self._later(delay, partial(self.cancel, other, spreads=False))
             self._ears.on_order(other)
 
+    def _let_go(self, order: IbOrder) -> None:
+        """This one stands in nobody's way any more."""
+        for other in self.living(order.con_id):
+            if other.cap is not None and other.side is not order.side and self._habits.lets_go:
+                self._arrive(other)
+
     def _after_end(self, order: IbOrder, spreads: bool) -> None:
         for child in self.children(order):
             self._end_child(child, order)
         if spreads:
             self._end_partners(order)
+        self._let_go(order)
 
     def _end_partners(self, order: IbOrder) -> None:
         for other in self.linked(order):
@@ -384,12 +403,12 @@ class Book:
                 self.cancel(other, spreads=False)
 
     def _end_child(self, child: IbOrder, parent: IbOrder) -> None:
-        if parent.filled and self._habits.rest_of_entry != "cancelled":
-            if self._habits.rest_of_entry == "cut":
-                child.total = min(child.total, parent.filled)
-            child.may_fill = None
+        if parent.filled and child.kind == LIMIT:
             self._release(child)
-        elif parent.filled or self._habits.orphans == "told":
+        elif parent.filled:
+            child.is_held = False  # it works from now on, and nobody says a word about it
+            self._match(child)
+        elif self._habits.orphans == "told":
             self.cancel(child)
         else:
             child.is_ghost = self._habits.orphans == "listed"
@@ -398,6 +417,8 @@ class Book:
 
     def _release(self, child: IbOrder) -> None:
         """The child works from now on."""
+        if not child.is_held:
+            return
         child.is_held = False
         if child.word != CANCELLING:
             child.word = RESTING if child.is_triggered else self._first_word(child)
