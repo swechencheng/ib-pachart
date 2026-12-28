@@ -69,14 +69,10 @@ test.each([
   expect(lines.map((line) => line.isWaiting)).toEqual(isWaiting);
 });
 
-test("exits know the price of their entry order, other contracts are left out", () => {
-  const entry = leg(1, { role: "entry", side: 1, price: 110 });
-  const lines = orderLines([group("a", [entry, leg(2, { status: "held" })]), group("b", [leg(3, {})], 8)], 7);
+test("other contracts are left out", () => {
+  const lines = orderLines([group("a", [leg(1, {})]), group("b", [leg(2, {})], 8)], 7);
 
-  expect(lines.map((line) => [line.role, line.entry])).toEqual([
-    ["entry", null],
-    ["stop", 110],
-  ]);
+  expect(lines.map((line) => line.orderIds)).toEqual([[1]]);
 });
 
 test("the result of a short position grows when the price falls", () => {

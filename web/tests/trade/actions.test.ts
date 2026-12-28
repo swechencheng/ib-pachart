@@ -24,7 +24,6 @@ const stop: OrderLine = {
   asked: null,
   status: "working",
   note: "",
-  entry: 27640,
   isWaiting: false,
 };
 

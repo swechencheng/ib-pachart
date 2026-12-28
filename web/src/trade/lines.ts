@@ -20,8 +20,6 @@ export interface OrderLine {
   /** An exit of a trade of which nothing is open: it waits for its entry, also while it is being changed. */
   readonly isWaiting: boolean;
   readonly note: string;
-  /** Average entry of the groups behind an exit: open trades use their own price, waiting ones the entry order's. */
-  readonly entry: number | null;
 }
 
 /** These can last for hours, and in them less can be done with an order: it must not hold up the others at its price. */
@@ -38,13 +36,13 @@ export function orderLines(groups: readonly Group[], contractId: number): readon
       const state = LASTING.includes(leg.status) ? leg.status : "";
       const id = [leg.role, leg.side, leg.type, leg.price, leg.asked, state, isWaiting].join(":");
       const known = lines.get(id);
-      lines.set(id, known === undefined ? firstOf(group, leg, { entry: entry?.price ?? null, isWaiting }) : joined(known, group, leg));
+      lines.set(id, known === undefined ? firstOf(group, leg, isWaiting) : joined(known, group, leg));
     }
   }
   return [...lines.values()];
 }
 
-function firstOf(group: Group, leg: Leg, { entry, isWaiting }: Pick<OrderLine, "entry" | "isWaiting">): OrderLine {
+function firstOf(group: Group, leg: Leg, isWaiting: boolean): OrderLine {
   return {
     key: `${leg.role}-${leg.orderId}`,
     orderIds: [leg.orderId],
@@ -58,7 +56,6 @@ function firstOf(group: Group, leg: Leg, { entry, isWaiting }: Pick<OrderLine, "
     status: leg.status,
     isWaiting,
     note: leg.note,
-    entry: leg.role === "entry" ? null : entry,
   };
 }
 
