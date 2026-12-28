@@ -145,6 +145,18 @@ def test_what_was_missing_two_seconds_ago_is_left_alone_although_the_account_see
     assert lacking(state, outlook) == {}
 
 
+@pytest.mark.parametrize("side", [BUY, SELL])
+def test_the_side_that_is_missing_does_not_change_when_a_trade_on_the_other_one_ends(outlook, side):
+    """The account tells its new position before that execution. For a moment it seems to hold what is gone,
+    and to lack the trade that has just ended."""
+    gone = filled_at(trade("g1", side), START - 60)
+    ended = filled_at(trade("g2", side.opposite, 2), START - 60)
+    state = state_of(gone, ended, account={}, lacks={MES.con_id: (Lack(int(side), START - 50),)})
+
+    assert lacking(state, outlook) == {MES.con_id: -side}
+    assert lacking_lately(state, outlook) == {MES.con_id: side}
+
+
 def test_a_part_of_ours_that_was_sold_a_second_ago_is_not_missing(outlook):
     """The account told its new position first, and just then somebody has looked."""
     group = filled_at(trade("g1", BUY, 2), START - 1.2)

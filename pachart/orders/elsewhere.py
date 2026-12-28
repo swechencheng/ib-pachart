@@ -86,12 +86,12 @@ def lacking(state: State, outlook: Outlook, *, is_sure: bool = False) -> dict[in
 
 def lacking_lately(state: State, outlook: Outlook, *, is_sure: bool = False) -> dict[int, int]:
     """The same for what the desk does by itself: with what was missing two seconds ago while we know of no
-    fill. The account tells its new position before the execution of an entry, so for that moment it seems to
+    fill. The account tells its new position before the execution behind it, so for that moment it seems to
     hold what is gone, and nothing may be placed or closed because of that."""
     lacks, now = lacking(state, outlook, is_sure=is_sure), outlook.now
     for con_id, here in _ours(state).items():
         before = _lacked(state, con_id, here, now - SETTLE_SECONDS)
-        if abs(before) > abs(lacks.get(con_id, 0)) and _before_fills(state, con_id, now) is None:
+        if _is_more(before, lacks.get(con_id, 0)) and _before_fills(state, con_id, now) is None:
             lacks[con_id] = before
     return lacks
 
@@ -118,6 +118,11 @@ def _lacked(state: State, con_id: int, here: Sequence[int], moment: float) -> in
     account come one after the other, and until both are there nobody can tell what is missing. But our own
     fills do not change it: it is what it was before."""
     return _within(here, _count_at(state.lacks.get(con_id, ()), moment))
+
+
+def _is_more(count: int, other: int) -> bool:
+    """Whether more is missing than another time, or something on the other side."""
+    return (count - other) * count > 0
 
 
 def _count_at(known: Sequence[Lack], moment: float) -> int:
@@ -188,7 +193,7 @@ def lost(state: State, lacks: Mapping[int, int]) -> dict[str, int]:
             continue
         con_id = group.contract.con_id
         before = _count_at(state.lacks.get(con_id, ()), group.closing.since)
-        if abs(lacks[con_id]) > abs(before):
+        if _is_more(lacks[con_id], before):
             found[group.group_id] = parts[group.group_id]
     return found
 
