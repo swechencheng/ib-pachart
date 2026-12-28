@@ -262,8 +262,8 @@ class Book:
         if order.lives and order.word == WAITING and not order.is_held:
             order.word = RESTING
             self._ears.on_order(order)
-            if order.kind == LIMIT:
-                self._arrive(order)
+            if order.kind == LIMIT and order.cap is None:
+                self._match(order)
 
     def _arrive(self, order: IbOrder) -> None:
         """It has new terms, so IBKR looks anew whether it would meet another order of ours."""

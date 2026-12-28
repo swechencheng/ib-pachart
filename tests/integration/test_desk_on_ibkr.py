@@ -12,7 +12,7 @@ import pytest
 
 from pachart.config import FlattenConfig, StopMode
 from pachart.market.bars import Bar
-from pachart.orders.commands import BreakEven, Cancel, Flatten, Move, Protect, SetTrail, ToMarket, When
+from pachart.orders.commands import BreakEven, Cancel, Close, Flatten, Move, Protect, SetTrail, ToMarket, When
 from pachart.orders.model import OrderType, Role, Side, Trail
 from pachart.orders.setups import ExitRule
 from tests.integration.ibkr_book import CANCEL_REST, STOP_LIMIT
@@ -447,7 +447,8 @@ async def test_a_close_in_a_thin_market_takes_what_is_there(stand, target):
     await stand.open(quantity=3, target=target, rule=NO_TARGET)
     stand.ibkr.book.last.clear()  # nothing trades while the order arrives
 
-    await stand.shut()
+    stand.press(Close("MES", stand.position, None))
+    await stand.wait(0.5)
     for left in (2, 1, 0):
         stand.trade(1020, size=1)
         await stand.wait(0.5)
@@ -464,6 +465,37 @@ async def test_a_half_is_closed_and_the_rest_keeps_its_exits(stand):
     await stand.check()
 
     assert (stand.position, stand.order(STOP).left, stand.order(TARGET).left) == (2, 2, 2)
+
+
+async def test_a_half_is_closed_although_ibkr_holds_the_order_back_for_a_bid_of_ours(stand):
+    """Seen on the paper account with a notice 399: the order at market rests at the ask."""
+    stand.ibkr.habits.keeps_apart = True
+    await stand.open(quantity=2)
+    await stand.wait(3)
+    await stand.do(at(1019, type=OrderType.LIMIT, position=2))
+    await stand.shut(1)
+    assert (stand.position, stand.order(EXIT).filled) == (2, 0)
+
+    await stand.price(1010)  # the bid is filled on the way down
+    await stand.wait(3)
+
+    assert (stand.position, stand.sent(EXIT)) == (2, 2)
+    await stand.check()
+
+
+async def test_a_close_does_not_stay_behind_a_bid_of_ours_that_is_withdrawn_with_it(stand):
+    stand.ibkr.habits.keeps_apart, stand.ibkr.habits.cancel_takes = True, 0.3
+    await stand.open()
+    await stand.do(at(1019, type=OrderType.LIMIT, position=1))
+    stand.press(Close("MES", 1, None))
+    await stand.wait(1.5)
+    assert stand.position == 1
+
+    stand.market.touch()  # the prices go on, but they stay where they are
+    await stand.wait(1)
+
+    assert stand.position == 0
+    await stand.check()
 
 
 async def test_the_market_reverses_a_position(stand):

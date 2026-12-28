@@ -20,6 +20,7 @@ from pachart.orders.plan import (
     NewExits,
     Withdraw,
     ids_needed,
+    patience,
     plan,
     sent,
     spec_of,
@@ -288,6 +289,36 @@ def test_a_close_that_does_not_fill_follows_the_market():
 
     assert plan(group, facts(now=later - 0.1, bid=980)) == ()
     assert plan(group, facts(now=later, bid=980)) == (Change(TARGET_ID, Terms(1, 960)),)
+
+
+def test_a_close_that_is_held_back_goes_a_tick_further_after_longer_and_longer_pauses():
+    """The market is where it was, but IBKR has put the target behind another order of ours."""
+    group = closing(changed(opened(bracket()), TARGET_ID, terms=Terms(1, 990)), chased=NOW)
+    assert plan(group, facts(now=NOW + CHASE_SECONDS)) == (Change(TARGET_ID, Terms(1, 989)),)
+
+    group = closing(changed(opened(bracket()), TARGET_ID, terms=Terms(1, 989)), chased=NOW)
+    assert plan(group, facts(now=NOW + 2 * CHASE_SECONDS - 0.1)) == ()
+    assert plan(group, facts(now=NOW + 2 * CHASE_SECONDS)) == (Change(TARGET_ID, Terms(1, 988)),)
+
+
+def test_a_close_that_is_being_filled_is_not_held_back():
+    group = closing(changed(opened(bracket()), TARGET_ID, terms=Terms(1, 990)), chased=NOW)
+    group = replace(group, quiet_since=NOW + 1)
+
+    assert plan(group, facts(now=NOW + 1 + CHASE_SECONDS - 0.1)) == ()
+    assert plan(group, facts(now=NOW + 1 + CHASE_SECONDS)) != ()
+
+
+@pytest.mark.parametrize("change", [{"is_open": False}, {"quote": Quote(1010, 1011, 1010, arrived=NOW)}])
+def test_a_close_is_not_held_back_while_nothing_trades(change):
+    group = closing(changed(opened(bracket()), TARGET_ID, terms=Terms(1, 990)), chased=NOW)
+
+    assert plan(group, facts(now=NOW + CHASE_SECONDS, **change)) == ()
+
+
+@pytest.mark.parametrize(("tries", "seconds"), [(-7, 2), (0, 2), (1, 4), (4, 32), (5, 60), (9_999, 60)])
+def test_the_patience_grows_with_every_try_up_to_a_minute(tries, seconds):
+    assert patience(tries) == seconds
 
 
 def test_a_close_never_moves_the_target_away_from_the_market():

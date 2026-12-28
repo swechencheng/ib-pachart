@@ -23,6 +23,7 @@ CHASE_SECONDS: Final = 2.0  # how long a target that was moved through the marke
 EXECUTION_SECONDS: Final = 3.0  # how long after a report its execution may take
 URGENT_SECONDS: Final = 3.0  # the pause between questions when nothing can go on before the answer
 SLOW_SECONDS: Final = 60.0  # and between those that have been asked in vain
+_MANY_TRIES: Final = 10  # the pause has long been the longest by then
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +62,11 @@ class Ask:
 
 
 Action = Change | Withdraw | NewExits | MarketExit | Ask
+
+
+def patience(tries: int) -> float:
+    """How long an order that should be filled at once gets for it: longer after every try in vain."""
+    return min(CHASE_SECONDS * 2 ** min(max(tries, 0), _MANY_TRIES), SLOW_SECONDS)
 
 
 def plan(group: Group, facts: Facts) -> tuple[Action, ...]:
@@ -200,15 +206,19 @@ def _wished(group: Group, leg: Leg, facts: Facts) -> Terms:
 
 
 def _marketable(group: Group, leg: Leg, closing: Closing, facts: Facts) -> Terms:
-    """The terms of a target that closes the trade: through the market, and after it when it runs away."""
-    limit = facts.through(leg.side)
+    """The terms of a target that closes the trade: through the market, and after it when it runs away. One
+    that reaches the market and gets nothing is held back by IBKR (`_end_waiting` in `watch`), which looks
+    again when the price changes. So it goes a tick further."""
+    limit, price = facts.through(leg.side), leg.terms.price
     if leg.state is not LegState.WORKING or limit is None:
         return leg.terms
-    price = leg.terms.price
-    if closing.chased:
-        is_behind = price is not None and (limit - price) * leg.side > 0
-        if not is_behind or facts.now - closing.chased < CHASE_SECONDS:
+    if closing.chased and price is not None:
+        further = (price - limit) * leg.side
+        is_reached = further >= 0
+        since = max(closing.chased, group.quiet_since) if is_reached else closing.chased
+        if facts.now - since < patience(further) or (is_reached and not facts.is_trading):
             return leg.terms
+        limit = price + leg.side if is_reached else limit
     return Terms(leg.filled + group.held, limit)
 
 

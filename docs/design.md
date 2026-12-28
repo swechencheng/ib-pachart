@@ -326,8 +326,8 @@ knows both: `isClosing` is a trade that goes as a whole, `isShrinking` one of wh
 **At market is not always at once.** IBKR does not let two orders of one account meet. One that would trade is held a tick
 before our limit order on the other side, and when that has the best price, even a market order rests there and stays while
 the market runs away. So a market order that closes and gets nothing for 2 s is withdrawn and sent again, the next one after
-4 s, then 8 s and so on, as long as prices come. An entry at market is taken back after 2 s: late it would be another trade.
-A target that was moved through the market follows it in any case.
+4 s, then 8 s and so on, as long as prices come. A target that was moved through the market goes a tick further after the same
+pauses. An entry at market is taken back after 2 s: late it would be another trade.
 
 **A stop never makes way while the market is closed.** The exchange takes neither the cancel nor the new order then. The stop
 would end at the open, and only a program that runs in that moment could bring it back. So the target of an open trade is

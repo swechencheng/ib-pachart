@@ -377,17 +377,33 @@ def test_a_market_order_is_left_alone_while_the_market_is_closed(held_back):
     assert held_back.broker.sent[sent:] == []
 
 
-def test_a_close_through_the_target_follows_the_market_when_an_own_order_was_in_the_way(stage):
+@pytest.fixture
+def closing_late(stage):
+    """All of the trade is being closed while a bid of the trader has the best price. The bid is withdrawn at
+    the same time, too late for the target that goes through the market: IBKR holds it at the ask."""
     stage.broker.quirks.keeps_apart = True
     stage.open()
     stage.do(at(1019, type=OrderType.LIMIT, position=1))
     stage.shut()
     assert (stage.position, alive(stage)) == (1, [TARGET, STOP])
+    return stage
 
-    stage.price(1010)
-    stage.wait(3)
 
-    assert is_empty(stage)
+def test_a_close_follows_the_market_when_an_own_order_was_in_its_way(closing_late):
+    closing_late.price(1010)
+    closing_late.wait(3)
+
+    assert is_empty(closing_late)
+
+
+def test_a_close_does_not_stay_behind_an_own_order_that_is_gone(closing_late):
+    """The market stands still, so there is nothing to follow, and nobody else would take the contract."""
+    sent = len(closing_late.broker.sent)
+
+    closing_late.wait(3)
+
+    assert is_empty(closing_late)
+    assert closing_late.broker.sent[sent:] == ["change target: sell 1 at 999"]
 
 
 def test_an_entry_at_market_that_waits_is_taken_back(stage):

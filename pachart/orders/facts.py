@@ -10,6 +10,7 @@ from pachart.market.ports import Quote
 from pachart.orders.model import Side
 
 QUOTE_SECONDS: Final = 10.0  # an older quote says nothing about the market any more
+TRADED_SECONDS: Final = 1.0  # a price of the last moment shows that the market trades
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +23,11 @@ class Facts:
     is_open: bool = True  # whether the market trades
     quote: Quote | None = None
     lacks: int = 0  # so many contracts of the group the account does not hold: somebody else has closed them
+
+    @property
+    def is_trading(self) -> bool:
+        """Whether prices come in this moment, so that an order at the market should be filled."""
+        return self.is_open and self.last(TRADED_SECONDS) is not None
 
     def fresh(self, seconds: float = QUOTE_SECONDS) -> Quote | None:
         """The quote when it is at most `seconds` old."""
