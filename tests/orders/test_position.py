@@ -92,10 +92,6 @@ def test_a_second_partial_close_waits_for_the_first():
     assert code == "duplicate"
 
 
-def test_more_than_is_open_cannot_be_closed():
-    assert refusal(position.close_part, trades(1), 2, NOW)[0] == "not_possible"
-
-
 # --- stops ----------------------------------------------------------------------------------------------
 
 

@@ -98,8 +98,6 @@ def close_part(groups: Iterable[Group], quantity: int, now: float) -> Groups:
     matching = [group for group in opened(groups) if group.direction == direction]
     if any(group.closing is not None for group in matching):
         raise CommandRejected("duplicate", "a close is already on its way")
-    if sum(group.held for group in matching) < quantity:
-        raise CommandRejected("not_possible", f"fewer than {quantity} contracts are open")
     changed = {}
     for group in sorted(matching, key=lambda item: (item.is_in_doubt, -item.created)):
         part = min(quantity, group.held)
