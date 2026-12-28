@@ -448,6 +448,24 @@ def test_a_market_exit_that_may_have_got_lost_is_not_replaced_at_once():
     assert plan(group, facts(now=NOW + SETTLE_SECONDS)) == (MarketExit(1),)
 
 
+@pytest.mark.parametrize(
+    ("close", "lacks", "due"),
+    [
+        ({}, 2, (MarketExit(2),)),
+        ({"since": NOW - news.CONFIRM_SECONDS}, 2, ()),
+        ({"since": NOW - news.CONFIRM_SECONDS}, 0, (MarketExit(2),)),
+        ({"refusals": 1}, 1, ()),
+        ({"refusals": 1, "keep": 1}, 1, (MarketExit(1),)),
+    ],
+    ids=["at once", "late", "late and still there", "refused", "the rest"],
+)
+def test_a_close_that_has_stalled_sells_nothing_that_the_account_seems_to_lack(close, lacks, due):
+    """Whoever has pressed "Close" in vain may have closed the trade somewhere else by now."""
+    group = closing(without_exits(2), way=Way.MARKET, **close)
+
+    assert plan(group, facts(lacks=lacks)) == due
+
+
 # --- closing a part -------------------------------------------------------------------------------------
 
 

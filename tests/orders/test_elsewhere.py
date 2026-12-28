@@ -18,6 +18,7 @@ from pachart.orders.elsewhere import (
     shares,
 )
 from pachart.orders.model import Role, Side
+from pachart.orders.news import CONFIRM_SECONDS
 from pachart.orders.outlook import Books, Outlook
 from pachart.orders.setups import Exits
 from pachart.orders.state import Lack, State
@@ -307,12 +308,19 @@ def test_nothing_else_is_reconsidered(outlook, group, theirs):
 
 
 @pytest.mark.parametrize(
-    ("refusals", "seconds", "keep"), [(1, ODD_SECONDS, 1), (0, ODD_SECONDS, 0), (1, ODD_SECONDS - 1, 0)]
+    ("close", "seconds", "keep"),
+    [
+        (Closing(since=START, refusals=1), ODD_SECONDS, 1),
+        (Closing(since=START - CONFIRM_SECONDS), ODD_SECONDS, 1),
+        (Closing(since=START - CONFIRM_SECONDS + 1), ODD_SECONDS, 0),
+        (Closing(since=START, refusals=1), ODD_SECONDS - 1, 0),
+    ],
+    ids=["refused", "late", "on its way", "refused a moment ago"],
 )
-def test_a_close_that_is_refused_ends_when_the_account_has_lost_the_trade_for_a_while(
-    outlook, refusals, seconds, keep
+def test_a_close_that_has_stalled_ends_when_the_account_has_lost_the_trade_for_a_while(
+    outlook, close, seconds, keep
 ):
-    group = replace(trade("g1"), closing=Closing(way=Way.MARKET, refusals=refusals))
+    group = replace(trade("g1"), closing=close)
     state = state_of(group, account={}, odd_since={MES.con_id: START - seconds})
 
     assert reconsidered(state, outlook).groups["g1"].closing.keep == keep

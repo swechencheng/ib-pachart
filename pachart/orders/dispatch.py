@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from pachart.errors import NotConnected
 from pachart.orders.book import Group, Leg, LegState
 from pachart.orders.broker import Broker, Refused, Request
+from pachart.orders.elsewhere import by_trade, lacking_lately
 from pachart.orders.facts import Facts
 from pachart.orders.news import refused
 from pachart.orders.outlook import Outlook
@@ -93,10 +94,11 @@ def packed(state: State, new: Sequence[Group], outlook: Outlook, next_ids: NextI
     `state` yet. They are sent first, because numbers have to rise."""
     messages = [new_bracket(group) for group in new]
     pauses = []
-    changed = list(new)
+    changed, lacks = list(new), by_trade(state, lacking_lately(state, outlook))
     for group in state.living:
         try:
-            package = prepared(group, outlook.facts_of(group), next_ids)
+            facts = replace(outlook.facts_of(group), lacks=lacks.get(group.group_id, 0))
+            package = prepared(group, facts, next_ids)
         except Exception:
             name = group.group_id
             outlook.failures.log(f"plan {name}", "cannot plan the next step of the trade %s", name)

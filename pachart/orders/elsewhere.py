@@ -20,7 +20,7 @@ from pachart.orders.commands import ClosedElsewhere
 from pachart.orders.facts import Facts
 from pachart.orders.model import Role, Side
 from pachart.orders.outlook import Outlook
-from pachart.orders.plan import SETTLE_SECONDS
+from pachart.orders.plan import SETTLE_SECONDS, has_stalled
 from pachart.orders.position import check_known
 from pachart.orders.sense import check_near
 from pachart.orders.state import Lack, State
@@ -180,15 +180,14 @@ def _rank(group: Group) -> int:
 
 
 def reconsidered(state: State, outlook: Outlook, *, is_new_link: bool = False) -> State:
-    """A close did not come through, because the broker has refused it or because the link was away, which is
-    back now. Whoever has closed the trade somewhere else instead does not want that once more, nor the new
-    exits that were still to come."""
+    """A close did not come through, or the link was away, which is back now. Whoever has closed the trade
+    somewhere else instead does not want that once more, nor the new exits that were still to come."""
     parts = by_trade(state, (lacking if is_new_link else missing)(state, outlook))
     due = (group for group in state.living if group.group_id in parts)
     return state.with_groups(
         _without(group, parts[group.group_id])
         for group in due
-        if is_new_link or (group.closing is not None and group.closing.refusals)
+        if is_new_link or (group.closing is not None and has_stalled(group.closing, outlook.now))
     )
 
 
@@ -245,7 +244,7 @@ def _checked(state: State, command: ClosedElsewhere, outlook: Outlook) -> Facts:
     here = [group for group in state.living if group.contract.con_id == command.con_id]
     facts = outlook.facts(here[0].symbol, command.con_id)
     _check_orders(here, facts.instrument)
-    if facts.is_open and any(group.closing is not None and group.held for group in here):
+    if any(group.closing is not None and group.held for group in here):
         raise CommandRejected("not_possible", "the trade is being closed already")
     last, paid = facts.last(), next(fill.price for group in here for fill in group.fills)
     check_near(command.price, paid if last is None else last, facts.instrument)

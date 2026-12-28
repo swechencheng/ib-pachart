@@ -12,7 +12,7 @@ from pachart.orders.commands import Cancel, Settle, SetTrail, When
 from pachart.orders.model import Role, Side, Trail
 from pachart.orders.setups import ExitRule
 from pachart.orders.view import Level
-from tests.orders.by_hand import BREAK, DUE, account, enter, go_to, said, tell_account
+from tests.orders.by_hand import BREAK, DUE, account, call_off, enter, go_to, said, tell_account
 from tests.orders.samples import MES
 from tests.orders.stage import Stage, alive, at, signal
 
@@ -207,12 +207,6 @@ def test_a_close_that_an_outage_has_interrupted_goes_on_when_the_account_still_h
 
 
 # --- what the desk does by itself while a trade lasts ---------------------------------------------------
-
-
-def call_off(stage: Stage) -> None:
-    """The trader cancels the orders of pachart over there."""
-    for order in tuple(stage.broker.orders.values()):
-        stage.broker.end(order.order_id)
 
 
 @pytest.mark.parametrize("last", [1015, 990], ids=["before the stop", "beyond the stop"])

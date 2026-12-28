@@ -1,0 +1,40 @@
+"""A close gets lost because IBKR does not hear the gateway for a while, and the gateway does not say so. The
+trader takes his phone instead. When IBKR hears it again, the desk goes on with what is left to close."""
+
+import pytest
+
+from tests.orders.by_hand import account, call_off, enter
+from tests.orders.stage import alive, at
+
+
+@pytest.mark.parametrize("deed", ["closed and called off", "closed", "nothing"])
+def test_a_close_that_got_lost_is_sent_again_only_for_what_the_account_still_holds(stage, deed):
+    enter(stage)
+    stage.broker.lose(3)
+    stage.shut()
+    stage.wait(11)
+    if deed != "nothing":
+        stage.broker.by_hand(-1)
+    if deed == "closed and called off":
+        call_off(stage)
+
+    stage.wait(60)
+
+    assert (account(stage), stage.position, alive(stage)) == (0, 0 if deed == "nothing" else 1, [])
+
+
+@pytest.mark.parametrize("which", [0, 1], ids=["the older one", "the newer one"])
+def test_of_two_trades_whose_close_got_lost_only_one_is_closed_after_the_other_was_over_there(stage, which):
+    enter(stage)
+    stage.do(at(1025, position=1, stop=1005, target=1070))
+    stage.price(1025)
+    stage.broker.lose(6)
+    stage.shut()
+    stage.wait(11)
+    stage.broker.by_hand(-1)
+    for leg in stage.groups[which].legs:
+        stage.broker.end(leg.order_id)
+
+    stage.wait(60)
+
+    assert (account(stage), stage.position, alive(stage)) == (0, 1, [])

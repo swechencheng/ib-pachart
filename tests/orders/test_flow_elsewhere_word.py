@@ -407,15 +407,13 @@ def test_a_trade_that_is_being_closed_is_left_to_that(stage):
     assert refusal(stage, said()) == ("not_possible", "the trade is being closed already")
 
 
-def test_a_close_that_waits_for_the_open_makes_way_for_the_word(stage):
-    """The exchange has not carried it out before the break. Nobody else could tell the desk any more that
-    there is nothing left to close."""
+def test_a_close_that_the_exchange_has_not_carried_out_before_the_break_makes_way_for_the_word(stage):
     enter(stage)
     stage.broker.sleep()
     go_to(stage, DUE)
+    assert stage.groups[0].is_closing
     close_by_hand(stage)
     go_to(stage, BREAK + 60)
-    assert (stage.groups[0].is_closing, stage.position, account(stage)) == (True, 1, 0)
 
     stage.do(said())
     go_to(stage, BREAK + 3600)

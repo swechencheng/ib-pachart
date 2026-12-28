@@ -53,6 +53,12 @@ def close_by_hand(stage: Stage, quantity: int = 1, side: Side = Side.BUY) -> Non
     stage.wait(6)
 
 
+def call_off(stage: Stage) -> None:
+    """The trader cancels the orders of pachart over there."""
+    for order in tuple(stage.broker.orders.values()):
+        stage.broker.end(order.order_id)
+
+
 def ours(stage: Stage) -> list[Role]:
     """The orders of ours that were filled."""
     return [stage.broker.orders[fill.order_id].role for fill in stage.broker.fills if fill.ref]
