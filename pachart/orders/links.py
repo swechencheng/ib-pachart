@@ -29,7 +29,7 @@ def link(
         after, reason = _linked(group, groups, now)
         if after != group:
             changed.append(after)
-        if reason and not group.entry.cancel_wanted:
+        if reason and not group.entry.cancel_wanted:  # an entry that goes already needs no words
             name = words.name(instruments[group.symbol], group.entry)
             notes.append(Note(Level.WARN, f"{name} is cancelled: {reason}"))
     return tuple(changed), tuple(notes)
@@ -43,8 +43,6 @@ def _linked(group: Group, groups: Sequence[Group], now: float) -> tuple[Group, s
         return _joined(group, groups, now)
     if group.tied_to:
         return _followed(group, groups, now)
-    if group.entry.cancel_wanted:
-        return group, ""
     after = _paired(group, groups, now) if group.pair else group
     if after == group and any(_is_against(item, group) for item in groups):
         return group.with_leg(group.entry.unwanted()), "a trade on the other side is open now"
@@ -128,7 +126,7 @@ def _has_begun(group: Group) -> bool:
 def _joined(group: Group, groups: Sequence[Group], now: float) -> tuple[Group, str]:
     """An add ends with its position. It gets the wish to be closed, not only a cancel: a fill can be faster
     than that, and it would open what the trader has just left."""
-    if group.closing is not None or group.is_in:
+    if group.is_in:
         return group, ""
     if not any(_can_be_joined(item, group) for item in groups):
         return close(group, now), POSITION_CLOSED
@@ -154,8 +152,6 @@ def _followed(group: Group, groups: Sequence[Group], now: float) -> tuple[Group,
     """The entry sits where the last stop of the position is, so that the position is out when it is filled.
     It moves with that stop, and it goes when the position ends in any other way. What has joined the position
     by now is reversed with it."""
-    if group.closing is not None:
-        return group, ""
     entry = group.entry
     known = {item.group_id: item for item in groups}
     joined = (item.group_id for item in groups if _is_against(item, group))
@@ -169,8 +165,6 @@ def _followed(group: Group, groups: Sequence[Group], now: float) -> tuple[Group,
         return after, _ENDS_ANOTHER_WAY
     if any(item.is_waived for item in staying):
         return _given_up(group), _ENDS_ANOTHER_WAY
-    if entry.cancel_wanted:
-        return group, ""
     group = replace(group, tied_to=tuple(item.group_id for item in staying))
     stops = [stop for item in staying for stop in item.stop_prices]
     last = max(stops, key=lambda stop: stop * group.side, default=entry.aim)
