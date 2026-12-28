@@ -504,8 +504,9 @@ From top to bottom: countdown; the **signal pad**, two rows (buy above, sell bel
 tick beyond the bar that has just ended; "This bar": the same for the running bar, sent when it closes), every key with its entry
 price and the risk in dollars (from the quote when the market has passed the entry already) and the bar itself between them; one
 line that says why a key is off; quantity, stop mode, target; market keys; orders at a price and the breakout pair; the position
-card; working orders; at the foot warnings, open trades of the other account and the day. The account is chosen in the header. When the account in the background has open trades, a mark beside
-the key says what is open in it, after its worst warning if there is one; it is red when a trade there may have lost its stop.
+card; working orders; at the foot warnings, open trades of the other account and the day. The account is chosen in the header.
+When the account in the background has open trades, a mark beside the key says what is open in it, after its worst warning if there
+is one; it is red when a trade there may have lost its stop.
 
 Hovering a key shows its entry, stop and target on the chart before anything is sent. No key of the keyboard sends an order.
 

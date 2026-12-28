@@ -23,7 +23,8 @@ python3.13 -m venv .venv
 (cd web && npm ci && npm run build)
 ```
 
-Try it without a gateway. Market and broker are simulated, the data goes to a folder of its own, the page says so:
+Try it without a gateway. Market and broker are simulated, the data goes to a folder of its own, the page says so. That market never
+closes: there is no daily break in it and no closing before one.
 
 ```bash
 .venv/bin/python -m pachart run --sim
