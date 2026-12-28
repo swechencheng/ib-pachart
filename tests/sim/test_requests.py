@@ -419,7 +419,7 @@ def test_cancelling_one_exit_takes_the_other_along(entry_type):
 
     told = pit.until(3)
     assert reports(told, target)[-1][:2] == (1.1, CANCELLED)
-    assert reports(told, stop)[-1][:2] == (1.2, CANCELLED)
+    assert reports(told, stop)[-1][:2] == (1.1, CANCELLED)
     assert reports(told, entry) == []
 
 

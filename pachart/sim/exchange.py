@@ -395,7 +395,7 @@ class Exchange:
             case What.REDUCE:
                 self._reduce(order, step)
             case What.DROP:
-                self._end(order, step.due, "another order of its group was filled or cancelled")
+                self._end(order, step.due, "the other entry of its pair was filled")
             case What.EXPIRE:
                 over = "contract has expired" if order.tif is Tif.GTC else "session is over"
                 self._end(order, step.due, f"the {over}")
@@ -435,14 +435,16 @@ class Exchange:
         self._books.add(Step(max(step.due, order.paused_until), What.LOOK, order.order_id))
 
     def _cancel(self, order: SimOrder | None, step: Step) -> None:
-        """IBKR puts the children of an order into a group too. A cancel of one member ends all the others."""
+        """IBKR puts the children of an order into a group too. A cancel of one member ends all of them, and
+        the others are told first."""
         refusal = step.refusal or refusals.of_cancel(order, step.order_id)
         if refusal is not None:
             self._refuse(step, Request.CANCEL, refusal)
             return
-        linked = (*self._books.siblings(order), *self._books.group(order))
+        for other in (*self._books.siblings(order), *self._books.group(order)):
+            if other.is_alive:
+                self._end(other, step.due, "another order of its group was cancelled")
         self._end(order, step.due)
-        self._pass_on(step.due + self.latency, What.DROP, linked)
 
     def _refuse(self, step: Step, request: Request, refusal: Refusal) -> None:
         self._tell(step.due, Refused(step.order_id, request, refusal.code, refusal.text))

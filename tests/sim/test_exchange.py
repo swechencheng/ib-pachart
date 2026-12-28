@@ -375,4 +375,4 @@ def test_a_cancel_in_a_group_ends_the_others():
 
     told = pit.until(9)
     ended = [(it.order_id, moment) for moment, it in told if getattr(it, "state", None) is CANCELLED]
-    assert ended == [(target.order_id, 1.1), (stop.order_id, 1.2)]
+    assert ended == [(stop.order_id, 1.1), (target.order_id, 1.1)]
