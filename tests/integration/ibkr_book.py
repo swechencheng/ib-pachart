@@ -17,14 +17,15 @@ from pachart.orders.model import Side
 
 IN_LIMBO: Final = "ApiPending"  # only the gateway has it
 PENDING: Final = "PendingSubmit"  # the exchange has not taken it, for hours while the market is closed
-WAITING: Final = "PreSubmitted"  # a stop before its trigger, a child before its parent
-RESTING: Final = "Submitted"
+WAITING: Final = "PreSubmitted"  # at IBKR: a stop before its trigger, an exit before its entry, at market
+RESTING: Final = "Submitted"  # at the exchange
 CANCELLING: Final = "PendingCancel"
 CANCELLED: Final = "Cancelled"
 FILLED: Final = "Filled"
 INACTIVE: Final = "Inactive"
 
 MARKET: Final = "MKT"
+LIMIT: Final = "LMT"
 STOP_LIMIT: Final = "STP LMT"
 CANCEL_REST: Final = 1  # what the fill of one order does to the others of its group: type 1
 REDUCE_REST: Final = 3  # and type 3, which IBKR gives to the children of a bracket
@@ -36,9 +37,10 @@ FIRST_PERM_ID: Final = 1_000_000_000
 class Habits:
     """The first ones are about what IBKR does, the others about what the gateway says of it."""
 
-    links_after: float = 0.1  # seconds until the other orders of a bracket or group follow a fill or an end
+    links_after: float = 0.02  # seconds until the other orders of a bracket or group follow a fill or an end
+    rests_after: float = 0.08  # until a limit order that was changed or held is at the exchange
     sign_before: float = 0.03  # what a fill does to its partners is told so much earlier than the fill, and
-    # the lists do not know the fill either until then (seen: 8 to 80 ms). 0: the partners follow the fill
+    # the lists do not know the fill either until then (seen: 8 to 150 ms). 0: the partners follow the fill
     partners: str = "told"  # the end of an exit that goes with its cancelled partner: "told" or "silent"
     ends_first: str = "partner"  # which end comes first then: that of the "partner" (seen) or its "own"
     exits_start: str = "complete"  # when the entry is "complete", or "gradual" in step with its fills
@@ -110,10 +112,10 @@ class IbOrder:
 
     @property
     def why_held(self) -> str:
-        reasons = ("child",) if self.is_held else ()
-        if self.kind == STOP_LIMIT and not self.is_triggered and self.is_held:
-            reasons = (*reasons, "trigger")
-        return ",".join(reasons)
+        if self.word != WAITING:
+            return ""
+        reasons = {"child": self.is_held, "trigger": self.kind == STOP_LIMIT}
+        return ",".join(reason for reason, holds in reasons.items() if holds)
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,8 +196,7 @@ class Book:
 
     def change(self, order: IbOrder, total: int, limit: int | None, trigger: int | None) -> None:
         order.total, order.limit, order.trigger = total, limit, trigger
-        self._ears.on_order(order)
-        self._arrive(order)
+        self._send_on(order)
 
     def cancel(self, order: IbOrder, reason: str = "", *, spreads: bool = True) -> None:
         """The order ends now, whoever wanted it, but not before a fill of it is told that is on its way. IBKR
@@ -218,7 +219,7 @@ class Book:
     def _first_word(self, order: IbOrder) -> str:
         if not self.is_open and not order.is_held:
             return PENDING
-        return WAITING if order.is_held or order.kind == STOP_LIMIT else RESTING
+        return RESTING if order.kind == LIMIT and not order.is_held else WAITING
 
     # --- the market --------------------------------------------------------------------------------------
 
@@ -249,6 +250,21 @@ class Book:
             if order.tif == "DAY":
                 self.cancel(order, "The order has expired at the end of the day")
 
+    def _send_on(self, order: IbOrder) -> None:
+        """A limit order that IBKR has had already is at the exchange a moment later."""
+        if order.word == RESTING and order.kind == LIMIT and self._habits.rests_after:
+            order.word = WAITING
+            self._later(self._habits.rests_after, partial(self._rest, order))
+        self._ears.on_order(order)
+        self._arrive(order)
+
+    def _rest(self, order: IbOrder) -> None:
+        if order.lives and order.word == WAITING and not order.is_held:
+            order.word = RESTING
+            self._ears.on_order(order)
+            if order.kind == LIMIT:
+                self._arrive(order)
+
     def _arrive(self, order: IbOrder) -> None:
         """It has new terms, so IBKR looks anew whether it would meet another order of ours."""
         order.cap = None
@@ -273,13 +289,15 @@ class Book:
         price = self.last.get(order.con_id)
         if price is None or not self.is_open or not order.lives or order.is_held or order.coming:
             return
+        if order.kind == LIMIT and order.word == WAITING:
+            return
         if order.kind == STOP_LIMIT and not order.is_triggered:
             if (price - (order.trigger or 0)) * order.side < 0:
                 return
             order.is_triggered = True
             if order.word != CANCELLING:
-                order.word = RESTING
                 self._ears.on_order(order)
+                self._later(self._habits.rests_after, partial(self._rest, order))
             order.cap = self._cap(order)
             if order.cap is not None:
                 return
@@ -339,7 +357,8 @@ class Book:
 
     def _reduce_partners(self, order: IbOrder, quantity: int) -> None:
         """What still waits at IBKR ends at once, with its whole size. When nothing is left of one that rests
-        at the exchange, it is told with a size of 0 and ends a little later."""
+        at the exchange, it is told with a size of 0 and ends after the fill."""
+        delay = self._habits.sign_before + self._habits.links_after
         for other in self.linked(order):
             if order.group_type == CANCEL_REST or (other.word == WAITING and other.left <= quantity):
                 self.cancel(other, spreads=False)
@@ -347,7 +366,7 @@ class Book:
             other.total -= min(quantity, other.left)
             if other.left == 0:
                 other.word = CANCELLING
-                self._later(self._habits.links_after, partial(self.cancel, other, spreads=False))
+                self._later(delay, partial(self.cancel, other, spreads=False))
             self._ears.on_order(other)
 
     def _after_end(self, order: IbOrder, spreads: bool) -> None:
@@ -382,8 +401,7 @@ class Book:
         child.is_held = False
         if child.word != CANCELLING:
             child.word = RESTING if child.is_triggered else self._first_word(child)
-        self._ears.on_order(child)
-        self._match(child)
+        self._send_on(child)
 
 
 def _split(quantity: int, pieces: int) -> list[int]:

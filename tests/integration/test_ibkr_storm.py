@@ -40,7 +40,7 @@ CALM_SECONDS: Final = 25
 CALMS: Final = 8  # what is unknown is asked for again after a minute
 
 HABITS: Final = {
-    "links_after": (0.05, 0.1, 0.5, 1.5),
+    "links_after": (0.02, 0.1, 0.5, 1.5),
     "exits_start": ("complete", "complete", "gradual"),
     "rest_of_entry": ("cut", "cancelled", "full"),
     "orphans": ("told", "silent", "listed"),
@@ -62,6 +62,7 @@ HABITS: Final = {
     "old_entries": ("known", "nameless", "named"),
     "partners": ("told", "told", "silent"),
     "sign_before": (0.0, 0.01, 0.03, 0.1, 0.5),
+    "rests_after": (0.0, 0.08, 0.5),
     "ends_first": ("partner", "partner", "own"),
     "keeps_apart": (True, True, False),
 }
