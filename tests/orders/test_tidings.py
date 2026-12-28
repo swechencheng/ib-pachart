@@ -51,6 +51,15 @@ def test_a_filled_target_is_good_news_and_a_stop_is_not():
     assert told(LONG, stop) == [(Level.INFO, "MES stop 245.00 filled at 244.75")]
 
 
+@pytest.mark.parametrize("wish", [{"asked": Terms(1, 990)}, {"wanted": 990}], ids=["on its way", "to come"])
+def test_an_order_that_is_filled_before_its_new_price_arrives_is_told_with_its_old_one(wish):
+    dragged = changed(LONG, STOP_ID, **wish)
+
+    after = dragged.with_fill(fill_of(dragged, STOP_ID, price=979))
+
+    assert told(dragged, after) == [(Level.INFO, "MES stop 245.00 filled at 244.75")]
+
+
 def test_several_contracts_are_told_once_with_their_average():
     group = bracket(quantity=3)
     part = group.with_fill(fill_of(group, ENTRY_ID, quantity=1, price=1000))

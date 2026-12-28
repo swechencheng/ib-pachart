@@ -4,7 +4,7 @@ matter which event told it, in what order, or whether the program was running at
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import ROUND_HALF_UP, Decimal
 
 from pachart.market.instruments import Instrument
@@ -103,7 +103,8 @@ def _fill(step: _Step, leg: Leg) -> Note:
     ticks = Decimal(sum(fill.price * fill.quantity for fill in fills)) / leg.filled
     price = _average(instrument, ticks)
     is_close = leg.role is Role.EXIT or (leg.role is Role.TARGET and step.before.closing is not None)
-    name, done = (instrument.symbol, "closed") if is_close else (words.name(instrument, leg), "filled")
+    stood = replace(leg, asked=None, wanted=None)  # not where it was still to go
+    name, done = (instrument.symbol, "closed") if is_close else (words.name(instrument, stood), "filled")
     count = _count(leg, is_part=is_close and not step.is_flat)
     text = f"{name}: {count} {done} at {price}" if count else f"{name} {done} at {price}"
     if group.is_overdue and leg.role is not Role.ENTRY:
