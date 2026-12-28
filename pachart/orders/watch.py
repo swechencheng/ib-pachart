@@ -50,8 +50,6 @@ def watch(group: Group, facts: Facts) -> tuple[Group, tuple[Note, ...]]:
 def is_at_rest(group: Group, now: float) -> bool:
     """Whether nothing is under way in this group that the desk has to go on with. A moment after an order has
     ended or was filled the broker ends or reduces others by itself, and the desk may have to replace them."""
-    if group.is_over:
-        return True
     is_bare = group.covered < group.held and not group.is_waived
     is_moving = any(_is_moving(leg) for leg in group.living())
     return not (is_bare or is_moving or now - group.quiet_since < SETTLE_SECONDS)
