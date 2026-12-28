@@ -92,6 +92,8 @@ the rest get smaller. When it says "what the account holds has just changed", pr
 
 - Do it soon. Until then the stop and the target go on working, and each of them opens a position the other way when the market gets there.
 - Do not press "Close" for it: that sells or buys the same contracts once more. pachart itself neither closes nor protects what the account does not hold, not before the break either.
+- When you have pressed "Close" here first and nothing has happened because IBKR was away, close the trade over there all the same: pachart does not send its close again for what the account has lost.
+  Look at the account when IBKR is back, because an order that was on its way already may still arrive.
 - When pachart is not running, cancel the stop and the target of the trade over there too, because nobody else does it. Start pachart when you can, and answer the red message then. When the page says
   before that the broker does not know an order of the trade any more, press "It is gone" for it first.
 - When nobody has closed the trade, wait a minute: pachart asks IBKR whether one of its own orders was filled. If the message stays, another program holds the same contract the other way round in this
