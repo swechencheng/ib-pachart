@@ -44,7 +44,7 @@ Not wanted: volume studies, more indicators, alerts, a strategy that trades alon
 | `pachart/sim/` | a simulated market and a simulated broker | `market`, `orders` |
 | `pachart/accounts.py` | the two desks, and which of them is active | `market`, `orders` |
 | `pachart/server/` | HTTP, WebSocket, protocol | `market`, `orders`, `accounts` |
-| `pachart/app.py`, `cli.py` | wiring and start | everything |
+| `pachart/app.py`, `cli.py` | wiring and start; with `lock.py` (one process, see 7) and `watchdog.py` (ends one that hangs) | everything |
 | `web/` | the page (TypeScript, Vite) | |
 
 The small modules beside the folders (`clock`, `config`, `errors`, `logs`, `supervision`) are for all of them.
@@ -191,8 +191,9 @@ Both the chart and the desks ask one object, the feed, for the active contract o
 
 A **group** is one entry with its exits, the smallest thing that can be opened and closed. It has **legs**:
 `ENTRY`, `STOP`, `TARGET` and, for a close at market, `EXIT`. A position is the sum of the groups' open
-quantities, computed only from our own executions. IBKR's position is shown as a warning when it differs; it is
-never the basis of an order, because several programs share the paper account.
+quantities, computed only from our own executions and from what the trader says became of a trade or an order (4.4,
+4.5). IBKR's position is shown as a warning when it differs; it is never the basis of an order, because several
+programs share the paper account.
 
 Every order carries `orderRef = pachart_<group>_<role>`. Orders without that prefix, or of another client id, are
 never touched. `reqGlobalCancel` is never used.
@@ -346,18 +347,19 @@ is down. Others trade in the same account, so its position is never by itself a 
 what the account does not hold in the direction of our position the desk leaves alone, first a trade whose stop is gone too, because
 its orders were called off over there, then the oldest: it is not closed
 before the break, nor when its stop is overdue or a trailing stop has been reached, no stop that is gone is placed again, and what
-waits for the close of the bar is dropped. Each of these would open a position the other way, often while nobody looks. The account
-tells its new position a moment after a fill of ours: so what was missing before that fill, or before the first of several in a
-row, counts as missing for 5 s more, and what the first reading of a connection lacks was missing before all of them. What we
-have just got does not count as missing at the end of a bar, where a way out would be lost for good. When the
-difference has lasted for 5 s the page says it in red, with the orders that still work, and asks; one that began while an order of
-ours was being filled, perhaps in many parts, has to last for 5 s after the last of them. **"It was closed elsewhere"** is
-the word of the trader, with the number the page has shown and the price: the desk books an exit that was no order of ours, and
-what follows is as after every other exit. The orders of a flat trade are cancelled, those of a smaller one get smaller, and an
-add or a reversal that waits for the position goes with it. No limit, block or closed market stands against it, because nothing is
-bought or sold. It is refused when the number is another one by now, and while an order of the trade is in doubt or a close is on
-its way, because that may be the reason of it all. An execution of ours from before the word that turns up later takes its place;
-while contracts are missing, IBKR is asked for it every minute. "Close" remains what it is, whatever the account holds.
+waits for the close of the bar is dropped. Each of these would open a position the other way, often while nobody looks. The
+account tells its new position a moment before or after a fill of ours, and in between nobody can say what is missing: so what
+was missing before that fill, or before the first of several in a row, counts as missing for 5 s more, and what the first
+reading of a connection lacks was missing before all of them. What we have just got does not count as missing at the end of a
+bar, where a way out would be lost for good. When the difference has lasted for 5 s the page says it in red, with the orders
+that still work, and asks; one that began while an order of ours was being filled, perhaps in many parts, has to last for 5 s
+after the last of them. **"It was closed elsewhere"** is the word of the trader, with the number the page has shown and the
+price: the desk books an exit that was no order of ours, and what follows is as after every other exit. The orders of a flat
+trade are cancelled, those of a smaller one get smaller, and an add or a reversal that waits for the position goes with it. No
+limit, block or closed market stands against it, because nothing is bought or sold. It is refused when the number is another one
+by now, and while an order of the trade is in doubt or a close is on its way, because that may be the reason of it all. An
+execution of ours from before the word that turns up later takes its place; while contracts are missing, IBKR is asked for it
+every minute. "Close" remains what it is, whatever the account holds.
 
 **Break-even** moves the stops to the average entry price, one tick on the winning side. **Trail**: off, bar (one
 tick behind every final bar), swing (`trail_swing_ticks` behind the newest confirmed higher low, also while a newer one waits for its confirmation, 3 for ES and MES, 10
@@ -487,9 +489,9 @@ have the colours of the lines, so they are the legend too.
 ### 5.4 Countdown
 
 Large digits at the top of the panel with five blocks below them, one per minute, of which the running one drains; the digits
-also stand below the price label on the axis, and on the phone in the line above the chart. Amber from 30 s, red from 10 s. It
-follows the server's clock (offset from ping round trips), not the device's. When the market is closed it shows when the
-market opens.
+also stand below the price label on the axis, and in the line above the charts where there is no panel. Amber from 30 s, red
+from 10 s. It follows the server's clock (offset from ping round trips), not the device's. When the market is closed it shows
+when the market opens.
 
 ### 5.5 Drawing tools
 
@@ -504,11 +506,11 @@ From top to bottom: countdown; the **signal pad**, two rows (buy above, sell bel
 tick beyond the bar that has just ended; "This bar": the same for the running bar, sent when it closes), every key with its entry
 price and the risk in dollars (from the quote when the market has passed the entry already) and the bar itself between them; one
 line that says why a key is off; quantity, stop mode, target; market keys; orders at a price and the breakout pair; the position
-card; working orders; at the foot warnings, open trades of the other account and the day. The account is chosen in the header.
-When the account in the background has open trades, a mark beside the key says what is open in it, after its worst warning if there
-is one; it is red when a trade there may have lost its stop.
+card; working orders; what is left in the old contract before a roll; at the foot warnings, what is open in another symbol, and
+the day. The account is chosen in the header. When the account in the background has open trades, a mark beside the key says what
+is open in it, after its worst warning if there is one; it is red when a trade there may have lost its stop.
 
-Hovering a key shows its entry, stop and target on the chart before anything is sent. No key of the keyboard sends an order.
+Hovering a key shows its entry, stop and target on the chart before anything is sent. No keyboard shortcut sends an order.
 
 The browser remembers the stop mode and the target the trader likes, for every symbol. A distance in ticks that he types counts for the
 index on the chart alone: 40 in MNQ changes NQ too, but not ES and MES. The number of contracts counts for the account it was

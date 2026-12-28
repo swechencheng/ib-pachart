@@ -51,8 +51,9 @@ wrong is in [docs/operations.md](docs/operations.md).
 The switch to the real account is a key in the header with a dialog behind it. The page then has a red frame. The program refuses to trade when the
 login behind a port is not of the expected kind, so a swapped port cannot send paper orders to the real account.
 
-pachart only knows its own orders. Other programs and manual trades on the same account are never touched, and the position shown is
-the one that comes from its own fills; when the broker reports another one in a contract that pachart has traded on that day, the page says so.
+pachart only knows its own orders. Other programs and manual trades on the same account are never touched, and the position shown
+is the one that comes from its own fills; when the broker reports another one in a contract in which pachart has a trade, or has
+had one today or on the trading day before, the page says so.
 
 ## Settings
 

@@ -120,7 +120,7 @@ is off. When that lasts, look whether the system sets the clock by itself (Syste
 ## The roll
 
 Four times a year, on the Monday of the week in which the contract expires (the session that opens on Sunday, 18:00 New York), the next contract takes over: the chart, the levels, the orders and the
-drawings. The page announces it two weeks ahead.
+drawings. The page announces it ten days ahead.
 
 If a position or an order of the old contract is still there, that symbol stays on the old contract and the header offers "Roll to ... now". Close the position first; the key works
 as soon as nothing is left. Two business days before the last trade date the old contract accepts only orders that reduce the position.
