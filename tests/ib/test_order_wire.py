@@ -275,11 +275,20 @@ def test_a_cancelled_order_without_any_number_has_nothing_filled():
     assert (report.state, report.quantity, report.filled) == (OrderState.CANCELLED, 0, 0)
 
 
-@pytest.mark.parametrize("spec", [STOP, EXIT])
-def test_a_finished_order_with_an_unknown_end_is_over_and_only_its_fills_count(spec):
-    assert finished(built(spec), "Inactive", "Expired").state is OrderState.CANCELLED
-    done = replace(built(spec), filledQuantity=Decimal(spec.quantity))
-    assert finished(done, "Inactive", "Done").state is OrderState.FILLED
+def test_an_order_that_was_cancelled_after_a_part_of_it_is_no_filled_one():
+    """The size in this list is what was left. So stood there 1 and 1 of an order for 2 that had got 1."""
+    order = replace(built(TARGET), totalQuantity=Decimal(1), filledQuantity=Decimal(1))
+
+    report = finished(order, "Cancelled", "Cancelled by Trader")
+
+    assert (report.state, report.filled) == (OrderState.CANCELLED, 1)
+
+
+@pytest.mark.parametrize("filled", [0, 2])
+def test_a_finished_order_with_an_unknown_end_is_over_and_its_fills_count(filled):
+    report = finished(replace(built(STOP), filledQuantity=Decimal(filled)), "Inactive", "Expired")
+
+    assert (report.state, report.filled) == (OrderState.CANCELLED, filled)
 
 
 def test_a_finished_order_of_an_unknown_type_has_no_price():

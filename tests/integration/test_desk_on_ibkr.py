@@ -401,6 +401,21 @@ async def test_exits_that_were_placed_later_are_as_good_as_those_of_a_bracket(st
     await stand.check()
 
 
+async def test_a_target_that_was_filled_in_part_comes_back_with_its_stop(stand):
+    """The line is down when they end, so only the list of finished orders tells of it. The size in it is what
+    was left of an order: this target of 2 stands there with 1, and 1 filled."""
+    await stand.open(quantity=2)
+    await stand.price(1060, size=1)
+    stand.ibkr.hang_up()
+    stand.ibkr.book.cancel(stand.order(TARGET))
+    stand.trade(1020)
+    await stand.wait(15)
+
+    await stand.check()
+
+    assert (stand.position, stand.prices(TARGET), stand.prices(STOP)) == (1, [1060], [1000])
+
+
 async def test_the_trader_protects_a_trade_again(stand):
     await stand.open(quantity=2)
     await stand.do(Cancel((stand.leg(STOP).order_id,), force=True))

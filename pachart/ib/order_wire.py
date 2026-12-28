@@ -195,12 +195,12 @@ def is_invented(trade: Trade) -> bool:
 
 
 def read_finished(trade: Trade, instrument: Instrument) -> OrderReport:
-    """A row of the finished orders. IBKR leaves out what it finds unimportant, often the order id and
-    sometimes the size, so this never fails for a lack of something."""
+    """A row of the finished orders. IBKR leaves out what it finds unimportant, often the order id, so this
+    never fails for a lack of something. The size it gives is what was left: 0 of a filled order."""
     order = trade.order
     size = whole(order.totalQuantity) or 0
     filled = max(whole(order.filledQuantity) or 0, whole(trade.orderStatus.filled) or 0)
-    is_filled = trade.orderStatus.status == _FILLED or 0 < size <= filled
+    is_filled = trade.orderStatus.status == _FILLED
     return OrderReport(
         order_id=order.orderId,
         perm_id=order.permId,

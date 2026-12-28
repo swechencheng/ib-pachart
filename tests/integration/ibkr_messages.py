@@ -114,13 +114,12 @@ def order_status(order: IbOrder, word: str, *, names_reason: bool = True) -> Ord
 
 
 def finished_order(order: IbOrder, contract: Contract, reason: str, *, has_number: bool) -> CompletedOrder:
-    """IBKR leaves out the order id and the client id, and calls the size of a filled order 0."""
+    """IBKR leaves out the order id and the client id, and gives what was left as the size of the order."""
     wire = order_on_wire(order)
-    wire.filledQuantity = str(order.filled)
+    wire.totalQuantity, wire.filledQuantity = str(order.total - order.filled), str(order.filled)
     if not has_number:
         wire.orderId, wire.clientId = _NO_ID, _NO_ID
     if order.word == FILLED:
-        wire.totalQuantity = "0"
         state = OrderState(status=FILLED, completedStatus=f"Filled Size: {order.filled}")
     else:
         state = OrderState(status=CANCELLED, completedStatus=f"Cancelled by Trader:{reason}")

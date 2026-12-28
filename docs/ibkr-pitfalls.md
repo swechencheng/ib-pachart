@@ -117,6 +117,7 @@ few trade). IBKR plays the exchange there, so fills come easier than at CME; the
 | F5 | The library adds the commission to the average price. | Average from the fills, commission apart. | `orders/stats.py` |
 | F6 | An order was reported as filled, its execution came later, and a restart in between made the program forget that something was missing: it sold the same contracts twice. | The reported total is written to the ledger at once; nothing is sent for that trade until the execution is there, except the cancel of the rest of its entry, without which the stop would not work. | `orders/book.py` `reported` |
 | F7 | An execution can come without the reference of its order. | It counts all the same when it has our client id and the number of one of our orders. | `ib/executions.py` `_may_be_ours` |
+| F8 | In the list of finished orders the size is what was left: 0 of a filled order, and 1 with 1 filled of an entry for 2 that was cancelled after the first contract. Read as the whole size, that made a cancelled order a filled one, and a target that had sold a part did not come back with its stop. | Only the word `Filled` makes an order there a filled one. | `ib/order_wire.py` `read_finished` |
 
 ## Accounts
 
