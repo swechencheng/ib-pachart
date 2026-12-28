@@ -108,7 +108,7 @@ def test_what_was_closed_before_the_contract_expired_keeps_its_result(expired):
     state, _ = without_expired(state_of(group), expired)
 
     (trip,) = expired.books.review(state).trips
-    assert trip.result == 40
+    assert trip.result == 50  # the first one: 40 ticks of 1.25 dollars
 
 
 def test_nothing_has_expired_before_the_broker_has_told_what_became_of_it(expired):
