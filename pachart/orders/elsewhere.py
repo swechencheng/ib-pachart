@@ -103,11 +103,10 @@ def missing(state: State, outlook: Outlook) -> dict[int, int]:
 def _still_lacking(state: State, con_id: int, here: int, now: float) -> int:
     """An execution of ours and the new position of the account come one after the other, and until both are
     there nobody can tell what is missing. But our own fills do not change it: it is what it was before."""
-    known = state.lacks.get(con_id, ())
-    calm = _before_fills(state, con_id, now) if known else None
+    calm = _before_fills(state, con_id, now)
     if calm is None:
         return 0
-    count = _count_at(known, calm)
+    count = _count_at(state.lacks.get(con_id, ()), calm)
     return min(abs(count), abs(here)) if count * here > 0 else 0
 
 

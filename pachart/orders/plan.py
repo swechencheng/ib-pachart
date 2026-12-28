@@ -193,7 +193,7 @@ def _may_ask_again(leg: Leg, declined: Terms, now: float) -> bool:
 def _wished(group: Group, leg: Leg, facts: Facts) -> Terms:
     price = leg.terms.price if leg.wanted is None else leg.wanted
     same_size = Terms(leg.terms.quantity, price)
-    if leg.role is Role.ENTRY or not group.entry.is_over or group.held == 0:
+    if not group.entry.is_over or group.held == 0:
         return same_size
     closing = group.closing
     if closing is not None and closing.way is Way.TARGET and leg.role is Role.TARGET:
