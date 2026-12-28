@@ -280,6 +280,27 @@ def test_a_stop_that_is_filled_before_its_cancel_arrives_is_undone(stage):
 # --- when it is not taken -------------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("news", ["prfc", "frpc"], ids=["position first", "execution first"])
+def test_the_word_counts_at_once_also_when_a_target_was_filled_a_moment_before(stage, news):
+    """Otherwise a second press would book a contract that the account does hold."""
+    enter(stage)
+    for target in (1070, 1080):
+        stage.do(at(1025, position=stage.position, stop=1000, target=target))
+        stage.price(1025)
+        stage.price(1020)
+    close_by_hand(stage)
+    stage.broker.quirks.fill_news = news
+    stage.broker.fill(stage.leg(TARGET, 1).order_id, 1)
+    stage.wait(1)
+
+    stage.do(said())
+    stage.wait(0.5)
+
+    assert (account(stage), stage.position, "mismatch" in stage.alerts) == (1, 1, False)
+    text = "the account lacks 0 of our contracts now, the page showed 1"
+    assert refusal(stage, said()) == ("stale_position", text)
+
+
 @pytest.mark.parametrize("theirs", [1, -1], ids=["it is back", "it is more"])
 def test_the_word_must_be_about_what_the_account_lacks_now(stage, theirs):
     enter(stage, quantity=3)
