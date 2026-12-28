@@ -347,13 +347,14 @@ is whenever the position ends by anything else than its stop. At a partial close
 
 **Closed somewhere else.** The trader can close a trade in TWS or in IBKR's app, because that is faster or because this program
 is down. Others trade in the same account, so its position is never by itself a reason to send, change or cancel an order. But
-what the account does not hold in the direction of our position the desk leaves alone, first a trade whose stop is gone too, because
-its orders were called off over there, then the oldest: it is not closed
-before the break, nor when its stop is overdue or a trailing stop has been reached, no stop that is gone is placed again, and what
-waits for the close of the bar is dropped. Each of these would open a position the other way, often while nobody looks. The
-account tells its new position a moment before or after a fill of ours, and in between nobody can say what is missing: so what
-was missing before that fill, or before the first of several in a row, counts as missing for 5 s more, and what the first
-reading of a connection lacks was missing before all of them. What we have just got does not count as missing at the end of a
+what the account does not hold in the direction of our position the desk leaves alone, first a trade that has no exit any more
+because its orders were called off over there, then the oldest: it is not closed before the break, nor when its stop is overdue
+or a trailing stop has been reached, no stop that is gone is placed again, and what waits for the close of the bar is dropped.
+Each of these would open a position the other way, often while nobody looks. The account tells its new position a moment before
+or after a fill of ours, and in between nobody can say what is missing: so what was missing before that fill, or before the
+first of several in a row, counts as missing for 5 s more, and what the first reading of a connection lacks was missing before
+all of them. As long as no fill is known, what was missing a second ago keeps the desk from acting: after an entry the account
+seems to hold for that moment what is gone. What we have just got does not count as missing at the end of a
 bar, where a way out would be lost for good. When the difference has lasted for 5 s the page says it in red, with the orders
 that still work, and asks; one that began while an order of ours was being filled, perhaps in many parts, has to last for 5 s
 after the last of them. **"It was closed elsewhere"** is the word of the trader, with the number the page has shown and the
