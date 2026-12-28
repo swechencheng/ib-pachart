@@ -51,6 +51,7 @@ def test_a_market_entry_uses_the_opposite_quote_while_there_is_no_last_price():
     known = with_facts(scene(), quote=Quote(bid=1005, ask=1007, last=None, arrived=NOW))
 
     assert drafted(known, market()).exits == Exits(989, 1007 + 36)
+    assert drafted(known, market(SELL)).exits == Exits(1005 + 20, 1005 - 40)  # the bar ends too near
 
 
 def test_a_market_entry_needs_a_price():
@@ -233,6 +234,16 @@ def test_nothing_is_added_to_a_position_that_is_being_closed():
     assert refusal(decide, scene(replace(LONG, closing=Closing())), market(position=1))[0] == "not_possible"
 
 
+def test_nothing_is_added_while_two_trades_are_open_against_each_other():
+    short = opened(bracket(side=SELL, stop=1020, target=960, group_id="g2", first_id=21))
+    both = scene(LONG, opened(bracket(group_id="g3", first_id=31)), short)
+
+    assert refusal(decide, both, market(position=1)) == (
+        "not_possible",
+        "two trades are open against each other: close them first",
+    )
+
+
 @pytest.mark.parametrize(
     "groups",
     [(LONG,), (bracket(),)],
@@ -244,8 +255,11 @@ def test_a_pair_needs_a_quiet_market_of_its_own(groups):
     assert refusal(decide, scene(*groups, last=1005), pair(position=position))[0] == "not_possible"
 
 
-def test_a_pair_is_refused_while_an_entry_is_armed():
-    assert refusal(decide, scene(last=1005, armed=(BUY,)), pair())[0] == "not_possible"
+def test_a_pair_is_refused_while_something_else_waits():
+    reversal = Sequel("MES", MES, SELL, 1, RULE, None, ("g1",), NOW)
+
+    for waiting in ({"armed": (BUY,)}, {"sequels": (reversal,)}):
+        assert refusal(decide, scene(last=1005, **waiting), pair())[0] == "not_possible"
 
 
 # --- the checks, in their order -------------------------------------------------------------------------
