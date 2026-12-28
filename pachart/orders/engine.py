@@ -203,7 +203,7 @@ class TradingDesk:
         self._link = event
         if event.state is LinkState.READY:
             outlook = self._outlook()
-            state = replace(self._state, lacks=lacks_since(self._state, outlook))
+            state = replace(self._state, lacks=lacks_since(self._state, outlook, is_new_link=True))
             return Outcome(reconsidered(state, outlook, is_new_link=True))
         self._has_read, self._is_new_link = False, True
         reason = "the connection to the broker broke"

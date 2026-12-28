@@ -303,6 +303,24 @@ def test_when_the_market_jumps_over_a_stop_only_what_the_account_holds_is_closed
     assert "overdue" not in stage.alerts
 
 
+def test_what_is_bought_right_after_an_outage_is_not_taken_for_missing(stage):
+    """The account tells of it a second after the execution. Only what the first reading of a connection does
+    not show was gone before."""
+    stage.broker.disconnect()
+    stage.wait(3)
+    stage.broker.connect()
+    stage.wait(2)
+    stage.broker.quirks.fill_news = "frc"
+    enter(stage)
+    stage.wait(1)
+    tell_account(stage)
+
+    stage.broker.end(stage.leg(STOP).order_id)
+    stage.wait(2.5)
+
+    assert (account(stage), stage.position, set(alive(stage))) == (1, 1, {TARGET, STOP})
+
+
 def test_a_trade_that_the_account_holds_after_all_is_protected_again(stage):
     """Another program had sold the same contract for a while."""
     enter(stage)

@@ -47,19 +47,20 @@ def odd_since(state: State, outlook: Outlook) -> Mapping[int, float]:
     }
 
 
-def lacks_since(state: State, outlook: Outlook) -> Mapping[int, tuple[Lack, ...]]:
-    """What the account has seemed to lack a short while ago and what it does now. The first complete reading
-    of a connection tells what was so before."""
+def lacks_since(
+    state: State, outlook: Outlook, *, is_new_link: bool = False
+) -> Mapping[int, tuple[Lack, ...]]:
+    """What the account has seemed to lack a short while ago and what it does now. What a new connection tells
+    first was so before."""
     account, now = state.account, outlook.now
     if account is None or not outlook.is_ready:
         return {}
     ours, found = _ours(state, outlook), {}
-    is_first = now - outlook.read_since < ODD_SECONDS
     for con_id in ours.keys() | state.lacks.keys():
         here, known = ours.get(con_id, 0), state.lacks.get(con_id, ())
         count = _lack(here, account.get(con_id, 0)) * (1 if here > 0 else -1)
         if count != (known[-1].count if known else 0):
-            known = (*known, Lack(count, 0.0 if is_first and not known else now))
+            known = (*known, Lack(count, 0.0 if is_new_link else now))
         recent = (lack for lack, after in pairwise(known) if after.since > now - _MEMORY_SECONDS)
         known = (*recent, *known[-1:])
         if any(lack.count for lack in known):
