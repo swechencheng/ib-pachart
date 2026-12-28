@@ -199,7 +199,8 @@ class TradingDesk:
     def _link_changed(self, event: LinkChanged) -> Outcome:
         """Without a link nothing is known for sure. An entry that waits for something must not come out of
         that by surprise."""
-        _log.info("the broker of the %s desk is %s %s", self.kind, event.state, event.reason)
+        reason = f": {event.reason}" if event.reason else ""
+        _log.info("the broker of the %s desk is %s%s", self.kind, event.state, reason)
         self._link = event
         if event.state is LinkState.READY:
             outlook = self._outlook()
