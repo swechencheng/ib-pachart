@@ -46,6 +46,8 @@ class Habits:
     # that part, "cancelled", or they work at their "full" size. Nobody has seen it yet.
     orphans: str = "told"  # the end of the exits of an entry that never filled: "told", "silent", or they
     # stay "listed" as open for ever (seen by the older tools)
+    keeps_apart: bool = False  # an order that would meet one of ours at the best price rests a tick before
+    # that, even one at market (seen, with a notice 399), and stays there; a stop that is triggered too
     depth: int | None = None  # contracts that an order gets at one price; None: all it wants
     pieces: int = 1  # executions of one fill
 
@@ -94,6 +96,7 @@ class IbOrder:
     may_fill: int | None = None
     is_held: bool = False
     is_triggered: bool = False
+    cap: int | None = None  # it is held here, away from another order of ours
     is_over: bool = False
     is_ghost: bool = False
 
@@ -187,12 +190,12 @@ class Book:
         for order in (*family[1:], *family[:1]):
             self._ears.on_order(order)
         for order in family:
-            self._match(order)
+            self._arrive(order)
 
     def change(self, order: IbOrder, total: int, limit: int | None, trigger: int | None) -> None:
         order.total, order.limit, order.trigger = total, limit, trigger
         self._ears.on_order(order)
-        self._match(order)
+        self._arrive(order)
 
     def cancel(self, order: IbOrder, reason: str = "", *, spreads: bool = True) -> None:
         """The order ends now, whoever wanted it, but not before a fill of it is told that is on its way. IBKR
@@ -246,6 +249,26 @@ class Book:
             if order.tif == "DAY":
                 self.cancel(order, "The order has expired at the end of the day")
 
+    def _arrive(self, order: IbOrder) -> None:
+        """It has new terms, so IBKR looks anew whether it would meet another order of ours."""
+        order.cap = None
+        if order.kind != STOP_LIMIT or order.is_triggered:
+            order.cap = self._cap(order)
+        if order.cap is None:
+            self._match(order)
+
+    def _cap(self, order: IbOrder) -> int | None:
+        """A tick before the best of our limit orders on the other side, when nobody offers a better price
+        there. We know only the last price: it is not more than a tick away then."""
+        price = self.last.get(order.con_id)
+        if not self._habits.keeps_apart or price is None or order.is_held:
+            return None
+        others = (it for it in self.living(order.con_id) if it.side is not order.side and it.word == RESTING)
+        best = (it.limit for it in others if it.limit is not None and abs(it.limit - price) <= 1)
+        caps = [limit - order.side for limit in best]
+        caps = [cap for cap in caps if order.limit is None or (order.limit - cap) * order.side > 0]
+        return (min if order.side > 0 else max)(caps, default=None)
+
     def _match(self, order: IbOrder, size: int | None = None) -> None:
         price = self.last.get(order.con_id)
         if price is None or not self.is_open or not order.lives or order.is_held or order.coming:
@@ -257,7 +280,11 @@ class Book:
             if order.word != CANCELLING:
                 order.word = RESTING
                 self._ears.on_order(order)
-        if order.limit is not None and (order.limit - price) * order.side < 0:
+            order.cap = self._cap(order)
+            if order.cap is not None:
+                return
+        limit = order.limit if order.cap is None else order.cap
+        if limit is not None and (limit - price) * order.side < 0:
             return  # beyond its limit it only rests, a stop that was jumped over too
         room = order.left if order.may_fill is None else min(order.left, order.may_fill - order.filled)
         quantity = min(room, size or self._habits.depth or room)
