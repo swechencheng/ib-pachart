@@ -43,3 +43,30 @@ test("a page without the desk has none", () => {
 
   expect(warnings.value).toEqual([]);
 });
+
+const closing = (subject: string, text = `${subject} is closed at 22:55, before the break at 23:00`, level: NoteLevel = "warn"): Alert => ({ ...alert("flatten", level, text), subject });
+
+test("symbols that are closed together before the break share one warning, so that the position stays in sight", () => {
+  const all = "MES, ES and MNQ are closed at 22:55, before the break at 23:00";
+
+  expect(listFor({ alerts: [closing("MES")] })).toEqual(["flatten warn: MES is closed at 22:55, before the break at 23:00"]);
+  expect(listFor({ alerts: [closing("MES"), closing("MNQ")] })).toEqual(["flatten warn: MES and MNQ are closed at 22:55, before the break at 23:00"]);
+  expect(listFor({ alerts: [closing("MES"), alert("mismatch", "warn"), closing("ES"), closing("MNQ")] })).toEqual([`flatten warn: ${all}`, "mismatch warn: A text"]);
+});
+
+test("symbols of which something else has to be said keep warnings of their own", () => {
+  const gone = "was not closed before the break: the account does not hold it";
+  const alerts = [
+    closing("MES", "MES is still open and the market closes at 23:00", "bad"),
+    closing("ES"),
+    closing("NQ", `NQ ${gone}`, "bad"),
+    closing("MNQ", `MNQ ${gone}`, "bad"),
+  ];
+
+  expect(listFor({ alerts })).toEqual([
+    "flatten bad: MES is still open and the market closes at 23:00",
+    `flatten bad: NQ ${gone}`,
+    `flatten bad: MNQ ${gone}`,
+    "flatten warn: ES is closed at 22:55, before the break at 23:00",
+  ]);
+});

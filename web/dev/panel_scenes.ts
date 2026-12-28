@@ -204,7 +204,7 @@ export const SCENES: Readonly<Record<string, () => void>> = {
       positions: [position(1, now() - 12)],
       groups: [open("l", 11, 1, 1, { stop: 19, target: 38 })],
       flatten: { at: Math.floor(server().nowMs() / 1000) + 600, isKept: false },
-      alerts: [alert("flatten", "MES", "warn", "MES is closed at 22:55, before the break at 23:00")],
+      alerts: ["MES", "ES", "MNQ"].map((symbol) => alert("flatten", symbol, "warn", `${symbol} is closed at 22:55, before the break at 23:00`)),
     }),
   "kept open": () =>
     set({

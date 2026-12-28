@@ -88,9 +88,11 @@ test("in the break nothing can be kept any more: what is still open is only told
 });
 
 test("with trades in several symbols the key keeps all of them, and says so", () => {
-  const stage = open(longTrade({ alerts: [alert("flatten", "MES"), alert("flatten", "MNQ")], flatten: { at: 90_000, isKept: false } }));
+  const closing = (symbol: string) => alert("flatten", symbol, { text: `${symbol} is closed at 22:55, before the break at 23:00` });
+  const stage = open(longTrade({ alerts: [closing("MES"), closing("MNQ")], flatten: { at: 90_000, isKept: false } }));
 
-  expect(keys(stage)).toEqual(["Keep positions", "Keep positions"]);
+  expect(stage.text(".alert p")).toBe("MES and MNQ are closed at 22:55, before the break at 23:00");
+  expect(keys(stage)).toEqual(["Keep positions"]);
 });
 
 test("the limit of the day can be passed over where the account allows it", async () => {

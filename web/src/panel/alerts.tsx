@@ -79,9 +79,9 @@ function StrangersKey({ orderIds }: { readonly orderIds: readonly number[] }): J
   );
 }
 
-/** It counts for all symbols, although each of them has its own warning. */
+/** It counts for all symbols, also where their warnings say different things and stand apart. */
 function KeepKey({ keep }: { readonly keep: boolean }): JSX.Element {
-  const isForSeveral = warnings.value.filter(({ kind }) => kind === "flatten").length > 1;
+  const isForSeveral = (painted.trade.value?.alerts ?? []).filter(({ kind }) => kind === "flatten").length > 1;
   return (
     <CommandKey obstacle={serverObstacle.value} read={() => () => keepPosition(keep)}>
       {!keep ? "Close as planned" : isForSeveral ? "Keep positions" : "Keep position"}

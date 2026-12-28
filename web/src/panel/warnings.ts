@@ -20,8 +20,31 @@ export const warnings = computed<readonly Warning[]>(() => {
   const alerts = trade.alerts.filter(({ kind }) => kind !== "flatten" || !isKept).toSorted((a, b) => RANKS[a.level] - RANKS[b.level]);
   const { blocked } = trade.day;
   return [
-    ...alerts.map((alert) => ({ ...alert, text: sentence(alert.text) })),
+    ...joined(alerts.map((alert) => ({ ...alert, text: sentence(alert.text) }))),
     ...(isKept && trade.positions.length > 0 ? [KEPT] : []),
     ...(blocked === "" ? [] : [{ kind: "blocked", subject: "", level: "warn", text: sentence(blocked), orderIds: [], missing: null } as const]),
   ];
 });
+
+/** The desk warns of every symbol that it closes before the break, but one key answers all of these warnings. Those that differ
+ *  only in the symbol are shown as one: three of them would push the position with its "Close" out of sight. */
+function joined(all: readonly Warning[]): readonly Warning[] {
+  return all.flatMap((warning) => {
+    const alike = all.filter((other) => isAlike(other, warning));
+    if (alike.length < 2) return [warning];
+    if (alike[0] !== warning) return [];
+    const symbols = alike.map(({ subject }) => subject);
+    const names = `${symbols.slice(0, -1).join(", ")} and ${symbols.at(-1)}`;
+    return [{ ...warning, subject: symbols.join(" "), text: `${names} are ${fateOf(warning)}` }];
+  });
+}
+
+function isAlike(one: Warning, other: Warning): boolean {
+  return fateOf(one) !== "" && one.level === other.level && fateOf(one) === fateOf(other);
+}
+
+/** What happens to the symbol of a warning before the break, "" where the text is not of the kind "MES is ...". */
+function fateOf({ kind, subject, text }: Warning): string {
+  const start = `${subject} is `;
+  return kind === "flatten" && text.startsWith(start) ? text.slice(start.length) : "";
+}
