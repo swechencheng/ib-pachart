@@ -70,6 +70,22 @@ def test_a_reversal_still_comes_when_the_stop_is_hit_while_half_is_being_closed(
     assert (stage.position, stage.prices(STOP), stage.prices(TARGET)) == (-1, [1040], [960])
 
 
+@pytest.mark.parametrize("is_late", [False, True], ids=["just before", "just after"])
+def test_so_does_the_one_of_two_trades_when_one_of_them_is_being_closed(stage, is_late):
+    """The half is a whole trade here. It says nothing about the end of the one that was to stay."""
+    stage.open(stop=1012)
+    stage.buy(1031, stop=1012, target=1060)
+    stage.price(1031)
+    stage.do(at(1012, SELL, position=2, reverse=True, stop=1040, target=960))
+    stage.broker.holds_requests = stage.broker.holds_news = True
+
+    for step in (stage.price, stage.do) if is_late else (stage.do, stage.price):
+        step(1012 if step == stage.price else Close("MES", 2, 1))
+    settle(stage)
+
+    assert (stage.position, stage.prices(STOP), stage.prices(TARGET)) == (-1, [1040], [960])
+
+
 # --- a reversal that is filled where it was, while it moves on with the stop ------------------------------
 
 

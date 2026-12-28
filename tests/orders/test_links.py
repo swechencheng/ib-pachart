@@ -209,6 +209,14 @@ def test_a_partial_close_leaves_the_reversing_entry_alone():
     assert link((position, reversing()), CATALOGUE, START) == ((), ())
 
 
+def test_a_trade_that_is_closed_alone_does_not_end_the_reversal_of_the_one_that_was_to_stay():
+    leaving = replace(opened(bracket(group_id="g2", first_id=21)), closing=Closing())
+
+    after = linked(closed(opened(bracket()), STOP_ID, price=980), leaving, reversing())["g9"]
+
+    assert (after.tied_to, after.closing, after.entry.cancel_wanted) == ((), None, False)
+
+
 def test_a_reversing_entry_moves_with_the_stop_and_takes_its_exits_along():
     position = changed(opened(bracket()), STOP_ID, wanted=985)
 
