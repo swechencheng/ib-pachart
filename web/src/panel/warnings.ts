@@ -43,8 +43,9 @@ function isAlike(one: Warning, other: Warning): boolean {
   return fateOf(one) !== "" && one.level === other.level && fateOf(one) === fateOf(other);
 }
 
-/** What happens to the symbol of a warning before the break, "" where the text is not of the kind "MES is ...". */
+/** What happens to the symbol of a warning before the break. "" where the text is not of the kind "MES is ...", and where a
+ *  second part of it goes on about "it": that cannot be said of several. */
 function fateOf({ kind, subject, text }: Warning): string {
   const start = `${subject} is `;
-  return kind === "flatten" && text.startsWith(start) ? text.slice(start.length) : "";
+  return kind === "flatten" && text.startsWith(start) && !text.includes(": ") ? text.slice(start.length) : "";
 }

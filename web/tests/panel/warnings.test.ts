@@ -54,6 +54,12 @@ test("symbols that are closed together before the break share one warning, so th
   expect(listFor({ alerts: [closing("MES"), alert("mismatch", "warn"), closing("ES"), closing("MNQ")] })).toEqual([`flatten warn: ${all}`, "mismatch warn: A text"]);
 });
 
+test("what the account does not hold is told of each symbol by itself", () => {
+  const gone = "is not closed before the break at 23:00: the account does not hold it";
+
+  expect(listFor({ alerts: [closing("MES", `MES ${gone}`), closing("MNQ", `MNQ ${gone}`)] })).toEqual([`flatten warn: MES ${gone}`, `flatten warn: MNQ ${gone}`]);
+});
+
 test("symbols of which something else has to be said keep warnings of their own", () => {
   const gone = "was not closed before the break: the account does not hold it";
   const alerts = [
