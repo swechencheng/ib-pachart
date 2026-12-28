@@ -308,6 +308,23 @@ def test_a_reversal_keeps_its_risk_while_the_stop_trails(stage):
     assert (stage.position, stage.alerts) == (-1, {})
 
 
+def test_a_reversal_keeps_its_risk_when_the_stop_is_dragged_while_its_entry_is_in_doubt(stage):
+    """The answer of the broker takes a second. Bought at 1020, the new trade risks 20 ticks to win 40."""
+    stage.open()
+    stage.do(at(1000, SELL, position=1, reverse=True))
+    stage.price(1040)
+    stage.broker.holds_requests = True
+    stage.broker.doubt(stage.leg(ENTRY).order_id)
+
+    stage.do(Move((stage.leg(STOP, 0).order_id,), 1002))
+    stage.wait(1)
+    stage.broker.holds_requests = False
+    stage.broker.arrive()
+    stage.wait(3)
+
+    assert [stage.leg(role, 1).price for role in (ENTRY, STOP, TARGET)] == [1002, 1022, 962]
+
+
 def test_a_reversal_that_the_broker_does_not_let_follow_goes(stage):
     stage.open()
     stage.do(at(1005, SELL, position=1, reverse=True))

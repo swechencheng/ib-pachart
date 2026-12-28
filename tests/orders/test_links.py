@@ -4,7 +4,7 @@ import pytest
 
 from pachart.market.instruments import CATALOGUE
 from pachart.orders.book import Closing, Group, LegState, Terms, Way
-from pachart.orders.links import link
+from pachart.orders.links import link, stretched
 from pachart.orders.model import Role, Side
 from pachart.orders.plan import SETTLE_SECONDS
 from pachart.orders.setups import Exits
@@ -107,6 +107,16 @@ def test_two_filled_entries_of_a_pair_are_both_left_alone():
     upper, lower = pair()
 
     assert link((opened(upper), opened(lower)), CATALOGUE, START) == ((), ())
+
+
+@pytest.mark.parametrize("state", [LegState.WORKING, LegState.UNSURE])
+def test_the_exits_of_a_pair_go_along_with_its_entries_also_when_one_is_in_doubt(state):
+    upper, lower = pair()
+
+    upper, lower = stretched(changed(upper, TARGET_ID, state=state), changed(lower, 23, state=state), 1015)
+
+    assert [leg.aim for leg in upper.living(Role.TARGET, Role.STOP)] == [1040, 990]
+    assert [leg.aim for leg in lower.living(Role.TARGET, Role.STOP)] == [965, 1015]
 
 
 # --- an entry that reverses the position ------------------------------------------------------------------
@@ -224,6 +234,30 @@ def test_a_reversing_entry_moves_with_the_stop_and_takes_its_exits_along():
 
     assert [leg.wanted - leg.terms.price for leg in after["g9"].legs] == [5, 5, 5]
     assert not after["g9"].entry.cancel_wanted
+
+
+@pytest.mark.parametrize("order_id", [91, 92, 93], ids=["entry", "target", "stop"])
+@pytest.mark.parametrize("state", [LegState.UNSURE, LegState.UNKNOWN])
+def test_a_reversing_entry_moves_as_a_whole_while_one_of_its_orders_is_in_doubt(order_id, state):
+    """However often this is looked at, no order runs away from the others and none stays behind."""
+    position = changed(opened(bracket()), STOP_ID, wanted=985)
+    group = changed(reversing(), order_id, state=state)
+
+    for _ in range(3):
+        group = linked(position, group)["g9"]
+
+    assert [leg.aim - leg.terms.price for leg in group.legs] == [5, 5, 5]
+
+
+@pytest.mark.parametrize("state", [LegState.WORKING, LegState.UNSURE])
+def test_exits_that_have_gone_ahead_come_back_to_an_entry_that_was_filled_where_it_was(state):
+    group = reversing()
+    group = group.with_legs(leg.meant_for(leg.aim + 5, is_led=True) for leg in group.legs)
+    group = group.with_fill(fill_of(group, 91, price=980))
+
+    after = linked(changed(changed(group, 91, state=LegState.FILLED), 93, state=state))["g9"]
+
+    assert [leg.aim for leg in after.legs] == [980, 940, 1000]
 
 
 def test_a_reversing_entry_waits_where_the_new_stop_goes_while_the_old_one_makes_way():

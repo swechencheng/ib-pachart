@@ -430,6 +430,10 @@ class FakeBroker:
         self.fills.append(fill)
         self._tell(BrokerPosition(con_id, self.positions[con_id]), fill, _commission(fill))
 
+    def doubt(self, order_id: int) -> None:
+        """Say something that may have ended an order. Only the lists tell whether it has."""
+        self._tell(replace(self.orders[order_id].report(), state=OrderState.UNSURE))
+
     def end(self, order_id: int, state: OrderState = OrderState.CANCELLED, text: str = "") -> None:
         """An order ends without another fill, by the broker's own will or on request."""
         order = self.orders[order_id]

@@ -100,7 +100,7 @@ def stretched(group: Group, other: Group, price: int) -> tuple[Group, Group]:
 
 
 def _shifted(group: Group, role: Role, old: int, new: int) -> Group:
-    legs = (leg for leg in group.living(role) if leg.aim == old and not is_ending(leg))
+    legs = (leg for leg in group.living(role) if leg.aim == old)
     return group.with_legs(leg.meant_for(new, is_led=True) for leg in legs)
 
 
@@ -110,9 +110,8 @@ def _in_place(group: Group, other: Group) -> Group:
     if here is None or there is None:
         return group
     places = {Role.STOP: there, Role.TARGET: here + group.side * abs(here - there)}
-    led = [leg for leg in group.living(*places) if leg.is_led and leg.refused is None and not is_ending(leg)]
-    moved = [leg for leg in led if leg.aim != places[leg.role]]
-    return group.with_legs(leg.meant_for(places[leg.role], is_led=True) for leg in moved)
+    led = [leg for leg in group.living(*places) if leg.is_led and leg.refused is None]
+    return group.with_legs(leg.meant_for(places[leg.role], is_led=True) for leg in led)
 
 
 def _still_waits(group: Group) -> bool:
@@ -179,14 +178,14 @@ def _followed(group: Group, groups: Sequence[Group], now: float) -> tuple[Group,
 
 
 def _carried(group: Group, distance: int) -> tuple[Group, str]:
-    """The whole bracket so many ticks further: it risks what the trader has seen, or it goes."""
+    """The whole bracket so many ticks further: it risks what the trader has seen, or it goes. An order in
+    doubt gets the wish too, and none runs away from the others."""
     reason = _hold_up(group, distance)
     if reason:
         return _given_up(group), reason
     if distance == 0:
         return group, ""
-    legs = [leg for leg in group.living(Role.ENTRY, Role.STOP, Role.TARGET) if not is_ending(leg)]
-    moved = (leg.meant_for(leg.aim + distance, is_led=True) for leg in legs if leg.aim is not None)
+    moved = (leg.meant_for(leg.aim + distance, is_led=True) for leg in group.living() if leg.aim is not None)
     return group.with_legs(moved), ""
 
 
@@ -214,7 +213,7 @@ def _placed_at_fill(group: Group) -> Group:
 def _with_exits_led(group: Group, distance: int) -> Group:
     """Its exits so many ticks further, those that had come along with the entry."""
     exits = (leg for leg in group.living(Role.STOP, Role.TARGET) if leg.is_led and leg.aim is not None)
-    going = [leg for leg in exits if distance and not (leg.is_left_behind or is_ending(leg))]
+    going = [leg for leg in exits if distance and not leg.is_left_behind]
     return group.with_legs(leg.meant_for(leg.aim + distance, is_led=True) for leg in going)
 
 
