@@ -144,8 +144,9 @@ class FamilyTicks:
 @dataclass(frozen=True, slots=True)
 class OrdersConfig:
     """What the trading panel starts with. `target_r` is a multiple of the risk, 0 means no target.
-    `max_chase_ticks` is how far the market may already be beyond a stop entry that is sent anyway. With
-    `manual_indicator` every order tells CME that a person has sent it."""
+    `max_chase_ticks` is how far the market may already be beyond a stop entry that is sent anyway, and how
+    far beyond the market a limit entry may lie. With `manual_indicator` every order tells CME that a person
+    has sent it."""
 
     quantity: int = 1
     stop_mode: StopMode = StopMode.SWING

@@ -252,7 +252,8 @@ older one until then.
 
 If the market is already beyond a stop entry, it is sent as long as the distance is at most `max_chase_ticks` (4 for ES
 and MES, 16 for NQ and MNQ) and at least half of the way to its target is left; otherwise it is refused with a notice, because
-it would risk more than it can win. The key on the page is off as long as that is so, and says why.
+it would risk more than it can win. The key on the page is off as long as that is so, and says why. A limit entry beyond the
+market is filled at once, so it may not lie further beyond it than that either.
 
 A breakout pair is allowed only when flat. The first fill cancels the other entry, and cancelling one side cancels both. When
 IBKR has ended one side by itself, the other one waits two seconds for the news of its fill before it goes too. When one
