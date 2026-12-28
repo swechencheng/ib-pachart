@@ -52,7 +52,7 @@ def shift(group: Group, role: Role, old: int, new: int | None) -> Group:
 
 def check_order(group: Group, facts: Facts) -> None:
     """An entry that waits stays between its own stop and target."""
-    prices = {leg.role: leg.aim for leg in group.living() if leg.type is not OrderType.MARKET}
+    prices = {leg.role: leg.aim for leg in group.living()}
     entry, stop = prices.get(Role.ENTRY), prices.get(Role.STOP)
     if entry is not None and stop is not None:
         check_bracket(facts.instrument, group.side, entry, Exits(stop, prices.get(Role.TARGET)))
@@ -124,7 +124,7 @@ def take_profit(group: Group, price: int, facts: Facts) -> Group:
 def protect(group: Group, exits: Exits, facts: Facts) -> Group:
     """Give an open trade without a working stop new exits in place of what is left of the old ones. While a
     part of it is being closed they wait for the end of that."""
-    if group.held == 0 or group.covered >= group.held:
+    if group.covered >= group.held:
         raise _impossible("nothing is open without a stop")
     if group.is_closing:
         raise _impossible("the trade is being closed")
@@ -217,7 +217,7 @@ def _settled_filled(group: Group, leg: Leg, price: int, now: float) -> Group:
     quantity = leg.missing or leg.remaining
     word = by_word(group, quantity, price, now, leg)
     # The broker "reported" what the trader says: if fewer real executions turn up, the rest is missed again.
-    known = replace(leg, reported=max(leg.reported, leg.filled + quantity), is_unexplained=False)
+    known = replace(leg, reported=leg.filled + quantity, is_unexplained=False)
     group = replace(group.with_leg(known).with_fill(word), quiet_since=now, repair=Repair.READY)
     return without_dead_exits(group)
 

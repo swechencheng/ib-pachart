@@ -215,7 +215,7 @@ def follow(
 
 
 def _trail_price(group: Group, bars: Sequence[Bar], offset: int) -> int | None:
-    if group.trail is Trail.OFF or not _belongs(group) or group.is_closing or not bars:
+    if group.trail is Trail.OFF or not _belongs(group) or group.is_closing:
         return None
     if group.trail is Trail.BAR:
         return bar_trail(bars, group.side)
