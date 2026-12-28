@@ -58,6 +58,7 @@ class Chaos:
         quirks.has_numbers = dice.random() < 0.8
         quirks.shares_reduce = dice.random() < 0.8
         quirks.links_first = dice.random() < 0.5
+        quirks.keeps_apart = dice.random() < 0.5
         self.diary.append(str(quirks))
 
     def step(self) -> None:

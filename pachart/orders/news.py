@@ -186,7 +186,8 @@ def _ended(group: Group, leg: Leg, state: LegState, now: float) -> Group:
         return _without_unknown(ended)
     if state is LegState.CANCELLED and leg.aim is not None and _goes_with_target(ended, leg):
         return replace(ended, mend=Exits(leg.aim, None))
-    return ended if leg.role is not Role.EXIT or state is LegState.FILLED else _exit_failed(ended, now)
+    is_failure = leg.role is Role.EXIT and state is not LegState.FILLED and not leg.cancel_wanted
+    return _exit_failed(ended, now) if is_failure else ended
 
 
 def _last_wish(leg: Leg, state: LegState) -> int | None:

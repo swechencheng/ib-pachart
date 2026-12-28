@@ -47,6 +47,7 @@ class FakeOrder:
     is_triggered: bool = False
     is_resting: bool = False  # it has met the market once, so now others come to its price
     is_silent: bool = False  # nobody hears of its end
+    cap: int | None = None  # the broker holds it here, away from another order of ours
     text: str = ""
 
     @property
@@ -89,6 +90,7 @@ class Quirks:
     has_told_start: bool = True  # it has said with which order id we may begin
     shares_reduce: bool = True  # a fill reduces the others of an `oca` group, instead of ending them
     links_first: bool = False  # what a fill does to the other exit is told before the fill, as IBKR does
+    keeps_apart: bool = False  # two orders of ours never meet, even one at market waits then, as at IBKR
 
 
 @dataclass(slots=True)
@@ -303,7 +305,7 @@ class FakeBroker:
             else:
                 self._tell(order.report())
         for spec in specs:
-            self._look(self.orders[spec.order_id])
+            self._arrive(self.orders[spec.order_id])
 
     def _modify(self, spec: OrderSpec) -> None:
         order = self.orders.get(spec.order_id)
@@ -316,7 +318,7 @@ class FakeBroker:
             return
         order.quantity, order.price, order.is_resting = spec.quantity, spec.price, False
         self._tell(order.report())
-        self._look(order)
+        self._arrive(order)
 
     def _cancel(self, order_id: int) -> None:
         order = self.orders.get(order_id)
@@ -343,6 +345,28 @@ class FakeBroker:
         for order in list(self.orders.values()):
             if order.spec.contract.con_id == con_id:
                 self._look(order, size)
+
+    def _arrive(self, order: FakeOrder) -> None:
+        """It meets the market, unless it would meet another order of ours there: one with the best price of
+        its side, a tick from the last one. Then it rests a tick before that, whatever becomes of that one."""
+        side, last = order.spec.side, self.last.get(order.spec.contract.con_id)
+        limit = order.price if order.spec.type is OrderType.LIMIT else None
+        order.cap = None
+        if self.quirks.keeps_apart and order.state is OrderState.WORKING and last is not None:
+            caps = [price - side for price in self._across(order) if abs(price - last) <= 1]
+            caps = [cap for cap in caps if limit is None or (limit - cap) * side > 0]
+            order.cap = (min if side > 0 else max)(caps, default=None)
+        if order.cap is None:
+            self._look(order)
+
+    def _across(self, order: FakeOrder) -> list[int]:
+        """The prices of our limit orders on the other side of the market."""
+        spec = order.spec
+        others = (
+            it for it in self.orders.values() if it.state is OrderState.WORKING and it.price is not None
+        )
+        limits = (it for it in others if it.spec.type is OrderType.LIMIT and it.spec.side is not spec.side)
+        return [it.price for it in limits if it.spec.contract.con_id == spec.contract.con_id]
 
     def _look(self, order: FakeOrder, size: int | None = None) -> None:
         last = self.last.get(order.spec.contract.con_id)
@@ -453,6 +477,8 @@ class FakeBroker:
 def _price_for(order: FakeOrder, last: int) -> int | None:
     """What an order gets when the market trades at `last`, None when it has to wait."""
     side, price = order.spec.side, order.price
+    if order.cap is not None:
+        return order.cap if (order.cap - last) * side >= 0 else None
     if order.spec.type is OrderType.MARKET or price is None:
         return last
     limit = price

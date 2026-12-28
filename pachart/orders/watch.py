@@ -17,7 +17,7 @@ from pachart.orders import words
 from pachart.orders.book import Closing, Group, Leg, LegState, Repair, Way
 from pachart.orders.facts import Facts
 from pachart.orders.model import OrderType, Role, Side
-from pachart.orders.plan import CHASE_SECONDS, SETTLE_SECONDS
+from pachart.orders.plan import CHASE_SECONDS, SETTLE_SECONDS, SLOW_SECONDS
 from pachart.orders.setups import Exits
 from pachart.orders.view import Level, Note
 
@@ -25,6 +25,7 @@ PATIENCE_SECONDS: Final = 3.0  # an entry that is filled in part holds its exits
 OVERDUE_SECONDS: Final = 3.0  # how long the market may be beyond a stop without filling it
 ANSWER_SECONDS: Final = 3.0  # how long a close waits for the broker to confirm the new price of its target
 _PASSED_QUOTE_SECONDS: Final = 3.0
+_TRADED_SECONDS: Final = 1.0  # a price of the last moment shows that the market trades
 
 _Rule = Callable[[Group, Facts], tuple[Group, Note | None]]
 
@@ -142,6 +143,28 @@ def _drop_bare_entry(group: Group, facts: Facts) -> tuple[Group, Note | None]:
 
 def _is_waiting(entry: Leg) -> bool:
     return not entry.is_over and not entry.cancel_wanted
+
+
+# --- orders at market -----------------------------------------------------------------------------------
+
+
+def _end_waiting(group: Group, facts: Facts) -> tuple[Group, Note | None]:
+    """IBKR does not let two orders of one account meet. It holds one at market a tick before ours on the
+    other side, and there it stays when the market runs away. An exit is sent again, after longer and longer
+    pauses in case the way is still not free. An entry is given up: late it would be another trade."""
+    leg = next((leg for leg in group.living() if leg.type is OrderType.MARKET), None)
+    if leg is None or leg.state is not LegState.WORKING or leg.cancel_wanted:
+        return group, None
+    if leg.role is Role.ENTRY and group.held:
+        return group, None  # its rest is a matter of its own
+    is_traded = facts.is_open and facts.last(_TRADED_SECONDS) is not None
+    earlier = sum(it.type is leg.type and it.state is LegState.CANCELLED for it in group.legs)
+    patience = min(CHASE_SECONDS * 2**earlier, SLOW_SECONDS)
+    if not is_traded or facts.now - max(leg.since, group.quiet_since) < patience:
+        return group, None
+    then = "it is taken back" if leg.role is Role.ENTRY else "a new one is on its way"
+    text = f"{words.name(facts.instrument, leg)} is not filled, {then}"
+    return group.with_leg(leg.unwanted()), Note(Level.WARN, text)
 
 
 # --- stops ----------------------------------------------------------------------------------------------
@@ -264,6 +287,7 @@ _RULES: Final[tuple[_Rule, ...]] = (
     _finish_close,
     _undo_oversell,
     *_ENTRY_RULES,
+    _end_waiting,
     _end_overdue,
     _close_instead,
     _repair,

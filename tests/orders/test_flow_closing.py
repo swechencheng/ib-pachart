@@ -10,9 +10,9 @@ from pachart.orders.commands import (
     Close,
     Flatten,
 )
-from pachart.orders.model import Role, Side
+from pachart.orders.model import OrderType, Role, Side
 from pachart.orders.setups import ExitRule
-from tests.orders.stage import is_empty, now, refusal
+from tests.orders.stage import alive, at, is_empty, now, refusal
 
 BUY, SELL = Side.BUY, Side.SELL
 ENTRY, TARGET, STOP, EXIT = Role.ENTRY, Role.TARGET, Role.STOP, Role.EXIT
@@ -310,6 +310,98 @@ def test_a_part_needs_the_position_the_page_showed(stage):
     stage.open(quantity=2)
 
     assert refusal(stage, Close("MES", 3, 1))[0] == "stale_position"
+
+
+# --- a market order that waits --------------------------------------------------------------------------
+
+
+@pytest.fixture
+def held_back(stage):
+    """Half of the trade is being closed while the trader bids for one more at the best price. IBKR does not
+    let the two orders meet: the one at market waits at the ask."""
+    stage.broker.quirks.keeps_apart = True
+    stage.open(quantity=2)
+    stage.wait(3)
+    stage.do(at(1019, type=OrderType.LIMIT, position=2))
+    stage.shut(1)
+    assert (stage.position, stage.leg(EXIT, 0).status) == (2, "working")
+    return stage
+
+
+def test_a_market_order_that_waits_while_the_market_runs_away_is_sent_again(held_back):
+    stage, sent = held_back, len(held_back.broker.sent)
+
+    stage.price(1010)  # what stood in the way is filled on the way down
+    assert stage.position == 3
+    stage.wait(3)
+
+    assert (stage.position, stage.leg(EXIT, 0)) == (2, None)
+    assert stage.broker.sent[sent:] == ["cancel exit", "place exit: sell 1 at market"]
+    assert "MES sell at market is not filled, a new one is on its way" in stage.said
+
+
+def test_a_market_order_that_waits_does_not_stand_in_the_way_of_a_close(held_back):
+    held_back.price(1010)
+    held_back.shut()
+    held_back.wait(4)
+
+    assert is_empty(held_back)
+
+
+def test_as_long_as_the_way_is_not_free_the_pauses_get_longer(held_back):
+    sent = len(held_back.broker.sent)
+
+    held_back.wait(29)
+
+    assert held_back.position == 2
+    assert held_back.broker.sent[sent:].count("place exit: sell 1 at market") == 3
+
+
+def test_a_market_order_is_left_alone_while_no_prices_come(held_back):
+    """In a halt it would lose its place for nothing."""
+    sent = len(held_back.broker.sent)
+
+    for _ in range(20):
+        held_back.clock.pass_by(0.5)
+        held_back.desk.on_timer()
+
+    assert held_back.broker.sent[sent:] == []
+
+
+def test_a_market_order_is_left_alone_while_the_market_is_closed(held_back):
+    sent = len(held_back.broker.sent)
+
+    held_back.clock.pass_by(17.6 * 3600)
+    held_back.wait(5)
+
+    assert held_back.broker.sent[sent:] == []
+
+
+def test_a_close_through_the_target_follows_the_market_when_an_own_order_was_in_the_way(stage):
+    stage.broker.quirks.keeps_apart = True
+    stage.open()
+    stage.do(at(1019, type=OrderType.LIMIT, position=1))
+    stage.shut()
+    assert (stage.position, alive(stage)) == (1, [TARGET, STOP])
+
+    stage.price(1010)
+    stage.wait(3)
+
+    assert is_empty(stage)
+
+
+def test_an_entry_at_market_that_waits_is_taken_back(stage):
+    """Late it would be another trade than the one the trader has decided on."""
+    stage.broker.quirks.keeps_apart = True
+    stage.do(at(1007, SELL, type=OrderType.LIMIT))
+    stage.do(now())
+    assert stage.position == 0
+
+    stage.wait(3)
+
+    assert stage.position == 0
+    assert alive(stage) == [ENTRY, TARGET, STOP]  # of the one that sells
+    assert "MES buy at market is not filled, it is taken back" in stage.said
 
 
 # --- partial fills --------------------------------------------------------------------------------------
