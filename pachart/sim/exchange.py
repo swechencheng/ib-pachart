@@ -27,7 +27,7 @@ from pachart.orders.broker import (
     Request,
     Restored,
 )
-from pachart.orders.model import Tif, is_entry_ref
+from pachart.orders.model import OrderType, Tif, is_entry_ref
 from pachart.sim import refusals
 from pachart.sim.books import REQUESTS, Books, Step, What
 from pachart.sim.contracts import commission
@@ -339,10 +339,16 @@ class Exchange:
     def _link(self, order: SimOrder, count: int, due: float) -> None:
         """What a fill of `count` contracts means for the orders that belong to this one."""
         books = self._books
-        if order.is_over:
-            self._pass_on(due, What.RELEASE, books.children(order.order_id), order.quantity)
+        self._size_children(order, due)
         self._pass_on(due, What.REDUCE, books.siblings(order), count)
         self._pass_on(due, What.DROP if is_entry_ref(order.ref) else What.REDUCE, books.group(order), count)
+
+    def _size_children(self, entry: SimOrder, due: float) -> None:
+        """An exit is as large as what its entry has got. What another one sells from now on is taken off when
+        that is known."""
+        for child in self._books.children(entry.order_id):
+            closed = sum(other.filled for other in self._books.siblings(child))
+            self._pass_on(due, What.RELEASE, (child,), entry.filled - closed)
 
     def _pass_on(self, due: float, what: What, orders: Iterable[SimOrder], quantity: int = 0) -> None:
         for order in orders:
@@ -363,10 +369,22 @@ class Exchange:
             self._show(replace(order, quantity=quantity), step.due)
 
     def _end(self, order: SimOrder, moment: float, text: str = "") -> None:
-        """The order is cancelled, and with it the children that wait for its fill."""
+        """The order is cancelled, and with it the children that wait for its fill. Those of one that was
+        filled in part live on."""
         self._show(replace(order, state=OrderState.CANCELLED, ended=moment, text=text), moment)
+        if order.filled:
+            self._size_children(order, moment + self.latency)
+            return
         for child in self._books.children(order.order_id):
             self._end(child, moment, "its parent was cancelled")
+
+    def _release(self, order: SimOrder, step: Step) -> None:
+        """A target works as soon as there is something to sell, a stop waits until the entry is over."""
+        entry, order = self._books.orders.get(order.parent_id), replace(order, quantity=step.quantity)
+        if order.type is OrderType.STOP and entry is not None and not entry.is_over:
+            self._show(order, step.due)
+        else:
+            self._hand_over(order, step.due)
 
     # --- what happens to an order -----------------------------------------------------------------------
 
@@ -391,7 +409,7 @@ class Exchange:
             case What.LOOK:
                 self._look(order, step.due)
             case What.RELEASE:
-                self._hand_over(replace(order, quantity=min(order.quantity, step.quantity)), step.due)
+                self._release(order, step)
             case What.REDUCE:
                 self._reduce(order, step)
             case What.DROP:

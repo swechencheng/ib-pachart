@@ -435,16 +435,34 @@ def test_cancelling_a_parent_says_nothing_about_exits_that_have_ended_before():
     assert [event.order_id for event in pit.events(3)] == [entry.order_id] * 2
 
 
-def test_the_exits_of_an_entry_that_was_only_partly_filled_go_with_it():
-    pit = Pit((3, 94), (3.1, 100))
+def test_the_exits_of_an_entry_that_was_only_partly_filled_live_on():
+    """The target works as soon as there is something to sell, the stop when the entry is over."""
+    pit = Pit((3, 94), (3.1, 100), (7, 90))
     entry, target, stop = pit.bracket(pit.order(LIMIT, BUY, 95, 5), stop=90, target=140)
     pit.place(entry, target, stop)
-    pit.until(4)
+    told = pit.until(4)
+    assert [reports(told, spec)[-1][1:3] for spec in (target, stop)] == [(WORKING, 3), (HELD, 3)]
 
     pit.cancel(entry.order_id, at=4)
 
     told = pit.until(6)
-    assert [reports(told, spec)[-1][1] for spec in (entry, target, stop)] == [CANCELLED] * 3
+    assert [reports(told, spec)[-1][1:3] for spec in (entry, target, stop)] == [
+        (CANCELLED, 5),
+        (WORKING, 3),
+        (WORKING, 3),
+    ]
+    assert filled(pit.events(8)) == -3
+
+
+def test_the_stop_is_right_when_the_target_sells_while_the_entry_still_gets_contracts():
+    """Bought 3, 3 and 2, and 3 sold before anybody has heard of the last 2."""
+    pit = Pit((3, 94), (3.1, 100), (4, 94), (4.1, 100), (5, 94), (5.05, 141), (5.1, 100))
+    entry, target, stop = pit.bracket(pit.order(LIMIT, BUY, 95, 8), stop=90, target=140)
+    pit.place(entry, target, stop)
+
+    told = pit.until(6)
+
+    assert [reports(told, spec)[-1][1:3] for spec in (target, stop)] == [(WORKING, 8), (WORKING, 5)]
 
 
 def test_a_cancel_can_lose_against_a_fill():

@@ -25,7 +25,7 @@ class What(StrEnum):
     ANNOUNCE = "announce"  # the broker says that it has taken up a cancel
     CANCEL = "cancel"
     LOOK = "look"  # it looks at the market and takes what it can get
-    RELEASE = "release"  # its parent has been filled, so it begins to work
+    RELEASE = "release"  # its parent has got contracts or is over
     REDUCE = "reduce"  # a linked order was filled
     DROP = "drop"  # the other entry of its pair was filled
     EXPIRE = "expire"
