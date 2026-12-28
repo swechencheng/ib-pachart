@@ -253,6 +253,15 @@ def test_a_target_goes_while_the_market_is_closed_when_no_stop_goes_with_it(stop
     assert plan(group, facts(is_open=False)) == (Withdraw(TARGET_ID),)
 
 
+def test_a_closed_market_holds_nothing_else_back():
+    """The target of an entry that waits, and a stop that the trader does not want any more."""
+    waiting = changed(bracket(), TARGET_ID, cancel_wanted=True)
+    bare = changed(opened(bracket()), STOP_ID, cancel_wanted=True)
+
+    assert plan(waiting, facts(is_open=False)) == (Withdraw(TARGET_ID),)
+    assert plan(bare, facts(is_open=False)) == (Withdraw(STOP_ID),)
+
+
 # --- closing with the target ----------------------------------------------------------------------------
 
 
@@ -309,6 +318,19 @@ def test_a_close_that_is_being_filled_is_not_held_back():
     assert plan(group, facts(now=NOW + 1 + CHASE_SECONDS)) != ()
 
 
+@pytest.mark.parametrize(
+    ("quiet_since", "arrived"),
+    [(NOW + 1, NOW + CHASE_SECONDS), (START, NOW)],
+    ids=["a part was just filled", "nothing trades"],
+)
+def test_a_close_follows_a_market_that_runs_away_all_the_same(quiet_since, arrived):
+    group = closing(changed(opened(bracket()), TARGET_ID, terms=Terms(1, 990)), chased=NOW)
+    group = replace(group, quiet_since=quiet_since)
+    moment = facts(now=NOW + CHASE_SECONDS, quote=Quote(980, 981, 980, arrived=arrived))
+
+    assert plan(group, moment) == (Change(TARGET_ID, Terms(1, 960)),)
+
+
 @pytest.mark.parametrize("change", [{"is_open": False}, {"quote": Quote(1010, 1011, 1010, arrived=NOW)}])
 def test_a_close_is_not_held_back_while_nothing_trades(change):
     group = closing(changed(opened(bracket()), TARGET_ID, terms=Terms(1, 990)), chased=NOW)
@@ -337,6 +359,22 @@ def test_a_close_waits_until_the_target_works():
     group = closing(changed(opened(bracket()), TARGET_ID, state=LegState.HELD))
 
     assert plan(replace(group, quiet_since=NOW), facts()) == ()
+
+
+def test_a_close_never_goes_both_ways_at_once():
+    """The target has got all that it was sent for, and nobody has told its end yet."""
+    group = opened(bracket(quantity=2))
+    group = changed(group.with_fill(fill_of(group, TARGET_ID, price=1040)), TARGET_ID, terms=Terms(1, 1040))
+    group = closing(changed(group, STOP_ID, state=LegState.CANCELLED))
+
+    assert plan(group, facts()) == (Change(TARGET_ID, Terms(2, 990)),)
+
+
+def test_nothing_is_sold_at_market_as_long_as_the_entry_may_get_more():
+    group = bracket(quantity=3, target=None)
+    group = changed(group.with_fill(fill_of(group, ENTRY_ID)), STOP_ID, state=LegState.CANCELLED)
+
+    assert plan(closing(group, way=Way.MARKET), facts()) == (Withdraw(ENTRY_ID),)
 
 
 def test_the_unfilled_rest_of_an_entry_is_withdrawn_before_a_close():
@@ -467,12 +505,15 @@ def test_new_exits_wait_until_the_old_ones_are_gone():
     group = replace(changed(opened(bracket()), STOP_ID, state=LegState.CANCELLED), mend=Exits(985, 1040))
 
     assert plan(group, facts()) == (Withdraw(TARGET_ID),)
+    assert plan(group, facts(is_open=False)) == (Withdraw(TARGET_ID),)
 
 
 def test_new_exits_protect_what_is_open():
     group = replace(without_exits(2), mend=Exits(985, 1040))
+    flat = group.with_fill(fill_of(group, STOP_ID, price=980, quantity=2))
 
     assert plan(group, facts()) == (NewExits(Exits(985, 1040), 2),)
+    assert plan(flat, facts()) == ()
 
 
 def test_new_exits_share_a_name_so_that_one_fill_ends_the_other():
