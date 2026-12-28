@@ -291,12 +291,14 @@ def test_the_limits_survive_a_restart_and_so_does_an_exception(stage):
     lose(stage)
     stage.restart()
     assert refusal(stage, now())[0] == "limit"
+    assert not stage.view.day.is_lifted
 
     stage.do(Override())
     stage.restart()
     stage.do(now())
 
-    assert (stage.position, stage.view.day.losers, stage.view.day.blocked) == (1, 2, "")
+    day = stage.view.day
+    assert (stage.position, day.losers, day.blocked, day.is_lifted) == (1, 2, "", True)
 
 
 def test_an_account_can_refuse_every_exception(tmp_path):

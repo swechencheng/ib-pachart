@@ -256,6 +256,8 @@ export interface Day {
   readonly losers: number;
   /** Why new entries are refused, empty when they are not. */
   readonly blocked: string;
+  /** A limit has been reached, and the trader trades on all the same. */
+  readonly isLifted: boolean;
 }
 
 export interface Alert {

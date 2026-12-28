@@ -287,6 +287,7 @@ def test_a_quiet_desk():
         "trades": 3,
         "losers": 1,
         "blocked": "",
+        "isLifted": False,
     }
 
 

@@ -17,6 +17,7 @@ test("two losing trades stop new entries until the trader says to go on", async 
   await expect(desk.panel.getByRole("alert")).toContainText("2 losing trades today");
 
   await desk.press("Trade on today");
+  await expect(desk.panel.getByText("You have lifted today's limits.")).toBeVisible();
   await desk.buyOne();
   await desk.press(/^Close$/);
   await desk.flatAndQuiet();

@@ -16,11 +16,12 @@ const fillsToday = computed<readonly Fill[]>(() => (painted.trade.value === null
 export function DayLine(): JSX.Element | null {
   const isOpen = useSignal(false);
   if (day.value === null) return null;
-  const { realized, commission } = day.value;
+  const { realized, commission, isLifted } = day.value;
   const tone = realized === 0 ? "" : realized > 0 ? " gain" : " loss";
   return (
     <section class="day" aria-label="Today">
       {isOpen.value && <Fills />}
+      {isLifted && <p class="day-note">You have lifted today's limits.</p>}
       <div class="day-line">
         <button type="button" class="fold-key" aria-expanded={isOpen.value} onClick={() => (isOpen.value = !isOpen.value)}>
           {wordsOf(day.value, fillsToday.value.length > 0)}

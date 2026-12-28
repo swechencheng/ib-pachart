@@ -136,6 +136,11 @@
   color: var(--ink-soft);
 }
 
+.day-note {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
 .day-result {
   font: 18px/1 var(--figures);
 }

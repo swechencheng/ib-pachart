@@ -45,7 +45,7 @@ export const EMPTY_TRADE: Trade = {
   groups: [],
   armed: [],
   fills: [],
-  day: { date: "2027-01-05", realized: 0, commission: 0, trades: 0, losers: 0, blocked: "" },
+  day: { date: "2027-01-05", realized: 0, commission: 0, trades: 0, losers: 0, blocked: "", isLifted: false },
   flatten: null,
   alerts: [],
   limits: {

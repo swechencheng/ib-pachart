@@ -290,6 +290,7 @@ def _day(item: DayView) -> Json:
         "trades": item.trades,
         "losers": item.losers,
         "blocked": mask_accounts(item.blocked),
+        "isLifted": item.is_lifted,
     }
 
 

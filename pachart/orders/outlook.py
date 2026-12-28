@@ -180,14 +180,16 @@ class Outlook:
         dates = self.dates
         date = next(iter(dates.values()))
         result = self.books.day(state, dates, self.market)
-        is_overridden = (date.isoformat(), OVERRIDE) in state.marks
+        limit = blocked(result, self.config.risk)
+        is_lifted = limit != "" and (date.isoformat(), OVERRIDE) in state.marks
         return DayView(
             date=date,
             realized=result.realized,
             commission=result.commission,
             trades=result.trades,
             losers=result.losers,
-            blocked="" if is_overridden else blocked(result, self.config.risk),
+            blocked="" if is_lifted else limit,
+            is_lifted=is_lifted,
         )
 
     def recent(self, state: State) -> tuple[Fill, ...]:

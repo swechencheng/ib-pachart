@@ -46,6 +46,16 @@ test("with a first trade still open the day is not without trades, and half of i
   expect(stage.text(".day-line")).toBe("Today, no trade finished yet+$48.14");
 });
 
+test("the day tells when the trader has lifted its limits, right above its line", () => {
+  const stage = open({ trades: 2, losers: 2, realized: -60 });
+  expect(stage.all(".day-note")).toHaveLength(0);
+
+  stage.frame(() => (trade.value = { ...EMPTY_TRADE, day: { ...EMPTY_TRADE.day, isLifted: true } }));
+
+  expect(stage.text(".day-note")).toBe("You have lifted today's limits.");
+  expect(stage.get(".day-note").nextElementSibling?.className).toBe("day-line");
+});
+
 test("a gain and a loss have their colours, and the commission is told", () => {
   const stage = open({ trades: 1, realized: 23.75, commission: 1.24 });
   expect(stage.get(".day-result").className).toBe("day-result gain");

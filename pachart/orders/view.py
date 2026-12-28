@@ -114,7 +114,8 @@ class DayView:
     commission: Decimal
     trades: int
     losers: int
-    blocked: str = ""
+    blocked: str = ""  # why there are no more entries
+    is_lifted: bool = False  # a limit has been reached, and the trader trades on all the same
 
 
 @dataclass(frozen=True, slots=True)
