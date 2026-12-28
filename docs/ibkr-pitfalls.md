@@ -17,7 +17,7 @@ report. The last column names the place in the code (below `pachart/`, if nothin
 | C8 | The start-up of ib_async logs requests that failed and calls the connection good; an empty list of positions then reads as "flat". | Asks itself, and start-up errors are errors; the link is ready only after orders and fills have been read. | `ib/link.py` `_open`, `ib/order_reading.py` |
 | C9 | Texts after a gateway restart ("paper trading disclaimer must be accepted", "client id already in use") point the wrong way. | Not ready yet, tries again. | `ib/link.py` `_refused`, `ib/codes.py` `GATEWAY_STARTING` |
 | C10 | Client id 0 takes over manual orders. | 0 is refused by the configuration. | `config.py`, `ib/orders.py` |
-| C11 | The request for finished orders hangs on a busy gateway and holds up the whole start. | Has a limit of its own; the desk goes on with open orders, executions and positions and asks again later. | `ib/order_reading.py` `_LIST_LIMIT` |
+| C11 | The request for finished orders hangs on a busy gateway and holds up the whole start. | Has a limit of its own; the desk goes on with open orders, executions and positions, and takes the list when it comes after all. | `ib/order_reading.py` `_LIST_LIMIT` |
 
 ## Prices
 
@@ -134,7 +134,7 @@ few trade). IBKR plays the exchange there, so fills come easier than at CME; the
 | S1 | launchd starts a crashed program again, but not one that hangs. | A watchdog ends it. | `watchdog.py` |
 | S2 | One slow phone held up all pages. | Every page has its own queue; a slow one gets a fresh picture. | `server/client.py` |
 | S3 | A list that is drawn again overwrote what was being typed and moved buttons under the finger. | Rows are changed in place; nothing that can be clicked moves. | `web/src/panel/`, `web/src/orders/` |
-| S4 | After a refresh the running bar was gone. | The server keeps the bars; the first message holds everything. | `market/tape.py`, `server/composer.py` `snap` |
+| S4 | After a refresh the running bar was gone. | The server keeps the bars; every page begins with a snapshot of all of them, the running one included. | `market/tape.py`, `server/composer.py` `snap` |
 | S5 | The limit on losing trades was only checked on the page, and it blocked closing too. | Checked by the engine; closing is always allowed. | `orders/risk.py` |
 | S6 | An exception in a handler disappeared without a line in the log. | Every handler logs; the alarm for a position without stop looks at the result, not at the steps. | `supervision.py`, `ib/orders.py` `_tell`, `orders/alerts.py` |
 | S7 | Functions that browsers offer only on secure pages worked on the desk and failed on the phone. | None of them is needed. | `web/src/net/commands.ts`, `web/src/ui/wake.ts` |
