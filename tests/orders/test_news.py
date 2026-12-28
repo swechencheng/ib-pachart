@@ -56,6 +56,15 @@ def test_a_change_is_confirmed_when_its_terms_come_back():
     assert (leg.terms, leg.asked, leg.wanted, leg.refused, leg.tries) == (Terms(1, 985), None, None, None, 0)
 
 
+def test_the_time_of_a_change_counts_from_the_moment_it_was_sent():
+    """That the order works now is no answer to it."""
+    group = changed(opened(bracket()), TARGET_ID, state=LegState.HELD, asked=Terms(1, 1030), since=NOW - 3)
+
+    after = news.reported(group, report_of(group, TARGET_ID, OrderState.WORKING), NOW)
+
+    assert (after.leg(TARGET_ID).state, after.leg(TARGET_ID).since) == (LegState.WORKING, NOW - 3)
+
+
 def test_an_echo_of_the_old_terms_confirms_nothing():
     group = changed(opened(bracket()), STOP_ID, asked=Terms(1, 985), wanted=985)
 
@@ -305,6 +314,23 @@ def test_what_the_broker_takes_off_an_exit_announces_a_fill_of_the_other_one(ask
 
     assert after.leg(TARGET_ID).terms.quantity == 2
     assert after.quiet_since == NOW
+
+
+def test_an_entry_that_somebody_made_smaller_announces_no_fill():
+    group = replace(bracket(quantity=3), quiet_since=NOW - 50)
+
+    after = news.reported(group, report_of(group, ENTRY_ID, OrderState.WORKING, quantity=2), NOW)
+
+    assert after.quiet_since == NOW - 50
+
+
+def test_an_exit_that_has_not_grown_yet_announces_no_fill():
+    group = replace(opened(bracket(quantity=3)), quiet_since=NOW - 50)
+    group = changed(group, STOP_ID, terms=Terms(2, 980), asked=Terms(3, 980))
+
+    after = news.reported(group, report_of(group, STOP_ID, OrderState.WORKING), NOW)
+
+    assert after.quiet_since == NOW - 50
 
 
 def test_a_smaller_size_that_the_desk_has_asked_for_announces_nothing():

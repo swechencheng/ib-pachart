@@ -98,8 +98,13 @@ def test_an_unknown_command_is_a_bad_request(outlook):
     assert refusal(State(), "sell everything", outlook) == "bad_request"
 
 
-def test_an_entry_in_an_unknown_symbol_is_a_bad_request(outlook):
-    assert refusal(State(), replace(MARKET, symbol="CL"), outlook) == "bad_request"
+@pytest.mark.parametrize(
+    "command",
+    [replace(MARKET, symbol="CL"), Close("CL", 1), Flatten("CL"), BreakEven("CL"), SetTrail("CL", Trail.BAR)],
+    ids=["an entry", "a close", "a flatten", "a break-even", "a trail"],
+)
+def test_a_command_for_an_unknown_symbol_is_a_bad_request(outlook, command):
+    assert refusal(State(), command, outlook) == "bad_request"
 
 
 def test_an_entry_against_the_position_writes_its_wishes(outlook):
@@ -391,7 +396,6 @@ def test_a_part_is_not_closed_before_it_is_known_what_became_of_the_stop(outlook
     ("command", "code"),
     [
         (Close("MNQ", 0), "not_possible"),
-        (Close("CL", 1), "bad_request"),
         (Close("MES", 2, 1), "stale_position"),
         (Close("MES", 1, 0), "bad_request"),
         (Close("MES", 1, 2), "not_possible"),
@@ -424,6 +428,23 @@ def test_a_flatten_leaves_nothing_behind(outlook, market):
     assert state.groups["w"].entry.cancel_wanted
     assert state.groups["u"].entry.cancel_wanted
     assert (state.armed, state.sequels) == ((Armed(other),), reversals[1:])
+
+
+def test_a_flatten_counts_what_it_has_to_leave_by_the_word_of_the_broker(outlook):
+    """The execution has not arrived, and nobody knows what became of the order."""
+    lost = changed(bracket(), ENTRY_ID, state=LegState.UNKNOWN, reported=1)
+
+    notes = act(state_of(lost, second()), Flatten("MES"), outlook).notes
+
+    assert [note.text.partition(",")[0] for note in notes] == ["MES: 1 stays open"]
+
+
+def test_a_part_can_be_closed_before_the_contract_of_the_symbol_is_known(outlook, market):
+    del market.contracts["MES"]
+
+    state = act(state_of(opened(bracket(quantity=2))), Close("MES", 2, 1), outlook).state
+
+    assert state.groups["g1"].closing.keep == 1
 
 
 def test_a_flatten_is_fine_when_there_is_nothing(outlook):
@@ -474,9 +495,12 @@ def naked(**changes) -> Group:
 
 
 def test_a_naked_trade_gets_the_stop_of_the_rule_and_keeps_its_target(outlook):
-    state = act(state_of(naked()), Protect("g1", RULE), outlook).state
+    """The rule would put the target to 1040."""
+    group = changed(naked(), TARGET_ID, wanted=1050)
 
-    assert state.groups["g1"].mend == Exits(989, 1040)
+    state = act(state_of(group), Protect("g1", RULE), outlook).state
+
+    assert state.groups["g1"].mend == Exits(989, 1050)
 
 
 @pytest.mark.parametrize(("last", "low", "stop"), [(990, 990, 970), (1006, 984, 983)])
@@ -495,6 +519,13 @@ def test_a_naked_trade_gets_a_new_target_when_it_has_none(outlook):
     state = act(state_of(group), Protect("g1", RULE, stop=996), outlook).state
 
     assert state.groups["g1"].mend == Exits(996, 1026)
+
+
+def test_a_trade_that_is_over_gets_no_stop(outlook):
+    closed = LONG.with_fill(fill_of(LONG, STOP_ID, price=980))
+    over = changed(closed, TARGET_ID, state=LegState.CANCELLED)
+
+    assert refusal(state_of(over), Protect("g1", RULE, stop=996), outlook) == "not_found"
 
 
 def test_a_trade_in_an_old_contract_needs_a_stop_from_the_trader(outlook):
@@ -553,6 +584,10 @@ def test_there_is_nothing_to_keep_when_the_desk_does_not_close(outlook):
     config = replace(outlook.config, flatten=FlattenConfig(enabled=False))
 
     assert refusal(State(), KeepPosition(True), replace(outlook, config=config)) == "not_possible"
+
+
+def test_there_is_nothing_to_keep_in_a_closed_market(outlook):
+    assert refusal(State(), KeepPosition(True), replace(outlook, now=START + 18 * 3600)) == "not_possible"
 
 
 def stopped_out() -> State:

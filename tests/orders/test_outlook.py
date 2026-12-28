@@ -130,8 +130,16 @@ def test_a_position_is_kept_over_one_break_only(market):
         ((2027, 1, 9, 12, 0), (2027, 1, 10, 18, 0)),
         ((2026, 11, 26, 13, 0), (2026, 11, 26, 18, 0)),
         ((2027, 1, 18, 13, 0), None),
+        ((2027, 1, 19, 17, 0), (2027, 1, 19, 18, 0)),
     ],
-    ids=["before", "a normal day", "a weekend", "a holiday halt", "a halt over which all is kept"],
+    ids=[
+        "before",
+        "a normal day",
+        "a weekend",
+        "a holiday halt",
+        "a halt over which all is kept",
+        "the end of the session with that halt",
+    ],
 )
 def test_in_a_break_it_is_known_when_the_desk_can_go_on_closing(market, now, opening):
     state = State(marks=frozenset({("2027-01-18", KEEP)}))
