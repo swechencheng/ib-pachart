@@ -117,6 +117,10 @@ def test_an_added_trade_starts_with_the_exits_that_are_there():
     assert draft.trail is Trail.BAR
 
 
+def test_a_trade_that_is_added_to_a_position_without_a_target_has_none_either():
+    assert drafted(scene(opened(bracket(target=None))), signal(position=1)).exits == Exits(980, None)
+
+
 def test_an_added_trade_can_bring_its_own_exits():
     draft = drafted(scene(LONG), at(position=1, stop=995))
 
@@ -354,6 +358,17 @@ def test_a_stop_entry_may_be_passed_by_a_few_ticks(last, is_accepted):
         assert refusal(decide, scene(last=last), signal()) == (
             "not_possible",
             "MES buy stop 252.75: the market is already 1.25 beyond it",
+        )
+
+
+@pytest.mark.parametrize(("price", "is_accepted"), [(1011, True), (1012, False)])
+def test_a_limit_entry_may_lie_beyond_the_market_by_a_few_ticks(price, is_accepted):
+    if is_accepted:
+        assert decide(scene(), at(price=price)).drafts
+    else:
+        assert refusal(decide, scene(), at(price=price)) == (
+            "not_possible",
+            "MES buy limit 253.00: it lies 1.25 beyond the market",
         )
 
 

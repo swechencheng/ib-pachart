@@ -225,6 +225,13 @@ def test_only_an_unbroken_time_beyond_the_stop_counts(pause):
     assert after.closing is None
 
 
+def test_a_stop_is_not_overdue_while_the_rest_of_its_entry_waits():
+    """That rest is given up first, and it was not the entry that the market has jumped over."""
+    group = opened(bracket(quantity=2, type=OrderType.LIMIT), quantity=1)
+
+    assert watch(group, facts(last=970))[0].passed_since is None
+
+
 def test_a_fill_of_the_stop_shows_that_it_works():
     group = opened(bracket(quantity=3))
     group, _ = over_time(group, facts(last=975))
