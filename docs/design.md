@@ -366,9 +366,9 @@ trade are cancelled, those of a smaller one get smaller, and an add or a reversa
 limit, block or closed market stands against it, because nothing is bought or sold. It is refused when the number is another one
 by now, and while an order of the trade is in doubt or a close is on its way, because that may be the reason of it all. An
 execution of ours from before the word that turns up later takes its place; while contracts are missing, IBKR is asked for it
-every minute. "Close" remains what it is, whatever the account holds. Only one that has not come through for ten seconds,
-because IBKR refuses it or was away without a word, is not sent again for what the account has lost: whoever has taken the
-phone instead does not want it twice.
+every minute. "Close" remains what it is, whatever the account holds. Only what the account loses while a close is still on its
+way, because IBKR refuses it or is away without a word, is left out of it: whoever has taken the phone instead does not want it
+twice.
 
 **Break-even** moves the stops to the average entry price, one tick on the winning side. **Trail**: off, bar (one
 tick behind every final bar), swing (`trail_swing_ticks` behind the newest confirmed higher low, also while a newer one waits for its confirmation, 3 for ES and MES, 10

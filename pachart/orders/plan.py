@@ -83,12 +83,6 @@ def plan(group: Group, facts: Facts) -> tuple[Action, ...]:
     return (*withdrawn, *filter(None, changes), *_new_orders(group, facts), *question)
 
 
-def has_stalled(closing: Closing, now: float) -> bool:
-    """Whether a close has not come through: the broker has refused it, or takes so long that IBKR itself may
-    have been away, which the gateway tells minutes later or never."""
-    return closing.refusals > 0 or now - closing.since >= CONFIRM_SECONDS
-
-
 def ids_needed(action: Action) -> int:
     """How many order ids an action takes."""
     match action:
@@ -278,7 +272,7 @@ def _market_exit(group: Group, closing: Closing, facts: Facts) -> tuple[Action, 
         return ()
     if not _can_follow(closing, facts):
         return ()
-    if has_stalled(closing, facts.now) and facts.lacks > closing.keep:
+    if facts.lacks > closing.keep:
         return ()  # it may have been closed somewhere else; when that lasts, it stays out of the close
     exits = group.living(Role.STOP, Role.TARGET)
     if any(leg.remaining > closing.keep or leg.asked is not None for leg in exits):

@@ -20,7 +20,7 @@ from pachart.orders.commands import ClosedElsewhere
 from pachart.orders.facts import Facts
 from pachart.orders.model import Role, Side
 from pachart.orders.outlook import Outlook
-from pachart.orders.plan import SETTLE_SECONDS, has_stalled
+from pachart.orders.plan import SETTLE_SECONDS
 from pachart.orders.position import check_known
 from pachart.orders.sense import check_near
 from pachart.orders.state import Lack, State
@@ -179,16 +179,25 @@ def _rank(group: Group) -> int:
     return 0 if group.closing is None else 1
 
 
+def lost(state: State, lacks: Mapping[int, int]) -> dict[str, int]:
+    """What the account has ceased to hold of each trade since its close was wished: somebody has closed it
+    elsewhere instead. What was missing before says nothing: "Close" is the word of the trader."""
+    parts, found = by_trade(state, lacks), {}
+    for group in state.living:
+        if group.closing is None or group.group_id not in parts:
+            continue
+        con_id = group.contract.con_id
+        before = _count_at(state.lacks.get(con_id, ()), group.closing.since)
+        if abs(lacks[con_id]) > abs(before):
+            found[group.group_id] = parts[group.group_id]
+    return found
+
+
 def reconsidered(state: State, outlook: Outlook, *, is_new_link: bool = False) -> State:
-    """A close did not come through, or the link was away, which is back now. Whoever has closed the trade
+    """A close has not come through yet, or the link was away, which is back now. Whoever has closed the trade
     somewhere else instead does not want that once more, nor the new exits that were still to come."""
-    parts = by_trade(state, (lacking if is_new_link else missing)(state, outlook))
-    due = (group for group in state.living if group.group_id in parts)
-    return state.with_groups(
-        _without(group, parts[group.group_id])
-        for group in due
-        if is_new_link or (group.closing is not None and has_stalled(group.closing, outlook.now))
-    )
+    parts = by_trade(state, lacking(state, outlook)) if is_new_link else lost(state, missing(state, outlook))
+    return state.with_groups(_without(state.groups[name], count) for name, count in parts.items())
 
 
 def _without(group: Group, count: int) -> Group:

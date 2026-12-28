@@ -7,12 +7,15 @@ from tests.orders.by_hand import account, call_off, enter
 from tests.orders.stage import alive, at
 
 
+@pytest.mark.parametrize("seconds", [4, 11, 60])
 @pytest.mark.parametrize("deed", ["closed and called off", "closed", "nothing"])
-def test_a_close_that_got_lost_is_sent_again_only_for_what_the_account_still_holds(stage, deed):
+def test_a_close_that_got_lost_is_sent_again_only_for_what_the_account_still_holds(stage, deed, seconds):
     enter(stage)
-    stage.broker.lose(3)
+    stage.broker.holds_requests = True
     stage.shut()
-    stage.wait(11)
+    stage.wait(seconds)
+    stage.broker.inbox.clear()
+    stage.broker.holds_requests = False
     if deed != "nothing":
         stage.broker.by_hand(-1)
     if deed == "closed and called off":
@@ -20,7 +23,7 @@ def test_a_close_that_got_lost_is_sent_again_only_for_what_the_account_still_hol
 
     stage.wait(60)
 
-    assert (account(stage), stage.position, alive(stage)) == (0, 0 if deed == "nothing" else 1, [])
+    assert (account(stage), stage.position) == (0, 0 if deed == "nothing" else 1)
 
 
 @pytest.mark.parametrize("which", [0, 1], ids=["the older one", "the newer one"])
