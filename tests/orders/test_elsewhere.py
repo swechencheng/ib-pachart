@@ -5,12 +5,13 @@ import pytest
 from pachart.config import AccountKind, TradingConfig
 from pachart.errors import CommandRejected
 from pachart.market.instruments import CATALOGUE
-from pachart.orders.book import Closing, LegState, Repair, Way, by_word
+from pachart.orders.book import Closing, Group, LegState, Repair, Way, by_word
 from pachart.orders.commands import ClosedElsewhere
 from pachart.orders.elsewhere import (
     ODD_SECONDS,
     closed_elsewhere,
     lacking,
+    lacks_since,
     missing,
     reconsidered,
     shares,
@@ -21,7 +22,17 @@ from pachart.orders.setups import Exits
 from pachart.orders.state import Lack, State
 from tests.fakes import FakeClock
 from tests.orders.fake_market import FakeMarket
-from tests.orders.samples import MES, MES_OLD, START, bracket, changed, failures, opened, state_of
+from tests.orders.samples import (
+    MES,
+    MES_OLD,
+    MNQ,
+    START,
+    bracket,
+    changed,
+    failures,
+    opened,
+    state_of,
+)
 
 INSTRUMENTS = {"MES": CATALOGUE["MES"], "MNQ": CATALOGUE["MNQ"]}
 BUY, SELL = Side.BUY, Side.SELL
@@ -37,6 +48,10 @@ def trade(name: str, side: Side = BUY, quantity: int = 1, *, age: float = 0, **c
     first_id = 100 * int(name.removeprefix("g"))
     group = opened(bracket(group_id=name, side=side, quantity=quantity, first_id=first_id, **changes))
     return replace(group, created=START - age)
+
+
+def filled_at(group: Group, moment: float) -> Group:
+    return replace(group, fills=tuple(replace(fill, moment=moment) for fill in group.fills))
 
 
 # --- what the account does not hold ---------------------------------------------------------------------
@@ -86,6 +101,25 @@ def test_what_was_missing_before_a_fill_of_ours_is_missing_until_the_account_has
     found = lacking(state, replace(outlook, now=START + later))
 
     assert found == ({MES.con_id: count} if count else {})
+
+
+def test_what_the_account_holds_again_was_not_missing_before_the_next_fill(outlook):
+    """It has told a position late, once. After that the desk closes and protects everything again."""
+    state = state_of(trade("g1", BUY, 2), account={MES.con_id: 1})
+    state = replace(state, lacks=lacks_since(state, replace(outlook, now=START + 60)))
+    state = replace(state, account={MES.con_id: 2})
+    state = replace(state, lacks=lacks_since(state, replace(outlook, now=START + 62)))
+
+    larger = state.with_groups([filled_at(trade("g2"), START + 70)])
+
+    assert lacking(larger, replace(outlook, now=START + 70), is_sure=True) == {}
+    assert lacks_since(state, replace(outlook, now=START + 100)) == {}
+
+
+def test_a_fill_in_another_contract_explains_nothing(outlook):
+    state = state_of(trade("g1"), filled_at(trade("g2", contract=MNQ), START + 60), account={MNQ.con_id: 1})
+
+    assert lacking(state, replace(outlook, now=START + 61), is_sure=True) == {MES.con_id: 1}
 
 
 def test_what_the_trader_says_about_an_order_explains_what_was_missing(outlook):
@@ -204,16 +238,17 @@ def test_a_close_from_before_an_outage_leaves_out_what_the_account_does_not_hold
 
 
 @pytest.mark.parametrize(
-    "group",
+    ("group", "theirs"),
     [
-        trade("g1"),
-        replace(trade("g1", quantity=3), closing=Closing(keep=2, way=Way.MARKET)),
-        replace(bracket(), closing=Closing()),
+        (trade("g1"), 0),
+        (replace(trade("g1", quantity=3), closing=Closing(keep=2, way=Way.MARKET)), 1),
+        (replace(trade("g1", quantity=3), closing=Closing(keep=2, way=Way.MARKET)), 2),
+        (replace(bracket(), closing=Closing()), 0),
     ],
-    ids=["no close", "it leaves as much", "an entry that goes"],
+    ids=["no close", "it leaves as much", "it leaves more", "an entry that goes"],
 )
-def test_nothing_else_is_reconsidered(outlook, group):
-    state = state_of(group, account={MES.con_id: 1})
+def test_nothing_else_is_reconsidered(outlook, group, theirs):
+    state = state_of(group, account={MES.con_id: theirs})
 
     assert reconsidered(state, outlook, is_new_link=True) is state
 
@@ -259,6 +294,20 @@ def test_the_price_must_be_near_the_last_one_and_where_nobody_knows_that_near_th
 
     assert after.living[0].fills[-1].price == near
     assert caught.value.code == "bad_request"
+
+
+def test_what_goes_on_in_another_contract_or_with_an_entry_does_not_matter(outlook):
+    """The trade in MES is being closed, and nobody knows yet what became of its target."""
+    other = replace(trade("g1"), closing=Closing())
+    other = changed(other, other.newest(Role.TARGET).order_id, state=LegState.UNKNOWN)
+    entry = replace(bracket(group_id="g3", first_id=300, contract=MNQ), closing=Closing())
+    since = {MNQ.con_id: START - ODD_SECONDS}
+    state = state_of(other, trade("g2", contract=MNQ), entry, account={MES.con_id: 1}, odd_since=since)
+
+    after, note = closed_elsewhere(state, ClosedElsewhere(MNQ.con_id, 1, 1003), outlook)
+
+    assert (after.groups["g1"], after.groups["g2"].held) == (other, 0)
+    assert note.text == "MNQ: 1 closed elsewhere at 250.75, the orders for it are cancelled"
 
 
 def test_a_trade_without_orders_ends_without_a_word_about_them(outlook):
