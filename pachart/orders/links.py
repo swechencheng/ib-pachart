@@ -232,8 +232,8 @@ def _hold_up(group: Group, distance: int) -> str:
 
 
 def _is_against(item: Group, group: Group) -> bool:
-    """Whether it is a trade on the other side. One on its way out does not count any more: when only a part of
-    the position is closed, it says nothing about the end of the rest."""
+    """Whether it is a trade on the other side. One on its way out does not count any more: when only a part
+    of the position is closed, it says nothing about the end of the rest."""
     is_across = item.contract == group.contract and item.side is not group.side
     return is_across and item.is_in and not _is_leaving(item)
 
