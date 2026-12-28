@@ -278,6 +278,30 @@ def test_an_execution_that_turns_up_late_takes_the_place_of_the_word(stage):
     assert (ours(stage), [fill.price for fill in stage.view.fills]) == ([ENTRY, STOP], [1020, 1000])
 
 
+@pytest.mark.parametrize("seconds", [0, 1, 5])
+def test_it_does_so_also_when_the_trader_has_bought_again_right_after_that_stop(stage, seconds):
+    """The word is booked before the new trade, and yet the execution is older than the word."""
+    enter(stage)
+    stage.wait(60)
+    usual, stage.broker.quirks.fill_news = stage.broker.quirks.fill_news, "p"
+    stage.broker.fill(stage.leg(STOP).order_id, 1, 1000)
+    stage.broker.quirks.fill_news = usual
+    stage.wait(seconds)
+    stage.broker.holds_requests = True  # IBKR takes its time with the answer about its executions
+    stage.do(now(position=1))
+    stage.broker.arrive()
+    stage.wait(8)
+
+    stage.do(said())
+    stage.broker.holds_requests = False
+    stage.broker.arrive()
+    stage.broker._tell(stage.broker.reading())
+    stage.wait(20)
+
+    assert (account(stage), stage.position, stage.alerts) == (1, 1, {})
+    assert ours(stage) == [ENTRY, STOP, ENTRY]
+
+
 def test_a_stop_that_is_filled_before_its_cancel_arrives_is_undone(stage):
     enter(stage)
     close_by_hand(stage)

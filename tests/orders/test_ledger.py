@@ -89,7 +89,7 @@ def everything() -> Group:
         pair="p1",
         tied_to=("g7", "g8"),
         is_added=True,
-        closing=Closing(1, Way.MARKET, START, START + 1, 3, START + 2),
+        closing=Closing(1, Way.MARKET, START, START + 1, 3, START + 2, 1),
         mend=Exits(985, None),
         repair=Repair.ASKING,
         is_waived=True,
@@ -97,6 +97,7 @@ def everything() -> Group:
         quiet_since=START + 3,
         bare_since=START + 4,
         passed_since=START + 5,
+        told=START + 6,
     )
 
 

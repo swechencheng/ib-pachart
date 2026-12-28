@@ -270,6 +270,7 @@ class Group:
     quiet_since: float = 0.0  # the last fill or end of an order, or the sign of one
     bare_since: float | None = None  # since when the open quantity lacks a working stop
     passed_since: float | None = None  # since when the market is beyond a stop that works
+    told: float = 0.0  # when the trader has said last that some of it was closed somewhere else
 
     @property
     def symbol(self) -> str:
@@ -397,7 +398,7 @@ class Group:
 
     def with_fill(self, fill: Fill) -> Group:
         """With an execution booked: once, a correction in place of what it corrects."""
-        fills = _merged(self.fills, fill)
+        fills = _merged(self.fills, fill, self.told)
         if fills == self.fills:
             return self
         return replace(self, fills=fills, legs=tuple(_counted(leg, fills) for leg in self.legs))
@@ -419,26 +420,27 @@ class Group:
         return replace(self.with_leg(doubtful), fills=fills)
 
 
-def _merged(fills: tuple[Fill, ...], new: Fill) -> tuple[Fill, ...]:
+def _merged(fills: tuple[Fill, ...], new: Fill, told: float) -> tuple[Fill, ...]:
     if any(old.key == new.key and old.revision >= new.revision for old in fills):
         return fills
     kept = tuple(old for old in fills if not _is_overruled(old, new))
     if any(old.key == new.key for old in kept):
         return tuple(new if old.key == new.key else old for old in kept)
-    return (*_without_explained(kept, new), new)
+    return (*_without_explained(kept, new, told), new)
 
 
 def _is_overruled(old: Fill, new: Fill) -> bool:
     return old.is_word and not new.is_word and old.order_id == new.order_id
 
 
-def _without_explained(fills: tuple[Fill, ...], new: Fill) -> tuple[Fill, ...]:
+def _without_explained(fills: tuple[Fill, ...], new: Fill, told: float) -> tuple[Fill, ...]:
     """Contracts were called closed without an order of ours, and now the execution of one turns up that is
-    older than that word: it was this order after all. A later one has closed the trade a second time."""
+    older than that word: it was this order after all. A later one has closed the trade a second time. The
+    word itself can be booked for an earlier moment than the one at which it was `told`."""
     left, kept = 0 if new.is_word else new.quantity, []
     for old in fills:
         is_meant = old.is_word and not old.order_id and old.side is new.side
-        is_older = new.moment <= old.moment - _EARLIER_SECONDS
+        is_older = new.moment <= max(old.moment, told) - _EARLIER_SECONDS
         part = min(left, old.quantity) if is_meant and is_older else 0
         left -= part
         if part == 0:

@@ -239,7 +239,7 @@ def closed_elsewhere(state: State, command: ClosedElsewhere, outlook: Outlook) -
     for name, count in gone.items():
         group = state.groups[name]
         word = by_word(group, count, command.price, moment)
-        booked.append(replace(group.with_fill(word), repair=Repair.READY))
+        booked.append(replace(group.with_fill(word), repair=Repair.READY, told=outlook.now))
     is_alive = any(group.living() for group in booked)
     lacks = {con_id: known for con_id, known in state.lacks.items() if con_id != command.con_id}
     state = replace(state.with_groups(booked), lacks=lacks)
