@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from typing import Final
 
-from pachart.orders.commands import Cancel, Close, Move
+from pachart.orders.commands import Cancel, Close, Move, ToMarket
 from pachart.orders.model import OrderType, Role, Side
 from tests.integration.ibkr_audit import role_of
 from tests.integration.ibkr_stand import Stand
@@ -33,6 +33,23 @@ TARGET_FILLED: Final = [
     "target Filled 1/0",
     "commission",
 ]
+THROUGH_THE_MARKET: Final = ["target PreSubmitted 0/1", "target Submitted 0/1", *TARGET_FILLED]
+
+
+def filled_at_once(position: int, quantity: int = 1) -> list[str]:
+    """A bracket whose entry goes in at market."""
+    return [
+        f"target PreSubmitted 0/{quantity} child",
+        f"stop PreSubmitted 0/{quantity} child,trigger",
+        f"entry PreSubmitted 0/{quantity}",
+        f"position {position}",
+        f"entry trades {quantity}",
+        f"entry Filled {quantity}/0",
+        "commission",
+        f"target PreSubmitted 0/{quantity}",
+        f"stop PreSubmitted 0/{quantity} trigger",
+        f"target Submitted 0/{quantity}",
+    ]
 
 
 def heard(stand: Stand) -> list[str]:
@@ -67,18 +84,7 @@ async def test_a_market_entry_is_filled(stand):
 
     await stand.do(now(quantity=2))
 
-    assert heard(stand) == [
-        "target PreSubmitted 0/2 child",
-        "stop PreSubmitted 0/2 child,trigger",
-        "entry PreSubmitted 0/2",
-        "position 2",
-        "entry trades 2",
-        "entry Filled 2/0",
-        "commission",
-        "target PreSubmitted 0/2",
-        "stop PreSubmitted 0/2 trigger",
-        "target Submitted 0/2",
-    ]
+    assert heard(stand) == filled_at_once(2, quantity=2)
 
 
 async def test_a_limit_order_is_changed(stand):
@@ -123,7 +129,16 @@ async def test_the_target_is_moved_through_the_market(stand):
 
     await stand.do(Close("MES", 1))
 
-    assert heard(stand) == ["target PreSubmitted 0/1", "target Submitted 0/1", *TARGET_FILLED]
+    assert heard(stand) == THROUGH_THE_MARKET
+
+
+async def test_a_trade_is_reversed_at_market(stand):
+    await stand.open()
+    heard(stand)
+
+    await stand.do(now(Side.SELL, position=1, reverse=True))
+
+    assert heard(stand) == [*THROUGH_THE_MARKET, *filled_at_once(-1)]
 
 
 async def test_the_target_is_cancelled(stand):
@@ -153,6 +168,15 @@ async def test_an_entry_is_cancelled(stand):
     await stand.do(Cancel((stand.leg(ENTRY).order_id,)))
 
     assert heard(stand) == BRACKET_ENDS
+
+
+async def test_an_entry_does_not_wait_for_its_price_any_longer(stand):
+    await stand.buy()
+    heard(stand)
+
+    await stand.do(ToMarket(stand.leg(ENTRY).order_id))
+
+    assert heard(stand) == [*BRACKET_ENDS, *filled_at_once(1)]
 
 
 async def test_one_entry_of_a_pair_is_filled(stand):
