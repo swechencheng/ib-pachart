@@ -105,6 +105,17 @@ def test_the_rest_is_given_up_although_the_execution_of_the_first_part_is_late()
     assert said == ["MES: only 1 of 3 bought, the rest is cancelled so that the stop can work"]
 
 
+@pytest.mark.parametrize("is_overdue", [False, True])
+def test_a_trade_that_is_flat_still_tells_whether_its_stop_was_jumped_over(is_overdue):
+    """When it was, an entry that reverses it may stay. When the trader has closed it, that has to go."""
+    trade = opened(bracket())
+    flat = trade.with_fill(fill_of(trade, TARGET_ID, price=1040))
+
+    after, _ = over_time(replace(flat, closing=Closing(), is_overdue=is_overdue), facts())
+
+    assert (after.closing, after.is_overdue) == (None, is_overdue)
+
+
 def test_an_entry_whose_stop_is_gone_is_cancelled():
     group = changed(bracket(), STOP_ID, state=LegState.REJECTED, note="outside the price limits")
 
