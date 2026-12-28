@@ -20,6 +20,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields, replace
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
+from functools import partial
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Final
@@ -410,12 +411,23 @@ def _check_kind(account: object, kind: AccountKind) -> None:
 
 def load_config(folder: Path = CONFIG_DIR) -> Config:
     """All three files, checked one by one and against each other."""
-    app = app_config(_read(folder / "app.json"))
-    trading = {kind: trading_config(_read(folder / f"{kind}.json"), kind) for kind in AccountKind}
+    app = _checked(folder / "app.json", app_config)
+    trading = {
+        kind: _checked(folder / f"{kind}.json", partial(trading_config, kind=kind)) for kind in AccountKind
+    }
     ids = [app.gateway.client_id, *(item.gateway.client_id for item in trading.values())]
     if len(set(ids)) != len(ids):
         raise ConfigError(f"the gateway client ids must all be different, got {ids}")
     return Config(app=app, trading=MappingProxyType(trading))
+
+
+def _checked[T](path: Path, check: Callable[[object], T]) -> T:
+    """What is in a file. A mistake is told with its name: paper.json and real.json have the same settings."""
+    raw = _read(path)
+    try:
+        return check(raw)
+    except ConfigError as error:
+        raise ConfigError(f"{path}: {error}") from error
 
 
 def _read(path: Path) -> object:

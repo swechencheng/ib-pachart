@@ -181,7 +181,7 @@ def test_a_mistake_in_the_configuration_is_explained_in_one_line(started, capsys
     assert cli.main([command, "--config", str(config)]) == 2
 
     said = capsys.readouterr()
-    assert assert_one_line(said.err) == "pachart: server.port must be a port, got 0\n"
+    assert assert_one_line(said.err) == f"pachart: {config}/app.json: server.port must be a port, got 0\n"
     assert started == []
 
 

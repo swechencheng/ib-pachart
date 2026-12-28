@@ -248,6 +248,19 @@ def test_a_missing_file_names_itself(tmp_path):
         load_config(tmp_path)
 
 
+@pytest.mark.parametrize("name", ["app", "paper", "real"])
+def test_a_mistake_is_told_with_its_file(tmp_path, name):
+    for each in ("app", "paper", "real"):
+        write(tmp_path, f"{each}.json", {"gateway": {"host": ""}} if each == name else {})
+
+    with pytest.raises(ConfigError) as caught:
+        load_config(tmp_path)
+
+    assert (
+        str(caught.value) == f"{tmp_path / name}.json: gateway.host must be a text that is not empty, got ''"
+    )
+
+
 def test_broken_json_names_the_line(tmp_path):
     (tmp_path / "app.json").write_text("{\n  oops\n}", encoding="utf-8")
 
