@@ -14,14 +14,21 @@ export function Alerts(): JSX.Element | null {
   if (warnings.value.length === 0) return null;
   return (
     <section class="alerts" aria-label="Warnings">
-      {warnings.value.map((warning) => (
-        <div key={`${warning.kind}-${warning.subject}-${warning.missing?.contractId ?? ""}`} class="alert" data-level={warning.level}>
+      {warnings.value.map((warning, place, all) => (
+        <div key={boxOf(warning, all.slice(0, place))} class="alert" data-level={warning.level}>
           <p role="alert">{warning.text}</p>
           <Answers {...warning} />
         </div>
       ))}
     </section>
   );
+}
+
+/** The name of a box. It stays on the page as long as its name does, and only then a press that is under way still counts.
+ *  Before the break the symbols of a warning end one by one, and its key does the same for all: they are not in the name. */
+function boxOf({ kind, level, subject, missing }: Warning, above: readonly Warning[]): string {
+  if (kind !== "flatten") return `${kind}-${subject}-${missing?.contractId ?? ""}`;
+  return `${kind}-${level}-${above.filter((other) => other.kind === kind && other.level === level).length}`;
 }
 
 function Answers({ kind, subject, orderIds, missing }: Warning): JSX.Element | null {

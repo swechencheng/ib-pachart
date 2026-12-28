@@ -87,12 +87,38 @@ test("in the break nothing can be kept any more: what is still open is only told
   expect(keys(stage)).toEqual([]);
 });
 
+const closing = (symbol: string, text = `${symbol} is closed at 22:55, before the break at 23:00`): Alert => alert("flatten", symbol, { level: "warn", text });
+
 test("with trades in several symbols the key keeps all of them, and says so", () => {
-  const closing = (symbol: string) => alert("flatten", symbol, { text: `${symbol} is closed at 22:55, before the break at 23:00` });
   const stage = open(longTrade({ alerts: [closing("MES"), closing("MNQ")], flatten: { at: 90_000, isKept: false } }));
 
   expect(stage.text(".alert p")).toBe("MES and MNQ are closed at 22:55, before the break at 23:00");
   expect(keys(stage)).toEqual(["Keep positions"]);
+});
+
+test("that key stays the same one while the symbols end one by one, so that a press which is under way still counts", () => {
+  const flatten = { at: 90_000, isKept: false };
+  const stage = open(longTrade({ alerts: [closing("MES"), closing("ES"), closing("MNQ")], flatten }));
+  const key = stage.key("Keep positions");
+
+  stage.frame(() => (trade.value = longTrade({ alerts: [closing("ES"), closing("MNQ")], flatten })));
+  expect(stage.text(".alert p")).toBe("ES and MNQ are closed at 22:55, before the break at 23:00");
+  expect(stage.key("Keep positions")).toBe(key);
+
+  stage.frame(() => (trade.value = longTrade({ alerts: [closing("MNQ")], flatten })));
+  expect(stage.key("Keep position")).toBe(key);
+});
+
+test("symbols with different things to expect before the break have a box each", () => {
+  const flatten = { at: 90_000, isKept: false };
+  const texts = ["NQ", "MNQ"].map((symbol) => `${symbol} is not closed before the break at 23:00: the account does not hold it`);
+  const [first = "", second = ""] = texts;
+  const stage = open(longTrade({ alerts: [closing("MES"), closing("NQ", first), closing("MNQ", second)], flatten }));
+  const told = (): readonly (string | null)[] => stage.all(".alert p").map((line) => line.textContent);
+  expect(told()).toEqual(["MES is closed at 22:55, before the break at 23:00", ...texts]);
+
+  stage.frame(() => (trade.value = longTrade({ alerts: [closing("NQ", first), closing("MNQ", second)], flatten })));
+  expect(told()).toEqual(texts);
 });
 
 test("the limit of the day can be passed over where the account allows it", async () => {

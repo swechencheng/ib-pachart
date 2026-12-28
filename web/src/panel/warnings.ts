@@ -35,7 +35,7 @@ function joined(all: readonly Warning[]): readonly Warning[] {
     if (alike[0] !== warning) return [];
     const symbols = alike.map(({ subject }) => subject);
     const names = `${symbols.slice(0, -1).join(", ")} and ${symbols.at(-1)}`;
-    return [{ ...warning, subject: symbols.join(" "), text: `${names} are ${fateOf(warning)}` }];
+    return [{ ...warning, text: `${names} are ${fateOf(warning)}` }];
   });
 }
 
