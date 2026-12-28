@@ -15,7 +15,14 @@ from pachart.market.hours import session_from
 from pachart.orders import words
 from pachart.orders.acts import Outcome, decided, flattened
 from pachart.orders.book import Group, LegState, by_word
-from pachart.orders.elsewhere import by_trade, lacking, lacks_since, odd_since, reconsidered
+from pachart.orders.elsewhere import (
+    by_trade,
+    lacking,
+    lacking_lately,
+    lacks_since,
+    odd_since,
+    reconsidered,
+)
 from pachart.orders.entries import Draft, decide, out_at
 from pachart.orders.news import without_dead_exits
 from pachart.orders.outlook import Outlook
@@ -114,7 +121,7 @@ def at_tick(state: State, outlook: Outlook) -> Outcome:
         ending = outlook.ending(state, symbol)
         if ending is None or not ending.is_due:
             continue
-        staying = by_trade(state, lacking(state, outlook))
+        staying = by_trade(state, lacking_lately(state, outlook))
         outcome = flattened(state, symbol, outlook, pause=RETRY_SECONDS, staying=staying)
         if outcome.state is not state:
             text = f"{symbol} is closed before the break at {words.moment(ending.end)}"

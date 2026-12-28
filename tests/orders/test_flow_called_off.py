@@ -3,8 +3,9 @@ may be placed for it again, whatever happens to the other trades: it would open 
 
 import pytest
 
+from pachart.orders.broker import Filled
 from pachart.orders.model import Role
-from tests.orders.by_hand import account, enter, said
+from tests.orders.by_hand import DUE, account, enter, go_to, said
 from tests.orders.stage import Stage, alive, at
 
 ENTRY, TARGET, STOP = Role.ENTRY, Role.TARGET, Role.STOP
@@ -70,3 +71,21 @@ def test_nothing_comes_back_for_it_when_the_trader_buys_again(stage, news, pause
     assert (account(stage), stage.position, alive(stage)) == (1, 2, [TARGET, STOP])
     stage.do(said(price=1025))
     assert (stage.position, len(stage.groups), stage.alerts) == (1, 1, {})
+
+
+def test_it_is_not_closed_before_the_break_when_another_contract_is_bought_just_then(stage):
+    enter(stage)
+    call_off_newest(stage)
+    go_to(stage, DUE - 2)
+    stage.do(at(1030, position=1, stop=1010, target=1070))
+    stage.broker.holds_news = True
+    stage.price(1030)
+    while not isinstance(stage.broker.outbox[0], Filled):
+        stage.broker.deliver(1)
+
+    stage.wait(1.5)
+    stage.broker.holds_news = False
+    stage.broker.deliver()
+    stage.wait(10)
+
+    assert (account(stage), stage.position, alive(stage)) == (0, 1, [])

@@ -107,7 +107,7 @@ def test_before_the_break_everything_is_closed_when_only_the_news_of_the_account
 
     stage.broker._tell(BrokerPosition(MES.con_id, 1))
     stage.price(1020)
-    stage.wait(1)
+    stage.wait(3)
 
     assert (account(stage), stage.position, stage.groups) == (0, 0, ())
 

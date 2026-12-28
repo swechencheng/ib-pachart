@@ -353,8 +353,8 @@ or a trailing stop has been reached, no stop that is gone is placed again, and w
 Each of these would open a position the other way, often while nobody looks. The account tells its new position a moment before
 or after a fill of ours, and in between nobody can say what is missing: so what was missing before that fill, or before the
 first of several in a row, counts as missing for 5 s more, and what the first reading of a connection lacks was missing before
-all of them. As long as no fill is known, what was missing a second ago keeps the desk from acting: after an entry the account
-seems to hold for that moment what is gone. What we have just got does not count as missing at the end of a
+all of them. As long as no fill is known, what was missing two seconds ago keeps the desk from acting: after an entry the account
+seems to hold for a moment what is gone. What we have just got does not count as missing at the end of a
 bar, where a way out would be lost for good. When the difference has lasted for 5 s the page says it in red, with the orders
 that still work, and asks; one that began while an order of ours was being filled, perhaps in many parts, has to last for 5 s
 after the last of them. **"It was closed elsewhere"** is the word of the trader, with the number the page has shown and the

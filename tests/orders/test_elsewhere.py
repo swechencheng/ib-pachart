@@ -114,14 +114,14 @@ def test_what_was_missing_before_a_fill_of_ours_is_missing_until_the_account_has
     ("lacks", "count"),
     [
         ((Lack(1, START - 60),), 1),
-        ((Lack(1, START - 60), Lack(0, START - 0.9)), 1),
-        ((Lack(1, START - 60), Lack(0, START - 1)), 0),
+        ((Lack(1, START - 60), Lack(0, START - 1.9)), 1),
+        ((Lack(1, START - 60), Lack(0, START - 2)), 0),
         ((Lack(-1, START - 60),), 0),
         ((), 0),
     ],
-    ids=["nobody has looked since", "a moment ago", "for a second already", "of the other side", "never"],
+    ids=["nobody has looked since", "a moment ago", "for two seconds", "of the other side", "never"],
 )
-def test_what_was_missing_a_second_ago_is_left_alone_although_the_account_seems_to_hold_it(
+def test_what_was_missing_two_seconds_ago_is_left_alone_although_the_account_seems_to_hold_it(
     outlook, lacks, count
 ):
     """It tells the new position of an entry before the execution. The trader is not asked by that."""
