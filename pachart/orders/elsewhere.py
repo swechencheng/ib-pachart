@@ -84,15 +84,15 @@ def lacking(state: State, outlook: Outlook, *, is_sure: bool = False) -> dict[in
     return {con_id: count for con_id, count in lacks.items() if count > 0}
 
 
-def lacking_lately(state: State, outlook: Outlook) -> dict[int, int]:
-    """The same, and what was missing two seconds ago as well while we know of no fill. The account tells its
-    new position before the execution of an entry, so for that moment it seems to hold what is gone: nothing
-    may be placed or closed because of that."""
-    lacks, now = lacking(state, outlook), outlook.now
+def lacking_lately(state: State, outlook: Outlook, *, is_sure: bool = False) -> dict[int, int]:
+    """The same for what the desk does by itself: with what was missing two seconds ago while we know of no
+    fill. The account tells its new position before the execution of an entry, so for that moment it seems to
+    hold what is gone, and nothing may be placed or closed because of that."""
+    lacks, now = lacking(state, outlook, is_sure=is_sure), outlook.now
     for con_id, here in _ours(state, outlook).items():
-        if _before_fills(state, con_id, now) is None:
-            before = _lacked(state, con_id, here, now - SETTLE_SECONDS)
-            lacks[con_id] = max(lacks.get(con_id, 0), before)
+        before = _lacked(state, con_id, here, now - SETTLE_SECONDS)
+        if before > lacks.get(con_id, 0) and _before_fills(state, con_id, now) is None:
+            lacks[con_id] = before
     return lacks
 
 

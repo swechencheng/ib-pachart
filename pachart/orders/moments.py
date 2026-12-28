@@ -15,14 +15,7 @@ from pachart.market.hours import session_from
 from pachart.orders import words
 from pachart.orders.acts import Outcome, decided, flattened
 from pachart.orders.book import Group, LegState, by_word
-from pachart.orders.elsewhere import (
-    by_trade,
-    lacking,
-    lacking_lately,
-    lacks_since,
-    odd_since,
-    reconsidered,
-)
+from pachart.orders.elsewhere import by_trade, lacking_lately, lacks_since, odd_since, reconsidered
 from pachart.orders.entries import Draft, decide, out_at
 from pachart.orders.news import without_dead_exits
 from pachart.orders.outlook import Outlook
@@ -69,7 +62,7 @@ def _fired(state: State, outlook: Outlook, *, armed: Armed, bar_time: int) -> Ou
     command = armed.command
     state = replace(state, armed=tuple(item for item in state.armed if item != armed))
     reason = "its bar has passed" if command.bar_time < bar_time else _vain(armed, state, outlook)
-    if not reason and command.con_id in lacking(state, outlook, is_sure=True):
+    if not reason and command.con_id in lacking_lately(state, outlook, is_sure=True):
         reason = "the account does not hold the position"
     if reason:
         return Outcome(state, notes=(_dropped(armed, reason),))
@@ -88,7 +81,7 @@ def _trailed(state: State, outlook: Outlook, *, symbol: str, bars: Sequence[Bar]
     scene = outlook.scene(state, symbol)
     offset = outlook.config.orders.trail_swing_ticks.of(scene.facts.instrument.family)
     groups, reached = follow(scene.here, bars, scene.facts, offset=offset)
-    is_late, lacks = _is_late(bars[-1].time, outlook), lacking(state, outlook, is_sure=True)
+    is_late, lacks = _is_late(bars[-1].time, outlook), lacking_lately(state, outlook, is_sure=True)
     if reached is None or is_late or any(group.contract.con_id in lacks for group in scene.here):
         return Outcome(state.with_groups(groups))
     try:

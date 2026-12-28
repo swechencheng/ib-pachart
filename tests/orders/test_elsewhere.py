@@ -128,7 +128,7 @@ def test_what_was_missing_two_seconds_ago_is_left_alone_although_the_account_see
     group = filled_at(trade("g1", BUY, 2), START - 60)
     state = state_of(group, account={MES.con_id: 2}, lacks={MES.con_id: lacks})
 
-    assert lacking_lately(state, outlook).get(MES.con_id, 0) == count
+    assert lacking_lately(state, outlook) == ({MES.con_id: count} if count else {})
     assert lacking(state, outlook) == {}
 
 
@@ -138,7 +138,7 @@ def test_a_part_of_ours_that_was_sold_a_second_ago_is_not_missing(outlook):
     lacks = (Lack(1, START - 1.3), Lack(0, START - 0.8))
     state = state_of(group, account={MES.con_id: 2}, lacks={MES.con_id: lacks})
 
-    assert lacking_lately(state, outlook).get(MES.con_id, 0) == 0
+    assert lacking_lately(state, outlook) == {}
 
 
 def test_what_the_account_holds_again_was_not_missing_before_the_next_fill(outlook):
