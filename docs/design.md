@@ -498,7 +498,8 @@ when the market opens.
 `lightweight-charts-drawing` 0.12.2, pinned, loaded after the first paint, behind one adapter (`web/src/draw/`). Trend line,
 ray, horizontal line and ray, channel, fib (0, 0.5, 1, 1.5, 2), long and short position, date and price range, arrow, rectangle,
 text. Shift snaps to open, high, low, close. Saved on the server per index family (ES with MES, NQ with MNQ).
-Orders are never drawings: they have their own layer, and a click that belongs to a drawing never reaches it.
+Orders are never drawings: they have their own layer. A press on an order never reaches the drawings below it, and with a tool in
+the hand no press reaches the orders.
 
 ### 5.6 Panel
 
