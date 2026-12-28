@@ -221,12 +221,27 @@ def test_some_entries_cannot_go_to_the_market(group, known, code):
 def test_the_other_half_of_a_pair_must_be_gone_too():
     upper = replace(waiting(), pair="p")
     lower = replace(waiting(side=SELL, group_id="g2", first_id=21), pair="p")
-    alone = waiting(group_id="g3", first_id=31)
-    sequel = convert(scene(alone, upper, lower), upper).sequel
+    sequel = convert(scene(upper, lower), upper).sequel
     upper_gone = changed(upper, ENTRY_ID, state=LegState.CANCELLED)
     lower_filled = lower.with_fill(fill_of(lower, 21, quantity=3))
 
     assert sequel.after == ("g1", "g2")
-    assert convert(scene(alone, upper, lower), alone).sequel.after == ("g3",)
     assert resume(scene(upper_gone, lower), sequel) is None
     assert refusal(resume, scene(upper_gone, lower_filled), sequel)[0] == "stale_position"
+
+
+def test_an_entry_does_not_wait_for_the_end_of_others_that_are_no_part_of_its_pair():
+    one, other = waiting(), waiting(group_id="g2", first_id=21)
+
+    assert convert(scene(one, other), one).sequel.after == ("g1",)
+
+
+def test_the_market_order_takes_the_place_of_the_side_that_was_chosen():
+    upper = replace(waiting(), pair="p")
+    lower = replace(bracket(side=SELL, stop=1020, target=960, group_id="g2", first_id=21), pair="p")
+    sequel = convert(scene(lower, upper), upper).sequel
+    gone = [changed(item, item.entry.order_id, state=LegState.CANCELLED) for item in (lower, upper)]
+
+    (draft,) = resume(scene(*gone), sequel).drafts
+
+    assert (draft.side, draft.quantity) == (BUY, 3)
