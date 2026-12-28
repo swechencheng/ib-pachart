@@ -25,9 +25,11 @@ const ends = {
   lower: computed(() => draftPair.value?.lower ?? null),
 } as const;
 
+const hasPosition = computed(() => painted.position.value !== null);
+
 /** Why there can be no breakout now, whatever its prices are. */
 const barrier = computed<string>(() => {
-  if (painted.position.value !== null) return "Only possible without a position.";
+  if (hasPosition.value) return "Only possible without a position.";
   const isWaiting = shownGroups.value.some(({ legs }) => legs.some(({ role }) => role === "entry"));
   const isArmed = painted.trade.value?.armed.some(({ symbol }) => symbol === painted.market.value?.symbol) === true;
   return isWaiting || isArmed ? "Only possible while no other entry waits." : "";
@@ -68,7 +70,8 @@ const name = computed(() => (isReversed.value ? "Swap" : "Set both"));
 /** In another symbol the same words set another range. */
 const meaning = computed(() => `${name.value} ${painted.market.value?.symbol}`);
 
-export function Breakout(): JSX.Element {
+/** With a position it is not possible, and on a laptop its rows would push the keys of that below the edge. */
+export function Breakout(): JSX.Element | null {
   useProposal(
     () => (isBarred.value ? undefined : (draftPair.value ??= lastHour())),
     () => (draftPair.value = null),
@@ -77,6 +80,7 @@ export function Breakout(): JSX.Element {
   useSignalEffect(() => {
     if (isBarred.value) draftPair.value = null;
   });
+  if (hasPosition.value) return null;
   return (
     <>
       <span>Breakout</span>

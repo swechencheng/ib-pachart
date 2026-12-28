@@ -35,6 +35,18 @@ for (const [width, height] of [[1024, 768], [1280, 720], [1512, 860], [1920, 108
   });
 }
 
+test("on a laptop the position can be closed without scrolling while the ticket for a price is open", async ({ page, simulator }) => {
+  await page.setViewportSize({ width: 1512, height: 760 });
+  const desk = await Desk.open(page, simulator.url);
+  await desk.press("Order at a price");
+  await desk.buyOne();
+
+  const [body, key] = [await page.locator(".panel-body").boundingBox(), await desk.key(/^Close$/).boundingBox()];
+
+  if (body === null || key === null) throw new Error("there is no key to close the position");
+  expect(key.y + key.height).toBeLessThanOrEqual(body.y + body.height);
+});
+
 test("the message of a fill covers neither the newest bar nor the stop and the target beside it", async ({ page, simulator }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const desk = await Desk.open(page, simulator.url);

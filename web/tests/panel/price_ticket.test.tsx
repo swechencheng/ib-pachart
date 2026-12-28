@@ -298,15 +298,23 @@ test("nonsense in one of the two fields keeps both orders back", () => {
   expect(hints(stage)[1]).toBe("Price: a multiple of 0.25 near the market.");
 });
 
-test("with a position or a waiting entry there is no breakout, and no lines of one", () => {
+test("a breakout is not possible with a position, so its rows make room for the keys of that", () => {
   const stage = open(() => (trade.value = longTrade()));
+  const labels = (): readonly (string | null)[] => stage.all("input").map((input) => input.getAttribute("aria-label"));
+  expect(draftPair.value).toBeNull();
+  expect(labels()).toEqual(["Price of the order"]);
+  expect(hints(stage)).toHaveLength(1);
+
+  stage.frame(() => (trade.value = EMPTY_TRADE));
+
+  expect(labels()).toEqual(["Price of the order", "Upper price", "Lower price"]);
+});
+
+test("while an entry waits there is no breakout, and no lines of one", () => {
+  const stage = open(() => (trade.value = tradeOf([waitingGroup()])));
+
   expect(draftPair.value).toBeNull();
   expect(field(stage, "Upper price").disabled).toBe(true);
-  expect(hints(stage)[1]).toBe("Only possible without a position.");
-
-  stage.frame(() => (trade.value = tradeOf([waitingGroup()])));
-
-  expect(draftPair.value).toBeNull();
   expect(hints(stage)[1]).toBe("Only possible while no other entry waits.");
 });
 
