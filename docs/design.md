@@ -351,8 +351,8 @@ is down. Others trade in the same account, so its position is never by itself a 
 what the account does not hold in the direction of our position the desk leaves alone, first a trade that has no exit any more
 because its orders were called off over there, then the oldest: it is not closed before the break, nor when its stop is overdue
 or a trailing stop has been reached, no stop that is gone is placed again, and what waits for the close of the bar is dropped.
-When the reversal of such a trade is filled, the two make zero here: the account then tells which side is missing.
-Each of these would open a position the other way, often while nobody looks. The account tells its new position a moment before
+Each of these would open a position the other way, often while nobody looks. When the reversal of such a trade is filled, the two
+make zero here: the account then tells which side is missing. The account tells its new position a moment before
 or after a fill of ours, and in between nobody can say what is missing: so what was missing before that fill, or before the
 first of several in a row, counts as missing for 5 s more, and what the first reading of a connection lacks was missing before
 all of them. As long as no fill is known, what was missing two seconds ago keeps the desk from acting: after an entry the account
