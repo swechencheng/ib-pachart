@@ -206,9 +206,23 @@ def test_an_add_that_has_begun_is_left_to_its_stop():
 # --- an entry that reverses the position ------------------------------------------------------------------
 
 
-def reversing(price: int = 980, *, tied_to: tuple[str, ...] = ("g1",)) -> Group:
-    entry = bracket(entry=price, stop=1000, target=940, side=Side.SELL, group_id="g9", first_id=91)
+def reversing(price: int = 980, *, quantity: int = 1, tied_to: tuple[str, ...] = ("g1",)) -> Group:
+    entry = bracket(
+        quantity=quantity, entry=price, stop=1000, target=940, side=Side.SELL, group_id="g9", first_id=91
+    )
     return replace(entry, tied_to=tied_to)
+
+
+def carried(quantity: int = 1) -> Group:
+    """A reversing entry on its way five ticks up with its exits, as the stop of the position went there."""
+    group = reversing(quantity=quantity)
+    return group.with_legs(leg.meant_for(leg.aim + 5, is_led=True) for leg in group.legs)
+
+
+def filled_at(group: Group, price: int, *, quantity: int = 1) -> Group:
+    """The entry has ended with this fill."""
+    after = group.with_fill(fill_of(group, 91, price=price, quantity=quantity))
+    return changed(after, 91, state=LegState.FILLED)
 
 
 def test_a_reversing_entry_waits_as_long_as_the_position_and_its_stop():
@@ -299,6 +313,26 @@ def test_a_partial_close_leaves_the_reversing_entry_alone():
     assert link((position, reversing()), CATALOGUE, START) == ((), ())
 
 
+@pytest.mark.parametrize(
+    ("order_id", "price", "sent"),
+    [(TARGET_ID, 1040, 2), (STOP_ID, 980, 1)],
+    ids=["after a part at the target", "while the stop takes a part"],
+)
+def test_a_reversing_entry_goes_as_soon_as_the_whole_position_is_being_closed(order_id, price, sent):
+    """Only when the stop takes a part and the order for all the rest is on its way, it has ended there."""
+    position = opened(bracket(quantity=3))
+    position = position.with_fill(fill_of(position, order_id, price=price))
+    position = with_exit(replace(position, closing=Closing()), quantity=sent)
+
+    assert linked(position, reversing())["g9"].entry.cancel_wanted
+
+
+def test_a_position_whose_first_fill_is_missing_has_not_ended():
+    position = changed(bracket(), ENTRY_ID, state=LegState.FILLED, reported=1)
+
+    assert linked(position, reversing())["g9"] == reversing()
+
+
 def test_a_trade_that_is_closed_alone_does_not_end_the_reversal_of_the_one_that_was_to_stay():
     leaving = replace(opened(bracket(group_id="g2", first_id=21)), closing=Closing())
 
@@ -339,13 +373,46 @@ def test_a_reversing_entry_moves_as_a_whole_while_one_of_its_orders_is_in_doubt(
 
 @pytest.mark.parametrize("state", [LegState.WORKING, LegState.UNSURE])
 def test_exits_that_have_gone_ahead_come_back_to_an_entry_that_was_filled_where_it_was(state):
-    group = reversing()
-    group = group.with_legs(leg.meant_for(leg.aim + 5, is_led=True) for leg in group.legs)
-    group = group.with_fill(fill_of(group, 91, price=980))
-
-    after = linked(changed(changed(group, 91, state=LegState.FILLED), 93, state=state))["g9"]
+    after = linked(changed(filled_at(carried(), 980), 93, state=state))["g9"]
 
     assert [leg.aim for leg in after.legs] == [980, 940, 1000]
+
+
+def test_an_entry_that_was_filled_where_it_was_going_has_its_exits_there():
+    after = linked(filled_at(carried(), 984))["g9"]
+
+    assert [leg.aim for leg in after.legs] == [985, 945, 1005]
+
+
+def test_only_what_went_along_with_the_entry_comes_back():
+    """The trader has moved the target himself, and the broker has never moved the stop."""
+    group = carried()
+    group = changed(group.with_leg(group.leg(92).meant_for(930)), 93, wanted=None, refused=Terms(1, 1005))
+
+    after = linked(filled_at(group, 980))["g9"]
+
+    assert [leg.aim for leg in after.legs] == [980, 930, 1000]
+
+
+def test_only_the_fill_of_the_entry_tells_where_it_was():
+    group = filled_at(carried(quantity=2), 980, quantity=2)
+
+    after = linked(group.with_fill(fill_of(group, 92, price=940)))["g9"]
+
+    assert after.leg(93).aim == 1000
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        changed(carried(), 91, state=LegState.CANCELLED),
+        changed(filled_at(carried(quantity=2), 980), 91, reported=2),
+        filled_at(carried().with_leg(carried().leg(91).meant_for(987)), 980),
+    ],
+    ids=["it was never filled", "a fill is missing", "the trader has moved the entry himself"],
+)
+def test_exits_that_have_gone_ahead_stay_when_nothing_tells_another_place(group):
+    assert linked(group)["g9"] == group
 
 
 def test_a_reversing_entry_waits_where_the_new_stop_goes_while_the_old_one_makes_way():
