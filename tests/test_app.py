@@ -474,6 +474,15 @@ async def test_a_connection_that_asks_for_nothing_is_closed(stage, tmp_path, mon
 # --- stop -----------------------------------------------------------------------------------------------
 
 
+@pytest.fixture
+def terminal():
+    """As if a terminal had started the tests: `nohup` makes them deaf to SIGHUP, and the program too."""
+    before = signal.signal(signal.SIGHUP, signal.SIG_DFL)
+    yield
+    signal.signal(signal.SIGHUP, before)
+
+
+@pytest.mark.usefixtures("terminal")
 @pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGINT, signal.SIGHUP])
 async def test_a_signal_stops_everything_in_order(stage, tmp_path, number):
     """First the pages, so that no command comes in any more; the files last. SIGHUP comes when the window of
