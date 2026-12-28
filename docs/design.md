@@ -330,7 +330,8 @@ knows both: `isClosing` is a trade that goes as a whole, `isShrinking` one of wh
 before our limit order on the other side, and when that has the best price, even a market order waits there until ours is
 filled or taken back. So a market order that closes and gets nothing for 2 s is withdrawn and sent again, the next one after
 4 s, then 8 s and so on, as long as prices come. A target that was moved through the market goes a tick further after the same
-pauses. An entry at market is taken back after 2 s: late it would be another trade.
+pauses. An entry at market is taken back after 2 s: late it would be another trade. The same rules help in a panic: CME fills
+a market order only as far as its protection points reach and lets the rest wait at their edge.
 
 **A stop never makes way while the market is closed.** The exchange takes neither the cancel nor the new order then. The stop
 would end at the open, and only a program that runs in that moment could bring it back. So the target of an open trade is

@@ -131,7 +131,7 @@ ends here at 18:00 New York that day without a result, and with a note that says
 ## Limits and the end of the day
 
 After two losing trades of a day (`max_losing_trades`) or the daily loss no new entries are accepted until the next trade date, which begins at 18:00 New York. On paper
-"Trade on today" lifts the limit for the day. A trade lasts from flat to flat and is lost when its prices lost money; one that was closed where it began, or at "Break even", costs its commission
+"Trade on today" lifts the limit for the day, and the panel says so above the result of the day. A trade lasts from flat to flat and is lost when its prices lost money; one that was closed where it began, or at "Break even", costs its commission
 but does not count as lost. The dollars of the day are always after commission.
 
 Five minutes before the daily break pachart cancels entries and closes the position, ten minutes before it says so. "Keep position" leaves it open over this one break; its stop and target stay at the
