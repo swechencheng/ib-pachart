@@ -4,13 +4,14 @@ import pytest
 
 from pachart.market.instruments import CATALOGUE
 from pachart.orders.book import Closing, Group, LegState, Terms, Way
-from pachart.orders.links import link, stretched
+from pachart.orders.links import link, partner, stretched
 from pachart.orders.model import Role, Side
 from pachart.orders.plan import SETTLE_SECONDS
 from pachart.orders.setups import Exits
 from tests.orders.samples import (
     ENTRY_ID,
     EXIT_ID,
+    MNQ,
     START,
     STOP_ID,
     TARGET_ID,
@@ -58,6 +59,43 @@ def test_what_happens_to_one_entry_of_a_pair_ends_the_other(news):
     assert after["g2"].entry.cancel_wanted
 
 
+def test_the_first_fill_of_a_pair_needs_no_words():
+    upper, lower = pair()
+
+    assert said(opened(upper), lower) == []
+
+
+def test_other_trades_are_no_part_of_a_pair():
+    """An open one in another contract, and an entry there that waits alone."""
+    upper, lower = pair()
+    trade = opened(bracket(group_id="g3", first_id=31, contract=MNQ))
+    alone = bracket(group_id="g4", first_id=41, contract=MNQ)
+
+    assert link((trade, alone, upper, lower), CATALOGUE, START) == ((), ())
+    assert partner(upper, (trade, alone, upper, lower)) == lower
+    assert partner(alone, (bracket(), alone)) is None
+
+
+@pytest.mark.parametrize(
+    "news",
+    [
+        {"filled": 1},
+        {"reported": 1},
+        {"cancel_wanted": True},
+        {"state": LegState.CANCELLED},
+        {"state": LegState.UNSURE},
+    ],
+    ids=["filled", "reported as filled", "unwanted", "gone", "in doubt"],
+)
+def test_the_entries_of_a_pair_belong_together_only_while_both_wait(news):
+    upper, lower = pair()
+    begun = changed(upper, ENTRY_ID, **news)
+
+    assert partner(lower, (upper, lower)) == upper
+    assert partner(lower, (begun, lower)) is None
+    assert partner(begun, (begun, lower)) is None
+
+
 def test_an_entry_whose_partner_ends_by_itself_waits_a_moment_for_the_news_of_its_fill():
     """IBKR tells the end that a fill brings before that fill."""
     upper, lower = pair()
@@ -90,8 +128,8 @@ def test_an_entry_that_has_ended_its_partner_goes_on(news):
     upper, lower = pair()
     begun = changed(upper, ENTRY_ID, **news)
 
-    for partner in (changed(lower, 21, cancel_wanted=True), changed(lower, 21, state=LegState.CANCELLED)):
-        assert not linked(begun, partner)["g1"].entry.cancel_wanted
+    for other in (changed(lower, 21, cancel_wanted=True), changed(lower, 21, state=LegState.CANCELLED)):
+        assert not linked(begun, other)["g1"].entry.cancel_wanted
     assert not linked(begun)["g1"].entry.cancel_wanted  # what is over is forgotten soon
 
 
@@ -119,17 +157,58 @@ def test_the_exits_of_a_pair_go_along_with_its_entries_also_when_one_is_in_doubt
     assert [leg.aim for leg in lower.living(Role.TARGET, Role.STOP)] == [965, 1015]
 
 
+# --- an entry that joins the position ---------------------------------------------------------------------
+
+
+def adding(quantity: int = 1) -> Group:
+    entry = bracket(quantity=quantity, entry=1020, stop=980, target=1060, group_id="g9", first_id=91)
+    return replace(entry, is_added=True)
+
+
+def closed(group: Group, order_id: int, *, price: int) -> Group:
+    group = group.with_fill(fill_of(group, order_id, price=price))
+    return group.with_legs(replace(leg, state=LegState.CANCELLED) for leg in group.living())
+
+
+def test_an_add_waits_as_long_as_its_position():
+    assert link((opened(bracket()), adding()), CATALOGUE, START) == ((), ())
+
+
+@pytest.mark.parametrize(
+    "position",
+    [
+        closed(opened(bracket()), TARGET_ID, price=1040),
+        opened(bracket(side=Side.SELL, stop=1030, target=940)),
+        opened(bracket(contract=MNQ)),
+        replace(opened(bracket()), closing=Closing()),
+    ],
+    ids=["over", "on the other side", "in another contract", "closing"],
+)
+def test_an_add_goes_with_its_position_and_that_is_said_once(position):
+    after = linked(position, adding())["g9"]
+
+    assert after.is_closing
+    assert said(position, adding()) == [
+        "MES buy stop 255.00 is cancelled: the position it was to join is closed"
+    ]
+    assert said(position, after) == []
+
+
+def test_an_add_that_has_begun_is_left_to_its_stop():
+    """The stop of the position has moved up to the entry of the add, and that has got one of two."""
+    group = changed(adding(2), 93, terms=Terms(2, 1021))
+    begun = group.with_fill(fill_of(group, 91, price=1020))
+
+    assert linked(opened(bracket()), group)["g9"].is_closing
+    assert linked(opened(bracket()), begun)["g9"] == begun
+
+
 # --- an entry that reverses the position ------------------------------------------------------------------
 
 
 def reversing(price: int = 980, *, tied_to: tuple[str, ...] = ("g1",)) -> Group:
     entry = bracket(entry=price, stop=1000, target=940, side=Side.SELL, group_id="g9", first_id=91)
     return replace(entry, tied_to=tied_to)
-
-
-def closed(group: Group, order_id: int, *, price: int) -> Group:
-    group = group.with_fill(fill_of(group, order_id, price=price))
-    return group.with_legs(replace(leg, state=LegState.CANCELLED) for leg in group.living())
 
 
 def test_a_reversing_entry_waits_as_long_as_the_position_and_its_stop():
@@ -211,6 +290,7 @@ def test_nothing_of_a_reversal_stays_when_the_position_is_left_in_another_way(po
     after = linked(position, changed(reversing(), 91, cancel_wanted=is_cancelled))["g9"]
 
     assert (after.is_closing, after.entry.cancel_wanted) == (True, True)
+    assert said(position, after) == []
 
 
 def test_a_partial_close_leaves_the_reversing_entry_alone():
@@ -321,6 +401,7 @@ def test_a_reversing_entry_that_has_begun_to_fill_loses_its_rest_when_the_stop_m
 
     assert after.entry.cancel_wanted
     assert [leg.wanted for leg in after.legs] == [None, None, None]
+    assert linked(opened(bracket(quantity=2)), begun)["g9"] == begun
 
 
 def test_a_reversing_entry_waits_while_the_stop_is_being_replaced():
