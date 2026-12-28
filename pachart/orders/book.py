@@ -234,6 +234,7 @@ class Closing:
     chased: float = 0.0  # when the target was moved last, 0 before the first time
     refusals: int = 0  # market orders in a row that the broker declined
     not_before: float = 0.0  # the next market order waits until then
+    gone: int = 0  # so many of `keep` have been closed somewhere else instead
 
 
 class Repair(StrEnum):

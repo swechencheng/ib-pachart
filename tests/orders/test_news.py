@@ -379,6 +379,20 @@ def test_a_partial_close_becomes_a_full_one_when_the_exits_fill_more_than_was_to
     assert (after.held, after.closing.keep) == (1, 0)
 
 
+@pytest.mark.parametrize(
+    ("keep", "order", "quantity", "stays"),
+    [(3, STOP_ID, 1, 2), (2, STOP_ID, 2, 1), (1, STOP_ID, 1, 1), (1, ENTRY_ID, 1, 1)],
+)
+def test_what_was_closed_somewhere_else_stays_out_of_a_close(keep, order, quantity, stays):
+    group = bracket(quantity=5)
+    group = group.with_fill(fill_of(group, ENTRY_ID, quantity=4))
+    group = replace(group, closing=Closing(keep=keep, gone=1, way=Way.MARKET))
+
+    after = news.filled(group, fill_of(group, order, quantity=quantity), NOW)
+
+    assert after.closing.keep == stays
+
+
 def test_a_late_fill_of_the_entry_stays_open_during_a_partial_close():
     group = bracket(quantity=3)
     group = replace(

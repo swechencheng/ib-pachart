@@ -3,6 +3,7 @@ trader takes his phone instead. When IBKR hears it again, the desk goes on with 
 
 import pytest
 
+from pachart.orders.commands import Close
 from tests.orders.by_hand import account, call_off, enter
 from tests.orders.stage import alive, at
 
@@ -24,6 +25,21 @@ def test_a_close_that_got_lost_is_sent_again_only_for_what_the_account_still_hol
     stage.wait(60)
 
     assert (account(stage), stage.position) == (0, 0 if deed == "nothing" else 1)
+
+
+@pytest.mark.parametrize(("part", "deed"), [(1, 1), (2, 1), (2, 2), (1, 3), (2, 0)])
+def test_a_part_that_got_lost_and_was_closed_over_there_is_not_closed_again(stage, part, deed):
+    enter(stage, quantity=3)
+    stage.broker.holds_requests = True
+    stage.do(Close("MES", 3, part))
+    stage.wait(8)
+    stage.broker.inbox.clear()
+    stage.broker.holds_requests = False
+    stage.broker.by_hand(-deed)
+
+    stage.wait(60)
+
+    assert account(stage) == 3 - max(part, deed)
 
 
 @pytest.mark.parametrize("which", [0, 1], ids=["the older one", "the newer one"])

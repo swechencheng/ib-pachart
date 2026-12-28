@@ -272,7 +272,7 @@ def _market_exit(group: Group, closing: Closing, facts: Facts) -> tuple[Action, 
         return ()
     if not _can_follow(closing, facts):
         return ()
-    if facts.lacks > closing.keep:
+    if facts.lacks > closing.gone:
         return ()  # it may have been closed somewhere else; when that lasts, it stays out of the close
     exits = group.living(Role.STOP, Role.TARGET)
     if any(leg.remaining > closing.keep or leg.asked is not None for leg in exits):

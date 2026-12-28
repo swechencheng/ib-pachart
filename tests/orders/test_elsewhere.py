@@ -5,7 +5,7 @@ import pytest
 from pachart.config import AccountKind, TradingConfig
 from pachart.errors import CommandRejected
 from pachart.market.instruments import CATALOGUE
-from pachart.orders.book import Closing, Group, LegState, Repair, Way, by_word
+from pachart.orders.book import Closing, Group, LegState, Repair, by_word
 from pachart.orders.commands import ClosedElsewhere
 from pachart.orders.elsewhere import (
     ODD_SECONDS,
@@ -287,30 +287,26 @@ def test_the_oldest_trades_are_gone_first():
 # --- a close that the broker has never heard of ---------------------------------------------------------
 
 
-@pytest.mark.parametrize(("theirs", "keep"), [(0, 3), (1, 2), (3, None)])
+@pytest.mark.parametrize(
+    ("wished", "theirs", "keep"),
+    [(0, 0, 3), (0, 1, 2), (0, 3, 0), (2, 2, 3), (1, 2, 2), (2, 0, 3), (2, 3, 2)],
+)
 def test_a_close_from_before_an_outage_leaves_out_what_the_account_does_not_hold_any_more(
-    outlook, theirs, keep
+    outlook, wished, theirs, keep
 ):
-    group = replace(trade("g1", quantity=3), closing=Closing(since=START - 60))
+    group = replace(trade("g1", quantity=3), closing=Closing(keep=wished, since=START - 60))
     state = state_of(group, account={MES.con_id: theirs})
 
-    after = reconsidered(state, outlook, is_new_link=True).groups["g1"]
+    after = reconsidered(state, outlook, is_new_link=True)
 
-    if keep is None:
-        assert after == group
-    else:
-        assert after.closing == Closing(keep=keep, way=Way.MARKET, since=START - 60)
+    assert after.groups["g1"].closing.keep == keep
+    assert reconsidered(after, outlook, is_new_link=True) is after
 
 
 @pytest.mark.parametrize(
     ("group", "theirs"),
-    [
-        (trade("g1"), 0),
-        (replace(trade("g1", quantity=3), closing=Closing(keep=2, way=Way.MARKET)), 1),
-        (replace(trade("g1", quantity=3), closing=Closing(keep=2, way=Way.MARKET)), 2),
-        (replace(bracket(), closing=Closing()), 0),
-    ],
-    ids=["no close", "it leaves as much", "it leaves more", "an entry that goes"],
+    [(trade("g1"), 0), (replace(bracket(), closing=Closing()), 0)],
+    ids=["no close", "an entry that goes"],
 )
 def test_nothing_else_is_reconsidered(outlook, group, theirs):
     state = state_of(group, account={MES.con_id: theirs})

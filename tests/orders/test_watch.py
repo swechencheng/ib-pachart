@@ -206,6 +206,14 @@ def test_a_stop_the_market_passed_without_a_fill_closes_the_trade_once():
     assert after.closing is None
 
 
+def test_a_trade_that_is_overdue_is_closed_as_far_as_the_account_holds_it():
+    group = opened(bracket(quantity=3))
+
+    after, _ = over_time(group, facts(last=979), facts(now=NOW + OVERDUE_SECONDS, last=979, lacks=1))
+
+    assert after.closing == Closing(keep=1, gone=1, way=Way.MARKET, since=NOW + OVERDUE_SECONDS)
+
+
 def test_a_short_trade_is_watched_in_the_other_direction():
     group = opened(bracket(side=Side.SELL, stop=1020, target=960))
 

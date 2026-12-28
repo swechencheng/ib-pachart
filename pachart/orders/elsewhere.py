@@ -206,10 +206,11 @@ def reconsidered(state: State, outlook: Outlook, *, is_new_link: bool = False) -
 
 
 def _without(group: Group, count: int) -> Group:
-    """So many contracts of it stay out of the close, and what is gone as a whole gets no new exits."""
+    """So many contracts of it count as closed, and what is gone as a whole gets no new exits."""
     closing = group.closing
-    if closing is not None and closing.keep < count:
-        closing = replace(closing, keep=count, way=Way.MARKET)
+    if closing is not None and closing.gone < count:
+        keep = min(group.held, closing.keep + count - closing.gone)
+        closing = replace(closing, keep=keep, gone=count, way=Way.MARKET)
     return replace(group, closing=closing, mend=None if count >= group.held else group.mend)
 
 

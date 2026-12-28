@@ -249,7 +249,8 @@ def _with_new_stop(group: Group, facts: Facts) -> tuple[Group, Note | None]:
 
 def _own_close(facts: Facts) -> Closing:
     """A close that the trader has not asked for, of what the account holds."""
-    return Closing(keep=facts.lacks, way=Way.MARKET if facts.lacks else Way.TARGET, since=facts.now)
+    way = Way.MARKET if facts.lacks else Way.TARGET
+    return Closing(keep=facts.lacks, way=way, since=facts.now, gone=facts.lacks)
 
 
 def _choose_way(group: Group, facts: Facts) -> tuple[Group, Note | None]:

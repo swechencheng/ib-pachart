@@ -449,10 +449,17 @@ def test_a_market_exit_that_may_have_got_lost_is_not_replaced_at_once():
 
 
 @pytest.mark.parametrize(
-    ("keep", "lacks", "due"), [(0, 0, (MarketExit(2),)), (0, 1, ()), (0, 2, ()), (1, 1, (MarketExit(1),))]
+    ("wish", "lacks", "due"),
+    [
+        ({}, 0, (MarketExit(2),)),
+        ({}, 1, ()),
+        ({"keep": 1}, 1, ()),
+        ({"keep": 1, "gone": 1}, 1, (MarketExit(1),)),
+        ({"keep": 1, "gone": 1}, 2, ()),
+    ],
 )
-def test_a_close_waits_while_the_account_seems_to_have_lost_more_than_shall_stay(keep, lacks, due):
-    group = closing(without_exits(2), way=Way.MARKET, keep=keep)
+def test_a_close_waits_while_the_account_seems_to_have_lost_more_than_it_knows_of(wish, lacks, due):
+    group = closing(without_exits(2), way=Way.MARKET, **wish)
 
     assert plan(group, facts(lacks=lacks)) == due
 

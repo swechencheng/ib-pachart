@@ -235,9 +235,9 @@ def _exit_failed(group: Group, now: float) -> Group:
 def _kept(group: Group, change: int) -> Group:
     """A partial close sells what was asked for, no matter what entry and exits still fill meanwhile."""
     closing = group.closing
-    if closing is None or closing.keep == 0:
+    if closing is None or closing.keep == closing.gone:
         return group
-    return replace(group, closing=replace(closing, keep=max(0, closing.keep + change)))
+    return replace(group, closing=replace(closing, keep=max(closing.gone, closing.keep + change)))
 
 
 def _adopted(group: Group, leg: Leg, report: OrderReport, reading: Reading, now: float) -> Group:
