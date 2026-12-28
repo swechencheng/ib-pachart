@@ -1,4 +1,4 @@
-/** One key handler for the page, so that the parts of it cannot fight over a key. No key ever sends an order. */
+/** One key handler for the page, so that the parts of it cannot fight over a key. No shortcut ever sends an order. */
 
 /** Returns true when the key is used up. */
 export type KeyHandler = (event: KeyboardEvent) => boolean;
