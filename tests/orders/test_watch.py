@@ -12,9 +12,10 @@ from pachart.orders.model import OrderType, Role, Side
 from pachart.orders.plan import SETTLE_SECONDS
 from pachart.orders.setups import Exits
 from pachart.orders.view import Level
-from pachart.orders.watch import OVERDUE_SECONDS, PATIENCE_SECONDS, watch
+from pachart.orders.watch import OVERDUE_SECONDS, PATIENCE_SECONDS, is_at_rest, watch
 from tests.orders.samples import (
     ENTRY_ID,
+    EXIT_ID,
     START,
     STOP_ID,
     TARGET_ID,
@@ -32,6 +33,10 @@ NOW = START + 100
 def facts(*, now: float = NOW, last: int | None = 1010, age: float = 0.0, **changes) -> Facts:
     quote = Quote(last, last, last, arrived=now - age)
     return replace(Facts(now=now, instrument=instrument("MES"), quote=quote), **changes)
+
+
+def closing(group: Group, **changes) -> Group:
+    return replace(group, closing=Closing(**{"since": NOW, **changes}))
 
 
 def over_time(group: Group, *moments: Facts) -> tuple[Group, list[str]]:
@@ -135,6 +140,45 @@ def test_a_limit_entry_is_never_overdue():
     assert (after, said) == (group, [])
 
 
+def test_an_entry_that_does_not_work_yet_cannot_be_jumped_over():
+    group = bracket(state=LegState.SENDING)
+
+    after, said = over_time(group, facts(last=1001), facts(now=NOW + 60, last=1030))
+
+    assert (after, said) == (group, [])
+
+
+# --- orders at market -----------------------------------------------------------------------------------
+
+
+def at_market(**changes) -> Group:
+    """A trade that is being closed, without a fill until now."""
+    group = closing(opened(bracket()), way=Way.MARKET)
+    return changed(with_exit(group, state=LegState.WORKING), EXIT_ID, **changes)
+
+
+def test_an_order_at_market_that_gets_nothing_is_taken_back_once():
+    after, said = over_time(at_market(), facts(), facts(now=NOW + 1))
+
+    assert after.leg(EXIT_ID).cancel_wanted
+    assert said == ["MES sell at market is not filled, a new one is on its way"]
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        at_market(state=LegState.SENDING),
+        at_market(state=LegState.PENDING),
+        replace(at_market(), quiet_since=NOW - 1),
+    ],
+    ids=["no answer yet", "the exchange does not have it yet", "a part was filled a moment ago"],
+)
+def test_an_order_at_market_is_left_alone_as_long_as_it_may_be_on_its_way(group):
+    after, said = over_time(group, facts())
+
+    assert (after.leg(EXIT_ID), said) == (group.leg(EXIT_ID), [])
+
+
 # --- overdue stops --------------------------------------------------------------------------------------
 
 
@@ -191,6 +235,15 @@ def test_a_fill_of_the_stop_shows_that_it_works():
 
     assert waiting.closing is None
     assert stuck.closing is not None
+
+
+def test_a_close_that_is_under_way_is_not_begun_anew_when_the_stop_is_overdue():
+    """One of three is being closed at market. What stays is the next thing to look at."""
+    group = closing(with_exit(opened(bracket(quantity=3))), keep=2, way=Way.MARKET)
+
+    after, _ = over_time(group, facts(last=975), facts(now=NOW + OVERDUE_SECONDS, last=975))
+
+    assert (after.closing, after.is_overdue) == (group.closing, False)
 
 
 def test_the_time_beyond_the_entry_does_not_count_for_the_stop():
@@ -325,6 +378,26 @@ def test_a_stop_that_turns_out_to_live_needs_no_replacement():
     assert watch(group, facts())[0].repair is Repair.READY
 
 
+def test_a_new_stop_that_goes_too_is_left_to_the_trader():
+    """It has worked for a while. Whatever ends it, the desk would send one after the other."""
+    group, _ = over_time(replace(opened(bracket()), repair=Repair.SPENT), facts())
+
+    after, said = over_time(changed(group, STOP_ID, state=LegState.CANCELLED), facts(), facts(now=NOW + 60))
+
+    assert (after.repair, after.mend, said) == (Repair.SPENT, None, [])
+
+
+def in_part() -> Group:
+    """An entry that waits for its rest. IBKR has ended the stop."""
+    group = bracket(quantity=3)
+    return changed(news.filled(group, fill_of(group, ENTRY_ID), START), STOP_ID, state=LegState.CANCELLED)
+
+
+def flat() -> Group:
+    group = without_stop()
+    return group.with_fill(fill_of(group, TARGET_ID, price=1040))
+
+
 @pytest.mark.parametrize(
     "group",
     [
@@ -333,13 +406,49 @@ def test_a_stop_that_turns_out_to_live_needs_no_replacement():
         replace(without_stop(), mend=Exits(985, None)),
         replace(without_stop(), closing=Closing(way=Way.MARKET)),
         changed(bracket(), STOP_ID, state=LegState.CANCELLED),
+        in_part(),
+        flat(),
     ],
-    ids=["waived", "done before", "on its way", "closing", "nothing open"],
+    ids=["waived", "done before", "on its way", "closing", "nothing open", "open in part", "over"],
 )
 def test_the_desk_does_not_replace_a_stop(group):
     after, _ = watch(group, facts())
 
     assert (after.repair, after.mend) == (group.repair, group.mend)
+
+
+# --- exits that make way for new ones -------------------------------------------------------------------
+
+
+def replacing() -> Group:
+    """The old exits are gone, the new ones not there yet."""
+    group = changed(without_stop(), TARGET_ID, state=LegState.CANCELLED)
+    return replace(group, mend=Exits(985, 1040))
+
+
+def test_a_trade_is_closed_when_the_market_has_reached_its_new_stop_before_that_is_there():
+    after, said = over_time(replacing(), facts(last=985))
+
+    assert (after.closing, after.mend) == (Closing(way=Way.MARKET, since=NOW), None)
+    assert said == [
+        "the market has reached MES stop 246.25 while it was being replaced, the trade is being closed"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("group", "moment"),
+    [
+        (replacing(), facts(last=986)),
+        (replacing(), facts(last=None)),
+        (replacing(), facts(last=900, is_open=False)),
+        (replace(flat(), mend=Exits(985, 1040)), facts(last=900)),
+    ],
+    ids=["before the stop", "no last price", "closed market", "nothing open"],
+)
+def test_new_exits_are_not_given_up_otherwise(group, moment):
+    after, said = over_time(group, moment)
+
+    assert (after.closing, after.mend, said) == (None, group.mend, [])
 
 
 # --- a close that failed --------------------------------------------------------------------------------
@@ -392,10 +501,6 @@ def test_what_was_closed_twice_gets_no_stop_of_the_old_direction():
 
 
 # --- closing --------------------------------------------------------------------------------------------
-
-
-def closing(group: Group, **changes) -> Group:
-    return replace(group, closing=Closing(**{"since": NOW, **changes}))
 
 
 def test_a_close_uses_the_target_while_that_can_work():
@@ -482,6 +587,18 @@ def test_a_trade_that_was_closed_twice_is_closed_in_the_other_direction():
     assert watch(replace(after, closing=None, repair=Repair.SPENT), facts())[0].closing is None
 
 
+def test_what_was_closed_twice_is_not_bought_back_with_the_rest_of_the_target():
+    """That would sell one more."""
+    group = opened(bracket(quantity=2))
+    group = group.with_fill(fill_of(group, TARGET_ID, price=1040))
+    group = group.with_fill(fill_of(group, STOP_ID, price=980, quantity=2))
+
+    after, _ = watch(group, facts())
+
+    assert (after.held, after.direction) == (1, Side.SELL)
+    assert after.closing.way is Way.MARKET
+
+
 def test_the_living_orders_of_a_flat_group_need_no_care():
     group = opened(bracket())
     group = group.with_fill(fill_of(group, TARGET_ID, price=1040))
@@ -490,3 +607,32 @@ def test_the_living_orders_of_a_flat_group_need_no_care():
 
     assert (after.closing, after.bare_since, after.repair, said) == (None, None, Repair.READY, [])
     assert after.living(Role.STOP)
+
+
+# --- whether the desk can leave -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        changed(opened(bracket()), STOP_ID, cancel_wanted=True),
+        changed(opened(bracket()), TARGET_ID, cancel_sent=True),
+        changed(opened(bracket()), STOP_ID, asked=Terms(1, 985)),
+        changed(opened(bracket()), STOP_ID, wanted=985),
+        with_exit(opened(bracket())),
+        without_stop(),
+        replace(opened(bracket()), quiet_since=NOW - SETTLE_SECONDS + 0.1),
+    ],
+    ids=[
+        "a cancel to be sent",
+        "a cancel",
+        "a change",
+        "a wish",
+        "a market order",
+        "no stop",
+        "a fresh fill",
+    ],
+)
+def test_the_desk_does_not_leave_a_trade_with_which_it_has_to_go_on(group):
+    assert is_at_rest(opened(bracket()), NOW)
+    assert not is_at_rest(group, NOW)
