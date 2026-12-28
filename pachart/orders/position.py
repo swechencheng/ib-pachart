@@ -81,13 +81,13 @@ def close_all(
     groups: Iterable[Group], now: float, staying: Mapping[str, int] = MappingProxyType({})
 ) -> Groups:
     """Close every trade that is open or can still be opened by its entry, but for so many contracts of it as
-    are `staying`, by the name of the trade."""
-    return tuple(_closed_down_to(group, staying.get(group.group_id, 0), now) for group in groups)
+    are `staying`, by the name of the trade: the account does not hold them any more."""
+    return tuple(_closed_but_for(group, staying.get(group.group_id, 0), now) for group in groups)
 
 
-def _closed_down_to(group: Group, keep: int, now: float) -> Group:
-    is_there = group.held <= keep if keep else not group.is_in
-    return group if is_there and group.entry.is_over else close(group, now, keep=keep)
+def _closed_but_for(group: Group, gone: int, now: float) -> Group:
+    is_there = group.held <= gone if gone else not group.is_in
+    return group if is_there and group.entry.is_over else close(group, now, keep=gone, gone=gone)
 
 
 def close_part(groups: Iterable[Group], quantity: int, now: float) -> Groups:

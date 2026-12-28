@@ -61,6 +61,23 @@ def test_before_the_break_the_part_that_the_account_still_holds_is_closed(stage)
     assert stage.alerts["flatten"].endswith("the account does not hold it")
 
 
+@pytest.mark.parametrize("filled", [1, 2])
+def test_before_the_break_no_more_is_closed_when_the_stop_sells_some_of_it_in_that_moment(stage, filled):
+    """The desk makes the exits smaller before it closes the two that are left."""
+    enter(stage, quantity=3)
+    stage.broker.by_hand(-1)
+    stage.wait(6)
+    stage.broker.holds_requests = True
+    go_to(stage, DUE)
+    stage.broker.fill(stage.leg(STOP).order_id, filled, 1000)
+    stage.broker.holds_requests = False
+    stage.broker.arrive()
+
+    stage.wait(30)
+
+    assert (account(stage), stage.position) == (0, 1)
+
+
 def test_before_the_break_the_oldest_of_several_trades_stays(stage):
     enter(stage)
     stage.do(at(1025, position=1, stop=1000, target=1070))

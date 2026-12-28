@@ -78,7 +78,7 @@ def cancel(group: Group, leg: Leg, facts: Facts, *, is_sure: bool) -> Group:
     return replace(group.with_leg(leg.unwanted()), is_waived=True)
 
 
-def close(group: Group, now: float, *, keep: int = 0) -> Group:
+def close(group: Group, now: float, *, keep: int = 0, gone: int = 0) -> Group:
     """Reduce the trade to `keep` contracts, also one that waits for its entry: what is filled before the
     entry has ended is closed. The way with the target is the better one, because the broker links target and
     stop, but it needs a trade whose contracts are not being sold already."""
@@ -89,7 +89,8 @@ def close(group: Group, now: float, *, keep: int = 0) -> Group:
     needed = (Role.STOP, Role.TARGET) if keep else (Role.STOP,)
     legs = (_released(leg, needed if group.is_in else ()) for leg in group.living())
     mend = group.mend if keep else None  # what stays open still gets its new exits
-    return replace(group.with_legs(legs), closing=Closing(keep=keep, way=way, since=now), mend=mend)
+    closing = Closing(keep=keep, way=way, since=now, gone=gone)
+    return replace(group.with_legs(legs), closing=closing, mend=mend)
 
 
 def tighten(group: Group, price: int) -> Group:
