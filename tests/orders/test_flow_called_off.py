@@ -111,6 +111,16 @@ def test_it_stays_alone_when_a_bar_ends_while_another_contract_is_bought(stage, 
     assert (account(stage), stage.position, alive(stage)) == (1, 2, [TARGET, STOP])
 
 
+def test_no_alarm_is_raised_for_it_while_another_contract_is_bought(stage):
+    enter(stage)
+    call_off_newest(stage)
+    assert "unprotected" not in stage.alerts
+
+    buy_half_told(stage)
+
+    assert "unprotected" not in stage.alerts
+
+
 def test_it_is_not_closed_before_the_break_when_another_contract_is_bought_just_then(stage):
     enter(stage)
     call_off_newest(stage)

@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pachart.market.contracts import FuturesContract
 from pachart.orders import words
 from pachart.orders.book import Closing, Group, Leg
-from pachart.orders.elsewhere import by_trade, lacking, lasting, missing, shares
+from pachart.orders.elsewhere import by_trade, lacking_lately, lasting, missing, shares
 from pachart.orders.model import Role, Side
 from pachart.orders.outlook import Ending, Outlook
 from pachart.orders.position import opened
@@ -38,7 +38,7 @@ def _of_group(group: Group, state: State, outlook: Outlook) -> Iterator[Alert]:
     unknown = next((leg for leg in group.legs if leg.is_unknown), None)
     if unknown is not None:
         yield Alert("unknown", group.group_id, Level.BAD, _unknown(group, unknown, state, outlook))
-    here = group.held - by_trade(state, lacking(state, outlook)).get(group.group_id, 0)
+    here = group.held - by_trade(state, lacking_lately(state, outlook)).get(group.group_id, 0)
     if group.is_overdue and here:
         yield Alert("overdue", group.group_id, Level.BAD, _overdue(group, outlook))
     since, bare = group.bare_since, here - group.covered
