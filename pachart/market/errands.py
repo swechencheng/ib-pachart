@@ -1,8 +1,8 @@
 """Carries the questions of a keeper to the source, one after the other.
 
 A question that fails is put off, for five seconds the first time and for half a minute after that, and it is
-never given up. A confirmation can wait half a minute from the start, and for older bars the pause doubles up to
-a quarter of an hour. Meanwhile the other questions have their turn.
+never given up. A confirmation can wait half a minute from the start, and for older bars the pause doubles up
+to a quarter of an hour. Meanwhile the other questions have their turn.
 
 A symbol has errands of two kinds that do not wait for each other. IBKR answers a question about the present
 at once, but bars that are older than ten days can take a minute.
