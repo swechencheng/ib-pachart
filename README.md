@@ -103,7 +103,7 @@ Closing, cancelling and moving a stop closer are never blocked by a limit.
 cd web && npm test && npm run lint && npm run build && npm run e2e
 ```
 
-`tests/integration` plays whole trades, outages and the roll through all parts and takes about two minutes; leave it out while you work on
+`tests/integration` plays whole trades, outages and the roll through all parts and takes two to three minutes; leave it out while you work on
 one part (`--ignore=tests/integration`). `npm run e2e` drives the built page in the installed Chrome against the simulated market.
 
 - [docs/design.md](docs/design.md): the parts, the rules they follow and the reasons
