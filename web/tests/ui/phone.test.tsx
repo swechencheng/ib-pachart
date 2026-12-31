@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { isGreeted, isMisfit } from "../../src/net/line.ts";
-import { shownLevels, watchedSymbol } from "../../src/settings.ts";
+import { isBarCountShown, shownLevels, watchedSymbol } from "../../src/settings.ts";
 import { hello, market, status } from "../../src/state.ts";
 import { PhoneHeader } from "../../src/ui/phone.tsx";
 import { type FakeServer, MES, openPage } from "../fake_page.ts";
@@ -70,6 +70,16 @@ test("the switches of the levels leave the sheet open", () => {
   expect(shownLevels.value.todayOpen).toBe(false);
   expect(isOpen()).toBe(true);
   press("Today's open");
+});
+
+test("the bar count can be switched off there, and the sheet stays open", () => {
+  press("MES");
+
+  press("Bar count");
+
+  expect(isBarCountShown.value).toBe(false);
+  expect(isOpen()).toBe(true);
+  press("Bar count");
 });
 
 test("the sheet says in words what the dot means", () => {

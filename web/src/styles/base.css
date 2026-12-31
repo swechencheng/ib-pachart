@@ -78,6 +78,10 @@ button:disabled {
   border-radius: 0 6px 6px 0;
 }
 
+.choice > button:only-child {
+  border-radius: 6px;
+}
+
 .choice > button:hover {
   background: var(--key-over);
 }

@@ -3,7 +3,7 @@
 import type { JSX } from "preact";
 import type { LevelName } from "../data/levels.ts";
 import type { Hours } from "../data/sessions.ts";
-import { hours, shownLevels } from "../settings.ts";
+import { hours, isBarCountShown, shownLevels } from "../settings.ts";
 import { Short } from "./short.tsx";
 
 interface Switch {
@@ -84,6 +84,18 @@ export function HoursChoice(): JSX.Element {
           <Short text={label} rest={rest} />
         </button>
       ))}
+    </div>
+  );
+}
+
+/** On the sheet of the phone. A wide screen has it in the legend of the chart. */
+export function BarCountSwitch(): JSX.Element {
+  const isShown = isBarCountShown.value;
+  return (
+    <div class="choice">
+      <button type="button" aria-pressed={isShown} onClick={() => (isBarCountShown.value = !isShown)}>
+        Bar count
+      </button>
     </div>
   );
 }
