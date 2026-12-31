@@ -7,7 +7,8 @@ trades five-minute price action. MES and the paper account are the defaults.
 - EMA20 always, EMA20 of 15 minutes and 1 hour on top, the high, low and close of yesterday and the high, low and open of today
   as you like. No volume.
 - The bars of the regular hours are counted from the open: every second one has its number below it, if you like.
-- Wide screen: 15-minute chart above 1-hour chart in the left third, five-minute chart, trading panel. Phone: the five-minute chart only.
+- Wide screen: 15-minute chart above 1-hour chart in the left third, five-minute chart, trading panel. Phone: the five-minute
+  chart, and below it the trading panel when you open it.
 - A clock that counts down the five minutes, in the size it deserves.
 - A signal pad: buy above or sell below the bar that is running or the one that has just ended, always with a stop, usually with a target.
   Orders are lines on the chart that can be dragged.

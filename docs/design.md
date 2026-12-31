@@ -12,7 +12,8 @@ Written 2026-12-26. The wire format has its own document, [protocol.md](protocol
 - EMA20 always on. Yesterday's high, low, close, today's high, low, open and the bar count can be switched on and off. The
   EMA20 of the 15-minute and 1-hour chart is drawn on the five-minute chart too. No volume.
 - Wide screen: left third with the 15-minute chart above the 1-hour chart, each with its EMA20 only; the
-  five-minute chart and the trading panel beside it. Phone: the five-minute chart and nothing else.
+  five-minute chart and the trading panel beside it. Phone: the five-minute chart alone, until the trader opens
+  the panel below it.
 - A countdown to the end of the five-minute bar that cannot be overlooked.
 - A trading panel built around the signal bar. Orders go to the paper account; the real account needs an
   explicit switch.
@@ -496,14 +497,19 @@ it: its right end belongs to the warnings.
 - 1024 px and more: left third 15m over 1h, middle the five-minute chart, right the panel (304 px).
 - 768 to 1023 px: five-minute chart and panel.
 - Below 768 px, and on every touch screen whose short side is below 500 px: the five-minute chart alone, with symbol, price,
-  countdown and status in one slim line. A phone held sideways is a phone too. Side charts, panel, drawing tools and orders
-  are not even created. A tap on the line opens a sheet with the symbols and the switches of the header.
+  countdown and status in one slim line above it. A phone held sideways is a phone too. Side charts and drawing tools are not
+  even created. A tap on the line opens a sheet with the symbols and the switches of the header.
+- A phone that may trade has a second line, below the chart: account, position with its result, and the key that opens the panel
+  between this line and the chart. While the panel is closed the line also tells the most important thing in it: that the orders
+  have been without a connection for three seconds, else the worst warning, else an entry that is armed for the close of the bar,
+  else a trade in another symbol. It says that there is no position only when nothing speaks against it. Held sideways the phone
+  has the second line beside the first one and the panel beside the chart.
 
 ### 5.4 Countdown
 
 Large digits at the top of the panel with five blocks below them, one per minute, of which the running one drains; the digits
-also stand below the price label on the axis, and in the line above the charts where there is no panel. Amber from 30 s, red
-from 10 s. It follows the server's clock (offset from ping round trips), not the device's. When the market is closed it shows
+also stand below the price label on the axis, and in the line above the charts on a phone and where there is no panel. Amber
+from 30 s, red from 10 s. It follows the server's clock (offset from ping round trips), not the device's. When the market is closed it shows
 when the market opens.
 
 ### 5.5 Drawing tools
@@ -534,10 +540,26 @@ chosen on: what was tried on paper is not the size of the first trade with real 
 What can be clicked does not move by itself: pad and ticket have fixed heights, everything that comes and goes is below them. A key
 that has just appeared, moved or changed its meaning ignores the pointer for 300 ms, and so does a second press within 500 ms.
 
+### 5.7 Trading on a phone
+
+The panel is the one of the desk with keys for a thumb, and all its guards against a wrong press count there too. A phone is
+carried around, scrolled and handed on, so some things are different:
+
+- The panel is closed after every load. The key that opens it sends nothing, and no key of an order lies where it was tapped.
+- While the panel is closed the orders on the chart can only be read: they have no keys, and a finger on them moves the chart.
+- The chips of the orders lie at the left edge, where they do not cover the newest candles. As on every touch screen an order
+  is pulled by its chip, never by its line.
+- One tap sends, as on the desk. A finger that scrolls the panel sends nothing, wherever it began, and neither does a tap within
+  300 ms after the phone was turned: every key has moved.
+- Messages lie above the chart, over the symbol and the price. There they cover neither the countdown nor the keys of the orders.
+- The panel has a fixed height, so the chart above it does not change its size while messages come and go. The line of the day
+  stands at the end of what scrolls.
+
 ## 6. Who may do what
 
 The page is served to the local network for viewing. Trading is offered only to addresses in `server.trading_clients`,
-by default this computer. Others get no account data and no panel; the page tells which line to add to the configuration.
+by default this computer. Others get no account data and no panel; the page tells which address to add to the configuration.
+An address is no password: whoever holds a phone that is listed can trade, after the switch with real money too.
 Every request must have a `Host` that is an address, `localhost` or on the list, and every WebSocket an `Origin` that matches it, so
 no other web site can use the browser to send orders. A local name such as `my-mac.local` is only enough to look: any device in the
 network can take one and point it at the trader's computer. No CORS headers. A strict content security policy.

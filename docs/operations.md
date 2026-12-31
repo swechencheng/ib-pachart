@@ -37,11 +37,23 @@ once, in the middle of a trade as well. So build when you can do without the pag
 
 ## On the phone and other computers
 
-The page is served to the local network. Open `http://<address of this computer>:8777`. Below 768 px there is only the five-minute chart with the price, the clock
-and the state of the connection.
+The page is served to the local network. Open `http://<address of this computer>:8777`. A phone shows the five-minute chart with the price, the clock
+and the state of the connection in one line above it. A tap on that line opens the symbols and the switches.
 
-Only this computer may trade. To trade from another one, add its address to `server.trading_clients` in `config/app.json`; a page that may only look
-names the address to add. Everyone who can use that computer can then trade, there is no login.
+Only this computer may trade. To trade from another one or from a phone, add its address to `server.trading_clients` in `config/app.json` and restart
+pachart. A page that may only look names the address to add, on a phone behind the line at the top.
+
+```json
+"trading_clients": ["127.0.0.1", "::1", "192.168.1.20"],
+```
+
+There is no login: everyone who holds that device can then trade, on the real account too. So the address has to stay with it. A router gives
+addresses away again unless it is told to keep one for the device; an address in a private network such as ZeroTier or Tailscale stays.
+
+**Trading on the phone.** The line below the chart shows the account, the position and the worst warning, or an entry that is armed for the close of the
+bar. "Trade" opens the panel, "Hide" closes it, and a tap on the position opens it at the keys of the position. One tap on the key of an order sends it,
+as on the desk. While the panel is open an order on the chart can be pulled by its chip at the left edge; while it is closed nothing on the chart changes
+an order.
 
 The page opens by address, and on this computer as `localhost`. A computer that may only look can also use a local name such as `my-mac.local`.
 Any other name, and a local one on a computer that may trade, has to be in `server.allowed_hosts`.
