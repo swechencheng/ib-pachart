@@ -3,9 +3,10 @@
 import { computed } from "@preact/signals";
 import { live } from "../data/live.ts";
 import { barNumber } from "../data/sessions.ts";
-import { hours, shownLevels } from "../settings.ts";
+import { hours, isBarCountShown, shownLevels } from "../settings.ts";
 import { market } from "../state.ts";
 import type { PriceChart } from "./api.ts";
+import { showBarCount } from "./bar_count.ts";
 import { appendCanvas } from "./canvas.ts";
 import { createCore } from "./core.ts";
 import { showLastPrice } from "./last_price.ts";
@@ -43,6 +44,7 @@ export function createFiveMinuteChart(root: HTMLElement, { isPhone }: { readonly
   const stops = [
     showSessions(core, { sessions: live.sessions, hours }),
     showLevels(core, { levels: live.levels, shown: shownLevels, yOf, textOf }),
+    showBarCount(core, { sessions: live.sessions, isShown: isBarCountShown, yOf }),
     showLastPrice(core, { market: live.store, shown: live.bars["5m"], hasCountdown: true, yOf, textOf }),
     showReadout(root, core, { name: nameOfChart(), numberOf, textOf, isPhone }),
     showLatestKey(root, core),

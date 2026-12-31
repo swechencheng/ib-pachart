@@ -93,6 +93,7 @@ const allLevels = Object.fromEntries(LEVEL_NAMES.map((name) => [name, true])) as
 
 export const hours = stored<Hours>(localStorage, "hours", "all", readHours);
 export const shownLevels = stored<LevelChoice>(localStorage, "levels", allLevels, readLevels);
+export const isBarCountShown = stored<boolean>(localStorage, "barCount", true, readSwitch);
 /** Null until the trader has chosen: then the server's default counts. */
 export const chosenRule = stored<RuleChoice | null>(localStorage, "rule", null, readRule);
 export const isPriceTicketOpen = stored<boolean>(localStorage, "priceTicket", false, readSwitch);

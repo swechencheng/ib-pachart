@@ -4,7 +4,7 @@ import { createFiveMinuteChart, type FiveMinuteChart } from "../../src/chart/fiv
 import { measuresOf } from "../../src/chart/look.ts";
 import { live } from "../../src/data/live.ts";
 import { connectServer } from "../../src/net/api.ts";
-import { hours, shownLevels } from "../../src/settings.ts";
+import { hours, isBarCountShown, shownLevels } from "../../src/settings.ts";
 import { market } from "../../src/state.ts";
 import { theme } from "../../src/theme.ts";
 import { barsUntil, openChartPage, openMarket, type Page, REGULAR, SESSIONS, watch } from "./page.ts";
@@ -134,6 +134,18 @@ test("a level that is switched off disappears", () => {
   shownLevels.value = { ...shownLevels.value, yesterdayHigh: false };
 
   expect(levelsIn(page.frame())).toBe(before - 1);
+});
+
+test("the bars of the day are counted until that is switched off", () => {
+  open();
+  const counted = (strokes: readonly Stroke[]): string[] => textsIn(strokes).filter((text) => /^\d+$/.test(text));
+  page.trade(28_001);
+  expect(counted(page.frame())).toEqual(["2", "4", "6", "8", "10"]);
+
+  isBarCountShown.value = false;
+
+
+  expect(counted(page.frame())).toEqual([]);
 });
 
 test("another symbol brings its own name, tick size and decimals", async () => {

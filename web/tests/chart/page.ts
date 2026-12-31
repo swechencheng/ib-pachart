@@ -4,7 +4,7 @@ import { live } from "../../src/data/live.ts";
 import { SessionIndex } from "../../src/data/sessions.ts";
 import type { Bar } from "../../src/data/types.ts";
 import type { InstrumentInfo, SessionRow } from "../../src/protocol.ts";
-import { hours, shownLevels } from "../../src/settings.ts";
+import { hours, isBarCountShown, shownLevels } from "../../src/settings.ts";
 import { market, status } from "../../src/state.ts";
 import { LEVEL_NAMES, type LevelName } from "../../src/data/levels.ts";
 import { closes } from "../data/build.ts";
@@ -39,6 +39,7 @@ export function openChartPage(last = 3 * DAY + REGULAR + 9): Page {
   stage.calm(true);
   openPage();
   hours.value = "all";
+  isBarCountShown.value = true;
   shownLevels.value = Object.fromEntries(LEVEL_NAMES.map((name) => [name, true])) as Record<LevelName, boolean>;
   openMarket(false);
   live.sessions.value = new SessionIndex(SESSIONS);
