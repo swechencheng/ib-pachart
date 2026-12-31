@@ -129,7 +129,7 @@ function MainChart(): JSX.Element {
   useLayoutEffect(() => {
     if (root.current === null) return undefined;
     const chart = createFiveMinuteChart(root.current, { isPhone: false });
-    const stopOrders = wanted.has("orders") ? attachOrders(chart) : () => undefined;
+    const stopOrders = wanted.has("orders") ? attachOrders(chart, { isPhone: false }) : () => undefined;
     let stopDrawings = (): void => undefined;
     if (!wanted.has("bare")) {
       void import("../src/draw/attach.ts").then(({ attachDrawings }) => {

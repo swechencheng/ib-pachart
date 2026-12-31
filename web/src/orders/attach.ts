@@ -29,7 +29,8 @@ const CARRIER = {
 } as const;
 
 /** Call the result before the chart is removed: it takes everything away again. */
-export function attachOrders(chart: PriceChart): () => void {
+export function attachOrders(chart: PriceChart, { isPhone }: { readonly isPhone: boolean }): () => void {
+  const chipsAt = isPhone ? "left" : "right";
   const scene = createScene();
   const marks = computed(() => {
     const shown = market.value;
@@ -40,7 +41,7 @@ export function attachOrders(chart: PriceChart): () => void {
   const memory = createMemory();
   const hadOther = (key: string, y: number): boolean => memory.hadOther(key, y, chipHeight(touch.matches));
   const pointer = createPointer({ chart, rows: scene.rows, fillAt: fills.at, hadOther });
-  const layer = createLayer({ chart, rows: scene.rows, pointer });
+  const layer = createLayer({ chart, chipsAt, rows: scene.rows, pointer });
   let places: Places = new Map();
 
   // The last series: what it carries lies above the drawings.
@@ -49,6 +50,7 @@ export function attachOrders(chart: PriceChart): () => void {
   carrier.attachPrimitive(
     createPainter({
       chart,
+      chipsAt,
       picture: () => ({ rows: scene.rows.peek(), tints: scene.tints.peek(), places, strong: pointer.strong.peek(), isPale: !isReady.peek() }),
       textOf: priceNow,
     }),

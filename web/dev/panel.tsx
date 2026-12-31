@@ -52,7 +52,7 @@ function Chart(): JSX.Element {
   useLayoutEffect(() => {
     if (root.current === null) return undefined;
     const chart = createFiveMinuteChart(root.current, { isPhone: false });
-    const detach = attachOrders(chart);
+    const detach = attachOrders(chart, { isPhone: false });
     return () => {
       detach();
       chart.dispose();

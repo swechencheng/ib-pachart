@@ -28,7 +28,7 @@ beforeEach(() => {
   state.preview.value = state.draftPrice.value = state.draftPair.value = state.activeTool.value = null;
   isPriceTicketOpen.value = false;
   chart = createFakeChart();
-  detach = attachOrders(chart);
+  detach = attachOrders(chart, { isPhone: false });
   stopKeys = listenToKeys(window);
 });
 afterEach(() => {
@@ -41,6 +41,15 @@ afterEach(() => {
 function show(trade: Trade): Painted {
   state.trade.value = trade;
   return chart.paint();
+}
+
+/** Attaches the orders anew, on a screen that is touched. */
+function touchScreen({ isPhone = false } = {}): EventTarget {
+  detach();
+  const touch = Object.assign(new EventTarget(), { matches: true });
+  vi.spyOn(window, "matchMedia").mockReturnValue(touch as MediaQueryList);
+  detach = attachOrders(chart, { isPhone });
+  return touch;
 }
 
 const layer = (): HTMLElement => {
@@ -361,11 +370,23 @@ describe("the layer above the chart", () => {
     expect(layer().dataset["through"]).toBe("true");
   });
 
+  test("has its chips beside the newest bar, and on a phone, where there is no room for them, at the other edge", () => {
+    /** The position lies so near to the last price that its chip has to make room. */
+    const leader = (): readonly number[] => {
+      const lines = show(longTrade()).drawn.filter(({ kind, points }) => kind === "line" && points[1]?.[0] !== PANE.width);
+      return lines.flatMap(({ points }) => points.map(([x]) => x));
+    };
+    expect(layer().dataset["chips"]).toBe("right");
+    expect(Math.min(...leader())).toBeGreaterThan(PANE.width / 2);
+
+    touchScreen({ isPhone: true });
+
+    expect(layer().dataset["chips"]).toBe("left");
+    expect(Math.max(...leader())).toBeLessThan(PANE.width / 2);
+  });
+
   test("has larger chips for fingers, until a mouse is there", () => {
-    detach();
-    const touch = Object.assign(new EventTarget(), { matches: true });
-    vi.spyOn(window, "matchMedia").mockReturnValue(touch as MediaQueryList);
-    detach = attachOrders(chart);
+    const touch = touchScreen();
 
     show(longTrade());
     expect(layer().style.getPropertyValue("--chip")).toBe("32px");

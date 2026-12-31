@@ -138,7 +138,7 @@ function MainChart(): JSX.Element {
   useLayoutEffect(() => {
     if (root.current === null) return undefined;
     const chart = createFiveMinuteChart(root.current, { isPhone: false });
-    const detach = wanted.has("bare") ? () => undefined : attachOrders(chart);
+    const detach = wanted.has("bare") ? () => undefined : attachOrders(chart, { isPhone: false });
     Object.assign(window, { __chart: chart, __detach: detach });
     return () => {
       detach();

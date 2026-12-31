@@ -9,7 +9,7 @@ import { isInPane } from "../chart/primitives.ts";
 import { theme } from "../theme.ts";
 import { createAxisLabels, type Label } from "./axis_labels.ts";
 import type { Places } from "./layout.ts";
-import { CHIP_MARGIN } from "./measures.ts";
+import { CHIP_MARGIN, type ChipsAt } from "./measures.ts";
 import { paneLayer, type Scope } from "./pane_layer.ts";
 import type { Tint } from "./preview_rows.ts";
 import type { Row, Stroke, Tone } from "./rows.ts";
@@ -26,6 +26,7 @@ export interface Picture {
 
 export interface PainterOptions {
   readonly chart: PriceChart;
+  readonly chipsAt: ChipsAt;
   readonly picture: () => Picture;
   readonly textOf: (ticks: number) => string;
 }
@@ -63,7 +64,7 @@ const TINT = 0.13;
  * Computes everything at the moment it is drawn. The library updates the views of a primitive only while the scale
  * follows the bars, that is neither during a drag nor after the trader has pulled the axis.
  */
-export function createPainter({ chart, picture, textOf }: PainterOptions): ISeriesPrimitive<Time> {
+export function createPainter({ chart, chipsAt, picture, textOf }: PainterOptions): ISeriesPrimitive<Time> {
   const labels = createAxisLabels();
   const drawAreas = (scope: Scope): void => {
     for (const area of areasOf(picture().tints, chart)) fillArea(scope, area);
@@ -72,7 +73,7 @@ export function createPainter({ chart, picture, textOf }: PainterOptions): ISeri
     const shown = picture();
     if (shown.isPale) scope.context.globalAlpha = PALE;
     for (const line of linesOf(shown, chart)) drawLine(scope, line);
-    drawLeaders(scope, shown);
+    drawLeaders(scope, shown, chipsAt);
   };
   const views = [paneLayer("the areas of the preview", "bottom", drawAreas), paneLayer("the lines of the orders", "top", drawLines)];
   return {
@@ -167,7 +168,8 @@ function drawLine({ context, bitmapSize, horizontalPixelRatio, verticalPixelRati
   context.stroke();
 }
 
-function drawLeaders({ context, mediaSize, horizontalPixelRatio, verticalPixelRatio }: Scope, { rows, places }: Picture): void {
+function drawLeaders({ context, mediaSize, horizontalPixelRatio, verticalPixelRatio }: Scope, { rows, places }: Picture, chipsAt: ChipsAt): void {
+  const [chipX, lineX] = chipsAt === "left" ? [CHIP_MARGIN - 1, 2] : [mediaSize.width - CHIP_MARGIN + 1, mediaSize.width - 2];
   context.setLineDash([]);
   context.lineWidth = Math.max(1, Math.round(verticalPixelRatio));
   for (const row of rows) {
@@ -175,8 +177,8 @@ function drawLeaders({ context, mediaSize, horizontalPixelRatio, verticalPixelRa
     if (place?.isApart !== true) continue;
     context.strokeStyle = COLOURS[row.tone];
     context.beginPath();
-    context.moveTo((mediaSize.width - CHIP_MARGIN + 1) * horizontalPixelRatio, place.y * verticalPixelRatio);
-    context.lineTo((mediaSize.width - 2) * horizontalPixelRatio, place.lineY * verticalPixelRatio);
+    context.moveTo(chipX * horizontalPixelRatio, place.y * verticalPixelRatio);
+    context.lineTo(lineX * horizontalPixelRatio, place.lineY * verticalPixelRatio);
     context.stroke();
   }
 }

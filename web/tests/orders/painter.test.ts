@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, test } from "vitest";
 import type { Place, Places } from "../../src/orders/layout.ts";
-import { createPainter, type Picture } from "../../src/orders/painter.ts";
+import { createPainter, type PainterOptions, type Picture } from "../../src/orders/painter.ts";
 import type { Row } from "../../src/orders/rows.ts";
 import { theme } from "../../src/theme.ts";
 import { row, stroke } from "./build.ts";
@@ -15,10 +15,10 @@ beforeEach(() => {
 });
 
 /** Paints one picture; `ratio` is the pixel density of the screen. */
-function paint(picture: Partial<Picture>, ratio = 1): Painted {
+function paint(picture: Partial<Picture>, ratio = 1, chipsAt: PainterOptions["chipsAt"] = "right"): Painted {
   const series = chart.chart.addSeries({} as never);
   const textOf = (ticks: number): string => (ticks / 4).toFixed(2);
-  const painter = createPainter({ chart, picture: () => ({ ...empty, ...picture }), textOf });
+  const painter = createPainter({ chart, chipsAt, picture: () => ({ ...empty, ...picture }), textOf });
   series.attachPrimitive(painter);
   return chart.paint(ratio);
 }
@@ -148,7 +148,7 @@ describe("prices on the axis", () => {
 
   test("the library gets the same list as long as there are not more labels than before", () => {
     let rows = [row(), row({ key: "target-11", strokes: [stroke(27671)] })];
-    const painter = createPainter({ chart, picture: () => ({ ...empty, rows }), textOf: String });
+    const painter = createPainter({ chart, chipsAt: "right", picture: () => ({ ...empty, rows }), textOf: String });
     painter.updateAllViews?.();
     const before = painter.priceAxisViews?.();
 
@@ -178,6 +178,16 @@ describe("from a chip to its line", () => {
     expect(end?.[1]).toBe(344);
     expect(start?.[0]).toBeGreaterThan(PANE.width - 40);
     expect(end?.[0]).toBeGreaterThan(start?.[0] ?? PANE.width);
+  });
+
+  test("where the chips lie at the left edge, the connection is left of them", () => {
+    const { drawn } = paint({ rows: [row()], places: placed("stop-12", { y: 384, isApart: true }) }, 1, "left");
+
+    const [start, end] = drawn[1]?.points ?? [];
+    expect([start?.[1], end?.[1]]).toEqual([384, 344]);
+    expect(start?.[0]).toBeLessThan(40);
+    expect(end?.[0]).toBeLessThan(start?.[0] ?? 0);
+    expect(end?.[0]).toBeGreaterThanOrEqual(0);
   });
 
   test("nothing leads to a line that cannot be seen", () => {

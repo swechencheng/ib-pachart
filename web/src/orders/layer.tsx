@@ -8,6 +8,7 @@ import { activeTool, market } from "../state.ts";
 import { Chips } from "./chips.tsx";
 import { choosePrice } from "./drafts.ts";
 import type { PlacedMark } from "./fill_painter.ts";
+import type { ChipsAt } from "./measures.ts";
 import type { Pointer } from "./pointer.ts";
 import { isReady } from "./readiness.ts";
 import type { Row } from "./rows.ts";
@@ -19,13 +20,15 @@ export interface Layer {
 
 interface LayerOptions {
   readonly chart: PriceChart;
+  readonly chipsAt: ChipsAt;
   readonly rows: ReadonlySignal<readonly Row[]>;
   readonly pointer: Pick<Pointer, "plusY" | "mark">;
 }
 
-export function createLayer({ chart, rows, pointer }: LayerOptions): Layer {
+export function createLayer({ chart, chipsAt, rows, pointer }: LayerOptions): Layer {
   const element = document.createElement("div");
   element.className = "order-layer";
+  element.dataset["chips"] = chipsAt;
   chart.root.append(element);
   render(
     <>

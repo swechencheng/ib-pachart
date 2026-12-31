@@ -223,6 +223,11 @@
   touch-action: none;
 }
 
+.order-layer[data-chips="left"] > .order-chip {
+  right: auto;
+  left: var(--margin);
+}
+
 .order-chip[data-tone="entry"] {
   --tone: var(--entry);
 }

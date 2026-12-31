@@ -35,7 +35,7 @@ export function mountSideChart(root: HTMLElement, parts: ShellParts, frame: "15m
 
 function attachLayers(chart: PriceChart, parts: ShellParts): Stop {
   const noOrders = "The orders cannot be shown on the chart. The panel lists them. Load the page again.";
-  const stopOrders = attempt(noOrders, () => parts.attachOrders(chart));
+  const stopOrders = attempt(noOrders, () => parts.attachOrders(chart, { isPhone: false }));
   const stopDrawings = attachDrawingsLater(chart, parts);
   return () => {
     stopDrawings();
