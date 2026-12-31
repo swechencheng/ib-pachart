@@ -46,7 +46,7 @@ export function createFiveMinuteChart(root: HTMLElement, { isPhone }: { readonly
     showLevels(core, { levels: live.levels, shown: shownLevels, yOf, textOf }),
     showBarCount(core, { sessions: live.sessions, isShown: isBarCountShown, yOf }),
     showLastPrice(core, { market: live.store, shown: live.bars["5m"], hasCountdown: true, yOf, textOf }),
-    showReadout(root, core, { name: nameOfChart(), numberOf, textOf, isPhone }),
+    showReadout(root, core, { name: nameOfChart(), numberOf, textOf, isCounted: isBarCountShown, isPhone }),
     showLatestKey(root, core),
   ];
   return {

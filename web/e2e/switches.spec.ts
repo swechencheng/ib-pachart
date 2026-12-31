@@ -1,7 +1,26 @@
+import type { Page } from "@playwright/test";
 import { theme } from "../src/theme.ts";
 import { Desk, gaps } from "./desk.ts";
 import { countPixels } from "./pixels.ts";
 import { expect, test } from "./simulator.ts";
+
+type Listening = typeof globalThis & { painted: string[] };
+
+/** From the next page on every text is written down that is painted on a canvas. */
+async function listenToCanvases(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const painted: string[] = [];
+    (globalThis as Listening).painted = painted;
+    const { fillText } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...place) {
+      painted.push(text);
+      fillText.call(this, text, ...place);
+    };
+  });
+}
+const paintedTexts = (page: Page): Promise<string[]> => page.evaluate(() => (globalThis as Listening).painted);
+/** Prices have decimals and times a colon: only the bar count writes whole numbers. */
+const barNumbers = async (page: Page): Promise<string[]> => (await paintedTexts(page)).filter((text) => /^\d+$/.test(text));
 
 test("a level that is switched off leaves the chart and stays away after a refresh", async ({ page, simulator }) => {
   await Desk.open(page, simulator.url);
@@ -17,6 +36,21 @@ test("a level that is switched off leaves the chart and stays away after a refre
   await new Desk(page).isLive();
   for (const key of await keys.all()) await expect(key).toHaveAttribute("aria-pressed", "false");
   expect(await countPixels(chart, theme.yesterday)).toBe(0);
+});
+
+test("the bars are counted below their lows; switched off, the numbers stay away after a refresh", async ({ page, simulator }) => {
+  await listenToCanvases(page);
+  await Desk.open(page, simulator.url);
+  const key = page.getByRole("button", { name: "Bar count" });
+  await expect.poll(() => barNumbers(page)).toEqual(expect.arrayContaining(["2", "12", "22"]));
+
+  await key.click();
+  await page.reload();
+  await new Desk(page).isLive();
+
+  await expect(key).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await paintedTexts(page)).length).toBeGreaterThan(100);
+  expect(await barNumbers(page)).toEqual([]);
 });
 
 test("the average of twenty bars cannot be switched off", async ({ page, simulator }) => {

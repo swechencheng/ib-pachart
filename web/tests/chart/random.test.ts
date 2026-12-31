@@ -86,7 +86,7 @@ const TRADER: Acts = {
       candles.priceScale().setVisibleRange({ from: middle - 6, to: middle + 6 });
     },
   },
-  "presses Latest": { picture: "any", run: ({ stage }) => stage.root.querySelector("button")?.click() },
+  "presses Latest": { picture: "any", run: ({ stage }) => stage.root.querySelector<HTMLElement>(".latest")?.click() },
   "changes the window": { picture: "still", run: ({ stage, dice }) => stage.resize(dice(500, 1200), dice(300, 700)) },
 };
 
@@ -99,7 +99,7 @@ function begin(seed: number): Story {
   const isMain = seed % 2 === 1;
   const scene = openScene({ size: SIZE, isMain });
   scene.store.reset(contract(dice), false);
-  showReadout(scene.stage.root, scene, { name: signal("MESH7 5m"), textOf: String, numberOf: () => null, isPhone: false });
+  showReadout(scene.stage.root, scene, { name: signal("MESH7 5m"), textOf: String, numberOf: () => null, isCounted: signal(true), isPhone: false });
   showLatestKey(scene.stage.root, scene);
   scene.settle();
   let mouse: number | null = null;
@@ -177,7 +177,7 @@ function expectTexts({ stage, bars, candles, chart, mouse, last }: Story, told: 
   const x = Number(scale.logicalToCoordinate((bars.bars.length - 1) as never));
   const y = Number(candles.priceToCoordinate(last().close * TICK));
   const isNewestShown = x - scale.options().barSpacing / 2 < width && y >= 0 && y <= height;
-  expect(stage.root.querySelector("button")?.hidden, told).toBe(isNewestShown);
+  expect(stage.root.querySelector<HTMLElement>(".latest")?.hidden, told).toBe(isNewestShown);
 }
 
 test.each(STORIES)("whatever happens, the chart tells the truth when it rests (story %i)", async (seed) => {

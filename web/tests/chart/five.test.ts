@@ -142,8 +142,9 @@ test("the bars of the day are counted until that is switched off", () => {
   page.trade(28_001);
   expect(counted(page.frame())).toEqual(["2", "4", "6", "8", "10"]);
 
-  isBarCountShown.value = false;
+  page.root.querySelector<HTMLButtonElement>(".readout button")?.click();
 
+  expect(isBarCountShown.value).toBe(false);
 
   expect(counted(page.frame())).toEqual([]);
 });

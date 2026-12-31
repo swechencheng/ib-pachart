@@ -1,6 +1,6 @@
 /** The line at the top left: which chart this is, and the bar under the pointer or else the newest one. */
 
-import { computed, type ReadonlySignal, signal } from "@preact/signals";
+import { computed, type ReadonlySignal, type Signal, signal } from "@preact/signals";
 import type { MouseEventParams } from "lightweight-charts";
 import { type JSX, render } from "preact";
 import { indexAt } from "../data/bars.ts";
@@ -20,6 +20,8 @@ export interface ReadoutOptions {
   readonly textOf: (ticks: number) => string;
   /** The number of the bar that starts at this time; null when it has none. */
   readonly numberOf: (time: number) => number | null;
+  /** Whether the bars have their numbers below them. */
+  readonly isCounted: Signal<boolean>;
   /** Little room: the prices are there only while a finger holds the crosshair. */
   readonly isPhone: boolean;
 }
@@ -70,7 +72,7 @@ function barAt(bars: readonly Bar[], time: number | null): Bar | null {
 }
 
 /** It is rendered only once: signals fill in the texts. */
-function Readout({ name, textOf, numberOf, isPhone, bar }: ReadoutOptions & { readonly bar: ReadonlySignal<Bar | null> }): JSX.Element {
+function Readout({ name, textOf, numberOf, isCounted, isPhone, bar }: ReadoutOptions & { readonly bar: ReadonlySignal<Bar | null> }): JSX.Element {
   const textFrom = (read: (bar: Bar) => string): ReadonlySignal<string> => computed(() => (bar.value === null ? "" : read(bar.value)));
   const isEmpty = computed(() => bar.value === null);
   return (
@@ -90,17 +92,21 @@ function Readout({ name, textOf, numberOf, isPhone, bar }: ReadoutOptions & { re
           </div>
         ))}
       </dl>
-      {!isPhone && <Averages />}
+      {!isPhone && <Legend isCounted={isCounted} />}
     </>
   );
 }
 
-function Averages(): JSX.Element {
+/** The names of the averages, and the switch of the bar count. The header has no room for it: its end belongs to the warnings. */
+function Legend({ isCounted }: Pick<ReadoutOptions, "isCounted">): JSX.Element {
   return (
     <div class="averages">
       <span data-frame="5m">EMA 20</span>
       <span data-frame="15m">15m</span>
       <span data-frame="1h">1h</span>
+      <button type="button" class="level" aria-pressed={isCounted} onClick={() => (isCounted.value = !isCounted.peek())}>
+        Bar count
+      </button>
     </div>
   );
 }

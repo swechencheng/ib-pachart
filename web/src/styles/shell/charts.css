@@ -112,6 +112,7 @@
 
 .averages {
   display: flex;
+  align-items: baseline;
   gap: 8px;
 }
 
@@ -135,6 +136,15 @@
 .averages > [data-frame="1h"] {
   --line: dashed;
   color: var(--ema-1h);
+}
+
+/* The switch of the bar count: like those of the levels in the header, in the grey of the numbers. */
+.averages > .level {
+  --hue: var(--ink-soft);
+  height: 24px;
+  margin: -3px 0;
+  pointer-events: auto;
+  text-shadow: inherit;
 }
 
 .chart[data-frame="5m"][data-tools="true"] .readout {

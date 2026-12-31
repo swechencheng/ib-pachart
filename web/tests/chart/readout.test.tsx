@@ -8,10 +8,12 @@ import { at, openScene, prices, type Scene, TICK } from "./scene.ts";
 import { closeStage } from "./stage.ts";
 
 const name = signal("MESH7 5m");
+const isCounted = signal(true);
 let grid = { tickSize: TICK, decimals: 2 };
 let scene: Scene;
 beforeEach(() => {
   name.value = "MESH7 5m";
+  isCounted.value = true;
   grid = { tickSize: TICK, decimals: 2 };
   scene = openScene({ isStill: true });
 });
@@ -20,7 +22,7 @@ afterEach(closeStage);
 /** The bars from 190 on are in the regular hours. */
 function show(isPhone = false): () => void {
   const numberOf = (time: number): number | null => (time < at(190) ? null : (time - at(190)) / 300 + 1);
-  const stop = showReadout(scene.stage.root, scene, { name, textOf: (ticks) => priceText(ticks, grid), numberOf, isPhone });
+  const stop = showReadout(scene.stage.root, scene, { name, textOf: (ticks) => priceText(ticks, grid), numberOf, isCounted, isPhone });
   scene.settle();
   return stop;
 }
@@ -89,6 +91,28 @@ test("on the phone there is only the name until a finger holds the crosshair", a
   scene.leave();
   await frame();
   expect(words()).toBe("MESH7 5m");
+});
+
+test("the last word of the legend switches the numbers below the bars on and off", async () => {
+  show();
+  const key = readout()?.querySelector("button");
+  const isPressed = () => key?.getAttribute("aria-pressed");
+  expect(key?.textContent).toBe("Bar count");
+  expect(isPressed()).toBe("true");
+
+  key?.click();
+  expect(isCounted.value).toBe(false);
+  await expect.poll(isPressed).toBe("false");
+
+  key?.click();
+  expect(isCounted.value).toBe(true);
+  await expect.poll(isPressed).toBe("true");
+});
+
+test("on the phone the chart has no switch", () => {
+  show(true);
+
+  expect(readout()?.querySelector("button")).toBeNull();
 });
 
 test("the text changes once per frame, however many prices come", async () => {
