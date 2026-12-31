@@ -9,7 +9,7 @@ Written 2026-12-26. The wire format has its own document, [protocol.md](protocol
   page is refreshed, the socket drops or the server restarts.
 - MES by default; ES, MNQ and NQ one click away. Dark theme. Time axis in the viewer's local time;
   a page that is open while the computer moves to another time zone loads itself again.
-- EMA20 always on. Yesterday's high, low, close and today's high, low, open can be switched on and off. The
+- EMA20 always on. Yesterday's high, low, close, today's high, low, open and the bar count can be switched on and off. The
   EMA20 of the 15-minute and 1-hour chart is drawn on the five-minute chart too. No volume.
 - Wide screen: left third with the 15-minute chart above the 1-hour chart, each with its EMA20 only; the
   five-minute chart and the trading panel beside it. Phone: the five-minute chart and nothing else.
@@ -481,11 +481,15 @@ Black. Candles green and red, muted. Colour carries meaning, one family per kind
 | cyan to blue | EMA20 5m `#6BE4FF` solid 2 px, 15m `#4C9BFF` solid 1 px, 1h `#8390FF` dashed 1 px | same colour for the EMA of the side chart of that timeframe |
 | violet `#B388FF` | yesterday | high and low solid, close dashed |
 | amber `#FFB74D` | today | high and low solid, open dotted |
+| light grey `#A7AEB8` | bar count | the number of every second bar of the regular hours below its low, bar 1 at the open; of thin bars only one per half hour, then one per hour |
 | order roles | entry blue `#5B9DFF`, stop red `#FF6B66`, target green `#3ED598` | full line, label at the axis |
 
 Levels are thin rays that start at the bar that made them. They carry no permanent label, because six tags at the right
 edge would cover the newest candles; name and price appear while the crosshair is on the line. The switches in the header
 have the colours of the lines, so they are the legend too.
+
+The bar count has its switch at the end of the legend in the chart, on the phone on the sheet. The header has no room for
+it: its right end belongs to the warnings.
 
 ### 5.3 Layout
 
