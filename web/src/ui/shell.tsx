@@ -29,6 +29,7 @@ export function Shell({ parts }: Props): JSX.Element {
       data-layout={layout.value}
       data-can-trade={canTrade.value}
       data-account={canTrade.value ? trade.value?.account : undefined}
+      onFocusOut={isPhone ? putBack : undefined}
     >
       <Guard words="The line above the chart has stopped working. Load the page again.">
         {isPhone ? <PhoneHeader /> : <Header />}
@@ -46,6 +47,11 @@ export function Shell({ parts }: Props): JSX.Element {
       </Guard>
     </div>
   );
+}
+
+/** Safari shifts the page to show a field above its keyboard and can leave it there, where no finger scrolls it back. */
+function putBack({ relatedTarget }: FocusEvent): void {
+  if (relatedTarget === null) window.scrollTo(0, 0);
 }
 
 function SideChart({ frame, parts }: Props & { readonly frame: "15m" | "1h" }): JSX.Element {

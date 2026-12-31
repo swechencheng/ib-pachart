@@ -29,6 +29,7 @@ beforeEach(() => {
 afterEach(() => {
   page.remove();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 function fakeChart(name: string, root: HTMLElement): FiveMinuteChart {
@@ -182,6 +183,21 @@ test("the panel of a phone comes and goes with the trader, the chart stays, and 
   react(() => (isPanelOpen.value = false));
   expect(page.all(".panel")).toHaveLength(0);
   expect(news()).toEqual([]);
+});
+
+test("on a phone the page goes back to its place when the keyboard goes, and stays while another field is chosen", () => {
+  const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+  isPanelOpen.value = true;
+  layout.value = "phone";
+  open({ TradingPanel: () => <><input class="one" /><input class="two" /></> });
+  const [one, two] = [page.get<HTMLInputElement>(".one"), page.get<HTMLInputElement>(".two")];
+
+  one.focus();
+  two.focus();
+  expect(scrollTo).not.toHaveBeenCalled();
+
+  two.blur();
+  expect(scrollTo.mock.calls).toEqual([[0, 0]]);
 });
 
 test("a phone that may only look on: one chart and nothing else", async () => {
