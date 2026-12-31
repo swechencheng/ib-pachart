@@ -1,6 +1,21 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { askTrader, dismissToast, market, marketStatus, notify, position, question, status, toasts, trade } from "../src/state.ts";
+import {
+  askTrader,
+  dismissToast,
+  hello,
+  isPanelOpen,
+  isPanelShown,
+  layout,
+  market,
+  marketStatus,
+  notify,
+  position,
+  question,
+  status,
+  toasts,
+  trade,
+} from "../src/state.ts";
 import { EMPTY_TRADE, openPage, positionOf } from "./fake_page.ts";
 
 beforeEach(() => {
@@ -62,4 +77,24 @@ test("the position is the one in the contract on the charts", () => {
 
   trade.value = { ...EMPTY_TRADE, positions: [{ ...positionOf(3), contractId: 99 }] };
   expect(position.value).toBeNull();
+});
+
+test("the panel is there on every screen that has room for it, on a phone when the trader has opened it", () => {
+  for (const wide of ["wide", "middle"] as const) {
+    layout.value = wide;
+    expect(isPanelShown.value).toBe(true);
+  }
+
+  layout.value = "phone";
+  expect(isPanelShown.value).toBe(false);
+  isPanelOpen.value = true;
+  expect(isPanelShown.value).toBe(true);
+});
+
+test("who may only look has no panel, whatever was open", () => {
+  layout.value = "phone";
+  isPanelOpen.value = true;
+  if (hello.value !== null) hello.value = { ...hello.value, canTrade: false };
+
+  expect(isPanelShown.value).toBe(false);
 });

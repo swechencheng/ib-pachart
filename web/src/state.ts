@@ -95,6 +95,9 @@ export interface Toast {
 }
 
 export const layout = signal<Layout>("wide");
+/** A phone shows the chart alone until the trader opens the panel. Every other screen has room for both. */
+export const isPanelOpen = signal(false);
+export const isPanelShown = computed(() => canTrade.value && (layout.value !== "phone" || isPanelOpen.value));
 export const preview = signal<Preview | null>(null);
 /** The price in the field "Price" of the ticket; also a line on the chart that can be dragged. */
 export const draftPrice = signal<number | null>(null);

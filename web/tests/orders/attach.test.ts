@@ -370,6 +370,22 @@ describe("the layer above the chart", () => {
     expect(layer().dataset["through"]).toBe("true");
   });
 
+  test("only shows the orders on a phone whose panel is closed: small chips without keys, and the pointer goes through", () => {
+    touchScreen({ isPhone: true });
+    state.layout.value = "phone";
+
+    show(longTrade());
+    expect(layer().dataset).toMatchObject({ through: "true", keys: "false" });
+    expect(layer().style.getPropertyValue("--chip")).toBe("22px");
+
+    const wakes = chart.wakes();
+    state.isPanelOpen.value = true;
+    expect(chart.wakes()).toBe(wakes + 1);
+    chart.paint();
+    expect(layer().dataset).toMatchObject({ through: "false", keys: "true" });
+    expect(layer().style.getPropertyValue("--chip")).toBe("32px");
+  });
+
   test("has its chips beside the newest bar, and on a phone, where there is no room for them, at the other edge", () => {
     /** The position lies so near to the last price that its chip has to make room. */
     const leader = (): readonly number[] => {

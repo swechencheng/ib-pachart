@@ -109,6 +109,8 @@ export function openPage(): FakeServer {
   state.ask.value = 27641;
   state.toasts.value = [];
   state.question.value = null;
+  state.layout.value = "wide";
+  state.isPanelOpen.value = false;
   chosenQuantity.value = {};
   chosenRule.value = null;
   isReversing.value = false;

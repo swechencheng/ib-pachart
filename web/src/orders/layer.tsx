@@ -4,13 +4,13 @@ import { effect, type ReadonlySignal } from "@preact/signals";
 import { type JSX, render } from "preact";
 import type { PriceChart } from "../chart/api.ts";
 import { priceText } from "../format.ts";
-import { activeTool, market } from "../state.ts";
+import { isPanelShown, market } from "../state.ts";
 import { Chips } from "./chips.tsx";
 import { choosePrice } from "./drafts.ts";
 import type { PlacedMark } from "./fill_painter.ts";
 import type { ChipsAt } from "./measures.ts";
 import type { Pointer } from "./pointer.ts";
-import { isReady } from "./readiness.ts";
+import { isInReach, isReady } from "./readiness.ts";
 import type { Row } from "./rows.ts";
 
 export interface Layer {
@@ -40,7 +40,8 @@ export function createLayer({ chart, chipsAt, rows, pointer }: LayerOptions): La
   );
   const stopMarking = effect(() => {
     element.dataset["pale"] = String(!isReady.value);
-    element.dataset["through"] = String(activeTool.value !== null);
+    element.dataset["through"] = String(!isInReach.value);
+    element.dataset["keys"] = String(isPanelShown.value);
   });
   const handOn = (event: WheelEvent): void => {
     const isUsed = !chart.chart.chartElement().dispatchEvent(new WheelEvent("wheel", event));

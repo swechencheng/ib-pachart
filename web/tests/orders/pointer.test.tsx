@@ -72,9 +72,12 @@ describe("a mouse over the chart", () => {
   });
 });
 
-describe("while a drawing tool is in use", () => {
+describe.each([
+  ["while a drawing tool is in use", () => void (state.activeTool.value = "line")],
+  ["on a phone whose panel is closed", () => void (state.layout.value = "phone")],
+])("%s", (_, happens) => {
   test("nothing of the orders can be found or pulled", () => {
-    state.activeTool.value = "line";
+    happens();
 
     mouse.move(300, STOP, chart.element);
     mouse.down(chart.element, 300, STOP);
@@ -85,6 +88,23 @@ describe("while a drawing tool is in use", () => {
     expect(stage.pointer.plusY.value).toBeNull();
     expect(stage.rowOf("stop-12")?.state).toBe("calm");
   });
+
+  test("a finger on a chip scrolls the chart", () => {
+    happens();
+
+    createHand({ pointerType: "touch" }).down(stage.chipOf("stop-12"), 700, 350);
+
+    expect(chart.isScaleHeld()).toBe(false);
+  });
+});
+
+test("on a phone whose panel is open a finger pulls the chip as on every other screen", () => {
+  state.layout.value = "phone";
+  state.isPanelOpen.value = true;
+
+  createHand({ pointerType: "touch" }).down(stage.chipOf("stop-12"), 700, 350);
+
+  expect(chart.isScaleHeld()).toBe(true);
 });
 
 describe("the plus", () => {

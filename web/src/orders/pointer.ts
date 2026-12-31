@@ -6,13 +6,14 @@
 import { computed, effect, type ReadonlySignal, signal } from "@preact/signals";
 import type { PriceChart } from "../chart/api.ts";
 import { addKeyHandler, KeyOrder } from "../keys.ts";
-import { activeTool, trade } from "../state.ts";
+import { trade } from "../state.ts";
 import { DRAFT_ROW } from "./draft_rows.ts";
 import { choosePrice, dropDrafts } from "./drafts.ts";
 import type { PlacedMark } from "./fill_painter.ts";
 import { createFinder, type Found } from "./finder.ts";
 import { type Gesture, type Hold, listenToHolds } from "./gesture.ts";
 import { pullFrom } from "./pull.ts";
+import { isInReach } from "./readiness.ts";
 import type { Row } from "./rows.ts";
 import { createSight, type Sight } from "./sight.ts";
 
@@ -99,7 +100,7 @@ function letGoOfLost(gesture: Gesture, held: ReadonlySignal<string | null>, rows
     const isSameAccount = account.value === known;
     known = account.value;
     const isHeld = held.value !== null;
-    const isThere = activeTool.value === null && rows.value.some(({ key, grip }) => key === held.value && grip !== null);
+    const isThere = isInReach.value && rows.value.some(({ key, grip }) => key === held.value && grip !== null);
     if (isHeld && !(isThere && isSameAccount)) gesture.cancel();
   });
 }

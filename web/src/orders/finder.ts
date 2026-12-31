@@ -2,9 +2,9 @@
 
 import type { ReadonlySignal } from "@preact/signals";
 import type { PriceChart } from "../chart/api.ts";
-import { activeTool } from "../state.ts";
 import { PLUS_WIDTH } from "./measures.ts";
 import { canOrder } from "./offers.ts";
+import { isInReach } from "./readiness.ts";
 import { byImportance, type Row } from "./rows.ts";
 
 /** Where the pointer is, in CSS pixels from the upper left corner of the pane. */
@@ -38,13 +38,13 @@ const REACH = 5;
 
 export function createFinder(chart: PriceChart, rows: ReadonlySignal<readonly Row[]>): Finder {
   const rowAt = ({ chip, isOnPane, y }: Spot): Found | null => {
-    if (activeTool.peek() !== null) return null;
+    if (!isInReach.peek()) return null;
     if (chip === null) return isOnPane ? lineAt(rows.peek(), y, chart.yOf) : null;
     const row = rows.peek().find(({ key }) => key === chip);
     return row === undefined ? null : { row, price: row.price };
   };
   const isForPlus = (spot: Spot): boolean =>
-    spot.isOnPane && activeTool.peek() === null && canOrder.peek() && rowAt(spot) === null;
+    spot.isOnPane && isInReach.peek() && canOrder.peek() && rowAt(spot) === null;
   return {
     spotOf: (event) => spotOf(event, chart),
     rowAt,

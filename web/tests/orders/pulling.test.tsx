@@ -292,6 +292,7 @@ describe("a drag ends early", () => {
     ["the position is being closed", () => void (state.trade.value = longTrade({ groups: [{ ...openGroup(), isClosing: true }] }))],
     ["the connection is lost", () => void (state.connection.value = "lost")],
     ["a drawing tool is chosen", () => void (state.activeTool.value = "line")],
+    ["the panel of a phone is put away", () => void (state.layout.value = "phone")],
     ["the chart shows another contract", () => void (state.market.value = null)],
   ])("when %s", async (_, happens) => {
     happens();

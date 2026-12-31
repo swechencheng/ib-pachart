@@ -4,7 +4,7 @@ import { computed, effect } from "@preact/signals";
 import { type ISeriesApi, LineSeries } from "lightweight-charts";
 import type { PriceChart } from "../chart/api.ts";
 import { priceText } from "../format.ts";
-import { lastPrice, market, trade } from "../state.ts";
+import { isPanelShown, lastPrice, market, trade } from "../state.ts";
 import { moveChips } from "./chips.tsx";
 import { createFillPainter } from "./fill_painter.ts";
 import { fillMarks } from "./fills.ts";
@@ -38,8 +38,10 @@ export function attachOrders(chart: PriceChart, { isPhone }: { readonly isPhone:
   });
   const fills = createFillPainter({ chart, marks: () => marks.peek() });
   const touch = matchMedia("(pointer: coarse)");
+  /** What can only be looked at stays small. */
+  const height = (): number => chipHeight(touch.matches && isPanelShown.peek());
   const memory = createMemory();
-  const hadOther = (key: string, y: number): boolean => memory.hadOther(key, y, chipHeight(touch.matches));
+  const hadOther = (key: string, y: number): boolean => memory.hadOther(key, y, height());
   const pointer = createPointer({ chart, rows: scene.rows, fillAt: fills.at, hadOther });
   const layer = createLayer({ chart, chipsAt, rows: scene.rows, pointer });
   let places: Places = new Map();
@@ -58,14 +60,14 @@ export function attachOrders(chart: PriceChart, { isPhone }: { readonly isPhone:
   const stopPlacing = chart.onPaint(() => {
     pointer.refresh();
     const rows = scene.rows.peek();
-    places = placeNow(chart, { rows, before: places, pointer, isTouched: touch.matches });
+    places = placeNow(chart, { rows, before: places, pointer, height: height() });
     memory.note(rows, places);
-    moveChips(layer.element, places, { height: chipHeight(touch.matches), ratio: devicePixelRatio, strong: pointer.strong.peek() });
-    fit(layer.element, chart, touch.matches);
+    moveChips(layer.element, places, { height: height(), ratio: devicePixelRatio, strong: pointer.strong.peek() });
+    fit(layer.element, chart, height());
   });
   const repaint = repainterOf(carrier);
   const stopRepainting = effect(() => {
-    for (const shown of [scene.rows, scene.tints, marks, pointer.strong, isReady]) void shown.value;
+    for (const shown of [scene.rows, scene.tints, marks, pointer.strong, isReady, isPanelShown]) void shown.value;
     repaint();
   });
   touch.addEventListener("change", repaint);
@@ -90,15 +92,16 @@ interface Placing {
   readonly rows: readonly Row[];
   readonly before: Places;
   readonly pointer: Pointer;
-  readonly isTouched: boolean;
+  /** That of the chips. */
+  readonly height: number;
 }
 
-function placeNow({ chart, yOf }: PriceChart, { rows, before, pointer, isTouched }: Placing): Places {
+function placeNow({ chart, yOf }: PriceChart, { rows, before, pointer, height }: Placing): Places {
   const last = lastPrice.peek();
   const pane = {
     top: READOUT_HEIGHT,
     height: chart.paneSize().height,
-    chipHeight: chipHeight(isTouched),
+    chipHeight: height,
     lastY: last === null ? null : yOf(last),
     yOf,
     steady: pointer.strong.peek(),
@@ -107,8 +110,8 @@ function placeNow({ chart, yOf }: PriceChart, { rows, before, pointer, isTouched
 }
 
 /** Tells the style sheet what only the chart knows. */
-function fit({ style }: HTMLElement, { chart }: PriceChart, isTouched: boolean): void {
-  const sizes = { "--axis": chart.priceScale("right").width(), "--margin": CHIP_MARGIN, "--chip": chipHeight(isTouched) };
+function fit({ style }: HTMLElement, { chart }: PriceChart, height: number): void {
+  const sizes = { "--axis": chart.priceScale("right").width(), "--margin": CHIP_MARGIN, "--chip": height };
   for (const [name, size] of Object.entries(sizes)) {
     if (style.getPropertyValue(name) !== `${size}px`) style.setProperty(name, `${size}px`);
   }

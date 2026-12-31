@@ -263,6 +263,11 @@
   pointer-events: auto;
 }
 
+/* A phone whose panel is closed only shows the orders. */
+.order-layer[data-keys="false"] .order-chip-key {
+  display: none;
+}
+
 .order-chip[data-movable="true"] {
   cursor: ns-resize;
 }

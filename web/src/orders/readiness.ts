@@ -1,7 +1,7 @@
 /** Whether the page can change orders, and why it cannot: sentences that are empty when it can. */
 
 import { computed } from "@preact/signals";
-import { connection, market, pad, status, trade } from "../state.ts";
+import { activeTool, connection, isPanelShown, market, pad, status, trade } from "../state.ts";
 import { serverSecond } from "../ui/second.ts";
 
 /** Why nothing can be changed at all. */
@@ -12,6 +12,12 @@ export const linkObstacle = computed<string>(() => {
 
 /** Lines can be moved and cancelled. */
 export const isReady = computed(() => linkObstacle.value === "");
+
+/**
+ * Whether a press on the chart can mean an order. With a drawing tool in the hand it draws. A phone only shows the orders
+ * until its panel is open: it is carried around and scrolled with a thumb.
+ */
+export const isInReach = computed(() => activeTool.value === null && isPanelShown.value);
 
 /** Why no order can be sent that only ends the position. */
 export const exitObstacle = computed<string>(() => {
