@@ -101,6 +101,21 @@ test("a longer text above it moves a key as well", async () => {
   expect(pressed).toEqual([]);
 });
 
+test("a phone that has just been turned has its keys in other places, also while no price changes", async () => {
+  const stage = openRows("a");
+  await stage.pass(1000);
+
+  offset = 120;
+  window.dispatchEvent(new Event("resize"));
+  await stage.pass(200);
+  click(stage.key("a"));
+  expect(pressed).toEqual([]);
+
+  await stage.pass(100);
+  click(stage.key("a"));
+  expect(pressed).toEqual(["a"]);
+});
+
 test("scrolling is the trader's own doing: the key under the pointer reacts at once", async () => {
   const stage = openRows("a", "b");
   await stage.pass(1000);

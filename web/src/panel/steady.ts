@@ -25,10 +25,12 @@ export function watchPlaces(root: HTMLElement): () => void {
   const observer = new MutationObserver(look);
   observer.observe(root, { childList: true, characterData: true, subtree: true });
   root.addEventListener("scroll", onScroll, { capture: true, passive: true });
+  window.addEventListener("resize", look); // a phone that is turned: everything has moved, and perhaps no text changes
   look();
   return () => {
     observer.disconnect();
     root.removeEventListener("scroll", onScroll, { capture: true });
+    window.removeEventListener("resize", look);
   };
 }
 
