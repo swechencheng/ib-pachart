@@ -46,12 +46,7 @@ function OpposedCard(): JSX.Element {
 function Card(): JSX.Element {
   return (
     <section class="position" aria-label="Position">
-      <div class="position-line">
-        <b>{open.title}</b>
-        <span class={open.resultClass} data-old={isStale.value}>
-          {open.resultWords}
-        </span>
-      </div>
+      <PositionLine />
       <div class="position-exits">
         <span data-missing={open.isStopMissing}>{open.stopWords}</span>
         <span>{open.targetWords}</span>
@@ -69,6 +64,18 @@ function Card(): JSX.Element {
         </p>
       )}
     </section>
+  );
+}
+
+/** Only for a position that is open. */
+export function PositionLine(): JSX.Element {
+  return (
+    <div class="position-line">
+      <b>{open.title}</b>
+      <span class={open.resultClass} data-old={isStale.value}>
+        {open.resultWords}
+      </span>
+    </div>
   );
 }
 

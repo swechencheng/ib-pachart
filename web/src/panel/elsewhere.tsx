@@ -7,7 +7,7 @@ import { positionName } from "./names.ts";
 import { painted } from "./painted.ts";
 import { instrumentOf } from "./shown_contract.ts";
 
-const others = computed<readonly { readonly symbol: string; readonly words: string }[]>(() => {
+export const others = computed<readonly { readonly symbol: string; readonly words: string }[]>(() => {
   const [trade, shown] = [painted.trade.value, painted.market.value?.symbol];
   if (trade === null || shown === undefined) return [];
   const symbols = new Set([...trade.positions, ...trade.groups, ...trade.armed].map(({ symbol }) => symbol));
