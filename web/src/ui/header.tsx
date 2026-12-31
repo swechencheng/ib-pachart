@@ -9,6 +9,7 @@ import { RollNote } from "./roll_note.tsx";
 import { HoursChoice, LevelSwitches } from "./switches.tsx";
 import { SymbolKeys } from "./symbol_keys.tsx";
 import { Ticker } from "./ticker.tsx";
+import { viewOnlyWords } from "./view_only.ts";
 
 export function Header(): JSX.Element {
   const isKnown = hello.value !== null;
@@ -39,8 +40,7 @@ export function Header(): JSX.Element {
 
 /** Says what to do about it, or just the fact where there is no room for that; the style sheet chooses. */
 function ViewOnly(): JSX.Element {
-  const first = `View only. To trade here add ${hello.value?.address}`;
-  const second = "to server.trading_clients in config/app.json.";
+  const [first, second] = viewOnlyWords(hello.value?.address ?? "");
   return (
     <span class="note view-only" title={`${first} ${second}`}>
       <span class="view-only-hint">

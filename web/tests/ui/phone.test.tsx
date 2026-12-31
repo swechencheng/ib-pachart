@@ -124,6 +124,22 @@ test("Done, the back gesture and a tap on the chart above close it", () => {
   expect(isOpen()).toBe(false);
 });
 
+test("a phone that may only look finds there what has to be done about it, with its own address", () => {
+  react(() => {
+    if (hello.value !== null) hello.value = { ...hello.value, canTrade: false, address: "192.168.1.20" };
+  });
+
+  press("MES");
+
+  expect(page.text(".sheet-view-only")).toBe("View only. To trade here add 192.168.1.20 to server.trading_clients in config/app.json.");
+});
+
+test("a phone that may trade is told nothing of the kind", () => {
+  press("MES");
+
+  expect(page.text("dialog")).not.toContain("View only");
+});
+
 test("a simulation is not taken for the market", () => {
   expect(page.text("header")).toContain("Simulation");
 });

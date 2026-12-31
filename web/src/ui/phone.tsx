@@ -13,6 +13,7 @@ import { RollNote } from "./roll_note.tsx";
 import { BarCountSwitch, HoursChoice, LevelSwitches } from "./switches.tsx";
 import { SymbolKeys } from "./symbol_keys.tsx";
 import { Ticker } from "./ticker.tsx";
+import { viewOnlyWords } from "./view_only.ts";
 
 export function PhoneHeader(): JSX.Element {
   const isOpen = useSignal(false);
@@ -53,6 +54,7 @@ function Sheet({ onClose }: { readonly onClose: () => void }): JSX.Element {
       <LinkLamp />
       {reason !== "" && <p class="sheet-reason">{reason}</p>}
       <RollNote onPick={onClose} />
+      {hello.value?.canTrade === false && <p class="sheet-view-only">{viewOnlyWords(hello.value.address).join(" ")}</p>}
       <button type="button" class="plain-key" onClick={onClose}>
         Done
       </button>
