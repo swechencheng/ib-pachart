@@ -87,6 +87,7 @@
   gap: 14px;
   width: 100%;
   max-width: 560px;
+  height: auto; /* the browser's own `fit-content` takes all there is in Safari */
   max-height: calc(100dvh - var(--header));
   margin: 0 auto;
   padding: 18px 16px calc(14px + env(safe-area-inset-bottom));
