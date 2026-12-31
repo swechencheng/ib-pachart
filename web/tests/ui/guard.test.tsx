@@ -30,6 +30,7 @@ const parts: ShellParts = {
   attachOrders: () => () => {},
   loadDrawings: () => new Promise(() => {}),
   TradingPanel: () => <p>The panel</p>,
+  TradeBar: fragile("bar"),
 };
 
 beforeEach(() => {
@@ -77,6 +78,16 @@ test.each(["wide", "phone"] as const)("on a %s screen the chart goes on without 
   page = show(<Shell parts={parts} />);
 
   expect(page.text(".shell > .failure")).toBe("The line above the chart has stopped working. Load the page again.");
+  expect(page.all('[data-frame="5m"]')).toHaveLength(1);
+});
+
+test("a phone keeps its chart without the line that opens the panel, and says that it is gone", () => {
+  failing.part = "bar";
+  layout.value = "phone";
+
+  page = show(<Shell parts={parts} />);
+
+  expect(page.text(".shell > .failure")).toBe("The line below the chart has stopped working. Load the page again.");
   expect(page.all('[data-frame="5m"]')).toHaveLength(1);
 });
 

@@ -19,6 +19,7 @@ import { server } from "../src/net/api.ts";
 import * as line from "../src/net/line.ts";
 import { attachOrders } from "../src/orders/attach.ts";
 import { TradingPanel } from "../src/panel/panel.tsx";
+import { TradeBar } from "../src/panel/trade_bar.tsx";
 import type { MarketStatus, Status, Trade } from "../src/protocol.ts";
 import * as state from "../src/state.ts";
 import { followWindow } from "../src/ui/layout.ts";
@@ -38,6 +39,7 @@ const parts: ShellParts = {
   attachOrders,
   loadDrawings: () => import("../src/draw/attach.ts"),
   TradingPanel,
+  TradeBar,
 };
 
 startWorld({

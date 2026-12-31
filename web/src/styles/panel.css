@@ -1,6 +1,6 @@
 /*
- * The trading panel from top to bottom, one file for each part. The order counts: the last one makes the others smaller on a
- * laptop.
+ * The trading panel from top to bottom, one file for each part. The order counts: the last two change what stands before
+ * them, one makes it smaller for a laptop, the other larger for a thumb.
  */
 @import "./panel/frame.css";
 @import "./panel/clock.css";
@@ -9,3 +9,4 @@
 @import "./panel/trades.css";
 @import "./panel/foot.css";
 @import "./panel/laptop.css";
+@import "./panel/phone.css";

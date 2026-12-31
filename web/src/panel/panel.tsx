@@ -2,6 +2,7 @@
 
 import type { JSX } from "preact";
 import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
+import { layout } from "../state.ts";
 import { Alerts } from "./alerts.tsx";
 import { DayLine } from "./day.tsx";
 import { Elsewhere } from "./elsewhere.tsx";
@@ -17,9 +18,10 @@ import { Ticket } from "./ticket.tsx";
 
 /**
  * Nothing in here that can be clicked moves by itself: the pad and the ticket have fixed heights, and whatever comes and
- * goes does so below them.
+ * goes does so below them. The lower edge does not scroll; on a phone it is there only for what has to be answered.
  */
 export function TradingPanel(): JSX.Element {
+  const isPhone = layout.value === "phone";
   const root = useRef<HTMLDivElement>(null);
   const stopFrames = useMemo(paintWithFrames, []); // before the first rendering, which shows the painted copies
   useLayoutEffect(() => {
@@ -39,11 +41,12 @@ export function TradingPanel(): JSX.Element {
         <PositionCard />
         <Orders />
         <OlderContract />
+        {isPhone && <DayLine />}
       </div>
       <footer class="panel-foot">
         <Alerts />
         <Elsewhere />
-        <DayLine />
+        {!isPhone && <DayLine />}
       </footer>
     </div>
   );

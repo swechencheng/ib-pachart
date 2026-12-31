@@ -1,0 +1,225 @@
+/*
+ * The trading panel of a phone and the line that opens it. The panel takes a fixed part of the height, so the chart above it
+ * keeps its size while things come and go in here. Everything that can be pressed is large enough for a thumb.
+ */
+
+.trade-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 6px;
+  border-top: 1px solid var(--edge);
+}
+
+.trade-bar > button {
+  flex: none;
+  height: 40px;
+  border-radius: 8px;
+  font-size: 15px;
+  text-align: center;
+}
+
+.trade-bar > .account-key {
+  min-width: 56px;
+}
+
+.trade-bar .long {
+  display: none;
+}
+
+.trade-bar .short {
+  display: inline;
+}
+
+.trade-bar > .panel-key {
+  min-width: 72px;
+  background: var(--ink);
+  color: var(--ground);
+  font-weight: 600;
+}
+
+/* The amount needs its room, the price of the entry stands on the chart as well. */
+.trade-bar .position-line {
+  gap: 8px;
+}
+
+.trade-bar .position-line > b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trade-bar .position-result {
+  flex: none;
+}
+
+/* What is open, and below it the worst that there is to say. */
+.standing {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  align-self: stretch;
+  gap: 1px;
+  min-width: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.standing > p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.standing > .position-line {
+  line-height: 20px;
+}
+
+.standing .position-result {
+  font-size: 19px;
+}
+
+.standing > .standing-note {
+  display: -webkit-box;
+  overflow: hidden;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 14px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.standing > .standing-note[data-level="warn"] {
+  color: var(--warn);
+}
+
+.standing > .standing-note[data-level="bad"] {
+  padding: 1px 6px;
+  background: var(--alarm);
+  color: var(--ground);
+  font-weight: 600;
+}
+
+.shell[data-layout="phone"] > .panel {
+  height: clamp(300px, 55dvh, 460px);
+  padding-bottom: 0;
+  border-left: 0;
+  font-size: 15px;
+}
+
+.shell[data-layout="phone"] .panel-body {
+  --fade: 14px; /* the lowest key is read and pressed as well */
+}
+
+/* Safari would let two fingers zoom whatever scrolls, and in the rest of the page no finger could undo that. */
+.shell[data-layout="phone"] :is(.panel-body, .alerts, .dialog) {
+  touch-action: pan-y;
+}
+
+/* The thumb pulls the whole panel, and not a list in it. */
+.shell[data-layout="phone"] .fills {
+  max-height: none;
+  overflow-y: visible;
+}
+
+/* The bar of the pad is the last one of the chart above it. */
+.shell[data-layout="phone"] .pad {
+  grid-template-rows: auto auto auto;
+}
+
+.shell[data-layout="phone"] .pad-bars {
+  display: none;
+}
+
+.shell[data-layout="phone"] .order-key {
+  height: 54px;
+}
+
+.shell[data-layout="phone"] .order-key[data-size="slim"] {
+  height: 46px;
+}
+
+.shell[data-layout="phone"] .panel :is(.choice > button, .stepper > button, .field, .fold-key, .plain-key, .elsewhere > button) {
+  height: 42px;
+}
+
+.shell[data-layout="phone"] .panel .field {
+  font-size: 18px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.shell[data-layout="phone"] .ticket {
+  grid-template-columns: 74px minmax(0, 1fr);
+}
+
+.shell[data-layout="phone"] .stepper > button {
+  width: 52px;
+}
+
+.shell[data-layout="phone"] .stepper > .field {
+  width: 60px;
+}
+
+.shell[data-layout="phone"] .order-row {
+  grid-template-columns: 4px minmax(0, 1fr) auto 92px 44px;
+  height: 46px;
+}
+
+.shell[data-layout="phone"] :is(.order-fill, .row-key) {
+  height: 42px;
+}
+
+.shell[data-layout="phone"] .panel-foot {
+  padding-bottom: 6px;
+}
+
+.shell[data-layout="phone"] .alerts {
+  max-height: min(204px, 32dvh);
+}
+
+.shell[data-layout="phone"] .dialog-keys > button {
+  height: 46px;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+/* Held sideways the line stands beside the one above the chart, and the panel beside the chart, as narrow as on the desk. */
+@media (min-width: 560px) and (max-height: 500px) {
+  .shell[data-layout="phone"] > .trade-bar {
+    height: var(--header);
+    border-top: 0;
+  }
+
+  .trade-bar > button {
+    height: 34px;
+  }
+
+  /* There is no height for the position and two more lines, but the chart tells the position too. */
+  .standing:has(> .standing-note[data-level="bad"]) > .position-line {
+    display: none;
+  }
+
+  .standing > .position-line + .standing-note:not([data-level="bad"]) {
+    -webkit-line-clamp: 1;
+  }
+
+  .shell[data-layout="phone"] > .panel {
+    height: auto;
+    border-left: 1px solid var(--edge);
+    font-size: 13px;
+  }
+
+  .shell[data-layout="phone"] .alerts {
+    max-height: 124px;
+  }
+
+  .shell[data-layout="phone"] .ticket {
+    grid-template-columns: 62px minmax(0, 1fr);
+  }
+
+  .shell[data-layout="phone"] .order-row {
+    grid-template-columns: 4px minmax(0, 1fr) auto 86px 42px;
+  }
+}

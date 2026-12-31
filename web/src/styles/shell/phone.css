@@ -1,7 +1,8 @@
-/* The phone: the five-minute chart and one line above it, the rest in a sheet. */
+/* The phone: the five-minute chart, one line above it and one below it, the rest in a sheet and in the panel. */
 
 /* The page itself neither moves nor zooms, and a long press on the chart marks no text. */
 .shell[data-layout="phone"] {
+  grid-template-rows: var(--header) minmax(0, 1fr) auto auto;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   touch-action: none;
   user-select: none;
@@ -27,6 +28,11 @@
 
 .shell[data-layout="phone"] .charts {
   border-top: 0;
+}
+
+/* The frame that marks real money goes around what the screen itself has cut out of its edges. */
+.shell[data-layout="phone"][data-account="real"] {
+  padding: max(3px, env(safe-area-inset-top)) max(3px, env(safe-area-inset-right)) max(3px, env(safe-area-inset-bottom)) max(3px, env(safe-area-inset-left));
 }
 
 .symbol-key {
@@ -172,8 +178,36 @@
   color: var(--ink-soft);
 }
 
-/* A phone held sideways has no height for a row with nothing but Done, nor for one row per day. */
-@media (min-width: 560px) and (max-height: 480px) {
+/* Held sideways there is no height for a second line: it stands beside the first one, and the panel beside the chart. */
+@media (min-width: 560px) and (max-height: 500px) {
+  .shell[data-layout="phone"][data-can-trade="true"] {
+    grid-template: var(--header) minmax(0, 1fr) / minmax(0, 1fr) clamp(304px, 42vw, 360px);
+  }
+
+  .shell[data-layout="phone"] > .header {
+    grid-column: 1;
+  }
+
+  .shell[data-layout="phone"] > .trade-bar {
+    grid-area: 1 / 2;
+  }
+
+  .shell[data-layout="phone"] > .charts {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .shell[data-layout="phone"]:has(> .panel) > .charts {
+    grid-column: 1;
+  }
+
+  .shell[data-layout="phone"] > .panel {
+    grid-area: 2 / 2;
+  }
+}
+
+/* Nor is there any for a row with nothing but Done, or for one row per day. */
+@media (min-width: 560px) and (max-height: 500px) {
   .sheet {
     grid-template-columns: 1fr auto;
   }

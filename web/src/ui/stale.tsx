@@ -7,7 +7,7 @@ import { connection, market, marketStatus } from "../state.ts";
 import { lasting } from "./lasting.ts";
 
 /** Shorter interruptions are over before one could read about them. */
-const PATIENCE_MS = 3000;
+export const PATIENCE_MS = 3000;
 
 const withSeconds = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",

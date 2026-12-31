@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { reportOnce } from "../../src/net/report.ts";
 import type { Trade } from "../../src/protocol.ts";
-import { askTrader, hello, layout, market, question, toasts, trade } from "../../src/state.ts";
+import { askTrader, hello, isPanelOpen, layout, market, question, toasts, trade } from "../../src/state.ts";
 import type { FiveMinuteChart, ShellParts } from "../../src/ui/parts.ts";
 import { Shell } from "../../src/ui/shell.tsx";
 import { EMPTY_TRADE, openPage } from "../fake_page.ts";
@@ -78,8 +78,8 @@ function standIns(change: Partial<ShellParts> = {}): ShellParts {
       log.push(`+ ${frame}`);
       return { dispose: () => void log.push(`- ${frame}`) };
     },
-    attachOrders() {
-      log.push("+ orders");
+    attachOrders(_, { isPhone }) {
+      log.push(`+ orders${isPhone ? " phone" : ""}`);
       return () => void log.push("- orders");
     },
     loadDrawings() {
@@ -87,6 +87,7 @@ function standIns(change: Partial<ShellParts> = {}): ShellParts {
       return loading;
     },
     TradingPanel: () => <p>The panel</p>,
+    TradeBar: () => <p class="trade-bar">The bar</p>,
     ...change,
   };
 }
@@ -156,14 +157,42 @@ test("less wide: the side charts go, the five-minute chart and its layers stay a
   expect([...news()].sort()).toEqual(["+ 15m", "+ 1h"]);
 });
 
-test("a phone: one chart and nothing else", async () => {
+test("a phone: one chart with the orders, no drawing tools, and the line that opens the panel", async () => {
+  layout.value = "phone";
+  open();
+  firstPaint();
+  await drawings.arrive();
+
+  expect(news()).toEqual(["+ 5m phone", "+ orders phone"]);
+  expect(hasRoomForTools()).toBe(false);
+  expect(page.all(".panel")).toHaveLength(0);
+  expect(page.all("header button")).toHaveLength(1);
+  expect(page.all(".trade-bar")).toHaveLength(1);
+});
+
+test("the panel of a phone comes and goes with the trader, the chart stays, and there is one clock", () => {
+  layout.value = "phone";
+  open();
+  news();
+
+  react(() => (isPanelOpen.value = true));
+  expect(page.text(".panel")).toBe("The panel");
+  expect(page.all('[role="timer"]')).toHaveLength(1);
+
+  react(() => (isPanelOpen.value = false));
+  expect(page.all(".panel")).toHaveLength(0);
+  expect(news()).toEqual([]);
+});
+
+test("a phone that may only look on: one chart and nothing else", async () => {
+  allowTrading(false);
   layout.value = "phone";
   open();
   firstPaint();
   await drawings.arrive();
 
   expect(news()).toEqual(["+ 5m phone"]);
-  expect(page.all(".panel")).toHaveLength(0);
+  expect(page.all(".panel, .trade-bar")).toHaveLength(0);
   expect(page.all("header button")).toHaveLength(1);
 });
 
@@ -174,12 +203,11 @@ test("from the desk to the phone: the layers go before the chart they lie on, th
   showLayout("phone");
 
   const seen = news();
-  expect(seen.filter((entry) => !/15m|1h/.test(entry))).toEqual(["- orders", "- 5m", "+ 5m phone"]);
+  expect(seen.filter((entry) => !/15m|1h/.test(entry))).toEqual(["- orders", "- 5m", "+ 5m phone", "+ orders phone"]);
 });
 
 test("who may only look on gets neither panel nor orders nor drawings", async () => {
-  if (hello.value !== null) hello.value = { ...hello.value, canTrade: false };
-  trade.value = null;
+  allowTrading(false);
   open();
   firstPaint();
   await drawings.arrive();

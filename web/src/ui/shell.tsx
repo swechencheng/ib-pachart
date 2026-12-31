@@ -2,7 +2,7 @@
 
 import type { JSX } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
-import { canTrade, hello, layout, trade } from "../state.ts";
+import { canTrade, hello, isPanelShown, layout, trade } from "../state.ts";
 import { Countdown } from "./countdown.tsx";
 import { Guard } from "./guard.tsx";
 import { Header } from "./header.tsx";
@@ -21,15 +21,14 @@ interface Props {
 export function Shell({ parts }: Props): JSX.Element {
   const isPhone = layout.value === "phone";
   const isWide = layout.value === "wide";
-  const hasPanel = canTrade.value && !isPhone;
   // The charts wait for the first word of the server: only then it is known what stands beside them.
   const isKnown = hello.value !== null;
   return (
     <div
       class="shell"
       data-layout={layout.value}
-      data-can-trade={hasPanel}
-      data-account={hasPanel ? trade.value?.account : undefined}
+      data-can-trade={canTrade.value}
+      data-account={canTrade.value ? trade.value?.account : undefined}
     >
       <Guard words="The line above the chart has stopped working. Load the page again.">
         {isPhone ? <PhoneHeader /> : <Header />}
@@ -40,7 +39,8 @@ export function Shell({ parts }: Props): JSX.Element {
         {isKnown && <MainChart isPhone={isPhone} parts={parts} />}
         <Waiting />
       </main>
-      {hasPanel && <Panel parts={parts} />}
+      {isPanelShown.value && <Panel hasClock={!isPhone} parts={parts} />}
+      {isPhone && canTrade.value && <Bar parts={parts} />}
       <Guard words="A question could not be shown, so nothing was sent. Load the page again.">
         <QuestionDialog />
       </Guard>
@@ -73,15 +73,25 @@ function MainChart({ isPhone, parts }: Props & { readonly isPhone: boolean }): J
   );
 }
 
-function Panel({ parts: { TradingPanel } }: Props): JSX.Element {
+function Panel({ hasClock, parts: { TradingPanel } }: Props & { readonly hasClock: boolean }): JSX.Element {
   return (
     <aside class="panel" aria-label="Trading">
-      <Guard words="The clock has stopped working. Load the page again.">
-        <Countdown />
-      </Guard>
+      {hasClock && (
+        <Guard words="The clock has stopped working. Load the page again.">
+          <Countdown />
+        </Guard>
+      )}
       <Guard words="The panel has stopped working. Your orders stay at the broker. Load the page again.">
         <TradingPanel />
       </Guard>
     </aside>
+  );
+}
+
+function Bar({ parts: { TradeBar } }: Props): JSX.Element {
+  return (
+    <Guard words="The line below the chart has stopped working. Load the page again.">
+      <TradeBar />
+    </Guard>
   );
 }

@@ -55,7 +55,7 @@
 @keyframes more-below {
   0%,
   98% {
-    mask-image: linear-gradient(to top, transparent, #000000 32px);
+    mask-image: linear-gradient(to top, transparent, #000000 var(--fade, 32px));
   }
 
   100% {

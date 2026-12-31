@@ -13,6 +13,7 @@ import { connectServer } from "./net/api.ts";
 import { createSession } from "./net/session.ts";
 import { attachOrders } from "./orders/attach.ts";
 import { TradingPanel } from "./panel/panel.tsx";
+import { TradeBar } from "./panel/trade_bar.tsx";
 import { exposeToTests } from "./ui/exposed.ts";
 import { followWindow } from "./ui/layout.ts";
 import type { ShellParts } from "./ui/parts.ts";
@@ -27,6 +28,7 @@ const parts: ShellParts = {
   attachOrders,
   loadDrawings: () => import("./draw/attach.ts"),
   TradingPanel,
+  TradeBar,
 };
 
 function socketUrl({ protocol, host }: Location): string {

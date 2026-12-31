@@ -5,7 +5,7 @@ import { expect, test } from "./simulator.ts";
 const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = devices["Pixel 7"];
 test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch });
 
-test("the phone shows one chart and the countdown, nothing else", async ({ page, simulator }) => {
+test("the phone shows one chart and the countdown, and the panel is closed at first", async ({ page, simulator }) => {
   await Desk.open(page, simulator.url);
   await expect(page.locator(".chart")).toHaveCount(1);
   await expect(page.locator("aside.panel")).toHaveCount(0);

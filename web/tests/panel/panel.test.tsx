@@ -2,7 +2,7 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import { TradingPanel } from "../../src/panel/panel.tsx";
 import { isReversing } from "../../src/settings.ts";
-import { ask, hello, lastPrice, market, pad, preview, trade } from "../../src/state.ts";
+import { ask, hello, lastPrice, layout, market, pad, preview, trade } from "../../src/state.ts";
 import { CONTRACT, EMPTY_TRADE, MES, openPage, positionOf } from "../fake_page.ts";
 import { longTrade, openGroup } from "../orders/build.ts";
 import { react, show } from "../ui/render.ts";
@@ -27,6 +27,19 @@ test("below them everything that comes and goes, and the day in its own place at
 
   expect(stage.all(".panel-body > *").map((part) => part.className)).toEqual(["pad", "panel-reason", "ticket", "position", "orders", "older"]);
   expect(stage.all(".panel-foot > *").map((part) => part.className)).toEqual(["alerts", "elsewhere", "day"]);
+});
+
+test("a phone has no height to spare: the day scrolls with the rest, the lower edge belongs to what has to be answered", () => {
+  const stage = openStage(<TradingPanel />, () => (layout.value = "phone"));
+
+  expect(stage.all(".panel-body > *").map((part) => part.className)).toEqual(["pad", "panel-reason", "ticket", "day"]);
+  expect(stage.get(".panel-foot").childNodes).toHaveLength(0);
+
+  const alerts = [{ kind: "roll", subject: "MES", level: "warn", text: "the roll waits", orderIds: [], missing: null } as const];
+  stage.frame(() => (trade.value = longTrade({ alerts })));
+
+  expect(stage.all(".panel-body > *").map((part) => part.className)).toEqual(["pad", "panel-reason", "ticket", "position", "orders", "day"]);
+  expect(stage.all(".panel-foot > *").map((part) => part.className)).toEqual(["alerts"]);
 });
 
 test("the reason has its place also when there is none, and it is told to those who do not see it", () => {

@@ -16,9 +16,7 @@ export function mountMainChart(root: HTMLElement, parts: ShellParts, isPhone: bo
   return attempt("The chart could not be drawn. Load the page again.", () => {
     const chart = parts.createFiveMinuteChart(root, { isPhone });
     // A restart of the server can give or take the right to trade. The chart stays.
-    const stopLayers = isPhone
-      ? nothing
-      : effect(() => (canTrade.value ? untracked(() => attachLayers(chart, parts)) : undefined));
+    const stopLayers = effect(() => (canTrade.value ? untracked(() => attachLayers(chart, parts, isPhone)) : undefined));
     return () => {
       stopLayers();
       chart.dispose();
@@ -33,10 +31,10 @@ export function mountSideChart(root: HTMLElement, parts: ShellParts, frame: "15m
   });
 }
 
-function attachLayers(chart: PriceChart, parts: ShellParts): Stop {
+function attachLayers(chart: PriceChart, parts: ShellParts, isPhone: boolean): Stop {
   const noOrders = "The orders cannot be shown on the chart. The panel lists them. Load the page again.";
-  const stopOrders = attempt(noOrders, () => parts.attachOrders(chart, { isPhone: false }));
-  const stopDrawings = attachDrawingsLater(chart, parts);
+  const stopOrders = attempt(noOrders, () => parts.attachOrders(chart, { isPhone }));
+  const stopDrawings = isPhone ? nothing : attachDrawingsLater(chart, parts); // a phone has no room for the tools
   return () => {
     stopDrawings();
     stopOrders();

@@ -16,4 +16,6 @@ export interface ShellParts {
   loadDrawings(): Promise<{ attachDrawings(chart: PriceChart): () => void }>;
   /** Everything of the panel below the clock. */
   readonly TradingPanel: ComponentType;
+  /** The line below the chart of a phone, with the key that opens the panel. */
+  readonly TradeBar: ComponentType;
 }
