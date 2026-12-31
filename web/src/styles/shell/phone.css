@@ -35,6 +35,17 @@
   padding: max(3px, env(safe-area-inset-top)) max(3px, env(safe-area-inset-right)) max(3px, env(safe-area-inset-bottom)) max(3px, env(safe-area-inset-left));
 }
 
+/* Above the chart: with the panel open it is low, and the keys of the orders lie on it. The countdown stays free, and the price
+ * below a message stands on the axis as well. */
+.shell[data-layout="phone"] .toasts {
+  --clock: 104px;
+
+  top: calc(3px - var(--header));
+  bottom: auto;
+  left: 6px;
+  max-width: min(286px, 100% - var(--clock));
+}
+
 .symbol-key {
   height: 28px;
   padding: 0 9px;
@@ -181,7 +192,14 @@
 /* Held sideways there is no height for a second line: it stands beside the first one, and the panel beside the chart. */
 @media (min-width: 560px) and (max-height: 500px) {
   .shell[data-layout="phone"][data-can-trade="true"] {
-    grid-template: var(--header) minmax(0, 1fr) / minmax(0, 1fr) clamp(304px, 42vw, 360px);
+    --side: clamp(304px, 42vw, 360px);
+
+    grid-template: var(--header) minmax(0, 1fr) / minmax(0, 1fr) var(--side);
+  }
+
+  /* While the panel is closed the chart is wider than the line above it. */
+  .shell[data-layout="phone"][data-can-trade="true"] .toasts {
+    max-width: min(286px, 100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - var(--side) - var(--clock));
   }
 
   .shell[data-layout="phone"] > .header {
