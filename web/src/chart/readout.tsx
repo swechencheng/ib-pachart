@@ -97,15 +97,19 @@ function Readout({ name, textOf, numberOf, isCounted, isPhone, bar }: ReadoutOpt
   );
 }
 
-/** The names of the averages, and the switch of the bar count. The header has no room for it: its end belongs to the warnings. */
+/**
+ * The names of the averages, and the switch of the bar count. The header has no room for it: its end belongs to the warnings.
+ * It has no line on the chart that would show its state, so it says in words when it is off.
+ */
 function Legend({ isCounted }: Pick<ReadoutOptions, "isCounted">): JSX.Element {
+  const off = computed(() => (isCounted.value ? "" : " off"));
   return (
     <div class="averages">
       <span data-frame="5m">EMA 20</span>
       <span data-frame="15m">15m</span>
       <span data-frame="1h">1h</span>
       <button type="button" class="level" aria-pressed={isCounted} onClick={() => (isCounted.value = !isCounted.peek())}>
-        Bar count
+        Bar count<span aria-hidden="true">{off}</span>
       </button>
     </div>
   );

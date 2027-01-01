@@ -136,17 +136,25 @@ test("a level that is switched off disappears", () => {
   expect(levelsIn(page.frame())).toBe(before - 1);
 });
 
-test("the bars of the day are counted until that is switched off", () => {
+test("the bars of the day are counted until that is switched off, and the switch says so", async () => {
   open();
   const counted = (strokes: readonly Stroke[]): string[] => textsIn(strokes).filter((text) => /^\d+$/.test(text));
   page.trade(28_001);
   expect(counted(page.frame())).toEqual(["2", "4", "6", "8", "10"]);
+  const key = page.root.querySelector<HTMLButtonElement>(".readout button");
+  expect(key?.textContent).toBe("Bar count");
 
-  page.root.querySelector<HTMLButtonElement>(".readout button")?.click();
+  key?.click();
 
   expect(isBarCountShown.value).toBe(false);
-
   expect(counted(page.frame())).toEqual([]);
+  await frame();
+  expect(key?.textContent).toBe("Bar count off");
+
+  key?.click();
+
+  await frame();
+  expect(key?.textContent).toBe("Bar count");
 });
 
 test("another symbol brings its own name, tick size and decimals", async () => {
