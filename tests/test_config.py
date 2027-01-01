@@ -11,6 +11,7 @@ import pytest
 from pachart.config import (
     AccountKind,
     AppConfig,
+    Config,
     GatewayConfig,
     OrdersConfig,
     RiskConfig,
@@ -20,6 +21,7 @@ from pachart.config import (
     trading_config,
 )
 from pachart.errors import ConfigError
+from tests.sample_config import SAMPLES, sample_config
 
 PAPER = AccountKind.PAPER
 REAL = AccountKind.REAL
@@ -32,28 +34,35 @@ def write(folder, name: str, content: object) -> None:
 # --- the files in the repository ------------------------------------------------------------------------
 
 
-def test_the_shipped_files_are_valid():
-    config = load_config()
+@pytest.fixture
+def shipped(tmp_path) -> Config:
+    """What a computer starts with."""
+    return load_config(sample_config(tmp_path / "config"))
 
-    assert config.app.gateway.port == 4001
-    assert config.app.instruments.default == "MES"
-    assert config.app.instruments.symbols == ("MES", "ES", "MNQ", "NQ")
-    assert config.trading[PAPER].gateway.port == 4002
-    assert config.trading[REAL].gateway.port == 4001
+
+def test_the_shipped_files_are_valid(shipped):
+    assert shipped.app.gateway.port == 4001
+    assert shipped.app.server.port == 8777
+    assert shipped.app.instruments.default == "MES"
+    assert shipped.app.instruments.symbols == ("MES", "ES", "MNQ", "NQ")
+    assert shipped.trading[PAPER].gateway.port == 4002
+    assert shipped.trading[REAL].gateway.port == 4001
+
+
+def test_only_the_computer_itself_may_trade_until_its_user_allows_more(shipped):
+    assert shipped.app.server.trading_clients == ("127.0.0.1", "::1")
 
 
 @pytest.mark.parametrize("kind", list(AccountKind))
-def test_the_shipped_distances_are_wider_in_the_nasdaq_and_those_of_the_program_are_the_same(kind):
-    for orders in (load_config().trading[kind].orders, OrdersConfig()):
+def test_the_shipped_distances_are_wider_in_the_nasdaq_and_those_of_the_program_are_the_same(shipped, kind):
+    for orders in (shipped.trading[kind].orders, OrdersConfig()):
         assert (orders.stop_ticks.of("ES"), orders.stop_ticks.of("NQ")) == (20, 80)
         assert (orders.max_chase_ticks.of("ES"), orders.max_chase_ticks.of("NQ")) == (4, 16)
         assert (orders.trail_swing_ticks.of("ES"), orders.trail_swing_ticks.of("NQ")) == (3, 10)
 
 
-def test_the_shipped_client_ids_are_all_different():
-    config = load_config()
-
-    ids = [config.app.gateway.client_id, *(item.gateway.client_id for item in config.trading.values())]
+def test_the_shipped_client_ids_are_all_different(shipped):
+    ids = [shipped.app.gateway.client_id, *(item.gateway.client_id for item in shipped.trading.values())]
     assert len(set(ids)) == 3
 
 
@@ -61,9 +70,8 @@ def test_no_file_holds_an_account_number():
     """Account ids look like DU1234567 or U1234567; they must never be committed."""
     import re
 
-    from pachart.config import CONFIG_DIR
-
-    for path in CONFIG_DIR.glob("*.json"):
+    assert [path.name for path in SAMPLES] == ["app.json.sample", "paper.json.sample", "real.json.sample"]
+    for path in SAMPLES:
         assert not re.search(r"\b[DU]{1,2}\d{6,}\b", path.read_text(encoding="utf-8")), path.name
 
 

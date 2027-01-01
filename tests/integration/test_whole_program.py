@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
-import shutil
 import signal
 from itertools import pairwise
 
 import pytest
 
 from tests.integration.page import Page, open_page
-from tests.integration.program import ROOT, Program
+from tests.integration.program import Program
+from tests.sample_config import sample_config
 
 BUY, SELL = 1, -1
 BAR = 300
@@ -266,8 +266,7 @@ async def test_real_account_is_used_only_after_the_switch_and_never_at_a_start(t
 
 
 async def test_a_computer_that_is_not_listed_can_only_look(tmp_path):
-    config = tmp_path / "config"
-    shutil.copytree(ROOT / "config", config)
+    config = sample_config(tmp_path / "config")
     shared = json.loads((config / "app.json").read_text())
     shared["server"]["trading_clients"] = ["192.0.2.1"]
     (config / "app.json").write_text(json.dumps(shared))

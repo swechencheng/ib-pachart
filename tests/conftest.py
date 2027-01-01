@@ -4,10 +4,21 @@ from __future__ import annotations
 
 import socket
 import urllib.request
+from pathlib import Path
 
 import pytest
 
+from tests.sample_config import sample_config
+
 GATEWAY_PORTS = frozenset({4001, 4002, 7496, 7497})
+
+
+@pytest.fixture
+def checkout_config(monkeypatch, tmp_path_factory) -> Path:
+    """Stands in for `config/` when the command line names no other folder."""
+    folder = sample_config(tmp_path_factory.mktemp("checkout") / "config")
+    monkeypatch.setattr("pachart.cli.CONFIG_DIR", folder)
+    return folder
 
 
 @pytest.fixture(autouse=True)

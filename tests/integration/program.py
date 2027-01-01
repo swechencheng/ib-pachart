@@ -11,6 +11,8 @@ from typing import Final, Self
 
 import aiohttp
 
+from tests.sample_config import sample_config
+
 ROOT: Final = Path(__file__).resolve().parents[2]
 HOST: Final = "127.0.0.1"
 START_SECONDS: Final = 20.0
@@ -31,7 +33,7 @@ class Program:
         self.port = _free_port()
         self.url = f"http://{HOST}:{self.port}"
         self._folder = folder
-        self._config = config
+        self._config = sample_config(folder / "config") if config is None else config
         self._next_bar_in = next_bar_in
         self._start_at = start_at
         self._process: asyncio.subprocess.Process | None = None
@@ -46,8 +48,7 @@ class Program:
 
     async def start(self) -> None:
         arguments = ["--host", HOST, "--port", str(self.port), "--data", str(self._folder / "data")]
-        if self._config is not None:
-            arguments += ["--config", str(self._config)]
+        arguments += ["--config", str(self._config)]
         if self._next_bar_in is not None:
             arguments += ["--next-bar-in", str(self._next_bar_in)]
         if self._start_at is not None:

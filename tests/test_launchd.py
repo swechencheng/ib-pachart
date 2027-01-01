@@ -22,6 +22,7 @@ def job() -> dict:
     return plistlib.loads(SAMPLE.read_text(encoding="utf-8").replace("__CHECKOUT__", CHECKOUT).encode())
 
 
+@pytest.mark.usefixtures("checkout_config")
 def test_the_job_runs_the_program_of_the_checkout(job, monkeypatch):
     started = []
 

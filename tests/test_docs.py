@@ -20,8 +20,12 @@ NAME = re.compile(r"`([A-Za-z_]\w*)`")
 
 
 def _find(path: str) -> Path | None:
-    """The file or folder a document means: seen from the project, or from the package."""
-    return next((full for full in (ROOT / path, ROOT / "pachart" / path) if full.exists()), None)
+    """The file or folder a document means: seen from the project, or from the package.
+
+    Of a file that every computer has for itself the repository holds a sample.
+    """
+    places = (ROOT / path, ROOT / "pachart" / path, ROOT / f"{path}.sample")
+    return next((full for full in places if full.exists()), None)
 
 
 @pytest.mark.parametrize("document", DOCUMENTS, ids=lambda path: path.name)

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import shutil
 import signal
 import subprocess
 import sys
@@ -19,7 +18,10 @@ from pachart import cli
 from pachart.app import Setup
 from pachart.config import CONFIG_DIR, ROOT
 from pachart.errors import LockHeld, StoreError
+from tests.sample_config import sample_config
 from tests.server.stage import Stage, answer, free_port, stop_by
+
+pytestmark = pytest.mark.usefixtures("checkout_config")
 
 BAR = 300
 MOMENT = "2027-03-14T21:59:50Z"
@@ -40,10 +42,8 @@ def started(monkeypatch) -> list[Setup]:
 
 @pytest.fixture
 def config(tmp_path) -> Path:
-    """A copy of the configuration that a test may change."""
-    folder = tmp_path / "config"
-    shutil.copytree(CONFIG_DIR, folder)
-    return folder
+    """A configuration in a folder that the command line has to name."""
+    return sample_config(tmp_path / "config")
 
 
 def change(folder: Path, block: str, **values: object) -> None:
@@ -76,10 +76,13 @@ def test_the_real_program_runs_as_configured(started, config):
     assert abs(setup.clock.now() - time.time()) < 1
 
 
-def test_without_any_option_the_configuration_of_the_checkout_counts(started):
+def test_without_any_option_the_configuration_of_the_checkout_counts(started, checkout_config):
+    change(checkout_config, "server", port=8790)
+
     assert cli.main(["run"]) == 0
 
-    assert started[0].config.app.server.port == 8777
+    assert ROOT / "config" == CONFIG_DIR
+    assert started[0].config.app.server.port == 8790
     assert started[0].data_dir == ROOT / "data" / "live"
     assert started[0].log_dir == Path.home() / "Library" / "Logs" / "pachart"
 
