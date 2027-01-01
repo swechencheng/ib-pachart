@@ -23,7 +23,11 @@ the logins that shall trade).
 python3.13 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 (cd web && npm ci && npm run build)
+for name in app paper real; do cp -n config/$name.json.sample config/$name.json; done
 ```
+
+The last line makes your own configuration out of the samples and leaves files alone that are already there. git ignores the
+three files, so what you change in them stays on this computer.
 
 Try it without a gateway. Market and broker are simulated, the data goes to a folder of its own, the page says so. That market never
 closes: there is no daily break in it and no closing before one.
@@ -107,6 +111,7 @@ cd web && npm test && npm run lint && npm run build && npm run e2e
 
 `tests/integration` plays whole trades, outages and the roll through all parts and takes two to three minutes; leave it out while you work on
 one part (`--ignore=tests/integration`). `npm run e2e` drives the built page in the installed Chrome against the simulated market.
+All tests take their configuration from the samples, never from your own files.
 
 - [docs/design.md](docs/design.md): the parts, the rules they follow and the reasons
 - [docs/protocol.md](docs/protocol.md): the messages between server and page
