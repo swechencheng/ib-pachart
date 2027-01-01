@@ -61,6 +61,13 @@ function zoom(spacing: number): void {
   scene.settle();
 }
 const multiples = (step: number, last: number): number[] => Array.from({ length: Math.floor(last / step) }, (_, index) => (index + 1) * step);
+/** A whole day and the one after it, up to the end of its regular hours. */
+function showTwoDays(): void {
+  scene.store.reset([...closes(at(0), prices(276)), ...closes(at(DAY), prices(FIRST + COUNT))], false);
+  scene.settle();
+}
+/** As thin as the chart lets the bars become. */
+const zoomOut = (): void => zoom(0);
 const yOf = (ticks: number): number => scene.candles.priceToCoordinate(ticks * TICK) ?? Number.NaN;
 const xOf = (index: number): number => scene.chart.timeScale().timeToCoordinate(at(index) as never) ?? Number.NaN;
 
@@ -134,17 +141,23 @@ test.each([
   expect(shown).toEqual(multiples(step, 70).slice(-shown.length));
 });
 
-test("bars like hairs have no numbers", () => {
-  zoom(1);
+test("however far the trader zooms out, each of the days in the picture has its numbers", () => {
+  showTwoDays();
 
-  expect(numbers()).toEqual([]);
+  zoomOut();
+
+  const shown = numbers();
+  expect(shown.slice(-3)).toEqual([24, 48, 72]);
+  expect(shown).toEqual([...multiples(24, COUNT), ...multiples(24, COUNT)].slice(-shown.length));
+  expect(shown.length).toBeGreaterThan(3);
 });
 
 test("the numbers never touch each other", () => {
-  for (let spacing = 1.5; spacing <= 16; spacing += 0.5) {
+  showTwoDays();
+  for (let spacing = 1; spacing <= 16; spacing += 0.25) {
     zoom(spacing);
     const places = draw().map(({ x }) => x);
-    expect(places.length).toBeGreaterThan(4);
+    expect(places.length, `at ${spacing} pixels`).toBeGreaterThan(4);
     const distances = places.slice(1).map((x, index) => x - (places[index] ?? 0));
     expect(Math.min(...distances), `at ${spacing} pixels`).toBeGreaterThanOrEqual(16);
   }

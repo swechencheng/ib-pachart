@@ -16,8 +16,11 @@ const HEIGHT = 8;
 const GAP = 5;
 /** What has to stay free between two numbers. */
 const AIR = 6;
-/** One of so many bars has a number: every second one, and when these get too dense, one for each half hour or each hour. */
-const STEPS: readonly number[] = [2, 6, 12];
+/**
+ * One of so many bars has a number: every second one, and when these get too dense, one for each half hour, each hour or
+ * every two hours. The last step fits the thinnest bars of the chart, so that no day is ever without its numbers.
+ */
+const STEPS: readonly number[] = [2, 6, 12, 24];
 /** So much of its own place a candle takes to each side. */
 const HALF_CANDLE = 0.38;
 
