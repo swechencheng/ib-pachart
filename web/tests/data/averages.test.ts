@@ -1,8 +1,7 @@
 import { expect, test } from "vitest";
-import { Average, HigherAverage } from "../../src/data/averages.ts";
+import { Average } from "../../src/data/averages.ts";
 import { BarStore } from "../../src/data/bars.ts";
-import { FrameBars } from "../../src/data/frames.ts";
-import { closes, OPEN } from "./build.ts";
+import { closes, higherAverage, OPEN } from "./build.ts";
 
 const prices = Array.from({ length: 130 }, (_, index) => 1000 + Math.round(40 * Math.sin(index / 7)) + index);
 
@@ -59,20 +58,34 @@ test("there is no value outside of the bars", () => {
   expect([average.at(-1), average.at(18), average.at(prices.length)]).toEqual([null, null, null]);
 });
 
-test("the higher average is what the longer chart showed when each bar closed", () => {
-  const bars = closes(OPEN, prices);
+/** What the longer chart shows after so many bars, when each of its own is three of them. */
+const shownAfter = (count: number): number | null =>
+  textbook(prices.slice(0, count).filter((_, index) => index % 3 === 2 || index === count - 1)).at(-1) ?? null;
+
+test("the higher average has the values of the longer chart, each at the last bar of its long bar", () => {
   const store = new BarStore();
-  const long = new FrameBars(store, (time) => time - ((time - OPEN) % 900));
-  const higher = new HigherAverage(store, long, new Average(long));
-  store.reset(bars, false);
+  const higher = higherAverage(store);
+  store.reset(closes(OPEN, prices.slice(0, 129)), false);
 
-  const seen = bars.map((_, index) => {
-    const then = new BarStore();
-    const thenLong = new FrameBars(then, (time) => time - ((time - OPEN) % 900));
-    const average = new Average(thenLong);
-    then.reset(bars.slice(0, index + 1), false);
-    return thenLong.bars.length > 20 ? average.at(thenLong.bars.length - 1) : null;
-  });
+  expectClose(all(higher, 129), Array.from({ length: 129 }, (_, index) => (index % 3 === 2 ? shownAfter(index + 1) : null)));
+});
 
-  expectClose(all(higher, bars.length), seen);
+test("while a long bar runs the higher average ends at the newest bar, with the value of now", () => {
+  const store = new BarStore();
+  const higher = higherAverage(store);
+  const ends = (): readonly (number | null)[] => [125, 126, 127].map((index) => higher.at(index));
+
+  store.reset(closes(OPEN, prices.slice(0, 127)), false);
+  expectClose(ends(), [shownAfter(126), shownAfter(127), null]);
+
+  store.put(closes(OPEN, prices).slice(127, 128));
+  expectClose(ends(), [shownAfter(126), null, shownAfter(128)]);
+});
+
+test("a long bar that a break cuts short has its value at the last bar it got", () => {
+  const store = new BarStore();
+  const higher = higherAverage(store);
+  store.reset(closes(OPEN, prices).filter((_, index) => index !== 100 && index !== 101), false);
+
+  expectClose([98, 99, 100, 101].map((index) => higher.at(index)), [shownAfter(99), shownAfter(100), null, null]);
 });

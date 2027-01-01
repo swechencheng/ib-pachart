@@ -1,7 +1,9 @@
 /** Small builders for the tests of the data layer. */
 
+import { Average, HigherAverage } from "../../src/data/averages.ts";
+import { FrameBars } from "../../src/data/frames.ts";
+import type { Bar, BarSource } from "../../src/data/types.ts";
 import type { SessionRow } from "../../src/protocol.ts";
-import type { Bar } from "../../src/data/types.ts";
 
 export const DAY = 86_400;
 export const HOUR = 3_600;
@@ -27,4 +29,10 @@ export function closes(start: number, prices: readonly number[]): readonly Bar[]
     const open = prices[index - 1] ?? price;
     return bar(start + index * 300, open, Math.max(open, price) + 1, Math.min(open, price) - 1, price);
   });
+}
+
+/** The average of a longer chart, each bar of which is three of the bars that `source` will get. */
+export function higherAverage(source: BarSource): HigherAverage {
+  const long = new FrameBars(source, (time) => time - ((time - OPEN) % 900));
+  return new HigherAverage(source, long, new Average(long));
 }

@@ -6,7 +6,7 @@ import { type Grid, measuresOf } from "../../src/chart/look.ts";
 import { Average } from "../../src/data/averages.ts";
 import { BarStore } from "../../src/data/bars.ts";
 import type { Bar } from "../../src/data/types.ts";
-import { bar, closes, OPEN } from "../data/build.ts";
+import { bar, closes, higherAverage, OPEN } from "../data/build.ts";
 import { openStage, type Stage } from "./stage.ts";
 
 export const TICK = 0.25;
@@ -28,6 +28,7 @@ export interface Scene extends ChartCore {
   readonly stage: Stage;
   readonly store: BarStore;
   readonly average: ISeriesApi<"Line">;
+  readonly higher: ISeriesApi<"Line">;
   /** The newest bar of the store. */
   last(): Bar;
   /** The candles on the chart, in ticks. */
@@ -62,12 +63,16 @@ export function openScene(options: SceneOptions = {}): Scene {
   stage.calm(isStill);
   const store = new BarStore();
   const values = new Average(store);
+  const higher = higherAverage(store);
   store.reset(closes(OPEN, prices(length)), false);
   const core = createCore(stage.root, {
     role: { isMain, isPhone: false },
     source: store,
     size,
-    averages: [{ frame: "5m", values, isOwn: true }],
+    averages: [
+      { frame: "5m", values, isOwn: true },
+      { frame: "15m", values: higher, isOwn: false },
+    ],
     grid: () => grid,
   });
   const settle = (): void => {
@@ -85,6 +90,7 @@ export function openScene(options: SceneOptions = {}): Scene {
     stage,
     store,
     average: core.chart.panes()[0]?.getSeries()[1] as ISeriesApi<"Line">,
+    higher: core.chart.panes()[0]?.getSeries()[2] as ISeriesApi<"Line">,
     settle,
     point(x, y) {
       mouse("mouseenter", x, y);

@@ -94,6 +94,24 @@ test("the average follows the price, finished bars at once and the running one a
   expect(lastAverage()).toBeCloseTo(before + (100 * 2) / 21, 5);
 });
 
+test("the end of a longer average goes along with the newest bar and stays where its long bar ends", () => {
+  const ends = (): readonly unknown[] => scene.higher.data().slice(-2).map(({ time }) => time);
+  expect(ends()).toEqual([at(197), at(199)]); // the long bars begin with the bars 195 and 198
+
+  const seen = [200, 201, 202, 203].map((index) => {
+    scene.store.put([flat(index)]);
+    scene.stage.frame();
+    return ends();
+  });
+
+  expect(seen).toEqual([
+    [at(197), at(200)],
+    [at(200), at(201)],
+    [at(200), at(202)],
+    [at(200), at(203)],
+  ]);
+});
+
 test("an average that is due just before a new candle is drawn waits for it", () => {
   const last = scene.last();
   for (const close of [last.high, last.low]) {

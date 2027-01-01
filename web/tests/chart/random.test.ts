@@ -10,8 +10,9 @@ import { showLatestKey } from "../../src/chart/latest_key.ts";
 import { measuresOf } from "../../src/chart/look.ts";
 import { showReadout } from "../../src/chart/readout.tsx";
 import { Average } from "../../src/data/averages.ts";
+import { BarStore } from "../../src/data/bars.ts";
 import type { Bar } from "../../src/data/types.ts";
-import { closes, OPEN } from "../data/build.ts";
+import { closes, higherAverage, OPEN } from "../data/build.ts";
 import { openScene, prices, type Scene, TICK } from "./scene.ts";
 import { closeStage } from "./stage.ts";
 
@@ -160,11 +161,15 @@ function edgeOf({ chart, bars, room }: Story): { readonly time: number | null; r
   return { time: bars.bars[Math.floor(edge)]?.time ?? null, part: edge % 1, room: room() };
 }
 
-function expectBars({ store, bars, drawn, average }: Story, told: string): void {
+function expectBars({ store, bars, drawn, average, higher }: Story, told: string): void {
   expect(drawn(), told).toEqual(bars.bars);
-  const values = new Average(store);
-  const line = bars.bars.map(({ time }, index) => ({ time, value: values.at(bars.start + index) }));
-  expect(average.data(), told).toEqual(line.flatMap(({ time, value }) => (value === null ? [] : [{ time, value: value * TICK }])));
+  const copy = new BarStore();
+  const lines = [[average, new Average(copy)], [higher, higherAverage(copy)]] as const;
+  copy.reset(store.bars, false);
+  for (const [series, values] of lines) {
+    const line = bars.bars.map(({ time }, index) => ({ time, value: values.at(bars.start + index) }));
+    expect(series.data(), told).toEqual(line.flatMap(({ time, value }) => (value === null ? [] : [{ time, value: value * TICK }])));
+  }
 }
 
 function expectTexts({ stage, bars, candles, chart, mouse, last }: Story, told: string): void {

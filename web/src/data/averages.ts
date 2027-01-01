@@ -6,12 +6,12 @@ import type { Bar, BarSource } from "./types.ts";
 export const AVERAGE_BARS = 20;
 const WEIGHT = 2 / (AVERAGE_BARS + 1);
 
-/** One value per bar of a chart, in ticks; null while there are too few bars. */
+/** The points of a line in ticks, by the index of their bar; null for a bar without a point. */
 export interface LineValues {
   at(index: number): number | null;
 }
 
-/** The mean of the first 20 closes starts it. Follows its bars by itself. */
+/** One value per bar from the 20th on. The mean of the first 20 closes starts it. Follows its bars by itself. */
 export class Average implements LineValues {
   readonly #source: BarSource;
   /** Grows and is cut here only; nobody else gets hold of it. */
@@ -45,8 +45,10 @@ export class Average implements LineValues {
 }
 
 /**
- * The average of a longer chart on the bars of a shorter one: at every bar the value the longer chart showed when
- * that bar closed. So the line is smooth, ends at the current value and never knows the future.
+ * The average of a longer chart on the bars of a shorter one: its own values, each at the last short bar of its long bar,
+ * so that the line between them is as smooth as on the longer chart. That of the running long bar is at the newest bar.
+ * A point for every short bar would make a saw: within a long bar each close moves the value by 2/21 of its own move, and
+ * the first short bar of the next one makes a whole step at once.
  */
 export class HigherAverage implements LineValues {
   readonly #source: BarSource;
@@ -63,9 +65,10 @@ export class HigherAverage implements LineValues {
     const bar = this.#source.bars[index];
     if (bar === undefined) return null;
     const { bars } = this.#long;
-    const next = indexAt(bars, bar.time + 1);
-    const completed = this.#average.at(next - 2);
-    return completed === null ? null : stepped(completed, bar.close);
+    const after = indexAt(bars, bar.time + 1); // the first long bar that begins later
+    const next = this.#source.bars[index + 1];
+    const isLast = next === undefined || next.time >= (bars[after]?.time ?? Number.POSITIVE_INFINITY);
+    return isLast ? this.#average.at(after - 1) : null;
   }
 }
 

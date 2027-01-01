@@ -1,6 +1,6 @@
 /** Puts the bars of the page into the series of a chart. Here, and only here, their ticks become prices. */
 
-import type { CandlestickData, ISeriesApi, LineData, UTCTimestamp } from "lightweight-charts";
+import type { CandlestickData, ISeriesApi, LineData, UTCTimestamp, WhitespaceData } from "lightweight-charts";
 import type { LineValues } from "../data/averages.ts";
 import type { Bar } from "../data/types.ts";
 import { atMostEvery } from "./pace.ts";
@@ -44,10 +44,11 @@ export function createSeriesWriter({ view, bars, candles, lines, tickSize }: Wri
   };
   const candlesFrom = (from: number, close: number): CandlestickData<UTCTimestamp>[] =>
     bars.bars.slice(from).map((bar, index, all) => candleOf(bar, index === all.length - 1 ? close : bar.close));
-  const pointsFrom = (values: LineValues, from: number): LineData<UTCTimestamp>[] =>
-    bars.bars.slice(from).flatMap((bar, index) => {
+  /** A bar without a point gets an empty one, which takes away the point that it had as the newest bar. */
+  const pointsFrom = (values: LineValues, from: number): (LineData<UTCTimestamp> | WhitespaceData<UTCTimestamp>)[] =>
+    bars.bars.slice(from).map((bar, index) => {
       const value = values.at(bars.start + from + index);
-      return value === null ? [] : [{ time: timeOf(bar), value: value * tickSize() }];
+      return value === null ? { time: timeOf(bar) } : { time: timeOf(bar), value: value * tickSize() };
     });
 
   /** Before the newest bar of the chart the library changes nothing unless it is told that this is meant. */

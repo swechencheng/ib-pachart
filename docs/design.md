@@ -485,6 +485,10 @@ Black. Candles green and red, muted. Colour carries meaning, one family per kind
 | light grey `#A7AEB8` | bar count | the number of every second bar of the regular hours below its low, bar 1 at the open; of thin bars only one per half hour, then one per hour, then one per two hours. Every day on the chart has them, at every zoom |
 | order roles | entry blue `#5B9DFF`, stop red `#FF6B66`, target green `#3ED598` | full line, label at the axis |
 
+The EMA20 of 15 minutes and of 1 hour has one point per bar of its own chart, at the last five-minute bar in it, and straight lines
+between them, so it is as smooth as on the side chart. The point of the running long bar goes along with the newest bar and has the value of
+now: the line since the last complete long bar still moves, and it has a bend while the next one is young.
+
 Levels are thin rays that start at the bar that made them. They carry no permanent label, because six tags at the right
 edge would cover the newest candles; name and price appear while the crosshair is on the line. The switches in the header
 have the colours of the lines, so they are the legend too.
@@ -584,4 +588,5 @@ in the header of the page), `check-config` reads the configuration. One process 
 | native brackets | exits placed after the fill | no moment without a stop |
 | stop-limit orders and a watch over them | plain `STP` | a plain stop sleeps outside regular hours; a stop-limit can be jumped over, so the desk watches it |
 | wishes and a reconciler | step-by-step callbacks | the same code handles drags, refusals, late fills and reconnects |
+| one point per long bar for the EMA of 15 minutes and 1 hour on the five-minute chart | the value of the moment at every five-minute bar | that one was a saw: within a long bar it follows each close by 2/21, and with each new long bar it makes a whole step at once |
 | Preact for the panel, plain code for the charts | one framework for both | the charts must not wait for a render |
