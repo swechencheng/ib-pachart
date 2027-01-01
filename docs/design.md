@@ -487,7 +487,9 @@ Black. Candles green and red, muted. Colour carries meaning, one family per kind
 
 The EMA20 of 15 minutes and of 1 hour has one point per bar of its own chart, at the last five-minute bar in it, and straight lines
 between them, so it is as smooth as on the side chart. The point of the running long bar goes along with the newest bar and has the value of
-now: the line since the last complete long bar still moves, and it has a bend while the next one is young.
+now: the line since the last complete long bar still moves, and it has a bend while the next one is young. Between two points of the past the
+line is only drawn and can lie beside what it showed at that bar then: on 2,500 bars of MES by 0.5 points on average for 15 minutes and by
+1.3 for 1 hour, by 11 at most.
 
 Levels are thin rays that start at the bar that made them. They carry no permanent label, because six tags at the right
 edge would cover the newest candles; name and price appear while the crosshair is on the line. The switches in the header
