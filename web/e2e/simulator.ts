@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { closeSync, cpSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -24,7 +24,7 @@ export interface SimulatorOptions {
   readonly nextBarIn?: number;
   /** The time at which the simulated world starts, as an ISO string. */
   readonly startAt?: string;
-  /** Changes `config/app.json` before the start. */
+  /** Changes the `app.json` of this simulator before the start. */
   readonly configure?: (app: AppConfig) => AppConfig;
 }
 
@@ -46,16 +46,15 @@ export class Simulator {
   }
 
   async run(): Promise<void> {
-    const { nextBarIn, startAt, configure } = this.options;
+    const { nextBarIn, startAt } = this.options;
     const log = openSync(this.#logFile, "a");
     this.#process = spawn(
       join(ROOT, ".venv/bin/python"),
       [
         "-m", "pachart", "run", "--sim", "--host", "127.0.0.1", "--port", new URL(this.url).port,
-        "--data", join(this.#folder, "data"),
+        "--data", join(this.#folder, "data"), "--config", this.#config(),
         ...(nextBarIn === undefined ? [] : ["--next-bar-in", String(nextBarIn)]),
         ...(startAt === undefined ? [] : ["--start-at", startAt]),
-        ...(configure === undefined ? [] : ["--config", this.#ownConfig(configure)]),
       ],
       { cwd: ROOT, stdio: ["ignore", log, log] },
     );
@@ -99,11 +98,18 @@ export class Simulator {
     return readFileSync(this.#logFile, "utf8");
   }
 
-  #ownConfig(configure: (app: AppConfig) => AppConfig): string {
+  /** Made out of the samples. The files in `config/` itself belong to this computer, and a fresh clone has none. */
+  #config(): string {
     const folder = join(this.#folder, "config");
-    cpSync(join(ROOT, "config"), folder, { recursive: true });
-    const file = join(folder, "app.json");
-    writeFileSync(file, JSON.stringify(configure(JSON.parse(readFileSync(file, "utf8")) as AppConfig)));
+    mkdirSync(folder, { recursive: true });
+    for (const name of ["app.json", "paper.json", "real.json"]) {
+      copyFileSync(join(ROOT, "config", `${name}.sample`), join(folder, name));
+    }
+    const { configure } = this.options;
+    if (configure !== undefined) {
+      const file = join(folder, "app.json");
+      writeFileSync(file, JSON.stringify(configure(JSON.parse(readFileSync(file, "utf8")) as AppConfig)));
+    }
     return folder;
   }
 
