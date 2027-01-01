@@ -17,6 +17,7 @@ MADE_WHILE_RUNNING = "data/"
 CODE = re.compile(r"`([\w./-]+\.(?:py|ts|tsx|json|plist|mjs)|[\w./-]+/)`")
 PLACE = re.compile(r"`([\w./-]+\.py)`((?:,? `[A-Za-z_]\w*`)+)")
 NAME = re.compile(r"`([A-Za-z_]\w*)`")
+LINK = re.compile(r'\]\(([^)#\s]+)|src="([^"]+)"')
 
 
 def _find(path: str) -> Path | None:
@@ -33,6 +34,13 @@ def test_every_file_a_document_names_exists(document: Path) -> None:
     named = {path for path in CODE.findall(document.read_text()) if not path.startswith(MADE_WHILE_RUNNING)}
 
     assert {path for path in named if _find(path) is None} == set()
+
+
+@pytest.mark.parametrize("document", DOCUMENTS, ids=lambda path: path.name)
+def test_every_file_a_document_links_to_or_shows_exists(document: Path) -> None:
+    targets = {link or picture for link, picture in LINK.findall(document.read_text())}
+
+    assert {path for path in targets if "://" not in path and not (document.parent / path).exists()} == set()
 
 
 def test_every_place_in_the_list_of_pitfalls_exists() -> None:
