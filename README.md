@@ -3,6 +3,11 @@
 A light live chart and order tool for the CME index futures ES, MES, NQ and MNQ, on top of IB Gateway. Made for one trader who
 trades five-minute price action. MES and the paper account are the defaults.
 
+![The page on a wide screen: 15-minute and 1-hour chart, five-minute chart with a trade, trading panel](docs/images/dashboard.png)
+
+A trade in the simulated market, bought after a pullback to the EMA20: its stop and its target are lines on the chart, the triangles mark
+what was bought and sold that day, and the clock at the top right counts down the running bar.
+
 - Five-minute candles that move with every trade. A refresh, a lost connection or a restart of the server does not lose the bar in progress.
 - EMA20 always, EMA20 of 15 minutes and 1 hour on top, the high, low and close of yesterday and the high, low and open of today
   as you like. No volume.
@@ -13,6 +18,13 @@ trades five-minute price action. MES and the paper account are the defaults.
 - A signal pad: buy above or sell below the bar that is running or the one that has just ended, always with a stop, usually with a target.
   Orders are lines on the chart that can be dragged.
 - The quarterly roll happens by itself on CME's roll date, for chart and orders at the same moment.
+
+The same trade on the phone, with the trading panel closed and open:
+
+<p>
+  <img src="docs/images/phone-chart.png" width="300" alt="The five-minute chart on the phone, with the position in the line below it">&nbsp;&nbsp;
+  <img src="docs/images/phone-panel.png" width="300" alt="The phone with the trading panel open below the chart">
+</p>
 
 ## Start
 
