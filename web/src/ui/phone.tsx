@@ -10,7 +10,7 @@ import { LinkLamp } from "./link_lamp.tsx";
 import { linkInfo } from "./link_state.ts";
 import { Modal } from "./modal.tsx";
 import { RollNote } from "./roll_note.tsx";
-import { BarCountSwitch, HoursChoice, LevelSwitches } from "./switches.tsx";
+import { BarCountChoice, HoursChoice, LevelSwitches } from "./switches.tsx";
 import { SymbolKeys } from "./symbol_keys.tsx";
 import { Ticker } from "./ticker.tsx";
 import { viewOnlyWords } from "./view_only.ts";
@@ -50,7 +50,7 @@ function Sheet({ onClose }: { readonly onClose: () => void }): JSX.Element {
       <SymbolKeys onPick={onClose} />
       <LevelSwitches />
       <HoursChoice />
-      <BarCountSwitch />
+      <BarCountChoice />
       <LinkLamp />
       {reason !== "" && <p class="sheet-reason">{reason}</p>}
       <RollNote onPick={onClose} />

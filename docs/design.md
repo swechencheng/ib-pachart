@@ -490,7 +490,9 @@ edge would cover the newest candles; name and price appear while the crosshair i
 have the colours of the lines, so they are the legend too.
 
 The bar count has its switch at the end of the legend in the chart, on the phone on the sheet. The header has no room for
-it: its right end belongs to the warnings.
+it: its right end belongs to the warnings. Unlike the levels it has no line whose colour would tell whether it is on, so the
+legend says "Bar count off" in words, and the sheet has two keys, On and Off. A single key looks like an offer to show the
+numbers, and who takes it switches them off.
 
 ### 5.3 Layout
 

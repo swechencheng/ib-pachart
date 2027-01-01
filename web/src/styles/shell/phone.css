@@ -168,6 +168,14 @@
   grid-template-columns: 1.3fr 1fr 1fr 1fr;
 }
 
+/* A name and its keys; on a phone held upright in the columns of the levels. */
+.sheet-row {
+  display: grid;
+  grid-template-columns: 1.3fr 3fr;
+  align-items: center;
+  color: var(--ink-soft);
+}
+
 .sheet .level {
   height: 44px;
   text-align: center;

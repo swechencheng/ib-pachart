@@ -88,14 +88,21 @@ export function HoursChoice(): JSX.Element {
   );
 }
 
-/** On the sheet of the phone. A wide screen has it in the legend of the chart. */
-export function BarCountSwitch(): JSX.Element {
-  const isShown = isBarCountShown.value;
+/**
+ * On the sheet of the phone; a wide screen has it in the legend of the chart. Two keys, because a single one looks like an
+ * offer to show the numbers, and who takes it would switch them off.
+ */
+export function BarCountChoice(): JSX.Element {
   return (
-    <div class="choice">
-      <button type="button" aria-pressed={isShown} onClick={() => (isBarCountShown.value = !isShown)}>
-        Bar count
-      </button>
+    <div class="sheet-row">
+      <span>Bar count</span>
+      <div class="choice" role="group" aria-label="Bar count">
+        {[true, false].map((isOn) => (
+          <button key={String(isOn)} type="button" aria-pressed={isBarCountShown.value === isOn} onClick={() => (isBarCountShown.value = isOn)}>
+            {isOn ? "On" : "Off"}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

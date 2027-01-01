@@ -72,14 +72,26 @@ test("the switches of the levels leave the sheet open", () => {
   press("Today's open");
 });
 
-test("the bar count can be switched off there, and the sheet stays open", () => {
+test("the bar count has a key for on and one for off, and the sheet stays open", () => {
+  press("MES");
+  const chosen = (): (string | null)[] => page.all('[aria-label="Bar count"] [aria-pressed="true"]').map((item) => item.textContent);
+  expect(chosen()).toEqual(["On"]);
+
+  press("Off");
+  expect(isBarCountShown.value).toBe(false);
+  expect(chosen()).toEqual(["Off"]);
+
+  press("On");
+  expect(isBarCountShown.value).toBe(true);
+  expect(isOpen()).toBe(true);
+});
+
+test("who wants to see the bar count cannot switch it off by pressing for it", () => {
   press("MES");
 
-  press("Bar count");
+  press("On");
 
-  expect(isBarCountShown.value).toBe(false);
-  expect(isOpen()).toBe(true);
-  press("Bar count");
+  expect(isBarCountShown.value).toBe(true);
 });
 
 test("the sheet says in words what the dot means", () => {
