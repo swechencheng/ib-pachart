@@ -22,6 +22,11 @@ data/live/*
 data/sim/
 *.sqlite*
 
+# config files
+config/app.json
+config/real.json
+config/paper.json
+
 # The launchd job file is written from its sample and names a folder of this machine
 launchd/*.plist
 
