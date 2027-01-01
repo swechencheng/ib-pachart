@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { readLevels, readQuantity, readRule, readSwitch, stored } from "../src/settings.ts";
 
 beforeEach(() => localStorage.clear());
@@ -30,6 +30,20 @@ test("a storage that refuses to work does not stop the page", () => {
   choice.value = true;
 
   expect(choice.value).toBe(true);
+});
+
+test("the bar count comes back where a page has stored under its old name that it is off, and what is switched off now stays off", async () => {
+  const afterRefresh = async () => {
+    vi.resetModules();
+    return (await import("../src/settings.ts")).isBarCountShown;
+  };
+  localStorage.setItem("pachart.barCount", "false");
+
+  const isShown = await afterRefresh();
+  expect(isShown.value).toBe(true);
+
+  isShown.value = false;
+  expect((await afterRefresh()).value).toBe(false);
 });
 
 test("new level lines are shown until they are switched off", () => {
