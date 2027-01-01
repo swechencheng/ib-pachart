@@ -48,6 +48,32 @@ test("hours of the regular session start with the regular open", () => {
   expect(data.bars["1h"].bars.map((item) => item.time)).toEqual([OPEN + REGULAR, OPEN + REGULAR + 3600]);
 });
 
+test("the longer averages have the values of the side charts, also where the last hour of a session is short", () => {
+  const { data } = create("regular");
+  const opens = [OPEN, OPEN + DAY, OPEN + 2 * DAY];
+  data.sessions.value = new SessionIndex(opens.map((open, index) => session(`2027-01-0${5 + index}`, open)));
+  const prices = Array.from({ length: 23 * 12 }, (_, index) => 28_000 + ((index * 7) % 40));
+  data.store.reset(opens.flatMap((open) => closes(open, prices)), false);
+
+  const points = (frame: "15m" | "1h"): readonly (readonly [number, number])[] =>
+    data.bars["5m"].bars.flatMap(({ time }, index) => {
+      const value = data.higher[frame].at(index);
+      return value === null ? [] : [[time, value] as const];
+    });
+
+  // Every session has seven hours, and the seventh ends after 45 minutes: the 20th and the 21st are the last two.
+  const sixHours = OPEN + 2 * DAY + REGULAR + 6 * HOUR;
+  const end = sixHours + 0.75 * HOUR;
+  expect(points("1h")).toEqual([
+    [sixHours - 300, data.averages["1h"].at(19)],
+    [end - 300, data.averages["1h"].at(20)],
+  ]);
+  expect(points("15m").slice(-2)).toEqual([
+    [end - 1200, data.averages["15m"].at(79)],
+    [end - 300, data.averages["15m"].at(80)],
+  ]);
+});
+
 test("yesterday and today are the two newest sessions", () => {
   const { data } = create();
   data.store.reset(
